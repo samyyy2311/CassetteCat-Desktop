@@ -272,8 +272,6 @@ void DiscordPresence::sendActivity() {
 }
 
 namespace {
-// The cover of the search result that is this song, from the song's own album when iTunes has it there too, as the
-// same song is often on a single, the album and a deluxe edition, each with its own cover.
 // A title without credits for other artists, which tags and iTunes write differently, such as "(feat. ...)". Other
 // bracketed parts, like "(Part One)", are kept, so different songs stay different.
 QString baseTitle(const QString &title) {
@@ -283,6 +281,8 @@ QString baseTitle(const QString &title) {
     return QString(title).remove(credit).trimmed();
 }
 
+// The cover of the search result that is this song, from the song's own album when iTunes has it there too, as the
+// same song is often on a single, the album and a deluxe edition, each with its own cover.
 QString coverFor(const QJsonArray &results, const QVariantMap &track) {
     const QString title = baseTitle(track.value("title").toString());
     const QString artist = track.value("artist").toString().trimmed();

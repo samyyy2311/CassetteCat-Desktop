@@ -81,7 +81,6 @@ class RemoteControlServer final : public QObject {
     /// Allows or denies the phone in pairingRequest; once allowed, it receives the pairing code on its next check.
     Q_INVOKABLE void answerPairing(bool allow);
 
-    /// Verifies requests, the phone protocol, pairing, synced data and the encrypted server.
     static bool selfCheck();
 
   signals:

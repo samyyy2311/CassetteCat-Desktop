@@ -3,9 +3,8 @@
 #include <QObject>
 #include <QString>
 
-// OS credential store wrapper.
-// Windows uses Credential Manager and Linux uses Secret Service via libsecret.
-// Secrets must not be persisted in QSettings or exposed to QML.
+// Windows keeps secrets in Credential Manager and Linux in Secret Service, through libsecret.
+// They never go into QSettings or reach QML.
 class CredentialVault final : public QObject {
     Q_OBJECT
 

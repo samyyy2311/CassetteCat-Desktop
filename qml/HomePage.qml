@@ -73,7 +73,7 @@ Item {
                                 }
                             }
 
-                            // The song CassetteCat on another device was on, with a button to carry on from there here.
+                            // Where another device left off, with a button to carry on from there.
                             Rectangle {
                                 x: 32
                                 width: homeScrollView.availableWidth - 64
@@ -267,9 +267,8 @@ Item {
 
                                 Loader {
                                     required property var modelData
-                                    // A section with nothing in it is left out, so the column leaves no gap for it. This is decided
-                                    // here, from what the section would show: the section's own visibility can't be read once this
-                                    // has hidden it.
+                                    // An empty section is left out, so the column leaves no gap for it. That's decided here, from the section's
+                                    // data, because a section's own visibility can't be read once the Loader has hidden it.
                                     visible: ({
                                         startHere: root.quickPicks.length > 0,
                                         heavyRotation: root.heavyRotation.length > 0,

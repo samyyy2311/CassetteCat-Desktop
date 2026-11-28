@@ -169,7 +169,7 @@ Window {
         clip: true
         z: 1
 
-        // Antialiased alpha-mask prevents sharp corner bleed
+        // Masked so nothing shows past the rounded corners.
         layer.enabled: true
         layer.smooth: true
         layer.effect: MultiEffect {
@@ -475,7 +475,7 @@ Window {
         }
     }
 
-    // Crisp, antialiased outer border stroke on top of all card contents (never clipped or masked)
+    // Drawn over everything in the card, so nothing covers the border.
     Rectangle {
         id: cardBorderStroke
         anchors.fill: card

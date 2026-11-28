@@ -1753,7 +1753,7 @@ ApplicationWindow {
     property bool wasMaximized: appSettings.value("window/maximized", false) === true
         || appSettings.value("window/maximized", false) === "true"
 
-    /// Shows the window as it was before it was minimized or hidden in the tray.
+    // Shows the window as it was before it was minimized or hidden in the tray.
     function restoreWindow() {
         if (wasMaximized)
             window.showMaximized()
@@ -3297,7 +3297,6 @@ ApplicationWindow {
         onRejected: playlistPendingExport = null
     }
 
-    // Windows 11 Media Controls & Keyboard Media Keys
     Connections {
         target: (typeof smtc !== "undefined") ? smtc : null
         function onPlayRequested() { player.play() }
@@ -3309,7 +3308,6 @@ ApplicationWindow {
         function onPreviousRequested() { window.playPrevious() }
     }
 
-    // Linux MPRIS Media Controls & Keyboard Media Keys
     Connections {
         target: (typeof mpris !== "undefined") ? mpris : null
         function onPlayRequested() { player.play() }
@@ -3418,7 +3416,6 @@ ApplicationWindow {
         function onQuitRequested() { window.quitApp() }
     }
 
-    // Sleep timer helpers
     Timer {
         id: sleepCountdownTimer
         interval: 1000

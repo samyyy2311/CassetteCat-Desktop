@@ -18,7 +18,8 @@ bool isUnencryptedPublicUrl(const QString &raw);
 // A host on the home network: a private or loopback address, or a name only a home network answers for.
 bool isPrivateOrLocalHost(const QString &host);
 QString withoutTrailingSlashes(QString url);
-// The name the app gives Subsonic servers, which they record as who saved a queue.
+// The name the app gives Subsonic servers, which they record as who saved a queue. It names this computer too,
+// so two computers' queues can be told apart.
 QString subsonicClientName();
 QString md5Hex(const QString &input);
 QString randomSalt();

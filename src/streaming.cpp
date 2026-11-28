@@ -86,12 +86,34 @@ QString StreamingController::serverBase(const QString &protocol) const {
     return settings.value("stream/" + protocol + "Url").toString();
 }
 
+QNetworkRequest StreamingController::jellyfinRequest(const QUrl &url, const QString &token) {
+    QNetworkRequest request(url);
+    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
+    const QByteArray header = jellyfinAuthHeader(deviceId(), token).toUtf8();
+    request.setRawHeader("Authorization", header);
+    request.setRawHeader("X-Emby-Authorization", header);
+    if (!token.isEmpty())
+        request.setRawHeader("X-Emby-Token", token.toUtf8());
+    return request;
+}
+
+QUrl StreamingController::signedSubsonicUrl(const QString &endpoint,
+                                            const QList<QPair<QString, QString>> &extra) const {
+    const QString base = serverBase(QStringLiteral("subsonic"));
+    const QString password = CredentialVault().loadSecret("subsonic");
+    if (base.isEmpty() || password.isEmpty())
+        return {};
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    const QString salt = randomSalt();
+    return subsonicUrl(base, endpoint, settings.value("stream/subsonicUsername").toString(), md5Hex(password + salt),
+                       salt, extra);
+}
+
 // The queue is kept on your Navidrome or Subsonic server, so CassetteCat on another device can carry on from it.
 // Songs from elsewhere are left out, and so is anything past the first 200, which keeps the request short.
 void StreamingController::saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs) {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    const QString password = CredentialVault().loadSecret("subsonic");
-    if (blackoutEnabled() || !currentPath.startsWith("subsonic:") || password.isEmpty() ||
+    if (blackoutEnabled() || !currentPath.startsWith("subsonic:") ||
         !settings.value("stream/subsonicConnected", false).toBool())
         return;
     QList<QPair<QString, QString>> extra;
@@ -100,10 +122,10 @@ void StreamingController::saveServerQueue(const QStringList &filePaths, const QS
             extra.append({"id", path.mid(9)});
     }
     extra.append({{"current", currentPath.mid(9)}, {"position", QString::number(qMax<qint64>(0, positionMs))}});
-    const QString salt = randomSalt();
-    QNetworkRequest request(subsonicUrl(serverBase(QStringLiteral("subsonic")), "savePlayQueue.view",
-                                        settings.value("stream/subsonicUsername").toString(), md5Hex(password + salt),
-                                        salt, extra));
+    const QUrl url = signedSubsonicUrl("savePlayQueue.view", extra);
+    if (url.isEmpty())
+        return;
+    QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
@@ -112,13 +134,10 @@ void StreamingController::saveServerQueue(const QStringList &filePaths, const QS
 // The queue another player left on the server, offered to carry on here; one this app saved itself isn't.
 void StreamingController::checkServerQueue() {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    const QString password = CredentialVault().loadSecret("subsonic");
-    if (blackoutEnabled() || password.isEmpty() || !settings.value("stream/subsonicConnected", false).toBool())
+    const QUrl url = signedSubsonicUrl("getPlayQueue.view");
+    if (blackoutEnabled() || url.isEmpty() || !settings.value("stream/subsonicConnected", false).toBool())
         return;
-    const QString salt = randomSalt();
-    QNetworkRequest request(subsonicUrl(serverBase(QStringLiteral("subsonic")), "getPlayQueue.view",
-                                        settings.value("stream/subsonicUsername").toString(), md5Hex(password + salt),
-                                        salt));
+    QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
@@ -195,7 +214,8 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, protocol, candidates, check, base] {
         reply->deleteLater();
-        const bool answered = reply->readAll().contains(protocol == u"jellyfin" ? "\"ServerName\"" : "subsonic-response");
+        const bool answered =
+            reply->readAll().contains(protocol == u"jellyfin" ? "\"ServerName\"" : "subsonic-response");
         if (check != m_addressChecks.value(protocol))
             return;
         if (!answered) {
@@ -622,17 +642,12 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (filePath.startsWith("subsonic:") && settings.value("stream/subsonicConnected", false).toBool()) {
-        const QString password = vault.loadSecret("subsonic");
-        if (password.isEmpty()) {
+        const QUrl url = signedSubsonicUrl(favorite ? "star.view" : "unstar.view", {{"id", filePath.mid(9)}});
+        if (url.isEmpty()) {
             emit serverFavoriteFailed(filePath);
             return;
         }
-        const QString base = serverBase(QStringLiteral("subsonic"));
-        const QString user = settings.value("stream/subsonicUsername").toString();
-        const QString salt = randomSalt();
-        const QString endpoint = favorite ? "star.view" : "unstar.view";
-        QNetworkRequest request(
-            subsonicUrl(base, endpoint, user, md5Hex(password + salt), salt, {{"id", filePath.mid(9)}}));
+        QNetworkRequest request(url);
         request.setTransferTimeout(streaming::detail::requestTimeoutMs);
         QNetworkReply *reply = trackReply(m_net->get(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -651,12 +666,8 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
             return;
         }
         const QString base = serverBase(QStringLiteral("jellyfin"));
-        QNetworkRequest request(QUrl(base + "/Users/" + userId + "/FavoriteItems/" + filePath.mid(9)));
-        request.setTransferTimeout(streaming::detail::requestTimeoutMs);
-        const QString header = jellyfinAuthHeader(deviceId(), token);
-        request.setRawHeader("Authorization", header.toUtf8());
-        request.setRawHeader("X-Emby-Authorization", header.toUtf8());
-        request.setRawHeader("X-Emby-Token", token.toUtf8());
+        const QNetworkRequest request =
+            jellyfinRequest(QUrl(base + "/Users/" + userId + "/FavoriteItems/" + filePath.mid(9)), token);
         QNetworkReply *reply =
             favorite ? trackReply(m_net->post(request, QByteArray())) : trackReply(m_net->deleteResource(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -698,8 +709,8 @@ QString subsonicLyricsText(const QJsonObject &response) {
         const QJsonObject line = value.toObject();
         const QString text = line.value("value").toString();
         if (!text.trimmed().isEmpty())
-            result += lyricLine(text, line.contains("start") ? qMax<qint64>(0, line.value("start").toInteger() - offset) : -1,
-                                timed);
+            result += lyricLine(
+                text, line.contains("start") ? qMax<qint64>(0, line.value("start").toInteger() - offset) : -1, timed);
     }
     return result.trimmed();
 }
@@ -718,22 +729,15 @@ void StreamingController::fetchServerLyrics(const QString &filePath, const QStri
 }
 
 void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QString &remoteId) {
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
-    CredentialVault vault;
     const QString base = serverBase(QStringLiteral("jellyfin"));
-    const QString token = vault.loadSecret("jellyfin");
+    const QString token = CredentialVault().loadSecret("jellyfin");
     if (base.isEmpty() || token.isEmpty()) {
         emit serverLyricsFetched(filePath, QString(), QString());
         return;
     }
 
-    QNetworkRequest request(QUrl(base + "/Audio/" + remoteId + "/Lyrics"));
-    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
-    const QString header = jellyfinAuthHeader(deviceId(), token);
-    request.setRawHeader("Authorization", header.toUtf8());
-    request.setRawHeader("X-Emby-Authorization", header.toUtf8());
-    request.setRawHeader("X-Emby-Token", token.toUtf8());
-    QNetworkReply *reply = trackReply(m_net->get(request));
+    QNetworkReply *reply =
+        trackReply(m_net->get(jellyfinRequest(QUrl(base + "/Audio/" + remoteId + "/Lyrics"), token)));
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath] {
         QString result;
         if (reply->error() == QNetworkReply::NoError) {
@@ -753,17 +757,12 @@ void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QSt
 
 // OpenSubsonic servers, such as Navidrome, keep a song's lyrics, sometimes in several languages and timed or not.
 void StreamingController::fetchSubsonicLyrics(const QString &filePath, const QString &remoteId) {
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
-    const QString password = CredentialVault().loadSecret("subsonic");
-    const QString base = serverBase(QStringLiteral("subsonic"));
-    if (base.isEmpty() || password.isEmpty()) {
+    const QUrl url = signedSubsonicUrl("getLyricsBySongId.view", {{"id", remoteId}});
+    if (url.isEmpty()) {
         emit serverLyricsFetched(filePath, QString(), QString());
         return;
     }
-    const QString user = settings.value("stream/subsonicUsername").toString();
-    const QString salt = randomSalt();
-    QNetworkRequest request(
-        subsonicUrl(base, "getLyricsBySongId.view", user, md5Hex(password + salt), salt, {{"id", remoteId}}));
+    QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath] {
@@ -823,7 +822,7 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
         QString local;
         const QByteArray data = reply->readAll();
         const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
-        // Bound what we keep: small embedded-style artwork only.
+        // Only artwork of a sensible size is kept.
         if (data.size() > 32 && data.size() <= kMaxArtBytes)
             local = saveCachedImage(data, filePath, contentType.contains("png", Qt::CaseInsensitive), "covers");
         m_remoteArt.insert(filePath, local);
@@ -840,17 +839,11 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (source == "subsonic" && settings.value("stream/subsonicConnected", false).toBool()) {
-        const QString password = vault.loadSecret("subsonic");
-        if (password.isEmpty()) {
-            return {};
-        }
-        const QString salt = randomSalt();
         QList<QPair<QString, QString>> extra{{"id", remoteId}};
         // Over the chosen quality, the server converts the song to MP3 at that bitrate.
         if (const int kbps = streamLimitKbps(); kbps > 0)
             extra.append({{"maxBitRate", QString::number(kbps)}, {"format", "mp3"}});
-        return subsonicUrl(serverBase(QStringLiteral("subsonic")), "stream.view",
-                           settings.value("stream/subsonicUsername").toString(), md5Hex(password + salt), salt, extra);
+        return signedSubsonicUrl("stream.view", extra);
     }
     if (source == "jellyfin" && settings.value("stream/jellyfinConnected", false).toBool()) {
         const QString token = vault.loadSecret("jellyfin");

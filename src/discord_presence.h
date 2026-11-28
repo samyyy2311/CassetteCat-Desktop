@@ -29,7 +29,6 @@ class DiscordPresence final : public QObject {
     /// \p artworkUrl is a public image of the cover; the app logo is shown without one.
     static QJsonObject activityFor(const QVariantMap &track, bool playing, qint64 positionMs, qint64 durationMs,
                                    qint64 nowMs, const QString &artworkUrl = {});
-    /// Verifies the activity and the IPC exchange against a local stand-in for Discord.
     static bool selfCheck();
 
   signals:

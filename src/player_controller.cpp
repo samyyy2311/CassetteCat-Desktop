@@ -585,8 +585,8 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         emit errorChanged();
     }
     if (m_currentTrack.value("artworkUrl").toString().isEmpty() && !StreamingController::isRemotePath(filePath)) {
-        // ponytail: load embedded artwork only for the current track; add async thumbnailing if browsing embedded art
-        // needs it.
+        // Only the playing song's embedded cover is read here, as reading it for every song in a list would need
+        // to happen off the interface thread.
         m_currentTrack.insert("artworkUrl", extractEmbeddedArtwork(filePath, kFullArtworkSize));
     }
     m_currentLyrics = track.value("lyrics").toString();

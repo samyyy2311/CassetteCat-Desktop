@@ -38,10 +38,8 @@ class PlayerController final : public QObject {
     Q_PROPERTY(int crossfadeMs MEMBER m_crossfadeMs)
 
   public:
-    /// Creates a player backed by \p streaming for authenticated remote tracks.
     explicit PlayerController(QObject *parent = nullptr, StreamingController *streaming = nullptr);
     ~PlayerController() override;
-    /// Runs deterministic checks for core playback behavior.
     static bool selfCheck();
 
     QVariantMap currentTrack() const;
@@ -63,7 +61,6 @@ class PlayerController final : public QObject {
     QVariantList audioOutputs() const;
     QString audioDeviceId() const;
     QString error() const;
-    /// Returns the active ReplayGain mode.
     QString replayGainMode() const;
     QVariantMap equalizer() const {
         return m_equalizer;
@@ -75,7 +72,6 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void toggleShuffle();
     /// Sets the base player volume while respecting the configured ceiling.
     Q_INVOKABLE void setVolume(float vol);
-    /// Selects track, album, or disabled ReplayGain processing.
     Q_INVOKABLE void setReplayGainMode(const QString &mode);
     /// Applies and saves equalizer \p settings; missing or out-of-range values fall back to flat.
     Q_INVOKABLE void setEqualizer(const QVariantMap &settings);
@@ -89,13 +85,10 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void seek(qint64 positionMs);
     Q_INVOKABLE void setWindowAlwaysOnTop(QQuickWindow *win, bool onTop);
     Q_INVOKABLE void updateCurrentTrackArtwork(const QString &artworkPath);
-    /// Replaces the current track metadata with \p track.
     Q_INVOKABLE void updateCurrentTrackMetadata(const QVariantMap &track);
-    /// Requests playback of \p tracks beginning at \p startIndex.
     Q_INVOKABLE void requestPlayback(const QVariantList &tracks, int startIndex = 0);
 
   signals:
-    /// Announces a request to replace the playback queue.
     void playbackRequested(const QVariantList &tracks, int startIndex);
     void currentTrackChanged();
     void currentLyricsChanged();
@@ -111,7 +104,6 @@ class PlayerController final : public QObject {
     void audioLevelChanged();
     void audioMeterEnabledChanged();
     void errorChanged();
-    /// Announces that the ReplayGain mode changed.
     void replayGainModeChanged();
     void equalizerChanged();
     void trackEnded();
@@ -125,7 +117,6 @@ class PlayerController final : public QObject {
 
     // Local files resolve to file URLs; remote tracks resolve to an
     // authenticated stream URL built in C++ so secrets never reach QML.
-    // Returns an empty URL when a remote track cannot be resolved.
     QUrl resolveMediaSource(const QVariantMap &track) const;
     /// Loads \p track into the media player without starting playback.
     bool loadTrack(const QVariantMap &track);

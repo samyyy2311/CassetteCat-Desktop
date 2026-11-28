@@ -66,7 +66,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            // Prevent clicks inside sheet from closing the modal
+            // A click inside the sheet doesn't close it.
         }
 
         ColumnLayout {

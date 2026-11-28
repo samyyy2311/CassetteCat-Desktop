@@ -106,7 +106,6 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QVariantList lyricMatches(const QString &query);
     /// Builds the lyrics index in the background; lyricsChanged reports when it's ready.
     Q_INVOKABLE void loadLyrics();
-    /// Frees the lyrics index.
     Q_INVOKABLE void releaseLyrics();
     int lyricsRevision() const {
         return m_lyricsRevision;
@@ -115,7 +114,6 @@ class LibraryController final : public QAbstractListModel {
     void addLyrics(const QString &key, const QString &text);
     Q_INVOKABLE void setSearchFilter(const QString &query, const QString &format, const QVariantList &excludedFolders,
                                      bool ignoreShortClips);
-    /// Parses \p filePath as an M3U playlist for direct playback.
     Q_INVOKABLE QVariantList parseM3u(const QString &filePath) const;
 
   signals:

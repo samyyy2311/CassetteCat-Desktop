@@ -87,7 +87,6 @@ CardBase {
 
                 Behavior on border.color { ColorAnimation { duration: 120 } }
 
-                // Dark studio fallback when no photo or track artwork exists
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius
@@ -130,7 +129,7 @@ CardBase {
                     }
                 }
 
-                // Subtle inner border ensuring pure black album art (e.g. Donda) has crisp definition
+                // Keeps an all-black cover from merging into the page.
                 Rectangle {
                     anchors.fill: parent
                     radius: parent.radius

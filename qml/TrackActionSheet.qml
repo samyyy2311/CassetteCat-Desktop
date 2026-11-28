@@ -96,7 +96,6 @@ BottomSheet {
         }
     }
 
-    // Sheet Header: Track thumbnail, title and artist
     RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: 2
@@ -161,7 +160,6 @@ BottomSheet {
         Layout.bottomMargin: 4
     }
 
-    // Scrollable Actions List
     AppFlickable {
         id: actionsFlick
         Layout.fillWidth: true

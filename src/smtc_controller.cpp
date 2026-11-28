@@ -36,7 +36,7 @@ static const GUID CLSID_TaskbarListLocal = {
 static const GUID IID_ITaskbarList3Local = {
     0xea1afb91, 0x9e28, 0x4b86, {0x90, 0xe9, 0x9e, 0x9f, 0x8a, 0x5e, 0xef, 0xaf}};
 
-// Authentic Windows 10/11 WinRT GUIDs
+// WinRT interface ids, as Windows 10 and 11 define them.
 static const GUID IID_ISystemMediaTransportControlsInterop = {
     0xddb0472d, 0xc911, 0x4a1f, {0x86, 0xd9, 0xdc, 0x3d, 0x71, 0xa9, 0x5f, 0x5a}};
 
@@ -64,7 +64,6 @@ static const GUID IID_ITypedEventHandler_ButtonPressed = {
 static const GUID IID_ITypedEventHandler_PlaybackPosition = {
     0x44e34f15, 0xbdc0, 0x50a7, {0xac, 0xe4, 0x39, 0xe9, 0x1f, 0xb7, 0x53, 0xf1}};
 
-// Enums
 enum MediaPlaybackStatus {
     MediaPlaybackStatus_Closed = 0,
     MediaPlaybackStatus_Changing = 1,
@@ -106,7 +105,6 @@ struct TimeSpan {
     __int64 Duration;
 };
 
-// COM Interface declarations
 struct ISystemMediaTransportControlsInterop : public IInspectable {
     virtual HRESULT STDMETHODCALLTYPE GetForWindow(HWND appWindow, REFIID riid, void **mediaTransportControl) = 0;
 };
@@ -226,7 +224,6 @@ typedef HRESULT(WINAPI *RoActivateInstanceFunc)(HSTRING, IInspectable **);
 typedef HRESULT(WINAPI *WindowsCreateStringFunc)(PCNZWCH, UINT32, HSTRING *);
 typedef HRESULT(WINAPI *WindowsDeleteStringFunc)(HSTRING);
 
-// Typed event handler COM interfaces
 struct ITypedEventHandler_ButtonPressed : public IUnknown {
     virtual HRESULT STDMETHODCALLTYPE Invoke(ISystemMediaTransportControls *sender,
                                              ISystemMediaTransportControlsButtonPressedEventArgs *args) = 0;
@@ -304,7 +301,6 @@ class ButtonHandler final : public ComHandler<ITypedEventHandler_ButtonPressed, 
     SmtcController *m_parent = nullptr;
 };
 
-// Seek handler COM implementation
 class SeekHandler final
     : public ComHandler<ITypedEventHandler_PlaybackPosition, IID_ITypedEventHandler_PlaybackPosition> {
   public:
@@ -450,7 +446,6 @@ class SmtcController::Private {
 
     void installThumbButtons(SmtcController *owner, HWND hwnd);
 
-    // Gets the media controls Windows keeps for this window.
     HRESULT createControls(HWND hwnd) {
         HSTRING hsClassName = nullptr;
         const wchar_t className[] = L"Windows.Media.SystemMediaTransportControls";
@@ -661,7 +656,6 @@ void SmtcController::initialize(quintptr hwnd) {
 #else
     Q_UNUSED(hwnd);
 #endif
-    // Sync the initial state only if a song is already loaded.
     if (m_player && !m_player->currentTrack().isEmpty()) {
         onTrackChanged();
         onPlayingChanged();

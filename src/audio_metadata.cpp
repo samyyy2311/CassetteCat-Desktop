@@ -217,8 +217,7 @@ QString pictureBlockArtwork(const QString &filePath, int maxDimension) {
     return {};
 }
 
-// A cover image saved beside the song, for files whose tags carry none.
-// Cover images saved beside songs, in the order they're looked for.
+// Cover images beside a song whose tags carry none, in the order they're looked for.
 const QStringList kTagFallbackCovers = {"cover.jpg",   "cover.jpeg", "cover.png",  "folder.jpg",
                                         "folder.jpeg", "folder.png", "front.jpg",  "front.jpeg",
                                         "front.png",   "album.jpg",  "album.jpeg", "album.png"};

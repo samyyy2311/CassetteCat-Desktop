@@ -151,7 +151,6 @@ bool singleInstanceSelfCheck() {
     return connected;
 }
 
-/// Restores, raises, and activates the application \p window.
 void activateWindow(QQuickWindow *window) {
     if (!window)
         return;
@@ -185,7 +184,6 @@ void rotateDebugLogIfNeeded(qint64 incomingBytes) {
     gDebugLogBytes = 0;
 }
 
-/// Initializes the debug-log path, size accounting, and startup rotation.
 void initializeDebugLog() {
     QMutexLocker locker(&gDebugLogMutex);
     gDebugLogPath = debugLogFilePath();
@@ -193,7 +191,7 @@ void initializeDebugLog() {
     rotateDebugLogIfNeeded(0);
 }
 
-/// Redacts and writes a Qt diagnostic \p message to stderr and the debug log.
+/// Writes a Qt message to stderr and the debug log, with secrets taken out.
 void writeDebugLog(QtMsgType, const QMessageLogContext &, const QString &message) {
     QMutexLocker locker(&gDebugLogMutex);
     const QString redacted = CredentialVault::redactSecrets(message);

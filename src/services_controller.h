@@ -28,7 +28,6 @@ class ServicesController : public QObject {
     Q_OBJECT
     /// Why ListenBrainz last refused a listen, in its own words; empty once one goes through.
     Q_PROPERTY(QString listenBrainzProblem READ listenBrainzProblem NOTIFY listenBrainzProblemChanged)
-    /// Library-wide lyrics fetch progress.
     Q_PROPERTY(int libraryLyricsFound READ libraryLyricsFound NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int libraryLyricsTotal READ libraryLyricsTotal NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int libraryLyricsLeft READ libraryLyricsLeft NOTIFY libraryLyricsChanged)
@@ -37,7 +36,6 @@ class ServicesController : public QObject {
 
   public:
     explicit ServicesController(QObject *parent = nullptr);
-    /// Runs deterministic checks for service configuration and cancellation.
     static bool selfCheck();
 
     Q_INVOKABLE QString getArtistImage(const QString &artist) const;
@@ -89,18 +87,14 @@ class ServicesController : public QObject {
     Q_INVOKABLE bool hasScrobbleSession(const QString &service);
     /// Whether this build has a Last.fm API account.
     Q_INVOKABLE bool lastFmAvailable() const;
-    /// Searches enabled artwork providers for matching album covers.
     Q_INVOKABLE void searchAlbumCovers(const QString &album, const QString &artist = "");
     /// Looks \p track up on MusicBrainz by its title, artist and length; answers with musicBrainzTagsReady.
     Q_INVOKABLE void findMusicBrainzTags(const QVariantMap &track);
-    /// Downloads and caches \p imageUrl as album artwork.
     Q_INVOKABLE void applyAlbumCover(const QString &album, const QString &artist, const QString &imageUrl,
                                      const QString &filePath = "");
-    /// Queries the latest release and emits the resulting update status.
     Q_INVOKABLE void checkForUpdates(bool manual = false);
     /// The changelog's points for \p version, empty when it has none.
     Q_INVOKABLE QVariantList releaseNotes(const QString &version) const;
-    /// Compares dotted release versions, returning their relative order.
     static int compareVersions(const QString &v1, const QString &v2);
 
   signals:
@@ -123,10 +117,8 @@ class ServicesController : public QObject {
     void listenBrainzProblemChanged();
     void scrobbleAccountAuthFinished(const QString &service, bool success, const QString &userName,
                                      const QString &error);
-    /// Announces the result of a completed update check.
     void updateCheckFinished(bool updateAvailable, const QString &latestVersion, const QString &releaseUrl,
                              const QString &releaseNotes, bool manual);
-    /// Announces that an update check failed with \p error.
     void updateCheckFailed(const QString &error, bool manual);
 
   private:
@@ -188,7 +180,6 @@ class ServicesController : public QObject {
         QStringList to;
     };
     // The songs an account has loved through the app, so Sync Likes sends each account only what it lacks.
-    /// The songs loved through the app on the account whose record is \p record.
     static QStringList lovedSongs(const QString &record);
     static void recordLove(const QString &record, const QString &song, bool loved);
     // Whether the account has the app's love, not counting one an unlove is on its way to take back.

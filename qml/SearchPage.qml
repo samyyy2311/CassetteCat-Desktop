@@ -92,7 +92,6 @@ Item {
         function onChanged() { root.refreshCatalog() }
     }
 
-    // Deduplicated genres by normalized lowercase name
     // The twelve most common names in a catalog group, merging names that differ only in case and leaving out
     // the unknown placeholders. Lists from C++ arrive as sequence objects, which Array.isArray() does not accept.
     function topGroups(raw, unknownNames) {
@@ -118,7 +117,7 @@ Item {
     readonly property var popularGenres: topGroups(cachedGroups && cachedGroups.genres, ["unknown"])
     readonly property var topArtists: topGroups(cachedGroups && cachedGroups.artists, ["unknown", "unknown artist"])
 
-    // Deduplicated recent listens: unique track and unique artist per card, excluding current playing track
+    // Recent listens, one card per song and artist, leaving out the song playing now.
     readonly property var recentListens: {
         const history = root.appWindow.playbackHistory
         if (!history || !Array.isArray(history) || !history.length) return []
@@ -168,7 +167,6 @@ Item {
         anchors.topMargin: 16
         spacing: 14
 
-        // Hero Search Box
         Rectangle {
             id: pageSearchBox
             Layout.fillWidth: true
@@ -252,7 +250,6 @@ Item {
                     }
                 }
 
-                // Keyboard shortcut hint when idle
                 Rectangle {
                     visible: pageSearchInput.text.length === 0
                     Layout.preferredHeight: 22
@@ -273,7 +270,6 @@ Item {
                     }
                 }
 
-                // Clear button when active text exists
                 Rectangle {
                     visible: pageSearchInput.text.length > 0
                     Layout.preferredWidth: 24
@@ -303,7 +299,6 @@ Item {
             }
         }
 
-        // Format Filter Pills Bar
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 28
@@ -334,9 +329,6 @@ Item {
                 }
             }
 
-            // Stat tag when idle
-
-            // Match count when filtering
             Label {
                 // Title, artist and album matches only.
                 visible: root.filtering && (root.libraryModel.visibleTrackCount > 0 || root.lyricHits.length === 0)
@@ -346,7 +338,6 @@ Item {
                 font.pixelSize: 11
             }
 
-            // Reset button when filtering
             PressDepthIconButton {
                 visible: root.filtering
                 boxSize: 30
@@ -362,7 +353,6 @@ Item {
             }
         }
 
-        // Search Results List (visible during active query or filter)
         AppListView {
             id: searchResults
             activeFocusOnTab: true
@@ -538,7 +528,6 @@ Item {
             }
         }
 
-        // Idle Discovery View (visible when no search query or filter is active)
         AppFlickable {
             id: idleScrollView
             Layout.fillWidth: true
@@ -636,7 +625,6 @@ Item {
                     }
                 }
 
-                // Section 1: Recent Listens Shelf (deduplicated by artist)
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -669,7 +657,6 @@ Item {
                     }
                 }
 
-                // Section 2: Explore Genres Grid (deduplicated by normalized name)
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -704,7 +691,6 @@ Item {
                     }
                 }
 
-                // Section 3: Popular Artists Shelf (deduplicated by normalized name)
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -739,7 +725,6 @@ Item {
                     }
                 }
 
-                // Empty state if library has 0 songs
                 EmptyState {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 300

@@ -87,7 +87,6 @@ class AudioPipeline final : public QObject {
     QThread m_audioThread;
     // Lives on the audio thread, where the device is created, fed and destroyed.
     QObject m_audioContext;
-    // Created, used and destroyed on the audio thread only.
     QAudioSink *m_sink = nullptr;
     Feed *m_feed = nullptr;
 };

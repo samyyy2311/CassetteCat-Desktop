@@ -68,7 +68,6 @@ bool isPrivateOrLocalHost(const QString &host) {
     return isIpv4 ? isPrivateIpv4(ipv4) : isPrivateIpv6(address.toIPv6Address());
 }
 
-// The server records this as who saved a queue, so it names the computer too, telling two of them apart.
 QString subsonicClientName() {
     static const QString name = QSysInfo::machineHostName().isEmpty()
                                     ? QStringLiteral("CassetteCat Desktop")

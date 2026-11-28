@@ -426,11 +426,14 @@ ApplicationWindow {
             }
         }
         function onServerLyricsFetched(filePath, lyrics, provider) {
-            if (!player.currentTrack || player.currentTrack.filePath !== filePath) return
+            const track = player.currentTrack
+            if (!track || track.filePath !== filePath) return
+            // Lyrics picked while the server was asked are kept.
+            if (services.chosenLyrics(track.title || track.fileName || "", track.artist || "", track.album || "").text) return
             if (lyrics && lyrics.trim().length) {
                 applyLyrics(lyrics, provider)
             } else if (!offlineBlackout && svcLrclib) {
-                services.fetchLyrics(player.currentTrack.title || player.currentTrack.fileName || "", player.currentTrack.artist || "", player.currentTrack.album || "", player.currentTrack.durationSeconds || 0)
+                services.fetchLyrics(track.title || track.fileName || "", track.artist || "", track.album || "", track.durationSeconds || 0)
             }
         }
     }
@@ -575,7 +578,7 @@ ApplicationWindow {
         function onLyricsFetched(title, artist, lyrics, provider) {
             if (player.currentTrack) {
                 const curTitle = player.currentTrack.title || player.currentTrack.fileName || ""
-                if (curTitle.toLowerCase() === title.toLowerCase() || (player.currentTrack.artist && player.currentTrack.artist.toLowerCase() === artist.toLowerCase())) {
+                if (curTitle.toLowerCase() === title.toLowerCase() && (player.currentTrack.artist || "").toLowerCase() === artist.toLowerCase()) {
                     applyLyrics(lyrics, provider)
                 }
             }
@@ -2698,10 +2701,12 @@ ApplicationWindow {
     property var queueElsewhere: null
     // Each offer is made once: dismissing or taking it doesn't bring the same queue back.
     property var answeredServerQueues: ({})
+    // A queue restored at launch isn't saved until it's played, so it can't replace one another device left.
+    property bool playedSinceLaunch: false
 
     function saveServerQueue() {
         const current = player.currentTrack
-        if (!current || !String(current.filePath || "").startsWith("subsonic:")) return
+        if (!playedSinceLaunch || !current || !String(current.filePath || "").startsWith("subsonic:")) return
         const queue = activePlaybackQueue()
         const index = currentQueueIndex(queue)
         const paths = (index >= 0 ? queue.slice(index) : [current]).map(track => track.filePath)
@@ -3052,6 +3057,7 @@ ApplicationWindow {
         }
         function onIsPlayingChanged() {
             tray.setPlaying(player.isPlaying)
+            if (player.isPlaying) playedSinceLaunch = true
             saveServerQueue()
             if (player.isPlaying) {
                 // Music plays on one device at a time, so starting here stops the phone.

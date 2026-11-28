@@ -5,14 +5,10 @@ Column {
     property string title: ""
     property string subtitle: ""
     property var tracks: []
-    property real sideMargin: 32
 
     signal trackSelected(var track)
     signal shuffleSelected()
 
-    x: sideMargin
-    width: parent ? parent.width - sideMargin * 2 : 0
-    visible: tracks.length > 0
     spacing: 16
 
     HomeSectionHeader {

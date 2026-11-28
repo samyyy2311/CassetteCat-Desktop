@@ -105,7 +105,7 @@ class StreamingController final : public QObject {
     /// Returns the non-secret configuration for the current remote servers.
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
     /// A second address for the server, used when its own doesn't answer, such as away from home. Empty removes it.
-    Q_INVOKABLE void setAwayUrl(const QString &protocol, const QString &url);
+    Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
     /// The most a server stream may use, in kbps, on metered connections or on others; 0 is the original file.
     Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
     /// Keeps the queue on the Subsonic server, from the song playing on.

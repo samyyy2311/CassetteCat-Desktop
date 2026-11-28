@@ -297,7 +297,6 @@ Item {
                                 Column {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    visible: quickPicks.length > 0
                                     spacing: 16
 
                                     HomeSectionHeader {
@@ -337,7 +336,6 @@ Item {
                                 Column {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    visible: heavyRotation.length > 0
                                     spacing: 16
 
                                     HomeSectionHeader {
@@ -372,6 +370,8 @@ Item {
                                 id: recentlyPlayedSection
 
                                 HomeTrackShelf {
+                                    x: 32
+                                    width: homeScrollView.availableWidth - 64
                                     title: qsTr("Recently Played")
                                     subtitle: qsTr("Continue where you left off")
                                     tracks: recentlyPlayed
@@ -384,6 +384,8 @@ Item {
                                 id: recentlyAddedSection
 
                                 HomeTrackShelf {
+                                    x: 32
+                                    width: homeScrollView.availableWidth - 64
                                     title: qsTr("Recently Added")
                                     subtitle: qsTr("New to your library")
                                     tracks: recentlyAdded
@@ -396,6 +398,8 @@ Item {
                                 id: forgottenFavoritesSection
 
                                 HomeTrackShelf {
+                                    x: 32
+                                    width: homeScrollView.availableWidth - 64
                                     title: qsTr("Forgotten Favorites")
                                     subtitle: qsTr("Liked tracks waiting for another spin")
                                     tracks: forgottenFavs
@@ -410,7 +414,6 @@ Item {
                                 Column {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    visible: albumsRotation.length > 0
                                     spacing: 16
 
                                     HomeSectionHeader {
@@ -451,7 +454,6 @@ Item {
                                 Column {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    visible: artistsRotation.length > 0
                                     spacing: 16
 
                                     HomeSectionHeader {

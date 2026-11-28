@@ -4,6 +4,7 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QRandomGenerator>
+#include <QSysInfo>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -14,8 +15,6 @@ namespace {
 
 constexpr char kSubsonicVersion[] = "1.16.1";
 constexpr char kClientName[] = "CassetteCat";
-// Subsonic servers record this as who saved a queue, so it tells the desktop app from the phone.
-constexpr char kSubsonicClientName[] = "CassetteCat Desktop";
 constexpr char kJellyfinVersion[] = "2.0.0";
 
 QString formatTrackDuration(int totalSeconds) {
@@ -69,8 +68,12 @@ bool isPrivateOrLocalHost(const QString &host) {
     return isIpv4 ? isPrivateIpv4(ipv4) : isPrivateIpv6(address.toIPv6Address());
 }
 
+// The server records this as who saved a queue, so it names the computer too, telling two of them apart.
 QString subsonicClientName() {
-    return QString::fromLatin1(kSubsonicClientName);
+    static const QString name = QSysInfo::machineHostName().isEmpty()
+                                    ? QStringLiteral("CassetteCat Desktop")
+                                    : QStringLiteral("CassetteCat Desktop (%1)").arg(QSysInfo::machineHostName());
+    return name;
 }
 
 QString withoutTrailingSlashes(QString url) {
@@ -148,7 +151,7 @@ QUrl subsonicUrl(const QString &base, const QString &endpoint, const QString &us
     q.addQueryItem("t", token);
     q.addQueryItem("s", salt);
     q.addQueryItem("v", kSubsonicVersion);
-    q.addQueryItem("c", kSubsonicClientName);
+    q.addQueryItem("c", subsonicClientName());
     q.addQueryItem("f", "json");
     for (const auto &item : extra) {
         q.addQueryItem(item.first, item.second);

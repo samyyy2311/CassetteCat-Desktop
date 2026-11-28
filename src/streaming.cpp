@@ -73,6 +73,8 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     if (QNetworkInformation::loadDefaultBackend())
         connect(QNetworkInformation::instance(), &QNetworkInformation::reachabilityChanged, this,
                 &StreamingController::checkServerAddresses);
+    // A server that stops answering may still be reachable at its other address.
+    connect(this, &StreamingController::serverFailed, this, &StreamingController::checkServerAddresses);
     checkServerAddresses();
 }
 
@@ -147,15 +149,18 @@ void StreamingController::setStreamQuality(bool metered, int kbps) {
     settings.setValue(metered ? "stream/meteredQualityKbps" : "stream/qualityKbps", kbps);
 }
 
-void StreamingController::setAwayUrl(const QString &protocol, const QString &url) {
+bool StreamingController::setAwayUrl(const QString &protocol, const QString &url) {
+    const QString normalized = normalizeServerUrl(url, protocol == u"jellyfin" ? 8096 : 4533);
+    if (normalized.isEmpty() && !url.trimmed().isEmpty())
+        return false;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    const QString trimmed = withoutTrailingSlashes(url.trimmed());
-    if (trimmed.isEmpty())
+    if (normalized.isEmpty())
         settings.remove("stream/" + protocol + "AwayUrl");
     else
-        settings.setValue("stream/" + protocol + "AwayUrl", trimmed);
+        settings.setValue("stream/" + protocol + "AwayUrl", normalized);
     m_activeBase.remove(protocol);
     checkServerAddresses();
+    return true;
 }
 
 // A server with an away address, such as a domain name for when you're out, uses whichever address answers, a home
@@ -168,6 +173,7 @@ void StreamingController::checkServerAddresses() {
         const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
         const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
         if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
+            ++m_addressChecks[protocol];
             m_activeBase.remove(protocol);
             continue;
         }
@@ -180,16 +186,16 @@ void StreamingController::checkServerAddresses() {
 }
 
 void StreamingController::probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check) {
-    if (candidates.isEmpty() || check != m_addressChecks.value(protocol))
+    if (blackoutEnabled() || candidates.isEmpty() || check != m_addressChecks.value(protocol))
         return;
     const QString base = candidates.first();
-    // Any answer means the server is there; these need no sign-in, or turn down the missing one.
+    // Neither needs a sign-in. The body is checked because a home address on someone else's network can be a router.
     QNetworkRequest request(QUrl(base + (protocol == u"jellyfin" ? "/System/Info/Public" : "/rest/ping.view")));
     request.setTransferTimeout(4000);
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, protocol, candidates, check, base] {
         reply->deleteLater();
-        const bool answered = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).isValid();
+        const bool answered = reply->readAll().contains(protocol == u"jellyfin" ? "\"ServerName\"" : "subsonic-response");
         if (check != m_addressChecks.value(protocol))
             return;
         if (!answered) {
@@ -198,7 +204,7 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
         }
         if (m_activeBase.value(protocol) == base)
             return;
-        const bool switched = !m_activeBase.value(protocol).isEmpty();
+        const bool switched = withoutTrailingSlashes(serverBase(protocol)) != base;
         m_activeBase.insert(protocol, base);
         // Covers were linked to the other address, so the library is fetched again from this one.
         if (switched)
@@ -674,7 +680,7 @@ QString lyricLine(const QString &text, qint64 startMs, bool timed) {
         .arg(text);
 }
 
-// Timed lyrics when the server has them, else the first plain ones; the offset is how much later they should show.
+// Timed lyrics when the server has them, else the first plain ones. A positive offset shows them sooner.
 QString subsonicLyricsText(const QJsonObject &response) {
     const QJsonArray all = response.value("lyricsList").toObject().value("structuredLyrics").toArray();
     QJsonObject chosen;
@@ -692,7 +698,8 @@ QString subsonicLyricsText(const QJsonObject &response) {
         const QJsonObject line = value.toObject();
         const QString text = line.value("value").toString();
         if (!text.trimmed().isEmpty())
-            result += lyricLine(text, line.contains("start") ? line.value("start").toInteger() + offset : -1, timed);
+            result += lyricLine(text, line.contains("start") ? qMax<qint64>(0, line.value("start").toInteger() - offset) : -1,
+                                timed);
     }
     return result.trimmed();
 }
@@ -962,7 +969,7 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(subQuery.queryItemValue("t") == "0123456789abcdef0123456789abcdef", "subsonic-token");
     check(subQuery.queryItemValue("s") == "abcdef012345", "subsonic-salt");
     check(subQuery.queryItemValue("v") == "1.16.1", "subsonic-version");
-    check(subQuery.queryItemValue("c") == "CassetteCat Desktop", "subsonic-client");
+    check(subQuery.queryItemValue("c").startsWith("CassetteCat Desktop"), "subsonic-client");
     check(subQuery.queryItemValue("f") == "json", "subsonic-format");
     check(!subUrl.toString().contains("secret-password"), "subsonic-no-password-in-url");
     check(subsonicUrl("https://m.example.com", "stream.view", "u", "t", "s", {{"id", "42"}})
@@ -974,7 +981,7 @@ bool runSelfChecks(bool includeVaultProbe) {
         {"synced": false, "line": [{"value": "Plain"}]},
         {"synced": true, "offset": 500, "line": [{"start": 0, "value": "First"}, {"start": 61000, "value": "Second"}]}]}})")
                                            .object();
-    check(subsonicLyricsText(lyricsResponse) == "[00:00.50]First\n[01:01.50]Second", "subsonic-timed-lyrics-first");
+    check(subsonicLyricsText(lyricsResponse) == "[00:00.00]First\n[01:00.50]Second", "subsonic-timed-lyrics-first");
     check(subsonicLyricsText(QJsonObject{}).isEmpty(), "subsonic-no-lyrics");
 
     const QByteArray okBody = R"({"subsonic-response": {"status": "ok", "albumList2": {"album": [{"id": "a1"}]}}})";

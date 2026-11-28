@@ -95,9 +95,10 @@ void ServicesController::fetchLyrics(const QString &title, const QString &artist
             return;
         // Lyrics picked by hand while the lookup ran are kept, and stay on screen.
         const QString key = lyrics::key(title, artist, album);
-        if (!lyrics::save(key, text, "LRCLIB"))
+        if (lyrics::save(key, text, "LRCLIB"))
+            emit lyricsSaved(key, text);
+        else if (lyrics::load(key).chosen)
             return;
-        emit lyricsSaved(key, text);
         if (requestToken == m_lyricsRequestToken)
             emit lyricsFetched(title, artist, text, "LRCLIB");
     });

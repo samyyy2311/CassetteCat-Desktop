@@ -139,10 +139,17 @@ Item {
 
     // Plain HTTP beyond the home network sends the password as readable text, so it's confirmed first.
     function confirmUnencrypted(action) {
-        if (!streamingController.isUnencryptedPublicUrl(serverUrl.text)) return true
+        if (!streamingController.isUnencryptedPublicUrl(serverUrl.text) && !streamingController.isUnencryptedPublicUrl(serverAwayUrl.text))
+            return true
         unencryptedConfirm.pendingAction = action
         unencryptedConfirm.open()
         return false
+    }
+
+    function saveAwayUrl() {
+        const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
+        setError(saved ? "" : qsTr("Check the away address."))
+        return saved
     }
 
     function doConnect(confirmed) {
@@ -152,8 +159,7 @@ Item {
         const password = serverPassword.text
         if (!url || !username || !password) { setError(qsTr("Enter server URL, username, and password.")); return }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
-        setError("")
-        streamingController.setAwayUrl(protocol, serverAwayUrl.text.trim())
+        if (!saveAwayUrl()) return
         if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
         else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
     }
@@ -793,7 +799,9 @@ Item {
                         iconName: "key-round"
                         accessibleName: qsTr("Connect with Jellyfin Quick Connect")
                         onClicked: {
-                            const start = () => root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                            const start = () => {
+                                if (root.saveAwayUrl()) root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                            }
                             if (root.confirmUnencrypted(start)) start()
                         }
                     }

@@ -26,7 +26,6 @@ Popup {
     padding: 0
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    // Returns the field's value when every song agrees, otherwise empty so the input shows "Mixed".
     function shared(field) {
         const first = tracks[0][field]
         return tracks.every(item => String(item[field] || "") === String(first || "")) ? (first || "") : ""

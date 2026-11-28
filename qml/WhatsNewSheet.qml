@@ -40,7 +40,6 @@ AppDialog {
                 width: parent.width
                 spacing: 10
 
-                // Each part of the release, such as Lyrics or Fixes, under the small capitals used above page titles.
                 Repeater {
                     model: root.notes
 

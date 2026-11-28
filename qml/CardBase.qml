@@ -4,7 +4,6 @@ import QtQuick.Window
 Rectangle {
     id: root
     property string accessibleName: ""
-    // Only keyboard focus shows the hover state.
     readonly property bool highlighted: cardMouse.containsMouse || (activeFocus && !mouseFocused)
     property bool mouseFocused: false
 

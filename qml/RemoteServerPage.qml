@@ -450,7 +450,6 @@ Item {
                 duration: UiConstants.durationFast
             }
 
-            // Counts what the visible view shows after search and format filters.
             readonly property int visibleCount: trackList.visible ? trackList.count : trackGrid.count
 
             property var sortedTracks: {

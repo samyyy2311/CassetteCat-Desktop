@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 
-// A centred card over a dimmed window, shared by the app's dialogs.
 Popup {
     property int maxWidth: 440
 

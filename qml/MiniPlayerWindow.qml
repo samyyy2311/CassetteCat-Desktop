@@ -133,7 +133,6 @@ Window {
         return "-" + formatTime(dur - pos)
     }
 
-
     Rectangle {
         id: cardShadow
         anchors.fill: card
@@ -169,7 +168,6 @@ Window {
         clip: true
         z: 1
 
-        // Masked so nothing shows past the rounded corners.
         layer.enabled: true
         layer.smooth: true
         layer.effect: MultiEffect {
@@ -475,7 +473,6 @@ Window {
         }
     }
 
-    // Drawn over everything in the card, so nothing covers the border.
     Rectangle {
         id: cardBorderStroke
         anchors.fill: card

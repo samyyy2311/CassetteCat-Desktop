@@ -105,7 +105,6 @@ void ServicesController::fetchLyrics(const QString &title, const QString &artist
 }
 
 namespace {
-// Timed lyrics when there are any, plain ones otherwise.
 QString lyricsOf(const QJsonObject &result) {
     const QString synced = result.value("syncedLyrics").toString().trimmed();
     return synced.isEmpty() ? result.value("plainLyrics").toString().trimmed() : synced;
@@ -225,7 +224,6 @@ void ServicesController::fetchNextLibraryLyrics() {
     lookUpLyrics(song, [this, song](LyricsLookup result, const QString &text) {
         const QString key = lyrics::keyFor(song);
         if (result == LyricsLookup::Failed) {
-            // Transient failure: retry in a minute, skip the song after three.
             if (++m_libraryLyricsFailures < 3) {
                 QTimer::singleShot(60'000, this, &ServicesController::fetchNextLibraryLyrics);
                 return;
@@ -242,7 +240,6 @@ void ServicesController::fetchNextLibraryLyrics() {
         // The queue may have been rebuilt meanwhile.
         m_libraryLyricsQueue.removeOne(song);
         emit libraryLyricsChanged();
-        // Throttle: one request at a time, with a short gap.
         QTimer::singleShot(300, this, &ServicesController::fetchNextLibraryLyrics);
     });
 }

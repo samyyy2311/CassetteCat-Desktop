@@ -83,29 +83,22 @@ class StreamingController final : public QObject {
                                      bool trustCert = false);
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
     Q_INVOKABLE void cancelJellyfinQuickConnect();
-    /// Whether signing in to \p serverUrl would send the password unencrypted beyond the home network.
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
-    /// The song's lyrics from your Jellyfin or Subsonic server, answered with serverLyricsFetched.
     Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
 
     // Carries the server's credentials, so it's never exposed to QML.
     QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
     static bool isRemotePath(const QString &filePath);
 
-    // The saved server settings, without any secrets, to fill in the connect form.
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
-    /// A second address for the server, used when its own doesn't answer, such as away from home. Empty removes it.
     Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
-    /// The most a server stream may use, in kbps, on metered connections or on others; 0 is the original file.
     Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
-    /// Keeps the queue on the Subsonic server, from the song playing on.
     Q_INVOKABLE void saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs);
-    /// Asks for a queue another player left on the server, answered with serverQueueFound.
     Q_INVOKABLE void checkServerQueue();
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
@@ -126,9 +119,7 @@ class StreamingController final : public QObject {
   private:
     /// The address requests for the server go to: its away address when only that answers.
     QString serverBase(const QString &protocol) const;
-    /// A signed request to the saved Subsonic server; empty when there's no address or saved password.
     QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
-    /// A request to Jellyfin naming this app and device, signed in with \p token when there is one.
     QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
     int streamLimitKbps() const;
     void checkServerAddresses();
@@ -162,7 +153,6 @@ class StreamingController final : public QObject {
     void fetchSubsonicAlbumIds(const QString &base, const QString &user, const QString &token, const QString &salt,
                                int offset, std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
-    /// Fetches the next available Subsonic album into a shared result list.
     void fetchSubsonicAlbum(const QString &base, const QString &user, const QString &token, const QString &salt,
                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,

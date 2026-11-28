@@ -3,8 +3,6 @@ import QtQuick.Controls
 import QtQuick.Effects
 import "LyricsText.js" as LyricsText
 
-// The lines of a song's lyrics, shared by Now Playing and the mini player. It keeps the line being sung in view,
-// fills its words as they're sung, and softens the lines around it.
 AppListView {
     id: root
     required property var items
@@ -24,9 +22,7 @@ AppListView {
     property real anchorRatio: 0.36
     signal lineClicked(var item)
 
-    // After the user scrolls, the list stays where they left it for a while, with nothing blurred.
     property bool browsing: false
-    // How far the last line change moved the list, so the lines below can follow a moment later.
     property real followShift: 0
     property int followTick: 0
     property double followAt: 0
@@ -55,7 +51,6 @@ AppListView {
             followTick++
     }
 
-    // Lines fade out toward the top and bottom edges instead of being cut off.
     readonly property Item edgeFade: Rectangle {
         parent: root
         width: root.width
@@ -135,7 +130,6 @@ AppListView {
         height: isGap ? (gapActive ? Math.round(root.fontSize * 2.2) : 0) : lineText.contentHeight + Math.round(root.fontSize * 0.9)
         transform: Translate { id: trail }
 
-        // A line reached with Tab seeks there, or is stamped during Tap to Sync, as a click would.
         activeFocusOnTab: !isGap
         Accessible.role: Accessible.Button
         Accessible.name: isGap ? "" : modelData.text
@@ -160,7 +154,6 @@ AppListView {
             NumberAnimation { duration: UiConstants.durationOverlay; easing.type: UiConstants.easingStd }
         }
 
-        // Lines further down start moving a little later, so the list settles like a wave.
         function followCurrent() {
             trailAnimation.stop()
             trail.y = root.followShift
@@ -189,8 +182,6 @@ AppListView {
             y: Math.round((entry.height - height) / 2)
             transformOrigin: root.centered ? Item.Center : Item.Left
             scale: entry.current ? 1.0 : 0.97
-            // Lines already sung disappear, and the ones to come fade the further away they are. Hovering or
-            // scrolling brings them all back.
             opacity: {
                 if (entry.current) return 1.0
                 if (lineMouse.containsMouse) return 0.8
@@ -220,7 +211,6 @@ AppListView {
                 wrapMode: TextEdit.Wrap
                 horizontalAlignment: root.centered ? TextEdit.AlignHCenter : TextEdit.AlignLeft
                 text: entry.isGap ? "" : entry.modelData.text
-                // The line being sung starts faint and fills in; the others are faded as a whole.
                 color: entry.current && entry.synced ? Qt.rgba(1, 1, 1, 0.4) : (entry.current ? root.activeColor : "#FFFFFF")
                 font.family: root.fontFamily
                 font.pixelSize: root.fontSize
@@ -237,7 +227,6 @@ AppListView {
                 }
             }
 
-            // The words sung so far, lit one by one.
             TextEdit {
                 visible: entry.words.length > 0
                 width: lineText.width
@@ -259,7 +248,6 @@ AppListView {
                 }
             }
 
-            // Each word fades in over the time it's sung.
             Item {
                 id: fillMask
                 width: lineText.width
@@ -293,7 +281,6 @@ AppListView {
             }
         }
 
-        // A pause between lines: the dots light up one by one as it passes.
         Row {
             readonly property real progress: entry.isGap
                 ? (root.positionMs - entry.modelData.startMs) / Math.max(1, entry.modelData.endMs - entry.modelData.startMs) : 0

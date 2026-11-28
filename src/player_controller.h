@@ -16,7 +16,6 @@ class StreamingController;
 class PlayerController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap currentTrack READ currentTrack NOTIFY currentTrackChanged)
-    /// The current local file's format (see readAudioFormat); empty for streams.
     Q_PROPERTY(QVariantMap audioFormat READ audioFormat NOTIFY currentTrackChanged)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
@@ -56,7 +55,6 @@ class PlayerController final : public QObject {
     qint64 duration() const;
     QString formattedPosition() const;
     QString formattedDuration() const;
-    /// Returns the user-selected base volume before ReplayGain adjustment.
     float volume() const;
     QVariantList audioOutputs() const;
     QString audioDeviceId() const;
@@ -70,7 +68,6 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void setCurrentLyrics(const QString &lyrics);
     Q_INVOKABLE void setShuffleEnabled(bool enabled);
     Q_INVOKABLE void toggleShuffle();
-    /// Sets the base player volume while respecting the configured ceiling.
     Q_INVOKABLE void setVolume(float vol);
     Q_INVOKABLE void setReplayGainMode(const QString &mode);
     /// Applies and saves equalizer \p settings; missing or out-of-range values fall back to flat.
@@ -107,7 +104,6 @@ class PlayerController final : public QObject {
     void replayGainModeChanged();
     void equalizerChanged();
     void trackEnded();
-    /// The playing track is close enough to its end for the next one to fade in over it.
     void crossfadeReady();
 
   private:
@@ -118,15 +114,12 @@ class PlayerController final : public QObject {
     // Local files resolve to file URLs; remote tracks resolve to an
     // authenticated stream URL built in C++ so secrets never reach QML.
     QUrl resolveMediaSource(const QVariantMap &track) const;
-    /// Loads \p track into the media player without starting playback.
     bool loadTrack(const QVariantMap &track);
     void openDeferredSource();
     void setAudioLevel(qreal level);
     void setPlaying(bool playing);
-    /// Applies ReplayGain and the configured ceiling to the audio output.
     void applyEffectiveVolume();
     void applyAudioDevice();
-    /// The base volume with ReplayGain and the configured ceiling applied.
     float effectiveVolume() const;
     /// Wires \p player's signals; only the current player's signals are acted on.
     void connectPlayer(QMediaPlayer *player);
@@ -136,10 +129,8 @@ class PlayerController final : public QObject {
     void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
     void onPlayerError(const QString &message);
     void onPlayerPosition(qint64 pos);
-    /// Ends a crossfade now: the outgoing track stops and the incoming one plays at full volume.
     void finishCrossfade();
 
-    // Both players decode into this; it mixes, equalizes and plays them on the chosen device.
     AudioPipeline *m_pipeline = nullptr;
     QMediaDevices *m_mediaDevices = nullptr;
     // Empty follows the system default.
@@ -157,7 +148,6 @@ class PlayerController final : public QObject {
     qint64 m_position = 0;
     qint64 m_duration = 0;
     qint64 m_pendingRestorePositionMs = 0;
-    // Media for the loaded track that has not been handed to the backend yet.
     QUrl m_deferredSource;
     QString m_error;
     bool m_pauseExpected = false;
@@ -166,7 +156,6 @@ class PlayerController final : public QObject {
     QString m_replayGainMode = QStringLiteral("off");
     float m_currentReplayGainDb = 0.0f;
     float m_baseVolume = 1.0f;
-    // Crossfade plays the outgoing track on a second player while the next one fades in on the first.
     QMediaPlayer *m_fadingPlayer = nullptr;
     QTimer *m_fadeTimer = nullptr;
     QElapsedTimer m_fadeClock;

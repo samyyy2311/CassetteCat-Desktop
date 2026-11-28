@@ -75,7 +75,6 @@ Item {
             border.width: 1
             border.color: "#35FFFFFF"
             z: 20
-            // Hidden with the playback controls until the pointer is over the cover.
             opacity: root.artHoverActive ? 1.0 : 0.0
             visible: opacity > 0.001
 

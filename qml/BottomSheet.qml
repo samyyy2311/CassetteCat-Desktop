@@ -66,7 +66,6 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            // A click inside the sheet doesn't close it.
         }
 
         ColumnLayout {

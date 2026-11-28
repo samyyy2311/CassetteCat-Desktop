@@ -36,7 +36,6 @@ static const GUID CLSID_TaskbarListLocal = {
 static const GUID IID_ITaskbarList3Local = {
     0xea1afb91, 0x9e28, 0x4b86, {0x90, 0xe9, 0x9e, 0x9f, 0x8a, 0x5e, 0xef, 0xaf}};
 
-// WinRT interface ids, as Windows 10 and 11 define them.
 static const GUID IID_ISystemMediaTransportControlsInterop = {
     0xddb0472d, 0xc911, 0x4a1f, {0x86, 0xd9, 0xdc, 0x3d, 0x71, 0xa9, 0x5f, 0x5a}};
 
@@ -92,7 +91,6 @@ enum SystemMediaTransportControlsButton {
     SystemMediaTransportControlsButton_ChannelDown = 9
 };
 
-// A taskbar button's tooltip, translated, as the wide string Windows takes.
 std::wstring thumbnailTip(const char *text) {
     return QCoreApplication::translate("SmtcController", text).toStdWString();
 }
@@ -217,7 +215,6 @@ struct ISystemMediaTransportControls2 : public IInspectable {
     virtual HRESULT STDMETHODCALLTYPE remove_AutoRepeatModeChangeRequested(EventRegistrationToken token) = 0;
 };
 
-// Function pointer types for combase.dll
 typedef HRESULT(WINAPI *RoInitializeFunc)(int);
 typedef HRESULT(WINAPI *RoGetActivationFactoryFunc)(HSTRING, REFIID, void **);
 typedef HRESULT(WINAPI *RoActivateInstanceFunc)(HSTRING, IInspectable **);
@@ -234,7 +231,6 @@ struct ITypedEventHandler_PlaybackPosition : public IUnknown {
                                              IPlaybackPositionChangeRequestedEventArgs *args) = 0;
 };
 
-// Reference counting and interface lookup for the event handlers below.
 template <typename Interface, const GUID &InterfaceId> class ComHandler : public Interface {
   public:
     virtual ~ComHandler() = default;

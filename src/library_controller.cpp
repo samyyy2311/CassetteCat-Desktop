@@ -191,7 +191,6 @@ QVariantMap totalsFromLog(const QByteArray &log) {
         if (entryPlays == 0 || entry.value("title").toString().isEmpty())
             continue;
         songs.insert(LibraryController::matchKey(entry.toVariantMap()));
-        // A phone listen of a song this computer doesn't have counts without a file to list it under.
         const QString path = entry.value("path").toString();
         if (!path.isEmpty())
             playsByPath.insert(path, playsByPath.value(path).toInt() + entryPlays);
@@ -199,8 +198,6 @@ QVariantMap totalsFromLog(const QByteArray &log) {
     return {{"plays", plays}, {"listenedMs", listenedMs}, {"songCount", songs.size()}, {"playsByPath", playsByPath}};
 }
 
-// Plays and listening time per song, artist, album or genre, in the order each first appeared, so equal ranks keep
-// that order.
 class Tallies {
   public:
     void add(const QString &key, const QVariantMap &item, qint64 ms, int plays) {
@@ -213,7 +210,6 @@ class Tallies {
         tally.listenedMs += ms;
     }
 
-    // Only what was played counts as a song, artist, album or genre; skips add listening time.
     qsizetype playedCount() const {
         return std::count_if(m_tallies.cbegin(), m_tallies.cend(), [](const Tally &tally) { return tally.plays > 0; });
     }
@@ -301,7 +297,6 @@ QVariantMap recapFromLog(const QByteArray &log, int year, int month) {
         listenedMs += ms;
         if (!entry.contains("plays"))
             firstListen = firstListen == 0 ? at : qMin(firstListen, at);
-        // An untitled total covers songs the phone no longer has; like the phone, it counts but isn't listed.
         if (!track.value("title").toString().isEmpty())
             tallies.add(track, ms, entryPlays);
     }
@@ -337,7 +332,6 @@ QString foldedForSearch(const QString &text) {
     return folded.trimmed();
 }
 
-// Lyric lines without LRC timestamps or tags, duplicates removed.
 QStringList sungLines(const QString &text) {
     static const QRegularExpression tags(QStringLiteral(R"(\[[^\]]*\]|<[^>]*>)"));
     QStringList lines;
@@ -355,7 +349,6 @@ LibraryController::LibraryController(QObject *parent)
     : QAbstractListModel(parent), m_folderWatcher(this), m_watchDebounce(this), m_scanProcess(this) {
     m_watchDebounce.setSingleShot(true);
     m_watchDebounce.setInterval(750);
-    // m_lyrics holds rows of m_tracks, and the groups are built from them.
     connect(this, &LibraryController::tracksChanged, this, [this] {
         m_catalogGroups.clear();
         m_lyricsRead = false;
@@ -725,7 +718,6 @@ bool LibraryController::checkTagEdits() {
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");
 
-    // A cover saved into the file leaves its tags alone.
     const QString coverPath = tagDir.filePath("cover.png");
     QImage(4, 4, QImage::Format_RGB32).save(coverPath);
     check.expect(!tagged.hasEmbeddedArtwork(wavPath), "sees a file without a cover");
@@ -734,7 +726,6 @@ bool LibraryController::checkTagEdits() {
     check.expect(readTrackInfo(wavPath).title == "Keep", "keeps the tags when saving a cover");
     check.expect(tagged.hasEmbeddedArtwork(wavPath), "sees the saved cover");
 
-    // Opened files play as the library's copy when it has one; files that aren't audio are skipped.
     const QString outsidePath = tagDir.filePath("outside.wav");
     QFile::copy(wavPath, outsidePath);
     tagged.m_tracks = {QVariantMap{{"filePath", wavPath}, {"title", "From library"}}};
@@ -907,7 +898,6 @@ QVariantList LibraryController::tracksForPaths(const QVariantList &paths) const 
 
 QVariantList LibraryController::openPaths(const QStringList &paths) {
     QVariantList tracks;
-    // Files keep their place in tracks and are filled in after one lookup for all of them.
     QList<qsizetype> fileSlots;
     QVariantList files;
     const QMimeDatabase mimeTypes;
@@ -1098,7 +1088,6 @@ QSet<QString> likedKeys(const QVariantMap &favorites) {
     return keys;
 }
 
-// The library's copy of each song in the play history, newest first, each song once.
 QList<QVariantMap> recentlyPlayedFrom(const QVariantList &history, const QHash<QString, QVariantMap> &tracksByPath) {
     QList<QVariantMap> recent;
     QSet<QString> identities;
@@ -1125,7 +1114,6 @@ QVariantMap LibraryController::homeRecommendations(const QVariantMap &playCounts
     const auto path = [](const QVariantMap &track) { return track.value("filePath").toString(); };
     QList<QVariantMap> tracks;
     QHash<QString, QVariantMap> tracksByIdentity;
-    // Every available file maps to the one track shown for its identity, keyed like saved history paths.
     QHash<QString, QVariantMap> tracksByPath;
     for (const QVariant &value : m_tracks) {
         const QVariantMap track = value.toMap();
@@ -1385,7 +1373,6 @@ void addToGroup(QHash<QString, QVariantMap> &groups, const QString &key, const Q
     groups.insert(key, group);
 }
 
-// Counted the way the search page's format filter matches them.
 struct FormatCounts {
     int all = 0, lossless = 0, mp3 = 0, aac = 0;
 
@@ -1513,7 +1500,6 @@ QVariantList LibraryController::lyricMatches(const QString &query) {
         return {};
     }
 
-    // Prefix match per word; the words in order score higher.
     const QString phrase = ' ' + folded;
     QStringList words = folded.split(' ');
     for (QString &word : words)
@@ -1588,7 +1574,6 @@ void LibraryController::loadLyrics() {
             if (!self)
                 return;
             self->m_lyricsLoading = false;
-            // The library changed or the index was freed meanwhile; start again if it's still wanted.
             if (revision != self->m_lyricsRevision) {
                 if (self->m_lyricsWanted)
                     self->loadLyrics();
@@ -1628,11 +1613,9 @@ void LibraryController::addLyrics(const QString &key, const QString &text) {
     bool added = false;
     for (int row = 0; row < m_tracks.size(); ++row) {
         const QVariantMap track = m_tracks[row].toMap();
-        // Embedded lyrics win over saved ones, as in readLyrics.
         if (!isAvailable(track) || !track.value("lyrics").toString().trimmed().isEmpty() ||
             lyrics::keyFor(track) != key)
             continue;
-        // Kept in row order, which orders equally good matches.
         qsizetype at = 0;
         while (at < m_lyrics.size() && m_lyrics[at].row < row)
             ++at;
@@ -1737,7 +1720,6 @@ int compareField(const QVariantMap &a, const QVariantMap &b, const char *field) 
     return compareSortKeys(a.value(field).toString(), b.value(field).toString());
 }
 
-// Album order follows track numbers where both songs have one, and titles otherwise.
 int compareByAlbum(const QVariantMap &a, const QVariantMap &b) {
     if (const int album = compareField(a, b, "album"); album != 0)
         return album;

@@ -56,7 +56,6 @@ Item {
         return tags.slice(0, 2).map(tag => tag.charAt(0).toUpperCase() + tag.slice(1)).join(" \u2022 ")
     }
 
-    // Bitrate is only worth showing when it stands out from the usual 128 kbps.
     function stationSubtitle(station) {
         const kbps = station.bitrate || 0
         const notable = kbps >= 256 || (kbps > 0 && kbps <= 64)
@@ -677,4 +676,3 @@ Item {
         }
     }
 }
-

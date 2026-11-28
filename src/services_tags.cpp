@@ -28,7 +28,6 @@ QString creditedArtist(const QJsonArray &credits) {
     return artist;
 }
 
-// Spelling that differs only in case, quote style or spacing reads the same.
 QString comparableText(QString value) {
     value = value.toLower().simplified();
     value.replace(QChar(0x2018), '\'')
@@ -45,7 +44,6 @@ bool isStudioAlbum(const QJsonObject &release) {
            group[QStringLiteral("secondary-types")].toArray().isEmpty();
 }
 
-// Releases without a date sort last.
 QString sortableDate(const QJsonObject &release) {
     const QString date = release[QStringLiteral("date")].toString();
     return date.isEmpty() ? QStringLiteral("9999") : date;

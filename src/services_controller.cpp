@@ -138,11 +138,9 @@ bool ServicesController::selfCheck() {
                  "keeps the album a file already names");
     check.expect(musicBrainzTagsFrom(search, {{"durationSeconds", 150}}).isEmpty(),
                  "skips recordings of another length");
-    // A file already naming the album still gets the original's year, not a reissue's.
     check.expect(musicBrainzTagsFrom(search, {{"durationSeconds", 200}, {"album", "first album"}}).value("year") ==
                      1999,
                  "takes the original's year");
-    // With only a compilation to go on, the album is left alone.
     check.expect(musicBrainzTagsFrom(search, {{"durationSeconds", 240}}) ==
                      QVariantMap{{"title", "Song (Live)"}, {"artist", "Band"}},
                  "leaves the album alone without an original");
@@ -195,7 +193,6 @@ QUrlQuery radioQuery(const QString &searchQuery, const QString &country, const Q
     return q;
 }
 
-// Stations without a working stream address are left out.
 QVariantList radioStationsFrom(const QJsonArray &results) {
     QVariantList stations;
     for (const auto &value : results) {
@@ -300,8 +297,6 @@ QVariantList ServicesController::releaseNotes(const QString &version) const {
     return releaseNotesFrom(QString::fromUtf8(changelog.readAll()), version);
 }
 
-// Each part of the version's notes, such as Lyrics or Fixes, as {title, notes}. Notes before any "### " heading go in
-// an untitled part, and parts with no notes are left out.
 QVariantList ServicesController::releaseNotesFrom(const QString &changelog, const QString &version) {
     QList<std::pair<QString, QStringList>> parts;
     bool inSection = false;

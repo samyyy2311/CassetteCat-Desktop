@@ -73,7 +73,6 @@ Item {
                                 }
                             }
 
-                            // Where another device left off, with a button to carry on from there.
                             Rectangle {
                                 x: 32
                                 width: homeScrollView.availableWidth - 64
@@ -261,7 +260,6 @@ Item {
                                 }
                             }
 
-                            // Home's sections in the order chosen in Settings > Look & Feel, leaving out the ones switched off.
                             Repeater {
                                 model: root.appWindow.homeSections.filter(section => section.shown)
 

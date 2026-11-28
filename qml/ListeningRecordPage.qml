@@ -11,7 +11,6 @@ Item {
     required property var appWindow
     property alias searchBox: recordSearchBar
     property var tracks: []
-    // All-time totals from the listening log, which holds this computer's listens and the phone's.
     property var listenTotals: library.listeningTotals()
     property var playbackHistory: []
 
@@ -35,7 +34,6 @@ Item {
         return result
     }
 
-    // Listens synced from the phone show up at once.
     Connections {
         target: library
         function onListensChanged() {
@@ -223,7 +221,6 @@ Item {
         return qsTr("%1m").arg(Math.max(1, mins))
     }
 
-
     component StatCard : Item {
         property string label: ""
         property string value: ""
@@ -281,7 +278,6 @@ Item {
         id: rankedRow
         property var rowItem: null
         property int rankNumber: 1
-        // Replaces the all-time play count, for rankings over a shorter period.
         property string countText: ""
 
         readonly property var trackData: rowItem && rowItem.track ? rowItem.track : ({})
@@ -344,7 +340,6 @@ Item {
         }
     }
 
-
     EmptyState {
         anchors.centerIn: parent
         visible: !root.hasData
@@ -354,7 +349,6 @@ Item {
         actionLabel: qsTr("Explore Library")
         onActionClicked: root.appWindow.page = "library"
     }
-
 
     ColumnLayout {
         anchors.fill: parent

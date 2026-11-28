@@ -20,7 +20,6 @@ Item {
     readonly property string query: appWindow.searchQuery.trim().toLowerCase()
     readonly property var formatCounts: (cachedGroups && cachedGroups.formats) || ({})
 
-    // The last few searches that led somewhere, newest first.
     property var recentSearches: JSON.parse(appSettings.value("search/recent", "[]"))
 
     function rememberSearch() {
@@ -67,7 +66,6 @@ Item {
     }
     readonly property var matchingArtists: matches(searchableArtists)
     readonly property var matchingAlbums: matches(searchableAlbums)
-    // Lyric matches aren't format-filtered.
     readonly property var lyricHits: {
         libraryModel.lyricsRevision
         return appWindow.activeFormatFilter === "ALL" ? libraryModel.lyricMatches(appWindow.searchQuery) : []
@@ -117,7 +115,6 @@ Item {
     readonly property var popularGenres: topGroups(cachedGroups && cachedGroups.genres, ["unknown"])
     readonly property var topArtists: topGroups(cachedGroups && cachedGroups.artists, ["unknown", "unknown artist"])
 
-    // Recent listens, one card per song and artist, leaving out the song playing now.
     readonly property var recentListens: {
         const history = root.appWindow.playbackHistory
         if (!history || !Array.isArray(history) || !history.length) return []
@@ -330,7 +327,6 @@ Item {
             }
 
             Label {
-                // Title, artist and album matches only.
                 visible: root.filtering && (root.libraryModel.visibleTrackCount > 0 || root.lyricHits.length === 0)
                 text: qsTr("%n track(s) found", "", root.libraryModel.visibleTrackCount)
                 color: silverDim

@@ -126,7 +126,6 @@ Column {
 
                         AppListView {
                             id: releaseList
-                            // Sized so a row shows whole cards only.
                             readonly property int visibleCards: Math.max(2, Math.floor((width + spacing) / (180 + spacing)))
                             readonly property real cardWidth: Math.floor((width - (visibleCards - 1) * spacing) / visibleCards)
                             activeFocusOnTab: true

@@ -66,7 +66,6 @@ Rectangle {
                 radius: height / 2
                 color: "transparent"
 
-                // The chosen option has the button face; the others sit flat in the strip.
                 ButtonFace {
                     anchors.fill: parent
                     visible: segItem.isSelected

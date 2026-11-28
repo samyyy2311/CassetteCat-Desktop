@@ -7,7 +7,6 @@ ButtonBase {
     property int iconSize: 18
     property color tint: textPrimary
     property color hoverTint: "#FFFFFF"
-    // The website's button face; buttons over artwork or inside a group turn it off and use a flat colour.
     property bool face: true
     property color backgroundColor: "transparent"
     property color hoverBackgroundColor: backgroundColor

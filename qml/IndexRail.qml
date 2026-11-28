@@ -1,17 +1,12 @@
 import QtQuick
 
-// The letters down the side of a list sorted by name, as on the phone: clicking or dragging along them jumps the list
-// to the first entry filed under that letter.
 Item {
     id: root
-    // The first index filed under each letter, as LibraryController.letterRows gives them.
     property var rows: ({})
-    // The first index showing in the list, which lights up the letter it's filed under.
     property int position: -1
     signal jump(int index)
 
     readonly property var letters: ["#"].concat("ABCDEFGHIJKLMNOPQRSTUVWXYZ".split(""))
-    // The letter whose first entry is the nearest one at or above the position, in either sort direction.
     readonly property string currentLetter: {
         let current = ""
         let best = -1
@@ -26,7 +21,6 @@ Item {
     }
     readonly property var filledLetters: letters.filter(letter => rows[letter] !== undefined)
 
-    // Up and Down step through the letters that have entries, in list order, and jump straight there.
     function step(by) {
         const ordered = filledLetters.slice().sort((a, b) => rows[a] - rows[b])
         const at = ordered.indexOf(currentLetter)
@@ -46,7 +40,6 @@ Item {
 
     function select(y) {
         const index = Math.max(0, Math.min(letters.length - 1, Math.floor(y / height * letters.length)))
-        // A letter with nothing under it goes to the next one that has something.
         for (let i = index; i < letters.length; ++i) {
             if (rows[letters[i]] !== undefined) {
                 jump(rows[letters[i]])

@@ -17,7 +17,6 @@
 #include <algorithm>
 
 namespace {
-// The details read last time, by file path, so files that haven't changed aren't read again.
 QHash<QString, TrackInfo> cachedTracks() {
     QFile cacheFile(libraryCacheFilePath());
     if (!cacheFile.open(QIODevice::ReadOnly))
@@ -36,7 +35,6 @@ QHash<QString, TrackInfo> cachedTracks() {
     return tracks;
 }
 
-// A cover image in the folder, saved as a thumbnail when it can be, or linked as it is.
 QString folderCover(const QString &folderPath) {
     const QDir trackFolder(folderPath);
     const QStringList covers = {"cover.jpg",  "cover.jpeg", "cover.png", "folder.jpg",

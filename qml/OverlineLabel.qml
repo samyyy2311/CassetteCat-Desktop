@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 
-// The small spaced capitals above a page or card title.
 Label {
     color: accentText
     font.family: monoFont

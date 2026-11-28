@@ -14,7 +14,6 @@ class PortalShortcuts final : public QObject {
     explicit PortalShortcuts(QObject *parent = nullptr);
 
     static bool available();
-    // Asks for these shortcuts, as (action, (description, preferred trigger)), replacing any bound before.
     void bind(const QList<QPair<QString, QPair<QString, QString>>> &shortcuts);
     void close();
 
@@ -40,7 +39,6 @@ class PortalShortcuts final : public QObject {
     void watch(const QDBusPendingCall &call);
 
     QDBusObjectPath m_session;
-    // The request whose Response is awaited, and the slot it goes to; empty when none is.
     QString m_request;
     const char *m_requestSlot = nullptr;
     QList<QPair<QString, QPair<QString, QString>>> m_pending;

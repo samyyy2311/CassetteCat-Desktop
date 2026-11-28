@@ -1,6 +1,5 @@
 import QtQuick
 
-// The panel every dropdown and menu shares.
 Rectangle {
     radius: 14
     gradient: Gradient {

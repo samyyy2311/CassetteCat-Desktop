@@ -39,9 +39,7 @@ constexpr quint16 kPreferredPort = 47800;
 // The phone broadcasts this on UDP kPreferredPort; the reply names this computer and its HTTP port.
 constexpr char kDiscoveryProbe[] = "CASSETTECAT_DISCOVER";
 constexpr qsizetype kMaxHeaderBytes = 8 * 1024;
-// Large enough for a hand-off carrying the phone's queue.
 constexpr qsizetype kMaxBodyBytes = 64 * 1024;
-// A phone backup carries playlist covers as well as settings and listening stats.
 constexpr qsizetype kMaxBackupBytes = 16 * 1024 * 1024;
 constexpr int kMaxFailedAttempts = 10;
 constexpr qint64 kLockoutMs = 60 * 1000;
@@ -124,7 +122,6 @@ QString localIpv4() {
     return fallback;
 }
 
-// Identifies a track's cover for the phone without sending it the file path; changes when the cover does.
 QString artworkKey(const QVariantMap &track) {
     // A local song's cover is read from its file, while its artworkUrl is filled in only once it plays, so the
     // path alone keeps the key the same in the queue and when the song comes up.
@@ -287,7 +284,6 @@ void RemoteControlServer::disconnectPhone() {
     emit phonePlaybackChanged();
 }
 
-// Only the phone that was disconnected hears it; any other paired phone carries on.
 bool RemoteControlServer::disconnectRequestedFor(const QByteArray &deviceName) const {
     return !m_disconnectPhoneUntil.hasExpired() && !deviceName.isEmpty() &&
            QString::fromUtf8(deviceName) == m_disconnectPhoneName;
@@ -404,7 +400,6 @@ struct RequestHead {
     QByteArray deviceName;
     QByteArray range;
     qsizetype contentLength = 0;
-    // A request line with both a method and a target.
     bool complete = false;
 };
 
@@ -429,7 +424,6 @@ RequestHead parseRequestHead(const QByteArray &header) {
     return head;
 }
 
-// Synced data from the phone can be far larger than a command.
 qsizetype maxBodyBytes(const QByteArray &target) {
     static const QList<QByteArray> syncTargets{"/api/backup", "/api/likes", "/api/playlists", "/api/listens"};
     return syncTargets.contains(target) ? kMaxBackupBytes : kMaxBodyBytes;
@@ -645,7 +639,6 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
     const bool allowed = m_pairingAnswer == PairingAnswer::Allowed;
     const QString phoneCode = allowed ? randomCode() : QString();
     if (allowed) {
-        // A phone allowed again replaces its old entry, so it is listed once.
         QVariantList phones = m_pairedPhones;
         phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("name") == m_pairingRequestName; });
         setPairedPhones(phones + QVariantList{QVariantMap{{"name", m_pairingRequestName}, {"code", phoneCode}}});
@@ -878,7 +871,6 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
         // The phone sends a song's cover once, so later check-ins about the same song keep it.
         const QByteArray cover = QByteArray::fromBase64(request.value("artwork").toString().toLatin1());
         const bool sameSong = m_phonePlayback.value("title") == title && m_phonePlayback.value("artist") == artist;
-        // The same song in this library, so it can be liked here.
         QString filePath = m_phonePlayback.value("filePath").toString();
         if (!sameSong) {
             filePath.clear();
@@ -990,10 +982,8 @@ RemoteControlServer::Response RemoteControlServer::savePhoneListens(const QJsonO
                           {"album", listen.value("album").toString()},
                           {"genre", listen.value("genre").toString()},
                           {"ms", listen.value("ms").toInteger()}};
-        // A skip on the phone adds listening time here too, without counting as a play.
         if (!listen.value("counted").toBool(true))
             entry.insert("counted", false);
-        // A month's total for a song from before the phone kept single listens.
         if (listen.value("plays").isDouble())
             entry.insert("plays", qMax(1, listen.value("plays").toInt()));
         listens.append(entry);
@@ -1057,7 +1047,6 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"repeatMode", m_repeatMode},
         {"artworkKey", artworkKey(track)},
         {"deviceName", computerName()},
-        // Reported once, so the phone takes over a single time.
         {"handoffRequested", std::exchange(m_handoffToPhone, false)},
         {"disconnectRequested", takeDisconnectRequest(deviceName)},
         {"syncRequested", std::exchange(m_syncRequested, false)},
@@ -1182,7 +1171,6 @@ bool RemoteControlServer::checkPhone() {
         remote.respond("POST", "/api/handoff", auth,
                        R"({"tracks":[{"title":"A","artist":"B"}],"index":0,"positionMs":61000,"playing":true})", lan);
     check.expect(handoff.status == 200, "accepts a handoff");
-    // The test library is empty, so the phone is told to play the song itself.
     check.expect(jsonOf(handoff.body).value("played") == QJsonValue(false), "has the phone keep an unknown song");
     check.expect(handedTracks.size() == 1, "hands over the queue");
     check.expect(handedTracks.value(0).toMap().value("title") == "A", "hands over song details");
@@ -1226,7 +1214,6 @@ bool RemoteControlServer::checkPhone() {
             .value("disconnectRequested")
             .toBool();
     };
-    // Another paired phone doesn't take the request; the disconnected one gets it once, then shows here again.
     check.expect(remote.phonePlayback().isEmpty(), "forgets a disconnected phone");
     check.expect(!pollAsks("pixel 9"), "leaves other phones connected");
     check.expect(checkIn(R"({"title":"Next","isPlaying":true})").value("commands") == QJsonArray{"disconnect"},
@@ -1359,7 +1346,6 @@ bool RemoteControlServer::checkLibraryData() {
     const QJsonObject libraryPage = jsonOf(remote.respond("GET", "/api/library?q=x&limit=5", auth, {}, lan).body);
     check.expect(libraryPage.contains("total"), "serves the library");
     check.expect(libraryPage.value("tracks").toArray().size() <= 5, "pages the library");
-    // Only ids of library tracks resolve to a file, and a stream needs the code like any other request.
     check.expect(remote.respond("GET", "/api/stream?id=0123456789abcdef&code=ABC234", {}, {}, lan).status == 404,
                  "streams only library files");
     check.expect(remote.respond("GET", "/api/stream?id=0123456789abcdef&code=WRONG1", {}, {}, lan).status == 401,

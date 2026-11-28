@@ -6,7 +6,6 @@ ListModel {
     id: root
     property var entries: []
     property var entryByKey: ({})
-    // Rebuilding drops the view's scroll position.
     signal rebuilt()
 
     function keyFor(entry, seen) {

@@ -8,7 +8,6 @@ Item {
     height: 64
     z: 10
 
-    // The round button every control on this bar uses. Its dark fill keeps it readable on a light backdrop.
     component GlassButton: PressDepthIconButton {
         boxSize: 38
         iconSize: 18
@@ -29,7 +28,6 @@ Item {
         tooltipText: qsTr("Close Now Playing")
         onClicked: root.appWindow.nowPlayingOpen = false
     }
-
 
     Row {
         anchors.right: parent.right

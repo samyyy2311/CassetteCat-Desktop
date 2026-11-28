@@ -16,11 +16,9 @@ Rectangle {
     readonly property color accentColor: recordRed
     readonly property color accentHoverColor: recordRedHover
 
-    // With only an icon it's round, like the other icon buttons.
     implicitWidth: text ? contentRow.implicitWidth + 22 : implicitHeight
     implicitHeight: 32
     radius: height / 2
-    // A main action has an accent border and text, a destructive one a red border and text.
     readonly property color contentColor: root.destructive ? (mouseArea.containsMouse ? danger : Qt.alpha(danger, 0.9))
         : root.primary ? root.accentHoverColor
         : (mouseArea.containsMouse ? textPrimary : textSecondary)

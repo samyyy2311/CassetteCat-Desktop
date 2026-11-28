@@ -21,7 +21,6 @@
 namespace {
 
 #ifdef __APPLE__
-// One generic password per key, under the app's own service name.
 CFMutableDictionaryRef keychainQuery(const QString &key) {
     CFMutableDictionaryRef query =
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);

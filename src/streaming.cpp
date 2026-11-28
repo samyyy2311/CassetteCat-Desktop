@@ -344,7 +344,6 @@ bool sameServer(const QUrl &a, const QUrl &b) {
     return a.host().compare(b.host(), Qt::CaseInsensitive) == 0 && a.port(443) == b.port(443);
 }
 
-// Whether the user chose to trust the certificate of the saved server that \p url points at.
 bool trustsSavedServer(const QSettings &settings, const QString &service, const QUrl &url) {
     const QUrl savedUrl(settings.value("stream/" + service + "Url").toString());
     return settings.value("stream/" + service + "TrustCert", false).toBool() && savedUrl.isValid() &&
@@ -680,7 +679,6 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
 }
 
 namespace {
-// One lyric line, timed as LRC when it has a start time.
 QString lyricLine(const QString &text, qint64 startMs, bool timed) {
     if (!timed || startMs < 0)
         return text + QLatin1Char('\n');
@@ -716,7 +714,6 @@ QString subsonicLyricsText(const QJsonObject &response) {
 }
 } // namespace
 
-// Lyrics kept on your own server, asked for before an online search.
 void StreamingController::fetchServerLyrics(const QString &filePath, const QString &remoteId) {
     if (remoteId.isEmpty())
         emit serverLyricsFetched(filePath, QString(), QString());
@@ -755,7 +752,6 @@ void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QSt
     });
 }
 
-// OpenSubsonic servers, such as Navidrome, keep a song's lyrics, sometimes in several languages and timed or not.
 void StreamingController::fetchSubsonicLyrics(const QString &filePath, const QString &remoteId) {
     const QUrl url = signedSubsonicUrl("getLyricsBySongId.view", {{"id", remoteId}});
     if (url.isEmpty()) {
@@ -822,7 +818,6 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
         QString local;
         const QByteArray data = reply->readAll();
         const QString contentType = reply->header(QNetworkRequest::ContentTypeHeader).toString();
-        // Only artwork of a sensible size is kept.
         if (data.size() > 32 && data.size() <= kMaxArtBytes)
             local = saveCachedImage(data, filePath, contentType.contains("png", Qt::CaseInsensitive), "covers");
         m_remoteArt.insert(filePath, local);

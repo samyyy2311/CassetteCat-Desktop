@@ -81,7 +81,6 @@ QVariant coerceSettingsValue(const QVariant &val, const QVariant &defaultValue) 
     return val;
 }
 
-// The lines from offset up to endOffset, leaving out one cut off at the start.
 QStringList linesBetween(QFile &file, qint64 offset, qint64 endOffset) {
     char previous = 0;
     const bool cutLine = offset > 0 && file.seek(offset - 1) && file.getChar(&previous) && previous != '\n';

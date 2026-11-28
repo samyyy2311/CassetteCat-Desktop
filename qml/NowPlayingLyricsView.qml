@@ -30,7 +30,6 @@ Item {
         NumberAnimation { duration: UiConstants.durationEmphasis; easing.type: UiConstants.easingStd }
     }
 
-    // New lyrics fade in instead of the list swapping and jumping in one frame.
     property var shownLyrics: []
     Component.onCompleted: shownLyrics = appWindow.lyricDisplayItems
     Connections {
@@ -258,4 +257,3 @@ Item {
     }
 
 }
-

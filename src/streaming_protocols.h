@@ -13,9 +13,7 @@ namespace streaming::protocol {
 
 // An address with no scheme gets http:// on a home network and https:// otherwise; a typed http:// is kept anywhere.
 QString normalizeServerUrl(const QString &raw, int defaultPort = 0);
-// Plain HTTP to a server that isn't on a home network, which the app asks about before sending a password.
 bool isUnencryptedPublicUrl(const QString &raw);
-// A host on the home network: a private or loopback address, or a name only a home network answers for.
 bool isPrivateOrLocalHost(const QString &host);
 QString withoutTrailingSlashes(QString url);
 // The name the app gives Subsonic servers, which they record as who saved a queue. It names this computer too,

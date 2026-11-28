@@ -41,7 +41,6 @@ bool isPrivateIpv4(quint32 ipv4) {
            (first == 169 && second == 254);
 }
 
-// Unique local (fc00::/7) and link-local (fe80::/10) addresses.
 bool isPrivateIpv6(const Q_IPV6ADDR &ipv6) {
     return (ipv6.c[0] & 0xfe) == 0xfc || (ipv6.c[0] == 0xfe && (ipv6.c[1] & 0xc0) == 0x80);
 }
@@ -84,7 +83,6 @@ QString withoutTrailingSlashes(QString url) {
 
 namespace {
 
-// A bare http(s) server address: nothing but a scheme, host, port and path.
 bool isBareServerUrl(const QUrl &url) {
     const bool web = url.scheme().compare("http", Qt::CaseInsensitive) == 0 ||
                      url.scheme().compare("https", Qt::CaseInsensitive) == 0;
@@ -241,7 +239,6 @@ QString jellyfinArtist(const QJsonObject &item) {
     return QStringLiteral("Unknown Artist");
 }
 
-// Maps Jellyfin's container names, which can list several, to the formats the library shows.
 QString jellyfinFormat(const QString &rawContainer) {
     const QString container = rawContainer.toUpper();
     static const std::pair<const char *, const char *> known[] = {

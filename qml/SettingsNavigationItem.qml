@@ -17,7 +17,6 @@ Rectangle {
     implicitWidth: compact ? content.implicitWidth + 22 : 184
     implicitHeight: compact ? 34 : 40
     radius: 8
-    // Narrow, the sections sit in a row and look like page tabs.
     color: compact || !(selected || mouse.containsMouse) ? "transparent"
         : selected ? surfaceElevated : surfaceCardHover
     Accessible.role: Accessible.Button

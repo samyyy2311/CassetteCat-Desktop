@@ -72,7 +72,6 @@ AppDialog {
                   : qsTr("%1 is playing on your phone. Play it here to move it to this computer.").arg(root.remote.phonePlayback.title || qsTr("Music"))
         }
 
-        // Only for networks where the phone can't find the computer by itself.
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.remoteOn && root.remote.address !== "" && root.phoneName === ""
@@ -126,7 +125,6 @@ AppDialog {
 
             Item { Layout.fillWidth: true }
 
-            // Keeps the pairing, so the phone can connect again from its devices button.
             SettingButton {
                 visible: root.remoteOn && root.phoneName !== ""
                 text: qsTr("Disconnect")

@@ -14,7 +14,6 @@ ColumnLayout {
     // Songs without a cover in a file or beside it; -1 while still counting.
     property int missingCovers: -1
     property var duplicates: []
-    // Copies ticked for the Recycle Bin, by file path.
     property var removals: ({})
     readonly property var removalPaths: Object.keys(removals).filter(path => removals[path])
     readonly property int acceptedCount: tagScan.acceptedDetails + tagScan.acceptedCovers
@@ -22,7 +21,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 16
 
-    // Coming back while a check is running, paused or has results, shows it.
     onVisibleChanged: if (visible) showCurrent()
     Component.onCompleted: if (visible) showCurrent()
 

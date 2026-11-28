@@ -143,9 +143,7 @@ Item {
 
     property string pendingSection: ""
     property var pendingRow: null
-    // Typed in the search field in the window's title bar.
     readonly property string searchQuery: appWindow ? appWindow.settingsSearchQuery : ""
-    // While searching, the results take the place of the section.
     readonly property string shownSection: searchQuery.trim() ? "" : currentSection
     readonly property var searchResults: findSettings(searchQuery)
     // Library Health lists songs and Credits lists projects, so those two are found by their names only.

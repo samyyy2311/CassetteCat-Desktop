@@ -18,10 +18,8 @@
 
 namespace {
 constexpr auto kListenBrainzBaseUrl = "https://api.listenbrainz.org/1";
-// The most loves the services hand back in one request.
 constexpr int kLovesPerPage = 1000;
 
-// Libre.fm and Last.fm speak the same Audioscrobbler 2.0 API.
 struct ScrobbleNetwork {
     QLatin1StringView id;
     QLatin1StringView apiUrl;
@@ -80,7 +78,6 @@ QString lovedKey(const QString &service) {
     return "scrobble/loved_" + service + "/" + user;
 }
 
-// Artist and title, ignoring case, identify a song across accounts and rescans.
 QString loveKey(const QString &artist, const QString &title) {
     return artist.toLower() + QChar(0x1f) + title.toLower();
 }
@@ -352,7 +349,6 @@ void ServicesController::authenticateScrobbleAccount(const QString &service, con
     }
 
     QNetworkReply *reply = trackReply(m_net->post(scrobbleRequest(*network), signedRequestBody(*network, params)));
-    // The transfer timeout only notices silence, so a sign-in check also has a hard deadline.
     QTimer::singleShot(services::detail::requestTimeoutMs, reply, [reply] {
         if (reply->isRunning())
             reply->abort();
@@ -431,7 +427,6 @@ void ServicesController::loveTrackOn(const QVariantMap &track, bool loved, const
         return;
     // A song liked and unliked before its turn is sent once, as it ended up.
     m_loves.removeIf([&](const Love &queued) { return queued.artist == artist && queued.title == title; });
-    // A love isn't queued when every account has it.
     const QString song = loveKey(artist, title);
     QStringList to;
     for (const QString &service : lovingServices()) {
@@ -701,7 +696,6 @@ void ServicesController::recordLove(const QString &record, const QString &song, 
     SettingsController::setGlobalValue(record, songs);
 }
 
-// The accounts a love goes to right now: signed in and switched on.
 QStringList ServicesController::lovingServices() const {
     QStringList services;
     for (auto it = m_scrobbleSessionKeys.cbegin(); it != m_scrobbleSessionKeys.cend(); ++it) {

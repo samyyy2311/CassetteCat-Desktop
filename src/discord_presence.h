@@ -13,7 +13,6 @@
 
 class PlayerController;
 
-/// Shows the playing song on the user's Discord profile through the local Discord client.
 class DiscordPresence final : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
@@ -25,8 +24,6 @@ class DiscordPresence final : public QObject {
     bool enabled() const;
     void setEnabled(bool enabled);
 
-    /// Builds the Discord activity for \p track, or an empty object when nothing should be shown.
-    /// \p artworkUrl is a public image of the cover; the app logo is shown without one.
     static QJsonObject activityFor(const QVariantMap &track, bool playing, qint64 positionMs, qint64 durationMs,
                                    qint64 nowMs, const QString &artworkUrl = {});
     static bool selfCheck();
@@ -58,8 +55,6 @@ class DiscordPresence final : public QObject {
     // Cover image URLs by artist and album; empty when none was found, so it isn't looked up again.
     QHash<QString, QString> m_artwork;
     QString m_artworkLookup;
-    // The lookup in flight, stopped when Discord is turned off so nothing more goes out.
     QPointer<QNetworkReply> m_artworkReply;
-    // The song whose cover couldn't be looked up, shown with the logo instead of being asked for again and again.
     QString m_artworkFailed;
 };

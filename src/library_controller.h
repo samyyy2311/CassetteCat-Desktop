@@ -124,7 +124,7 @@ class LibraryController final : public QAbstractListModel {
     static bool checkTagEdits();
     static bool checkSimilarTracks();
 
-    void appendImportedListens(const QList<QJsonObject> &listens, int found, quint64 generation);
+    void finishImport(int added, int found);
     void setImportingHistory(bool importing);
     QVariantMap refreshTrack(const QString &filePath);
     void publishTrackChanges();
@@ -186,6 +186,4 @@ class LibraryController final : public QAbstractListModel {
     quint64 m_activeScanGeneration = 0;
     quint64 m_recordGeneration = 0;
     bool m_importingHistory = false;
-    // Advanced by clearing the log, so an import started before doesn't bring its plays back.
-    quint64 m_logGeneration = 0;
 };

@@ -19,7 +19,7 @@ using SongFinder = std::function<QVariantMap(const QString &title, const QString
 QList<QJsonObject> read(const QStringList &paths, const SongFinder &findSong);
 
 /// \p imported without the plays already in \p existing or earlier in \p imported: the same song within 75 seconds,
-/// as two downloads of the same plays time them differently.
+/// as two downloads of the same plays time them differently, or within a listen already logged.
 QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing);
 
 bool selfCheck();

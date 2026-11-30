@@ -430,18 +430,23 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             keys.append("path:" + listen.value("path").toString());
         return keys;
     };
-    // Each listen seen at a time, and where it is in the result; -1 is one already in the log.
+    // Each listen seen, by when it ended, with when it began and where it is in the result; -1 is one in the log.
     struct Seen {
+        qint64 start;
         bool counted;
         qsizetype added;
     };
     QHash<QString, std::map<qint64, Seen>> seen;
-    const auto mark = [&](const QJsonObject &listen, Seen entry) {
+    const auto mark = [&](const QJsonObject &listen, qint64 end, Seen entry) {
         for (const QString &key : keys(listen))
-            seen[key][at(listen)] = entry;
+            seen[key][end] = entry;
     };
-    for (const QJsonObject &listen : existing)
-        mark(listen, {counted(listen), -1});
+    // The log times a listen when it ended, while downloads time it when it began and ListenBrainz part way through,
+    // so a listen in the log covers the whole of it.
+    for (const QJsonObject &listen : existing) {
+        const qint64 ms = static_cast<qint64>(listen.value("ms").toDouble());
+        mark(listen, at(listen), {at(listen) - qMax<qint64>(0, ms), counted(listen), -1});
+    }
     std::stable_sort(imported.begin(), imported.end(), [&](const QJsonObject &a, const QJsonObject &b) {
         return at(a) < at(b);
     });
@@ -451,13 +456,13 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         for (const QString &key : keys(listen)) {
             const std::map<qint64, Seen> &times = seen[key];
             const auto found = times.lower_bound(at(listen) - samePlayMs);
-            if (found != times.end() && found->first <= at(listen) + samePlayMs) {
+            if (found != times.end() && found->second.start - samePlayMs <= at(listen)) {
                 near = &found->second;
                 break;
             }
         }
         if (!near) {
-            mark(listen, {counted(listen), added.size()});
+            mark(listen, at(listen), {at(listen), counted(listen), added.size()});
             added.append(listen);
             continue;
         }
@@ -468,10 +473,10 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             const QJsonObject skip = added.at(near->added);
             const qsizetype index = near->added;
             added[index] = listen;
-            mark(skip, {true, index});
-            mark(listen, {true, index});
+            mark(skip, at(skip), {at(skip), true, index});
+            mark(listen, at(listen), {at(listen), true, index});
         } else {
-            mark(listen, {true, added.size()});
+            mark(listen, at(listen), {at(listen), true, added.size()});
             added.append(listen);
         }
     }
@@ -577,6 +582,14 @@ bool selfCheck() {
     credited.insert("artist", "Ann & Bo");
     check.expect(withoutRepeats({credited}, {spotify.value(0)}).isEmpty(),
                  "knows a library song however its artists are credited");
+    const qint64 ended = QDateTime(QDate(2024, 6, 1), QTime(12, 5), QTimeZone::UTC).toMSecsSinceEpoch();
+    const QJsonObject logged{{"at", ended}, {"title", "Long"}, {"artist", "Ann"}, {"ms", 300'000}};
+    const QJsonObject scrobbled{{"at", ended - 150'000}, {"title", "Long"}, {"artist", "Ann"}, {"ms", 300'000}};
+    QJsonObject later = scrobbled;
+    later.insert("at", ended + 300'000);
+    const QList<QJsonObject> scrobbles = withoutRepeats({scrobbled, later}, {logged});
+    check.expect(scrobbles.size() == 1 && scrobbles.value(0).value("at") == later.value("at"),
+                 "knows a scrobble made part way through a listen already logged");
 
     const QList<QJsonObject> zero = read(
         {write("Streaming_History_Audio_2025.json",

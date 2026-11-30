@@ -77,7 +77,9 @@ Item {
     Connections {
         target: Qt.application
         function onStateChanged() {
-            if (Qt.application.state === Qt.ApplicationActive) root.replay()
+            // Coming back from one of the record's own dialogs, such as saving a poster, isn't coming back to the record.
+            if (Qt.application.state === Qt.ApplicationActive && !posterDialog.opened && !importDialog.opened)
+                root.replay()
         }
     }
 

@@ -9,6 +9,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QLocale>
+#include <QMutex>
 #include <QPointer>
 #include <QSet>
 #include <QThreadPool>
@@ -37,6 +38,92 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
         return a.value("at").toDouble() < b.value("at").toDouble();
     });
     return entries;
+}
+
+// The listening log, read once and then kept in time order, so the record isn't read again after every song. Every
+// change to the file goes through it, whether from the main thread or an import's.
+class ListeningLog {
+  public:
+    QList<QJsonObject> entries() {
+        while (true) {
+            quint64 changes;
+            {
+                QMutexLocker lock(&m_mutex);
+                if (m_loaded)
+                    return m_entries;
+                changes = m_changes;
+            }
+            // Read without holding the lock, as a long log takes a while; a listen logged meanwhile reads it again.
+            QFile file(listeningLogFilePath());
+            const QList<QJsonObject> read =
+                readListeningLog(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+            QMutexLocker lock(&m_mutex);
+            if (m_loaded)
+                return m_entries;
+            if (changes == m_changes) {
+                m_entries = read;
+                m_loaded = true;
+                return m_entries;
+            }
+        }
+    }
+
+    quint64 generation() {
+        QMutexLocker lock(&m_mutex);
+        return m_generation;
+    }
+
+    // Adds \p listens unless the log was cleared since \p generation. A write that fails part way is undone, as half
+    // a line left behind would join the next listen logged and lose it.
+    bool append(const QList<QJsonObject> &listens, quint64 generation) {
+        QMutexLocker lock(&m_mutex);
+        if (generation != m_generation)
+            return true;
+        QByteArray lines;
+        for (const QJsonObject &listen : listens)
+            lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
+        if (lines.isEmpty())
+            return true;
+        QFile file(listeningLogFilePath());
+        const bool opened = file.open(QIODevice::Append);
+        const qint64 before = file.size();
+        if (!opened || file.write(lines) != lines.size()) {
+            qWarning() << "Could not record listens:" << file.errorString();
+            if (opened)
+                file.resize(before);
+            return false;
+        }
+        ++m_changes;
+        if (m_loaded) {
+            m_entries += listens;
+            std::stable_sort(m_entries.begin(), m_entries.end(), [](const QJsonObject &a, const QJsonObject &b) {
+                return a.value("at").toDouble() < b.value("at").toDouble();
+            });
+        }
+        return true;
+    }
+
+    void clear() {
+        QMutexLocker lock(&m_mutex);
+        ++m_generation;
+        ++m_changes;
+        QFile::remove(listeningLogFilePath());
+        m_entries.clear();
+        m_loaded = true;
+    }
+
+  private:
+    QMutex m_mutex;
+    QList<QJsonObject> m_entries;
+    bool m_loaded = false;
+    quint64 m_changes = 0;
+    // Advanced by clearing the log, so an import started before doesn't bring its plays back.
+    quint64 m_generation = 0;
+};
+
+ListeningLog &listeningLog() {
+    static ListeningLog log;
+    return log;
 }
 
 // A play counts once most of a song is heard; a skip only adds listening time. Listens logged before skips were
@@ -566,18 +653,11 @@ void LibraryController::recordListen(const QVariantMap &track, qint64 listenedMs
                       {"ms", listenedMs}};
     if (!counted)
         entry.insert("counted", false);
-    QFile file(listeningLogFilePath());
-    if (!file.open(QIODevice::Append)) {
-        qWarning() << "Could not record listen:" << file.errorString();
-        return;
-    }
-    file.write(QJsonDocument(entry).toJson(QJsonDocument::Compact) + '\n');
-    file.close();
-    emit listensChanged();
+    if (listeningLog().append({entry}, listeningLog().generation()))
+        emit listensChanged();
 }
 
 bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
-    QFile file(listeningLogFilePath());
     // A phone retries an upload whose answer it missed, and its full history includes this computer's own listens it
     // was sent, so any listen already in the log is not counted twice.
     const auto identity = [](const QJsonObject &listen) {
@@ -585,41 +665,29 @@ bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
                listen.value("title").toString();
     };
     QSet<QString> recorded;
-    if (file.open(QIODevice::ReadOnly)) {
-        for (const QJsonObject &entry : readListeningLog(file.readAll()))
-            recorded.insert(identity(entry));
-        file.close();
-    }
-    if (!file.open(QIODevice::Append)) {
-        qWarning() << "Could not record listens from the phone:" << file.errorString();
-        return false;
-    }
-    bool added = false;
+    for (const QJsonObject &entry : listeningLog().entries())
+        recorded.insert(identity(entry));
+    QList<QJsonObject> added;
     for (QJsonObject listen : listens) {
         if (recorded.contains(identity(listen)))
             continue;
-        added = true;
         listen.insert("device", "phone");
-        const QByteArray line = QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
-        if (file.write(line) != line.size()) {
-            qWarning() << "Could not record listens from the phone:" << file.errorString();
-            return false;
-        }
         recorded.insert(identity(listen));
+        added.append(listen);
     }
-    file.close();
-    if (added)
+    if (!listeningLog().append(added, listeningLog().generation()))
+        return false;
+    if (!added.isEmpty())
         emit listensChanged();
     return true;
 }
 
+// Imported plays stay on this computer: the phone imports its own, and fetches only listens newer than its last sync.
 QJsonArray LibraryController::listensSince(qint64 since) const {
-    QFile file(listeningLogFilePath());
     QJsonArray listens;
-    if (!file.open(QIODevice::ReadOnly))
-        return listens;
-    for (const QJsonObject &entry : readListeningLog(file.readAll())) {
-        if (entry.contains("device") || static_cast<qint64>(entry.value("at").toDouble()) <= since)
+    for (const QJsonObject &entry : listeningLog().entries()) {
+        if (entry.contains("device") || entry.contains("imported") ||
+            static_cast<qint64>(entry.value("at").toDouble()) <= since)
             continue;
         QJsonObject listen = entry;
         listen.remove("path");
@@ -632,9 +700,7 @@ void LibraryController::loadListeningRecord(int year, int month) {
     const quint64 generation = ++m_recordGeneration;
     // A record holding years of imported history takes a while to read and rank.
     QThreadPool::globalInstance()->start([self = QPointer(this), year, month, generation] {
-        QFile file(listeningLogFilePath());
-        const QVariantMap record = listeningRecord(
-            readListeningLog(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray()), year, month);
+        const QVariantMap record = listeningRecord(listeningLog().entries(), year, month);
         QMetaObject::invokeMethod(qApp, [self, record, generation] {
             if (self && generation == self->m_recordGeneration)
                 emit self->listeningRecordLoaded(record);
@@ -671,46 +737,32 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         const QString key = matchKey({{"title", title}, {"artist", artist}});
         return byKey.contains(key) ? byKey.value(key) : single(byMainArtist.value(key));
     };
-    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong, generation = m_logGeneration] {
-        const QList<QJsonObject> found = listening_import::read(paths, findSong);
-        QFile file(listeningLogFilePath());
+    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong] {
+        const quint64 generation = listeningLog().generation();
+        QList<QJsonObject> found = listening_import::read(paths, findSong);
+        for (QJsonObject &listen : found)
+            listen.insert("imported", true);
         QList<QJsonObject> existing;
-        for (const QJsonObject &entry : readListeningLog(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray())) {
+        for (const QJsonObject &entry : listeningLog().entries()) {
             if (!isMonthTotal(entry))
                 existing.append(entry);
         }
         const QList<QJsonObject> added = listening_import::withoutRepeats(found, existing);
-        QMetaObject::invokeMethod(qApp, [self, added, found = found.size(), generation] {
+        // Written here, as years of history take a while; clearing the log since drops them.
+        const bool saved = listeningLog().append(added, generation);
+        const int count = listeningLog().generation() == generation ? int(added.size()) : 0;
+        QMetaObject::invokeMethod(qApp, [self, saved, count, found = int(found.size())] {
             if (self)
-                self->appendImportedListens(added, int(found), generation);
+                self->finishImport(saved ? count : -1, found);
         });
     });
 }
 
-void LibraryController::appendImportedListens(const QList<QJsonObject> &listens, int found, quint64 generation) {
+void LibraryController::finishImport(int added, int found) {
     setImportingHistory(false);
-    if (generation != m_logGeneration)
-        return;
-    QFile file(listeningLogFilePath());
-    QByteArray lines;
-    for (const QJsonObject &listen : listens)
-        lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
-    if (!lines.isEmpty()) {
-        const bool opened = file.open(QIODevice::Append);
-        const qint64 before = file.size();
-        if (!opened || file.write(lines) != lines.size()) {
-            qWarning() << "Could not record imported listens:" << file.errorString();
-            // Half a line left behind would join the next listen logged and lose it.
-            if (opened)
-                file.resize(before);
-            emit listeningHistoryImported(-1, found);
-            return;
-        }
-    }
-    file.close();
-    if (!listens.isEmpty())
+    if (added > 0)
         emit listensChanged();
-    emit listeningHistoryImported(int(listens.size()), found);
+    emit listeningHistoryImported(added, found);
 }
 
 void LibraryController::setImportingHistory(bool importing) {
@@ -721,7 +773,6 @@ void LibraryController::setImportingHistory(bool importing) {
 }
 
 void LibraryController::clearListeningLog() {
-    ++m_logGeneration;
-    QFile::remove(listeningLogFilePath());
+    listeningLog().clear();
     emit listensChanged();
 }

@@ -1,0 +1,512 @@
+#include "listening_import.h"
+
+#include "library_controller.h"
+#include "self_check.h"
+
+#include <QBuffer>
+#include <QDateTime>
+#include <QFile>
+#include <QHash>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QTemporaryDir>
+#include <QTimeZone>
+#include <private/qzipreader_p.h>
+#include <private/qzipwriter_p.h>
+
+#include <algorithm>
+#include <set>
+
+namespace listening_import {
+namespace {
+
+constexpr qint64 hourMs = 3'600'000;
+// Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
+constexpr qint64 slotMs = 180'000;
+// Plays of the same song this close together are one play, however each file timed it.
+constexpr qint64 samePlayMs = 75'000;
+
+// The rule a listen here counts as a play by: most of the song, or half a minute when its length is unknown.
+bool countsAsPlay(qint64 listenedMs, qint64 durationMs) {
+    return listenedMs >= (durationMs > 0 ? durationMs * 9 / 10 : 30'000);
+}
+
+QString songKey(const QString &title, const QString &artist) {
+    return LibraryController::matchKey({{"title", title}, {"artist", artist}});
+}
+
+// A time as exports write it: ISO with a zone, or a plain date and time, which they give in UTC.
+qint64 parseTime(const QString &text) {
+    QString value = text.trimmed();
+    if (value.size() > 10 && value.at(10) == ' ')
+        value[10] = 'T';
+    const QDateTime time = QDateTime::fromString(value, Qt::ISODateWithMs);
+    if (!time.isValid())
+        return 0;
+    if (time.timeSpec() == Qt::LocalTime)
+        return QDateTime(time.date(), time.time(), QTimeZone::UTC).toMSecsSinceEpoch();
+    return time.toMSecsSinceEpoch();
+}
+
+QString text(const QJsonObject &record, const QString &key) {
+    return record.value(key).toString().trimmed();
+}
+
+// A number some exports write as a string.
+qint64 number(const QJsonObject &record, const QString &key) {
+    const QJsonValue value = record.value(key);
+    return static_cast<qint64>(value.isString() ? value.toString().toDouble() : value.toDouble());
+}
+
+// Rows of comma-separated values, with quoted fields that may hold commas, quotes and line breaks.
+QList<QStringList> csvRows(const QString &csv) {
+    QList<QStringList> rows;
+    QStringList row;
+    QString field;
+    bool quoted = false;
+    const auto endRow = [&] {
+        row.append(field);
+        field.clear();
+        if (std::any_of(row.cbegin(), row.cend(), [](const QString &cell) { return !cell.isEmpty(); }))
+            rows.append(row);
+        row.clear();
+    };
+    for (qsizetype i = 0; i < csv.size(); ++i) {
+        const QChar c = csv.at(i);
+        if (quoted && c == '"' && i + 1 < csv.size() && csv.at(i + 1) == '"') {
+            field += '"';
+            ++i;
+        } else if (c == '"') {
+            quoted = !quoted;
+        } else if (quoted) {
+            field += c;
+        } else if (c == ',') {
+            row.append(field);
+            field.clear();
+        } else if (c == '\n' || c == '\r') {
+            endRow();
+            if (c == '\r' && i + 1 < csv.size() && csv.at(i + 1) == '\n')
+                ++i;
+        } else {
+            field += c;
+        }
+    }
+    endRow();
+    return rows;
+}
+
+bool isHistoryFile(const QString &path) {
+    const QString name = path.section('/', -1);
+    return name.startsWith("streaming_history_audio") || name.startsWith("endsong") ||
+           (name.startsWith("streaminghistory") && !name.contains("podcast") && !name.contains("video")) ||
+           name == "apple music - play history daily tracks.csv" || name == "apple music play activity.csv" ||
+           name == "watch-history.json" || (name.endsWith(".jsonl") && path.contains("listens/"));
+}
+
+// A song's plays in a day from Apple Music, with the hours they fell in.
+struct DailyRow {
+    QString title;
+    QString artist;
+    QList<qint64> hours;
+    int plays;
+    qint64 ms;
+};
+
+class Reader {
+  public:
+    explicit Reader(const SongFinder &findSong) : m_findSong(findSong) {}
+
+    void readPath(const QString &path) {
+        if (path.endsWith(".zip", Qt::CaseInsensitive)) {
+            QFile file(path);
+            if (file.open(QIODevice::ReadOnly))
+                readZip(&file, 0);
+            return;
+        }
+        QFile file(path);
+        if (file.open(QIODevice::ReadOnly))
+            readFile(file.readAll());
+    }
+
+    // Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to the hour, and every
+    // play on its own, timed exactly but without the artist. The day's plays are counted, each timed by a play of the
+    // same song in the same hour from the other file when it has one.
+    QList<QJsonObject> listens() {
+        if (m_dailyRows.isEmpty())
+            return m_listens + m_eachPlay;
+        for (QList<qint64> &starts : m_exactStarts)
+            std::sort(starts.begin(), starts.end());
+        QHash<QString, int> slotsTaken;
+        for (const DailyRow &row : std::as_const(m_dailyRows)) {
+            QList<qint64> found;
+            for (const qint64 hour : row.hours)
+                found += m_exactStarts.value(startKey(row.title, hour));
+            std::sort(found.begin(), found.end());
+            // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
+            QList<qint64> starts;
+            for (const qint64 start : std::as_const(found)) {
+                if (starts.isEmpty() || start - starts.last() > samePlayMs)
+                    starts.append(start);
+            }
+            const QString key = songKey(row.title, row.artist);
+            const auto startOf = [&](int index) {
+                if (index < starts.size()) {
+                    for (const qint64 hour : row.hours)
+                        m_exactStarts[startKey(row.title, hour)].removeOne(starts.at(index));
+                    return starts.at(index);
+                }
+                return row.hours.first() + slotsTaken[key]++ * slotMs;
+            };
+            if (row.plays > 0) {
+                for (int index = 0; index < row.plays; ++index)
+                    addCounted(startOf(index), row.title, row.artist, {}, row.ms / row.plays);
+            } else {
+                // Time on a song skipped before it counted, without a play.
+                QJsonObject skip = play(startOf(0), row.title, row.artist, {}, row.ms, 0);
+                skip.insert("counted", false);
+                m_listens.append(skip);
+            }
+        }
+        return m_listens;
+    }
+
+  private:
+    static QString startKey(const QString &title, qint64 hour) {
+        return title.toLower() + ':' + QString::number(hour);
+    }
+
+    void readZip(QIODevice *device, int depth) {
+        QZipReader zip(device);
+        for (const QZipReader::FileInfo &info : zip.fileInfoList()) {
+            const QString path = info.filePath.toLower();
+            if (info.isDir)
+                continue;
+            // Some downloads wrap their files in further zips; two levels is as deep as they go.
+            if (path.endsWith(".zip") && depth < 2) {
+                QByteArray inner = zip.fileData(info.filePath);
+                QBuffer buffer(&inner);
+                if (buffer.open(QIODevice::ReadOnly))
+                    readZip(&buffer, depth + 1);
+            } else if (isHistoryFile(path)) {
+                readFile(zip.fileData(info.filePath));
+            }
+        }
+    }
+
+    void readFile(const QByteArray &data) {
+        const QString content = QString::fromUtf8(data.startsWith("\xEF\xBB\xBF") ? data.mid(3) : data);
+        const QString trimmed = content.trimmed();
+        if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) {
+            readCsv(csvRows(content));
+            return;
+        }
+        QJsonParseError error;
+        const QJsonDocument document = QJsonDocument::fromJson(content.toUtf8(), &error);
+        QList<QJsonObject> records;
+        if (error.error == QJsonParseError::NoError) {
+            if (document.isArray()) {
+                for (const QJsonValue &value : document.array())
+                    records.append(value.toObject());
+            } else if (document.object().value("payload").toObject().contains("listens")) {
+                for (const QJsonValue &value : document.object().value("payload").toObject().value("listens").toArray())
+                    records.append(value.toObject());
+            } else {
+                records.append(document.object());
+            }
+        } else {
+            // One record a line, as in some exports.
+            for (const QString &line : content.split('\n', Qt::SkipEmptyParts))
+                records.append(QJsonDocument::fromJson(line.toUtf8()).object());
+        }
+        for (const QJsonObject &record : std::as_const(records))
+            addRecord(record);
+    }
+
+    void addRecord(const QJsonObject &record) {
+        if (record.contains("ms_played")) {
+            // Spotify's full history: one record a stream, timed at its end; podcasts have no track name.
+            const QString title = text(record, "master_metadata_track_name");
+            const QString artist = text(record, "master_metadata_album_artist_name");
+            const qint64 ms = number(record, "ms_played");
+            const qint64 end = parseTime(text(record, "ts"));
+            if (!title.isEmpty() && !artist.isEmpty() && end > 0)
+                m_listens.append(play(end - ms, title, artist, text(record, "master_metadata_album_album_name"), ms, 0));
+        } else if (record.contains("msPlayed")) {
+            // Spotify's past year, timed to the minute at its end.
+            const QString title = text(record, "trackName");
+            const QString artist = text(record, "artistName");
+            const qint64 ms = number(record, "msPlayed");
+            const qint64 end = parseTime(text(record, "endTime"));
+            if (!title.isEmpty() && !artist.isEmpty() && end > 0)
+                m_listens.append(play(end - ms, title, artist, {}, ms, 0));
+        } else if (record.contains("track_metadata")) {
+            addScrobble(record);
+        } else if (record.contains("titleUrl") || record.contains("header")) {
+            addWatched(record);
+        }
+    }
+
+    // A scrobble was already a play; how long it lasted is only known when the scrobbler sent it.
+    void addScrobble(const QJsonObject &record) {
+        const QJsonObject metadata = record.value("track_metadata").toObject();
+        const QJsonObject info = metadata.value("additional_info").toObject();
+        qint64 ms = number(info, "duration_played_ms");
+        if (ms <= 0)
+            ms = number(info, "duration_played") * 1000;
+        if (ms <= 0)
+            ms = number(info, "duration_ms");
+        if (ms <= 0)
+            ms = number(info, "duration") * 1000;
+        const qint64 at = number(record, "listened_at") * 1000;
+        if (at > 0)
+            addCounted(at, text(metadata, "track_name"), text(metadata, "artist_name"), text(metadata, "release_name"), ms);
+    }
+
+    // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
+    void addWatched(const QJsonObject &record) {
+        if (!text(record, "header").contains("Music") && !text(record, "titleUrl").contains("music."))
+            return;
+        QString title = text(record, "title");
+        if (title.startsWith("Watched "))
+            title = title.mid(8).trimmed();
+        const QJsonArray subtitles = record.value("subtitles").toArray();
+        QString channel = subtitles.isEmpty() ? QString() : text(subtitles.at(0).toObject(), "name");
+        if (channel.endsWith(" - Topic"))
+            channel = channel.chopped(8).trimmed();
+        const qint64 at = parseTime(text(record, "time"));
+        if (at > 0)
+            addCounted(at, title, channel, {}, 0);
+    }
+
+    void readCsv(const QList<QStringList> &rows) {
+        if (rows.isEmpty())
+            return;
+        QStringList header;
+        for (const QString &name : rows.first())
+            header.append(name.trimmed());
+        const auto column = [&](std::initializer_list<const char *> names) {
+            for (const char *name : names) {
+                if (header.contains(name))
+                    return int(header.indexOf(name));
+            }
+            return -1;
+        };
+        const auto cell = [](const QStringList &row, int index) {
+            return index >= 0 && index < row.size() ? row.at(index).trimmed() : QString();
+        };
+        const int played = column({"Play Duration Milliseconds"});
+
+        // A song's plays in a day, described as "Artist - Song", with the hours they fell in, in UTC.
+        const int description = column({"Track Description"});
+        if (description >= 0) {
+            const int date = column({"Date Played"});
+            const int count = column({"Play Count"});
+            const int hours = column({"Hours"});
+            for (const QStringList &row : rows.mid(1)) {
+                const QString described = cell(row, description);
+                const qsizetype dash = described.indexOf(" - ");
+                const QDate day = QDate::fromString(cell(row, date), "yyyyMMdd");
+                const int plays = cell(row, count).toInt();
+                const qint64 ms = cell(row, played).toLongLong();
+                if (dash < 0 || !day.isValid() || (plays <= 0 && ms <= 0))
+                    continue;
+                QList<qint64> starts;
+                for (const QString &hour : cell(row, hours).split(',', Qt::SkipEmptyParts)) {
+                    bool ok = false;
+                    const int value = hour.trimmed().toInt(&ok);
+                    if (ok && value >= 0 && value <= 23)
+                        starts.append(QDateTime(day, QTime(value, 0), QTimeZone::UTC).toMSecsSinceEpoch());
+                }
+                if (starts.isEmpty())
+                    starts.append(QDateTime(day, QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch());
+                m_dailyRows.append({described.mid(dash + 3).trimmed(), described.left(dash).trimmed(), starts, plays, ms});
+            }
+            return;
+        }
+
+        // One row a play, timed exactly.
+        const int title = column({"Song Name", "Content Name", "Title"});
+        const int artist = column({"Artist Name", "Artist"});
+        const int album = column({"Album Name", "Container Album Name"});
+        const int start = column({"Event Start Timestamp", "Event Timestamp", "Event Received Timestamp"});
+        const int length = column({"Media Duration In Milliseconds"});
+        if (title < 0 || start < 0)
+            return;
+        for (const QStringList &row : rows.mid(1)) {
+            const QString name = cell(row, title);
+            const qint64 ms = cell(row, played).toLongLong();
+            const qint64 at = parseTime(cell(row, start));
+            if (name.isEmpty() || ms <= 0 || at <= 0)
+                continue;
+            m_exactStarts[startKey(name, at - at % hourMs)].append(at);
+            // On its own, without an artist, the library can still say who it was.
+            const QString by = cell(row, artist).isEmpty() ? m_findSong(name, {}).value("artist").toString()
+                                                           : cell(row, artist);
+            if (!by.isEmpty())
+                m_eachPlay.append(play(at, name, by, cell(row, album), ms, cell(row, length).toLongLong()));
+        }
+    }
+
+    QJsonObject entry(qint64 at, const QString &title, const QString &artist, const QString &album, qint64 ms,
+                      const QVariantMap &song) {
+        QJsonObject listen{{"at", at},
+                           {"title", title},
+                           {"artist", artist},
+                           {"album", album.isEmpty() ? song.value("album").toString() : album},
+                           {"genre", song.value("genre").toString()},
+                           {"ms", ms}};
+        if (!song.value("filePath").toString().isEmpty())
+            listen.insert("path", song.value("filePath").toString());
+        return listen;
+    }
+
+    // A stream of \p ms, counted as a play by the same rule as playing here.
+    QJsonObject play(qint64 at, const QString &title, const QString &artist, const QString &album, qint64 ms,
+                     qint64 mediaMs) {
+        const QVariantMap song = m_findSong(title, artist);
+        QJsonObject listen = entry(at, title, artist, album, ms, song);
+        const qint64 length = mediaMs > 0 ? mediaMs : qint64(song.value("durationSeconds").toDouble() * 1000);
+        if (!countsAsPlay(ms, length))
+            listen.insert("counted", false);
+        return listen;
+    }
+
+    // A play the service already counted; without its length, the library's length of the song stands in.
+    void addCounted(qint64 at, const QString &title, const QString &artist, const QString &album, qint64 ms) {
+        if (title.isEmpty() || artist.isEmpty())
+            return;
+        const QVariantMap song = m_findSong(title, artist);
+        m_listens.append(
+            entry(at, title, artist, album, ms > 0 ? ms : qint64(song.value("durationSeconds").toDouble() * 1000), song));
+    }
+
+    SongFinder m_findSong;
+    QList<QJsonObject> m_listens;
+    QList<DailyRow> m_dailyRows;
+    QHash<QString, QList<qint64>> m_exactStarts;
+    QList<QJsonObject> m_eachPlay;
+};
+
+} // namespace
+
+QList<QJsonObject> read(const QStringList &paths, const SongFinder &findSong) {
+    Reader reader(findSong);
+    for (const QString &path : paths)
+        reader.readPath(path);
+    return reader.listens();
+}
+
+QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing) {
+    const auto at = [](const QJsonObject &listen) { return static_cast<qint64>(listen.value("at").toDouble()); };
+    const auto key = [](const QJsonObject &listen) {
+        return songKey(listen.value("title").toString(), listen.value("artist").toString());
+    };
+    QHash<QString, std::set<qint64>> seen;
+    for (const QJsonObject &listen : existing)
+        seen[key(listen)].insert(at(listen));
+    std::stable_sort(imported.begin(), imported.end(), [&](const QJsonObject &a, const QJsonObject &b) {
+        return at(a) < at(b);
+    });
+    QList<QJsonObject> added;
+    for (const QJsonObject &listen : std::as_const(imported)) {
+        std::set<qint64> &times = seen[key(listen)];
+        const auto near = times.lower_bound(at(listen) - samePlayMs);
+        if (near != times.end() && *near <= at(listen) + samePlayMs)
+            continue;
+        times.insert(at(listen));
+        added.append(listen);
+    }
+    return added;
+}
+
+bool selfCheck() {
+    SelfCheck check("Listening history import");
+    QTemporaryDir dir;
+    const auto write = [&](const QString &name, const QByteArray &data) {
+        QFile file(dir.filePath(name));
+        check.expect(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "writes a test file");
+        return file.fileName();
+    };
+    const SongFinder library = [](const QString &title, const QString &artist) -> QVariantMap {
+        if (title.compare("Known", Qt::CaseInsensitive) == 0 && (artist.isEmpty() || artist == "Ann"))
+            return {{"filePath", "C:/Music/known.flac"}, {"artist", "Ann"}, {"album", "First"}, {"durationSeconds", 200}};
+        return {};
+    };
+
+    const QList<QJsonObject> spotify = read(
+        {write("Streaming_History_Audio_2024.json",
+               R"([{"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Known",
+                    "master_metadata_album_artist_name":"Ann","master_metadata_album_album_name":"First"},
+                   {"ts":"2024-03-01T10:04:00Z","ms_played":20000,"master_metadata_track_name":"Other",
+                    "master_metadata_album_artist_name":"Bo"},
+                   {"ts":"2024-03-01T11:00:00Z","ms_played":900000,"episode_name":"A podcast"}])"),
+         write("StreamingHistory_music_0.json",
+               R"([{"endTime":"2024-03-02 09:00","artistName":"Bo","trackName":"Other","msPlayed":40000}])")},
+        library);
+    check.expect(spotify.size() == 3, "reads Spotify's full and past-year histories, leaving podcasts out");
+    check.expect(spotify.value(0).value("at").toDouble() ==
+                     QDateTime(QDate(2024, 3, 1), QTime(10, 0), QTimeZone::UTC).toMSecsSinceEpoch(),
+                 "times a stream from its start");
+    check.expect(spotify.value(0).value("path") == "C:/Music/known.flac" && spotify.value(0).value("counted").isUndefined(),
+                 "counts a stream of most of a library song towards it");
+    check.expect(spotify.value(1).value("counted") == false, "counts a short stream of an unknown length as a skip");
+    check.expect(spotify.value(2).value("counted").isUndefined(), "counts half a minute of an unknown length");
+
+    const QList<QJsonObject> apple = read(
+        {write("Apple Music - Play History Daily Tracks.csv",
+               "Country,Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+               "IN,\"Ann - Known\",20240305,\"9, 10\",400000,2\n"),
+         write("Apple Music Play Activity.csv",
+               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+               "Known,2024-03-05T09:10:00.000Z,200000,200000\n"
+               "Known,2024-03-05T09:11:00.000Z,5000,200000\n"
+               "Known,2024-03-05T10:20:00.000Z,200000,200000\n")},
+        library);
+    check.expect(apple.size() == 2, "counts each of a day's plays once, though the other file has them too");
+    check.expect(apple.value(0).value("at").toDouble() ==
+                         QDateTime(QDate(2024, 3, 5), QTime(9, 10), QTimeZone::UTC).toMSecsSinceEpoch() &&
+                     apple.value(1).value("at").toDouble() ==
+                         QDateTime(QDate(2024, 3, 5), QTime(10, 20), QTimeZone::UTC).toMSecsSinceEpoch(),
+                 "times a day's plays by the exact starts, in UTC, leaving out a resumed play");
+
+    const QList<QJsonObject> others = read(
+        {write("watch-history.json",
+               R"([{"header":"YouTube Music","title":"Watched Song","titleUrl":"https://music.youtube.com/x",
+                    "subtitles":[{"name":"Cy - Topic"}],"time":"2024-04-01T08:00:00.000Z"},
+                   {"header":"YouTube","title":"Watched A video","subtitles":[{"name":"Dee"}],
+                    "time":"2024-04-01T09:00:00.000Z"}])"),
+         write("listens.jsonl",
+               R"({"listened_at":1712000000,"track_metadata":{"track_name":"Known","artist_name":"Ann"}})"
+               "\n"
+               R"({"listened_at":1712000500,"track_metadata":{"track_name":"Gone","artist_name":"Eve"}})")},
+        library);
+    check.expect(others.size() == 3, "reads YouTube Music and ListenBrainz, leaving other videos out");
+    check.expect(others.value(0).value("artist") == "Cy", "names a YouTube Music play by the artist's channel");
+    check.expect(others.value(1).value("ms").toDouble() == 200000, "times a scrobble by the library's song");
+
+    QByteArray inner;
+    {
+        QBuffer buffer(&inner);
+        buffer.open(QIODevice::WriteOnly);
+        QZipWriter zip(&buffer);
+        zip.addFile("Spotify Extended Streaming History/Streaming_History_Audio_2023.json",
+                    R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
+                         "master_metadata_album_artist_name":"Ann"}])");
+        zip.addFile("Spotify Extended Streaming History/Userdata.json", R"([{"ms_played":1}])");
+    }
+    {
+        QZipWriter zip(dir.filePath("export.zip"));
+        zip.addFile("my_spotify_data.zip", inner);
+    }
+    const QList<QJsonObject> zipped = read({dir.filePath("export.zip")}, library);
+    check.expect(zipped.size() == 1, "reads only the history files in zips inside zips");
+
+    QJsonObject repeat = spotify.value(0);
+    repeat.insert("at", repeat.value("at").toDouble() + 60'000);
+    const QList<QJsonObject> added = withoutRepeats({repeat, spotify.value(1)}, {spotify.value(0)});
+    check.expect(added.size() == 1 && added.value(0).value("title") == "Other",
+                 "skips a play of the same song within 75 seconds");
+    return check.passed();
+}
+
+} // namespace listening_import

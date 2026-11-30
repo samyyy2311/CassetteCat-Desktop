@@ -5,6 +5,7 @@
 #include "audio_metadata.h"
 #include "image_cache.h"
 #include "library_scanner.h"
+#include "listening_import.h"
 #include "lyrics_store.h"
 #include "self_check.h"
 
@@ -281,6 +282,7 @@ bool LibraryController::selfCheck() {
     check.expect(checkFilters(), "filters");
     check.expect(checkLyricSearch(), "lyric search");
     check.expect(checkRecap(), "listening recap");
+    check.expect(listening_import::selfCheck(), "listening history import");
     check.expect(checkTagEdits(), "tag edits");
     check.expect(checkSimilarTracks(), "similar tracks");
     return check.passed();

@@ -61,9 +61,13 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void recordListen(const QVariantMap &track, qint64 listenedMs, bool counted = true);
     bool appendPhoneListens(const QList<QJsonObject> &listens);
     QJsonArray listensSince(qint64 since) const;
-    Q_INVOKABLE QVariantMap listeningTotals() const;
-    Q_INVOKABLE QVariantList listeningYears() const;
-    Q_INVOKABLE QVariantMap listeningRecap(int year, int month = -1) const;
+    /// Works out, off the main thread, the record of the whole log from both devices and of \p year, or one \p month
+    /// (0-11) of it, then emits listeningRecordLoaded with {totals, recap, years}. Only the latest request is answered.
+    Q_INVOKABLE void loadListeningRecord(int year, int month);
+    /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
+    /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and
+    /// found.
+    Q_INVOKABLE void importListeningHistory(const QStringList &paths);
     Q_INVOKABLE void clearListeningLog();
     Q_INVOKABLE QVariantMap homeRecommendations(const QVariantMap &playCounts, const QVariantMap &seenAt,
                                                 const QVariantMap &favorites, const QVariantList &history) const;
@@ -101,6 +105,8 @@ class LibraryController final : public QAbstractListModel {
     void visibleTracksChanged();
     void lyricsChanged();
     void listensChanged();
+    void listeningRecordLoaded(const QVariantMap &record);
+    void listeningHistoryImported(int added, int found);
 
   private:
     static bool checkSortKeys();
@@ -110,6 +116,7 @@ class LibraryController final : public QAbstractListModel {
     static bool checkTagEdits();
     static bool checkSimilarTracks();
 
+    void appendImportedListens(const QList<QJsonObject> &listens, int found);
     QVariantMap refreshTrack(const QString &filePath);
     void publishTrackChanges();
     void setFolderPaths(QStringList paths);
@@ -167,4 +174,5 @@ class LibraryController final : public QAbstractListModel {
     QVariantList m_scannedTracks;
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
+    quint64 m_recordGeneration = 0;
 };

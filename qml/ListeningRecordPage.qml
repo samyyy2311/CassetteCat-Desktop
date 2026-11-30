@@ -11,8 +11,11 @@ Item {
     required property var appWindow
     property alias searchBox: recordSearchBar
     property var tracks: []
-    property var listenTotals: library.listeningTotals()
+    // All-time totals from the listening log, which holds this computer's listens and the phone's.
+    property var listenTotals: ({})
     property var playbackHistory: []
+    // Until the log has been read once, the page waits behind the loading bar rather than showing itself empty.
+    property bool recordReady: false
 
     property string currentTab: "overview"
 
@@ -26,6 +29,12 @@ Item {
     property var recapAlbums: []
     property var recapGenres: []
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
+    readonly property string weekOfText: qsTr("Week of %1").arg(
+        new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
+    // The Rewind counter shows hours and minutes, or minutes alone once clicked.
+    property bool counterInMinutes: false
+    // The milestones page, {period, milestones, totals, posterHeader}, while it's open.
+    property var milestonesView: null
 
     // Lists from C++ arrive as sequence objects; plain arrays keep Array methods available.
     function toArray(list) {
@@ -34,36 +43,42 @@ Item {
         return result
     }
 
-    Connections {
-        target: library
-        function onListensChanged() {
-            root.listenTotals = library.listeningTotals()
-            root.refreshRecap()
-        }
+    function refreshRecord() {
+        library.loadListeningRecord(recapYear, recapMonth)
     }
 
-    function refreshRecap() {
-        const years = toArray(library.listeningYears())
-        const currentYear = new Date().getFullYear()
-        if (!years.includes(currentYear)) years.unshift(currentYear)
-        recapYears = years
-        recap = library.listeningRecap(recapYear, recapMonth)
-        recapSongs = toArray(recap.topSongs)
-        recapArtists = toArray(recap.topArtists)
-        recapAlbums = toArray(recap.topAlbums)
-        recapGenres = toArray(recap.topGenres)
+    Component.onCompleted: refreshRecord()
+
+    Connections {
+        target: library
+        // Listens synced from the phone show up at once.
+        function onListensChanged() {
+            root.refreshRecord()
+        }
+        function onListeningRecordLoaded(record) {
+            root.listenTotals = record.totals
+            const years = root.toArray(record.years)
+            const currentYear = new Date().getFullYear()
+            if (!years.includes(currentYear)) years.unshift(currentYear)
+            root.recapYears = years
+            root.recap = record.recap
+            root.recapSongs = root.toArray(root.recap.topSongs)
+            root.recapArtists = root.toArray(root.recap.topArtists)
+            root.recapAlbums = root.toArray(root.recap.topAlbums)
+            root.recapGenres = root.toArray(root.recap.topGenres)
+            root.recordReady = true
+        }
     }
 
     function monthName(index) {
         return Qt.locale().standaloneMonthName(index, Locale.LongFormat)
     }
 
-    onCurrentTabChanged: if (currentTab === "recap") refreshRecap()
     onRecapYearChanged: {
         recapMonth = -1
-        if (currentTab === "recap") refreshRecap()
+        Qt.callLater(refreshRecord)
     }
-    onRecapMonthChanged: if (currentTab === "recap") refreshRecap()
+    onRecapMonthChanged: Qt.callLater(refreshRecord)
     property string searchQuery: ""
 
     readonly property var playedTracks: {
@@ -133,23 +148,14 @@ Item {
     }
     readonly property var albumRanks: (allAlbumRanks || []).slice(0, 30)
 
+    // Ranked from the whole log, so phone plays count and one genre spelled several ways is counted once.
     readonly property var genreRanks: {
-        const counts = {}
-        playedTracks.forEach(row => {
-            const raw = (row.track && row.track.genre) ? row.track.genre.trim() : ""
-            const genre = (raw.length > 0 && raw.toLowerCase() !== "unknown") ? raw : "Other"
-            counts[genre] = (counts[genre] || 0) + row.count
-        })
-        const rawList = Object.keys(counts).map(g => ({
-            genre: g,
-            count: counts[g]
-        })).sort((a, b) => b.count - a.count).slice(0, 6)
-
-        const recognizedTotal = rawList.reduce((sum, item) => sum + item.count, 0)
-        return rawList.map(item => ({
-            genre: item.genre,
-            count: item.count,
-            percentage: recognizedTotal > 0 ? Math.max(1, Math.round((item.count / recognizedTotal) * 100)) : 0
+        const ranked = toArray(listenTotals.topGenres).filter(genre => genre.name.toLowerCase() !== "unknown")
+        const total = ranked.reduce((sum, genre) => sum + genre.plays, 0)
+        return ranked.map(genre => ({
+            genre: genre.name,
+            count: genre.plays,
+            percentage: total > 0 ? Math.max(1, Math.round(genre.plays / total * 100)) : 0
         }))
     }
 
@@ -205,6 +211,75 @@ Item {
         if (root.currentTab === "artists") return root.filteredArtists.map(r => r.track).filter(t => t && t.filePath)
         if (root.currentTab === "albums") return root.filteredAlbums.map(r => r.track).filter(t => t && t.filePath)
         return root.filteredTracks.map(r => r.track).filter(t => t && t.filePath)
+    }
+
+    function hourName(hour) {
+        const twelveHour = /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
+        return new Date(2000, 0, 1, hour).toLocaleTimeString(Qt.locale(), twelveHour ? "h AP" : "HH:mm")
+    }
+
+    function milestoneCaption(milestone) {
+        const amount = Number(milestone.threshold).toLocaleString(Qt.locale(), "f", 0)
+        if (milestone.artist) return qsTr("%1 · %2 plays").arg(milestone.artist).arg(amount)
+        return milestone.kind === "minutes" ? qsTr("%1 minutes").arg(amount) : qsTr("%1 plays").arg(amount)
+    }
+
+    // The rows of a list poster: the first ten, ranked.
+    function songRows(rows) {
+        return rows.slice(0, 10).map((row, i) => ({
+            label: String(i + 1),
+            title: row.track.title || row.track.fileName || "",
+            detail: row.track.artist || "",
+            track: row.track
+        }))
+    }
+
+    function artistRows(rows) {
+        return rows.slice(0, 10).map((row, i) => ({
+            label: String(i + 1), title: row.name, detail: formatCount(row.plays ?? row.count)
+        }))
+    }
+
+    function albumRows(rows) {
+        return rows.slice(0, 10).map((row, i) => ({
+            label: String(i + 1),
+            title: row.name,
+            detail: row.artist || (row.track && row.track.artist) || "",
+            track: row.track
+        }))
+    }
+
+    // The year's months, each with the song played most in it.
+    function shareMonths() {
+        const rows = []
+        toArray(recap.monthTopSongs).forEach((top, month) => {
+            if (top && top.track) rows.push({
+                label: Qt.locale().standaloneMonthName(month, Locale.ShortFormat),
+                title: top.track.title,
+                detail: top.track.artist,
+                track: top.track
+            })
+        })
+        posterDialog.showList(qsTr("Rewind"), qsTr("Top Songs by Month"), "" + recapYear, rows, false)
+    }
+
+    // The whole year on one poster.
+    function yearCard() {
+        return {
+            year: recapYear,
+            minutes: Math.floor((recap.listenedMs || 0) / 60000),
+            plays: recap.plays || 0,
+            artists: recapArtists.slice(0, 5).map(row => row.name),
+            songs: recapSongs.slice(0, 5).map(row => row.track.title),
+            albums: recapAlbums.slice(0, 5).map(row => row.name)
+        }
+    }
+
+    // Rewind shares its year or month; every other tab, the whole record.
+    function shareList(title, rows, round) {
+        const rewind = currentTab === "recap"
+        posterDialog.showList(rewind ? qsTr("Rewind") : qsTr("Listening Record"), title,
+                              rewind ? recapPeriod : qsTr("All time"), rows, round)
     }
 
     function formatCount(count) {
@@ -317,6 +392,190 @@ Item {
         }
     }
 
+    component ShareButton : PressDepthIconButton {
+        boxSize: 30
+        iconSize: 14
+        iconName: "share-2"
+        tint: root.appWindow.textSecondary
+        tooltipText: qsTr("Share as an image")
+    }
+
+    // A section's heading with what it can do: share its list as a poster, or open all of it.
+    component SectionHeading : RowLayout {
+        id: heading
+        property string title: ""
+        property string subtitle: ""
+        property bool shareable: false
+        property int seeAllCount: 0
+        signal shareClicked()
+        signal seeAllClicked()
+
+        Layout.fillWidth: true
+        spacing: 12
+
+        RecapHeading {
+            Layout.fillWidth: true
+            title: heading.title
+            subtitle: heading.subtitle
+        }
+
+        ShareButton {
+            visible: heading.shareable
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: heading.shareClicked()
+        }
+
+        SeeAllLink {
+            visible: heading.seeAllCount > 0
+            Layout.alignment: Qt.AlignVCenter
+            count: heading.seeAllCount
+            onClicked: heading.seeAllClicked()
+        }
+    }
+
+    // Listening time by hour of the day, with the busiest hour named and lit.
+    component HourChart : ColumnLayout {
+        id: hourChart
+        property var hours: []
+        readonly property real peak: Math.max(1, ...hours)
+        readonly property int peakHour: hours.indexOf(Math.max(...hours))
+
+        Layout.fillWidth: true
+        spacing: 10
+
+        Label {
+            text: qsTr("Mostly around %1").arg(root.hourName(hourChart.peakHour))
+            color: root.appWindow.textPrimary
+            font.family: root.appWindow.bodyFont
+            font.pixelSize: 14
+        }
+
+        Row {
+            id: hourBars
+            Layout.fillWidth: true
+            Layout.preferredHeight: 96
+            spacing: 3
+
+            Repeater {
+                model: hourChart.hours
+
+                Item {
+                    id: hourBar
+                    required property var modelData
+                    required property int index
+                    width: (hourBars.width - 23 * hourBars.spacing) / 24
+                    height: hourBars.height
+
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: Math.max(2, hourBar.height * hourBar.modelData / hourChart.peak)
+                        radius: 2
+                        color: hourBar.index === hourChart.peakHour ? root.appWindow.recordRed
+                             : Qt.alpha(root.appWindow.silverDim, 0.5)
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 0
+
+            Repeater {
+                model: [0, 6, 12, 18]
+
+                Label {
+                    required property int modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    text: root.hourName(modelData)
+                    color: root.appWindow.silverDim
+                    font.family: root.appWindow.bodyFont
+                    font.pixelSize: 11
+                }
+            }
+        }
+    }
+
+    // A record's latest milestones, each opening its poster, and the way to the milestones page.
+    component MilestonesSection : ColumnLayout {
+        id: milestonesSection
+        property var milestones: []
+        property var totals: null
+        property string period: ""
+        property string posterHeader: ""
+        readonly property var latest: milestones.slice().sort((a, b) => b.at - a.at).slice(0, 6)
+
+        Layout.fillWidth: true
+        visible: milestones.length > 0
+        spacing: 12
+
+        SectionHeading {
+            title: qsTr("Milestones")
+            subtitle: qsTr("%n reached", "", milestonesSection.milestones.length)
+            seeAllCount: milestonesSection.milestones.length
+            onSeeAllClicked: root.milestonesView = {
+                period: milestonesSection.period,
+                milestones: milestonesSection.milestones,
+                totals: milestonesSection.totals,
+                posterHeader: milestonesSection.posterHeader
+            }
+        }
+
+        Flow {
+            Layout.fillWidth: true
+            spacing: 16
+
+            Repeater {
+                model: milestonesSection.latest
+
+                CardBase {
+                    id: milestoneCard
+                    required property var modelData
+                    width: 140
+                    height: 170
+                    accessibleName: milestoneCaption.text
+                    onClicked: posterDialog.showMilestone(milestonesSection.posterHeader, modelData)
+
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 6
+
+                        MilestoneRecord {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 96
+                            Layout.preferredHeight: 96
+                            threshold: milestoneCard.modelData.threshold
+                            artist: milestoneCard.modelData.artist || ""
+                        }
+
+                        Label {
+                            id: milestoneCaption
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: root.milestoneCaption(milestoneCard.modelData)
+                            color: milestoneCard.highlighted ? root.appWindow.recordRedHover : root.appWindow.textPrimary
+                            font.family: root.appWindow.displayFont
+                            font.pixelSize: 13
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            horizontalAlignment: Text.AlignHCenter
+                            text: new Date(milestoneCard.modelData.at).toLocaleDateString(Qt.locale(), "d MMM yyyy")
+                            color: root.appWindow.textSecondary
+                            font.family: root.appWindow.monoFont
+                            font.pixelSize: 11
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     component RecapHeading : ColumnLayout {
         property string title: ""
         property string subtitle: ""
@@ -342,12 +601,17 @@ Item {
 
     EmptyState {
         anchors.centerIn: parent
-        visible: !root.hasData
+        visible: root.recordReady && !root.hasData
         catImage: "qrc:/qt/qml/CassetteCat/assets/06-calico-player.png"
         title: qsTr("No listening history yet")
         subtitle: qsTr("Play songs most of the way through to record your listening stats and build your personal record")
-        actionLabel: qsTr("Explore Library")
-        onActionClicked: root.appWindow.page = "library"
+        actionLabel: qsTr("Import listening history")
+        onActionClicked: importDialog.open()
+    }
+
+    LoadingBar {
+        anchors.fill: parent
+        visible: importDialog.importing
     }
 
     ColumnLayout {
@@ -429,6 +693,16 @@ Item {
                         root.appWindow.createPlaylist(qsTr("Listening Record"), tracksToSave)
                         root.appWindow.playlistStatus = qsTr("Listening Record playlist saved")
                     }
+                }
+
+                PressDepthIconButton {
+                    boxSize: 34
+                    iconSize: 16
+                    iconName: "folder-input"
+                    tint: root.appWindow.textPrimary
+                    tooltipText: qsTr("Import listening history")
+                    enabled: !importDialog.importing
+                    onClicked: importDialog.open()
                 }
 
                 PressDepthIconButton {
@@ -671,6 +945,41 @@ Item {
                             value: root.replayDepth + "x"
                             subtitle: qsTr("avg plays per song")
                         }
+
+                        StatCard {
+                            label: qsTr("Current Streak")
+                            value: qsTr("%n day(s)", "", root.listenTotals.currentStreak || 0)
+                            subtitle: qsTr("longest %n day(s)", "", root.listenTotals.longestStreak || 0)
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: weekSection
+                        readonly property var weekSongs: root.toArray(root.listenTotals.thisWeek)
+                        Layout.fillWidth: true
+                        visible: weekSongs.length > 0
+                        spacing: 4
+
+                        SectionHeading {
+                            Layout.bottomMargin: 8
+                            title: qsTr("This Week")
+                            subtitle: root.weekOfText
+                            shareable: true
+                            onShareClicked: posterDialog.showList(qsTr("Listening Record"), qsTr("This Week"),
+                                                                  root.weekOfText, root.songRows(weekSection.weekSongs), false)
+                        }
+
+                        Repeater {
+                            model: weekSection.weekSongs
+
+                            RankedSongRow {
+                                required property var modelData
+                                required property int index
+                                rowItem: modelData
+                                rankNumber: index + 1
+                                countText: root.formatCount(modelData.plays)
+                            }
+                        }
                     }
 
                     ColumnLayout {
@@ -704,6 +1013,11 @@ Item {
 
                             Item {
                                 Layout.fillWidth: true
+                            }
+
+                            ShareButton {
+                                Layout.alignment: Qt.AlignVCenter
+                                onClicked: root.shareList(qsTr("Top Artists"), root.artistRows(root.artistRanks), true)
                             }
 
                             SeeAllLink {
@@ -765,6 +1079,11 @@ Item {
 
                             Item {
                                 Layout.fillWidth: true
+                            }
+
+                            ShareButton {
+                                Layout.alignment: Qt.AlignVCenter
+                                onClicked: root.shareList(qsTr("Top Albums"), root.albumRows(root.albumRanks), false)
                             }
 
                             SeeAllLink {
@@ -941,6 +1260,11 @@ Item {
                                 Layout.fillWidth: true
                             }
 
+                            ShareButton {
+                                Layout.alignment: Qt.AlignVCenter
+                                onClicked: root.shareList(qsTr("Top Songs"), root.songRows(root.mostPlayed), false)
+                            }
+
                             SeeAllLink {
                                 visible: root.mostPlayed.length > 5
                                 Layout.alignment: Qt.AlignVCenter
@@ -960,6 +1284,28 @@ Item {
                                     rankNumber: index + 1
                                 }
                             }
+                        }
+                    }
+
+                    MilestonesSection {
+                        milestones: root.toArray(root.listenTotals.milestones)
+                        totals: ({ minutes: Math.floor((root.listenTotals.listenedMs || 0) / 60000), plays: root.totalPlays })
+                        period: qsTr("All time")
+                        posterHeader: qsTr("Milestone")
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.toArray(root.listenTotals.hourlyMs).some(ms => ms > 0)
+                        spacing: 12
+
+                        RecapHeading {
+                            title: qsTr("When You Listen")
+                            subtitle: qsTr("Your listening by hour of the day")
+                        }
+
+                        HourChart {
+                            hours: root.toArray(root.listenTotals.hourlyMs)
                         }
                     }
                 }
@@ -1158,7 +1504,9 @@ Item {
 
                             Label {
                                 visible: root.recapHasPlays
-                                text: qsTr("Since %1").arg(new Date(root.recap.firstListen || 0).toLocaleDateString(Qt.locale(), "d MMMM yyyy"))
+                                readonly property var since: new Date(root.recap.firstListen || 0)
+                                text: qsTr("Since %1").arg(since.toLocaleDateString(Qt.locale(),
+                                    since.getFullYear() === new Date().getFullYear() ? "d MMMM" : "d MMMM yyyy"))
                                 color: root.appWindow.textSecondary
                                 font.family: root.appWindow.bodyFont
                                 font.pixelSize: 13
@@ -1166,6 +1514,13 @@ Item {
                         }
 
                         Item { Layout.fillWidth: true }
+
+                        ShareButton {
+                            visible: root.recapHasPlays
+                            Layout.alignment: Qt.AlignVCenter
+                            tooltipText: qsTr("Share top songs by month")
+                            onClicked: root.shareMonths()
+                        }
 
                         Row {
                             visible: root.recapYears.length > 1
@@ -1202,13 +1557,57 @@ Item {
                             Layout.alignment: Qt.AlignBottom
                             spacing: 2
 
-                            Label {
-                                text: root.formatDurationTotal((root.recap.listenedMs || 0) / 1000)
-                                color: root.appWindow.textPrimary
-                                font.family: root.appWindow.displayFont
-                                font.pixelSize: 40
-                                font.weight: Font.Bold
-                                font.letterSpacing: -0.6
+                            Item {
+                                id: bigCounter
+                                readonly property int minutes: Math.floor((root.recap.listenedMs || 0) / 60000)
+                                implicitWidth: counterRow.implicitWidth
+                                implicitHeight: counterRow.implicitHeight
+
+                                Accessible.role: Accessible.Button
+                                Accessible.name: root.formatDurationTotal(minutes * 60)
+                                Accessible.description: root.counterInMinutes ? qsTr("Show in hours") : qsTr("Show in minutes")
+                                Accessible.onPressAction: root.counterInMinutes = !root.counterInMinutes
+
+                                Row {
+                                    id: counterRow
+                                    spacing: 6
+
+                                    TapeCounter {
+                                        value: root.counterInMinutes ? bigCounter.minutes : Math.floor(bigCounter.minutes / 60)
+                                        large: true
+                                    }
+
+                                    Label {
+                                        anchors.bottom: parent.bottom
+                                        text: root.counterInMinutes ? qsTr("MIN") : qsTr("H")
+                                        color: root.appWindow.textSecondary
+                                        font.family: root.appWindow.monoFont
+                                        font.pixelSize: 15
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    TapeCounter {
+                                        visible: !root.counterInMinutes
+                                        value: bigCounter.minutes % 60
+                                        large: true
+                                    }
+
+                                    Label {
+                                        visible: !root.counterInMinutes
+                                        anchors.bottom: parent.bottom
+                                        text: qsTr("M")
+                                        color: root.appWindow.textSecondary
+                                        font.family: root.appWindow.monoFont
+                                        font.pixelSize: 15
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.counterInMinutes = !root.counterInMinutes
+                                }
                             }
 
                             Label {
@@ -1335,6 +1734,323 @@ Item {
                                 ? qsTr("%1 listened").arg(root.formatDurationTotal(root.recap.months[root.recap.busiestMonth] / 1000))
                                 : ""
                         }
+
+                        StatCard {
+                            visible: root.recapMonth < 0
+                            label: qsTr("Longest Streak")
+                            value: qsTr("%n day(s)", "", root.recap.longestStreak || 0)
+                            subtitle: qsTr("%n day(s) with music", "", root.recap.daysListened || 0)
+                        }
+                    }
+
+                    // Offered once a year is over, or in its December.
+                    CardBase {
+                        id: yearCardPrompt
+                        visible: root.recapHasPlays && root.recapMonth < 0
+                            && (root.recapYear < new Date().getFullYear() || new Date().getMonth() === 11)
+                        Layout.fillWidth: true
+                        implicitHeight: yearCardRow.implicitHeight + 32
+                        accessibleName: qsTr("Your %1 on one card").arg(root.recapYear)
+                        onClicked: posterDialog.showYear(root.yearCard())
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 12
+                            color: root.appWindow.surfaceCard
+                            border.width: 1
+                            border.color: yearCardPrompt.highlighted ? root.appWindow.borderVariant : root.appWindow.borderSubtle
+                        }
+
+                        RowLayout {
+                            id: yearCardRow
+                            anchors.fill: parent
+                            anchors.margins: 16
+                            spacing: 12
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 2
+
+                                Label {
+                                    text: qsTr("Your %1 on one card").arg(root.recapYear)
+                                    color: root.appWindow.textPrimary
+                                    font.family: root.appWindow.displayFont
+                                    font.pixelSize: 15
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Label {
+                                    text: qsTr("Minutes, top artists, songs and albums")
+                                    color: root.appWindow.textSecondary
+                                    font.family: root.appWindow.bodyFont
+                                    font.pixelSize: 12
+                                }
+                            }
+
+                            LucideIcon {
+                                Layout.preferredWidth: 18
+                                Layout.preferredHeight: 18
+                                icon: "share-2"
+                                color: root.appWindow.recordRed
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: comparison
+                        readonly property var lastYear: root.recap.lastYear || null
+                        readonly property int lastYearNumber: root.recapYear - 1
+                        Layout.fillWidth: true
+                        visible: root.recapHasPlays && root.recapMonth < 0 && lastYear !== null
+                        spacing: 14
+
+                        RecapHeading {
+                            title: qsTr("Compared with %1").arg(comparison.lastYearNumber)
+                            subtitle: qsTr("This year beside the one before")
+                        }
+
+                        Repeater {
+                            model: comparison.lastYear ? [
+                                { label: qsTr("Listening time"),
+                                  now: Math.floor((root.recap.listenedMs || 0) / 60000),
+                                  before: Math.floor(comparison.lastYear.listenedMs / 60000),
+                                  nowText: root.formatDurationTotal((root.recap.listenedMs || 0) / 1000),
+                                  beforeText: root.formatDurationTotal(comparison.lastYear.listenedMs / 1000) },
+                                { label: qsTr("Plays"),
+                                  now: root.recap.plays || 0,
+                                  before: comparison.lastYear.plays,
+                                  nowText: Number(root.recap.plays || 0).toLocaleString(Qt.locale(), "f", 0),
+                                  beforeText: Number(comparison.lastYear.plays).toLocaleString(Qt.locale(), "f", 0) },
+                                { label: qsTr("Longest streak"),
+                                  now: root.recap.longestStreak || 0,
+                                  before: comparison.lastYear.longestStreak,
+                                  nowText: qsTr("%n day(s)", "", root.recap.longestStreak || 0),
+                                  beforeText: qsTr("%n day(s)", "", comparison.lastYear.longestStreak) }
+                            ] : []
+
+                            ColumnLayout {
+                                id: meters
+                                required property var modelData
+                                readonly property real most: Math.max(modelData.now, modelData.before, 1)
+                                readonly property int change: modelData.before > 0
+                                    ? Math.trunc((modelData.now - modelData.before) * 100 / modelData.before) : 0
+                                Layout.fillWidth: true
+                                spacing: 6
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: meters.modelData.label
+                                        color: root.appWindow.textPrimary
+                                        font.family: root.appWindow.bodyFont
+                                        font.pixelSize: 14
+                                    }
+
+                                    Label {
+                                        visible: meters.modelData.before > 0
+                                        text: meters.change >= 0 ? "+" + meters.change + "%" : "−" + (-meters.change) + "%"
+                                        color: meters.change >= 0 ? root.appWindow.accentText : root.appWindow.textSecondary
+                                        font.family: root.appWindow.monoFont
+                                        font.pixelSize: 13
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { year: root.recapYear, value: meters.modelData.now, text: meters.modelData.nowText, current: true },
+                                        { year: comparison.lastYearNumber, value: meters.modelData.before, text: meters.modelData.beforeText, current: false }
+                                    ]
+
+                                    RowLayout {
+                                        id: meterLine
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 12
+
+                                        Label {
+                                            Layout.preferredWidth: 40
+                                            text: meterLine.modelData.year
+                                            color: meterLine.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
+                                            font.family: root.appWindow.monoFont
+                                            font.pixelSize: 11
+                                        }
+
+                                        LevelMeter {
+                                            progress: meterLine.modelData.value / meters.most
+                                            litColor: meterLine.modelData.current ? root.appWindow.recordRed
+                                                    : Qt.alpha(root.appWindow.silverDim, 0.6)
+                                        }
+
+                                        Item { Layout.fillWidth: true }
+
+                                        Label {
+                                            Layout.preferredWidth: 110
+                                            horizontalAlignment: Text.AlignRight
+                                            text: meterLine.modelData.text
+                                            color: meterLine.modelData.current ? root.appWindow.textPrimary : root.appWindow.textSecondary
+                                            font.family: root.appWindow.monoFont
+                                            font.pixelSize: 13
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Label {
+                            Layout.topMargin: 4
+                            text: qsTr("Top artist")
+                            color: root.appWindow.textPrimary
+                            font.family: root.appWindow.bodyFont
+                            font.pixelSize: 14
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 12
+
+                            Repeater {
+                                model: comparison.lastYear ? [
+                                    { year: root.recapYear, artist: root.recapArtists.length ? root.recapArtists[0].name : "", current: true },
+                                    { year: comparison.lastYearNumber, artist: comparison.lastYear.topArtists.length ? comparison.lastYear.topArtists[0].name : "", current: false }
+                                ] : []
+
+                                Rectangle {
+                                    id: topArtistTile
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 1
+                                    implicitHeight: 60
+                                    radius: 12
+                                    color: root.appWindow.surfaceCard
+                                    border.width: 1
+                                    border.color: root.appWindow.borderSubtle
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: 10
+                                        spacing: 10
+
+                                        ArtistPhoto {
+                                            Layout.preferredWidth: 40
+                                            Layout.preferredHeight: 40
+                                            artist: topArtistTile.modelData.artist
+                                        }
+
+                                        ColumnLayout {
+                                            Layout.fillWidth: true
+                                            spacing: 0
+
+                                            Label {
+                                                text: topArtistTile.modelData.year
+                                                color: topArtistTile.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
+                                                font.family: root.appWindow.monoFont
+                                                font.pixelSize: 11
+                                            }
+
+                                            Label {
+                                                Layout.fillWidth: true
+                                                text: topArtistTile.modelData.artist || "–"
+                                                color: root.appWindow.textPrimary
+                                                font.family: root.appWindow.bodyFont
+                                                font.pixelSize: 14
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        SettingButton {
+                            text: qsTr("Open %1 in Rewind").arg(comparison.lastYearNumber)
+                            iconName: "rewind"
+                            onClicked: {
+                                root.recapYear = comparison.lastYearNumber
+                                recapScroll.contentY = 0
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        id: newArtists
+                        readonly property var artists: root.toArray(root.recap.newArtists)
+                        Layout.fillWidth: true
+                        visible: root.recapHasPlays && root.recapMonth < 0 && artists.length > 0
+                        spacing: 4
+
+                        RecapHeading {
+                            Layout.bottomMargin: 8
+                            title: qsTr("New This Year")
+                            subtitle: qsTr("%n artist(s) you first played in %1", "", newArtists.artists.length).arg(root.recapYear)
+                        }
+
+                        Repeater {
+                            model: newArtists.artists.slice(0, 5)
+
+                            CardBase {
+                                id: newArtistRow
+                                required property var modelData
+                                required property int index
+                                Layout.fillWidth: true
+                                implicitHeight: 54
+                                accessibleName: modelData.name
+                                onClicked: root.appWindow.openCatalogDetail("artist", modelData.name, modelData.track)
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    spacing: 10
+
+                                    Label {
+                                        Layout.preferredWidth: 24
+                                        horizontalAlignment: Text.AlignRight
+                                        text: newArtistRow.index < 9 ? "0" + (newArtistRow.index + 1) : "" + (newArtistRow.index + 1)
+                                        color: root.appWindow.silverDim
+                                        font.family: root.appWindow.monoFont
+                                        font.pixelSize: 12
+                                    }
+
+                                    ArtistPhoto {
+                                        Layout.preferredWidth: 40
+                                        Layout.preferredHeight: 40
+                                        artist: newArtistRow.modelData.name
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: newArtistRow.modelData.name
+                                            color: newArtistRow.highlighted ? root.appWindow.recordRedHover : root.appWindow.textPrimary
+                                            font.family: root.appWindow.bodyFont
+                                            font.pixelSize: 14
+                                            font.weight: Font.Medium
+                                            elide: Text.ElideRight
+                                        }
+
+                                        Label {
+                                            text: qsTr("First played %1").arg(new Date(newArtistRow.modelData.firstListen).toLocaleDateString(Qt.locale(), "d MMM"))
+                                            color: root.appWindow.textSecondary
+                                            font.family: root.appWindow.bodyFont
+                                            font.pixelSize: 12
+                                        }
+                                    }
+
+                                    Label {
+                                        Layout.preferredWidth: 60
+                                        horizontalAlignment: Text.AlignRight
+                                        text: root.formatCount(newArtistRow.modelData.plays)
+                                        color: root.appWindow.silverDim
+                                        font.family: root.appWindow.monoFont
+                                        font.pixelSize: 11
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     ColumnLayout {
@@ -1342,9 +2058,11 @@ Item {
                         Layout.fillWidth: true
                         spacing: 12
 
-                        RecapHeading {
+                        SectionHeading {
                             title: qsTr("Top Artists")
                             subtitle: qsTr("Who you played most in %1").arg(root.recapPeriod)
+                            shareable: true
+                            onShareClicked: root.shareList(qsTr("Top Artists"), root.artistRows(root.recapArtists), true)
                         }
 
                         AppListView {
@@ -1371,10 +2089,12 @@ Item {
                         Layout.fillWidth: true
                         spacing: 4
 
-                        RecapHeading {
+                        SectionHeading {
                             Layout.bottomMargin: 8
                             title: qsTr("Top Songs")
                             subtitle: qsTr("Your most played songs of %1").arg(root.recapPeriod)
+                            shareable: true
+                            onShareClicked: root.shareList(qsTr("Top Songs"), root.songRows(root.recapSongs), false)
                         }
 
                         Repeater {
@@ -1389,9 +2109,54 @@ Item {
                             }
                         }
                     }
+
+                    MilestonesSection {
+                        milestones: root.toArray(root.recap.milestones)
+                        // A month shows the milestones reached in it; a year has its own ladder, counted from zero.
+                        totals: root.recapMonth < 0
+                            ? ({ minutes: Math.floor((root.recap.listenedMs || 0) / 60000), plays: root.recap.plays || 0 })
+                            : null
+                        period: root.recapPeriod
+                        posterHeader: root.recapMonth < 0 ? qsTr("Rewind %1").arg(root.recapYear) : qsTr("Milestone")
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.recapHasPlays && root.toArray(root.recap.hourlyMs).some(ms => ms > 0)
+                        spacing: 12
+
+                        RecapHeading {
+                            title: qsTr("When You Listen")
+                            subtitle: qsTr("Your listening by hour in %1").arg(root.recapPeriod)
+                        }
+
+                        HourChart {
+                            hours: root.toArray(root.recap.hourlyMs)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    MilestonesPage {
+        anchors.fill: parent
+        visible: root.milestonesView !== null
+        period: root.milestonesView ? root.milestonesView.period : ""
+        milestones: root.milestonesView ? root.milestonesView.milestones : []
+        totals: root.milestonesView ? root.milestonesView.totals : null
+        onBackRequested: root.milestonesView = null
+        onShareRequested: milestone => posterDialog.showMilestone(root.milestonesView.posterHeader, milestone)
+    }
+
+    ListeningRecordPoster {
+        id: posterDialog
+        appWindow: root.appWindow
+    }
+
+    ListeningHistoryImport {
+        id: importDialog
+        appWindow: root.appWindow
     }
 
     ConfirmPopup {

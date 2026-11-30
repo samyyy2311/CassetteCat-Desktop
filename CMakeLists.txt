@@ -5,7 +5,8 @@ set(CASSETTECAT_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "Version used 
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Concurrent QuickEffects Network Widgets LinguistTools)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Concurrent QuickEffects Network Widgets LinguistTools
+    CorePrivate)
 # Makes the phone remote's TLS certificate.
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 if(UNIX AND NOT APPLE)
@@ -46,6 +47,8 @@ qt_add_executable(CassetteCat
     src/library_controller.h
     src/library_controller.cpp
     src/library_listening.cpp
+    src/listening_import.h
+    src/listening_import.cpp
     src/lyrics_store.h
     src/lyrics_store.cpp
     src/audio_pipeline.h
@@ -153,6 +156,14 @@ qt_add_qml_module(CassetteCat
         qml/HomeSectionHeader.qml
         qml/HomePage.qml
         qml/ListeningRecordPage.qml
+        qml/ListeningRecordPoster.qml
+        qml/ListeningHistoryImport.qml
+        qml/MilestonesPage.qml
+        qml/MilestoneRecord.qml
+        qml/Milestones.js
+        qml/TapeCounter.qml
+        qml/LevelMeter.qml
+        qml/ArtistPhoto.qml
         qml/HomeSongCard.qml
         qml/LibraryPage.qml
         qml/LibraryPlaylistsView.qml
@@ -223,6 +234,8 @@ qt_add_qml_module(CassetteCat
         CHANGELOG.md
         qml/icons/external-link.svg
         qml/icons/check.svg
+        qml/icons/share-2.svg
+        qml/icons/folder-input.svg
         qml/icons/pencil.svg
         qml/icons/globe.svg
         qml/icons/info.svg
@@ -426,7 +439,8 @@ if(TARGET tag)
     set_target_properties(tag PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 endif()
 
-target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets tag OpenSSL::Crypto)
+# Qt6::CorePrivate is for QZipReader, which reads only the history files out of a service's data download.
+target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets Qt6::CorePrivate tag OpenSSL::Crypto)
 if(UNIX AND NOT APPLE)
     target_link_libraries(CassetteCat PRIVATE PkgConfig::LIBSECRET Qt6::DBus)
     target_compile_definitions(CassetteCat PRIVATE CASSETTECAT_HAVE_LIBSECRET=1 CASSETTECAT_HAVE_DBUS=1)
@@ -586,6 +600,7 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME catalog-tracklist COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_catalogtracklist.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME track-titles COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_tracktitles.qml")
     add_test(NAME queue-order COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queueorder.qml")
+    add_test(NAME milestones COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_milestones.qml")
     add_test(NAME library-tidy COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_librarytidy.qml")
     add_test(NAME lyrics-text COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_lyricstext.qml")
     add_test(NAME queue-model COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queuemodel.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")

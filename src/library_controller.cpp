@@ -717,6 +717,18 @@ QStringList LibraryController::artistNames(const QString &artist) {
     return splitArtists(artist);
 }
 
+QStringList LibraryController::songTitlesBy(const QString &artist) const {
+    QStringList titles;
+    for (const QVariant &value : m_tracks) {
+        const QVariantMap track = value.toMap();
+        const QString title = track.value("title").toString().trimmed();
+        if (!title.isEmpty() && !titles.contains(title, Qt::CaseInsensitive) &&
+            splitArtists(track.value("artist").toString()).contains(artist.trimmed(), Qt::CaseInsensitive))
+            titles.append(title);
+    }
+    return titles;
+}
+
 QStringList LibraryController::availablePaths() const {
     QStringList paths;
     paths.reserve(m_trackCount);

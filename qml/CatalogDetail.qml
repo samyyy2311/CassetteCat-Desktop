@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import QtQuick.Effects
 
@@ -236,6 +237,21 @@ Rectangle {
                             tooltipText: qsTr("Change cover art")
                             onClicked: root.appWindow.openCoverSearch(root.title, root.heroTrack.artist || "", root.heroTrack.filePath || "")
                         }
+
+                        PressDepthIconButton {
+                            visible: root.artistDetail && (heroCoverHover.hovered || artistPhotoMenu.visible)
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.rightMargin: 8
+                            anchors.bottomMargin: 8
+                            z: 2
+                            boxSize: 32
+                            iconSize: 15
+                            iconName: "image"
+                            tint: root.appWindow.textPrimary
+                            tooltipText: qsTr("Change artist photo")
+                            onClicked: artistPhotoMenu.popup()
+                        }
                     }
 
                     ColumnLayout {
@@ -425,5 +441,38 @@ Rectangle {
                 font.letterSpacing: -0.3
             }
         }
+    }
+
+    Menu {
+        id: artistPhotoMenu
+        implicitWidth: 200
+        padding: 6
+        background: MenuSurface {}
+
+        AppMenuItem {
+            text: qsTr("Choose Photo…")
+            icon.name: "image"
+            onTriggered: artistPhotoDialog.open()
+        }
+
+        AppMenuItem {
+            text: qsTr("Find Again")
+            icon.name: "refresh-cw"
+            onTriggered: services.findArtistImageAgain(root.title)
+        }
+
+        AppMenuItem {
+            text: qsTr("Show No Photo")
+            icon.name: "eye-off"
+            onTriggered: services.hideArtistImage(root.title)
+        }
+    }
+
+    FileDialog {
+        id: artistPhotoDialog
+        title: qsTr("Choose a photo of %1").arg(root.title)
+        nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.webp)")]
+        onAccepted: if (!services.chooseArtistImage(root.title, selectedFile))
+            root.appWindow.playlistStatus = qsTr("Couldn't use that picture")
     }
 }

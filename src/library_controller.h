@@ -58,6 +58,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE static QString indexLetter(const QString &name);
     Q_INVOKABLE QVariantMap letterRows() const;
     Q_INVOKABLE static QStringList artistNames(const QString &artist);
+    /// Titles of the library's songs credited to \p artist.
+    QStringList songTitlesBy(const QString &artist) const;
     Q_INVOKABLE void recordListen(const QVariantMap &track, qint64 listenedMs, bool counted = true);
     bool appendPhoneListens(const QList<QJsonObject> &listens);
     QJsonArray listensSince(qint64 since) const;

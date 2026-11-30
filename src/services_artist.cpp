@@ -4,7 +4,10 @@
 #include "app_settings.h"
 #include "image_cache.h"
 
+#include <QCryptographicHash>
+#include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -16,7 +19,54 @@
 #include <QUrlQuery>
 
 QString ServicesController::getArtistImage(const QString &artist) const {
-    return m_artistImages.value(canonicalArtistName(artist.trimmed()));
+    const QString key = canonicalArtistName(artist.trimmed());
+    if (m_chosenArtistImages.contains(key))
+        return m_chosenArtistImages.value(key) == chosenNoImage ? QString() : m_chosenArtistImages.value(key);
+    return m_artistImages.value(key);
+}
+
+void ServicesController::setArtistSongTitles(std::function<QStringList(const QString &)> titles) {
+    m_artistSongTitles = std::move(titles);
+}
+
+bool ServicesController::chooseArtistImage(const QString &artist, const QUrl &fileUrl) {
+    QFile file(fileUrl.toLocalFile());
+    const QByteArray image = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    if (QImage::fromData(image).isNull())
+        return false;
+    // Named by its content, so a picture chosen later isn't mistaken for this one already saved.
+    const QString key = canonicalArtistName(artist.trimmed());
+    const QString saved = saveCachedImage(
+        image, "artist-chosen-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(),
+        fileUrl.toLocalFile().endsWith(".png", Qt::CaseInsensitive), "artists");
+    if (saved.isEmpty())
+        return false;
+    setChosenArtistImage(artist, saved);
+    return true;
+}
+
+void ServicesController::hideArtistImage(const QString &artist) {
+    setChosenArtistImage(artist, chosenNoImage);
+}
+
+void ServicesController::findArtistImageAgain(const QString &artist) {
+    const QString key = canonicalArtistName(artist.trimmed());
+    // A download is saved under the artist's name, so the picture found before would be taken for the new one.
+    const QUrl found(m_artistImages.take(key));
+    if (found.isLocalFile())
+        QFile::remove(found.toLocalFile());
+    SettingsController::removeGlobal("artist_images/" + key);
+    m_chosenArtistImages.remove(key);
+    SettingsController::removeGlobal("artist_images_chosen/" + key);
+    emit artistImageLoaded(artist, {});
+    fetchArtistImage(artist);
+}
+
+void ServicesController::setChosenArtistImage(const QString &artist, const QString &image) {
+    const QString key = canonicalArtistName(artist.trimmed());
+    m_chosenArtistImages.insert(key, image);
+    SettingsController::setGlobalValue("artist_images_chosen/" + key, image);
+    emit artistImageLoaded(artist, image == chosenNoImage ? QString() : image);
 }
 
 void ServicesController::fetchArtistBio(const QString &artist) {
@@ -36,13 +86,15 @@ void ServicesController::fetchArtistBio(const QString &artist) {
 }
 
 void ServicesController::fetchArtistImage(const QString &artist) {
-    if (!onlineEnabled())
-        return;
     const QString artistName = artist.trimmed();
-    if (artistName.isEmpty())
+    const QString key = canonicalArtistName(artistName);
+    if (m_chosenArtistImages.contains(key)) {
+        emit artistImageLoaded(artistName, getArtistImage(artistName));
+        return;
+    }
+    if (!onlineEnabled() || artistName.isEmpty())
         return;
 
-    const QString key = canonicalArtistName(artistName);
     if (m_artistImages.contains(key)) {
         emit artistImageLoaded(artistName, m_artistImages.value(key));
         return;
@@ -66,37 +118,87 @@ void ServicesController::fetchArtistImage(const QString &artist) {
         reply->deleteLater();
         if (!onlineEnabled() || !serviceEnabled("deezer"))
             return;
-        const QString image =
+        const QJsonArray namesakes =
             reply->error() == QNetworkReply::NoError
-                ? deezerPicture(QJsonDocument::fromJson(reply->readAll()).object().value("data").toArray(), key)
-                : QString();
-        if (image.isEmpty())
-            fetchArtistImageFromAudioDb(artistName);
+                ? deezerNamesakes(QJsonDocument::fromJson(reply->readAll()).object().value("data").toArray(), key)
+                : QJsonArray();
+        if (namesakes.size() > 1 && m_artistSongTitles)
+            pickDeezerArtist(artistName, namesakes, m_artistSongTitles(artistName).mid(0, 3));
         else
-            downloadArtistImage(artistName, image, "deezer");
+            useDeezerArtist(artistName, namesakes.isEmpty() ? QJsonObject() : namesakes.first().toObject());
     });
 }
 
-// The largest picture of the artist whose name matches, skipping Deezer's placeholder for artists without one.
-QString ServicesController::deezerPicture(const QJsonArray &artists, const QString &key) {
-    for (const auto &value : artists) {
-        const auto entry = value.toObject();
-        if (canonicalArtistName(entry.value("name").toString()) != key)
-            continue;
-        QString image;
-        for (const char *size : {"picture_xl", "picture_big", "picture_medium"}) {
-            image = entry.value(size).toString();
-            if (!image.isEmpty())
-                break;
-        }
-        if (!image.isEmpty() && !image.contains("/artist//") && !image.contains("default-artist"))
-            return image;
+// The artists Deezer found under the name. Its search is fuzzy, and a missing portrait beats the wrong artist.
+QJsonArray ServicesController::deezerNamesakes(const QJsonArray &artists, const QString &key) {
+    QJsonArray namesakes;
+    for (const QJsonValue &value : artists) {
+        if (canonicalArtistName(value.toObject().value("name").toString()) == key)
+            namesakes.append(value);
     }
-    return {};
+    return namesakes;
+}
+
+// Of artists sharing a name, the one a few of the library's songs by that name are found under, or else the one with
+// the most fans, as the others are mostly near-empty copies of the same artist.
+void ServicesController::pickDeezerArtist(const QString &artist, const QJsonArray &namesakes,
+                                          const QStringList &songTitles) {
+    if (songTitles.isEmpty()) {
+        useDeezerArtist(artist, mostFollowed(namesakes));
+        return;
+    }
+    QUrl url("https://api.deezer.com/search/track");
+    QUrlQuery q;
+    q.addQueryItem("q", QStringLiteral("artist:\"%1\" track:\"%2\"").arg(artist, songTitles.first()));
+    url.setQuery(q);
+    QNetworkRequest request(url);
+    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    auto *reply = trackReply(m_net->get(request));
+    connect(reply, &QNetworkReply::finished, this, [this, reply, artist, namesakes, songTitles]() {
+        reply->deleteLater();
+        if (!onlineEnabled() || !serviceEnabled("deezer"))
+            return;
+        if (reply->error() != QNetworkReply::NoError) {
+            useDeezerArtist(artist, mostFollowed(namesakes));
+            return;
+        }
+        for (const QJsonValue &track : QJsonDocument::fromJson(reply->readAll()).object().value("data").toArray()) {
+            const QJsonValue id = track.toObject().value("artist").toObject().value("id");
+            for (const QJsonValue &namesake : namesakes) {
+                if (namesake.toObject().value("id") == id) {
+                    useDeezerArtist(artist, namesake.toObject());
+                    return;
+                }
+            }
+        }
+        pickDeezerArtist(artist, namesakes, songTitles.mid(1));
+    });
+}
+
+QJsonObject ServicesController::mostFollowed(const QJsonArray &namesakes) {
+    QJsonObject most;
+    for (const QJsonValue &value : namesakes) {
+        if (most.isEmpty() || value.toObject().value("nb_fan").toInt() > most.value("nb_fan").toInt())
+            most = value.toObject();
+    }
+    return most;
+}
+
+// The artist's largest picture, or TheAudioDB's when Deezer only has its placeholder for artists without one.
+void ServicesController::useDeezerArtist(const QString &artist, const QJsonObject &entry) {
+    QString image;
+    for (const char *size : {"picture_xl", "picture_big", "picture_medium"}) {
+        image = entry.value(size).toString();
+        if (!image.isEmpty())
+            break;
+    }
+    if (image.isEmpty() || image.contains("/artist//") || image.contains("default-artist"))
+        fetchArtistImageFromAudioDb(artist);
+    else
+        downloadArtistImage(artist, image, "deezer");
 }
 
 QString ServicesController::canonicalArtistName(const QString &artist) {
-    // Provider search is fuzzy; a missing portrait beats the wrong artist.
     QString canonical;
     for (const QChar character : artist.toLower()) {
         if (character.isLetterOrNumber())

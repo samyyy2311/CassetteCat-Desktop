@@ -58,6 +58,15 @@ class ServicesController : public QObject {
     Q_INVOKABLE void fetchArtistBio(const QString &artist);
     Q_INVOKABLE void fetchAlbumBio(const QString &album, const QString &artist);
     Q_INVOKABLE void fetchArtistImage(const QString &artist);
+    /// Uses the picture at \p fileUrl as the artist's photo, ahead of any found online.
+    Q_INVOKABLE bool chooseArtistImage(const QString &artist, const QUrl &fileUrl);
+    /// Shows no photo for the artist.
+    Q_INVOKABLE void hideArtistImage(const QString &artist);
+    /// Forgets the photo chosen or found for the artist and looks online again.
+    Q_INVOKABLE void findArtistImageAgain(const QString &artist);
+    /// Tells the services how to find titles of the library's songs by an artist, which tell apart artists who
+    /// share a name.
+    void setArtistSongTitles(std::function<QStringList(const QString &)> titles);
     Q_INVOKABLE void openExternalUrl(const QString &url);
     Q_INVOKABLE void validateListenBrainzToken(const QString &token);
     Q_INVOKABLE void authenticateScrobbleAccount(const QString &service, const QString &username,
@@ -120,7 +129,11 @@ class ServicesController : public QObject {
                       std::function<void(LyricsLookup, const QString &)> done);
     void fetchNextLibraryLyrics();
     static QString canonicalArtistName(const QString &artist);
-    static QString deezerPicture(const QJsonArray &artists, const QString &key);
+    static QJsonArray deezerNamesakes(const QJsonArray &artists, const QString &key);
+    static QJsonObject mostFollowed(const QJsonArray &namesakes);
+    void pickDeezerArtist(const QString &artist, const QJsonArray &namesakes, const QStringList &songTitles);
+    void useDeezerArtist(const QString &artist, const QJsonObject &entry);
+    void setChosenArtistImage(const QString &artist, const QString &image);
     static bool serviceEnabled(const QSettings &settings, const QString &service);
     bool onlineEnabled() const;
     bool serviceEnabled(const QString &service) const;
@@ -149,6 +162,10 @@ class ServicesController : public QObject {
 
     QNetworkAccessManager *m_net = nullptr;
     QHash<QString, QString> m_artistImages;
+    // Photos chosen by hand, or chosenNoImage for none, which come before any found.
+    QHash<QString, QString> m_chosenArtistImages;
+    static constexpr const char *chosenNoImage = "none";
+    std::function<QStringList(const QString &)> m_artistSongTitles;
     QSet<QString> m_artistImagePending;
     QPointer<QNetworkReply> m_radioReply;
     QList<QPointer<QNetworkReply>> m_pendingReplies;

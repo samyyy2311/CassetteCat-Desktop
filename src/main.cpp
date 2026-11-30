@@ -614,6 +614,7 @@ int main(int argc, char *argv[]) {
     PlayerController player(&app, &streaming);
     ServicesController services(&app);
     QObject::connect(&services, &ServicesController::lyricsSaved, &library, &LibraryController::addLyrics);
+    services.setArtistSongTitles([&library](const QString &artist) { return library.songTitlesBy(artist); });
     SettingsController appSettings(&app);
     loadLanguage(translator, appSettings.value(QStringLiteral("ui/language")).toString());
     QObject::connect(&app, &QCoreApplication::aboutToQuit, [&appSettings]() {

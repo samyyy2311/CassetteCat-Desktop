@@ -47,6 +47,14 @@ ServicesController::ServicesController(QObject *parent) : QObject(parent), m_net
         }
     }
     s.endGroup();
+    s.beginGroup("artist_images_chosen");
+    for (const QString &key : s.childKeys()) {
+        // A chosen photo whose saved copy was cleared away lets the one found online show again.
+        const QString image = s.value(key).toString();
+        if (image == chosenNoImage || QFileInfo::exists(QUrl(image).toLocalFile()))
+            m_chosenArtistImages.insert(key, image);
+    }
+    s.endGroup();
 }
 
 bool ServicesController::onlineEnabled() const {
@@ -110,6 +118,14 @@ bool ServicesController::selfCheck() {
     check.expect(std::all_of(std::begin(replies), std::end(replies), finished), "cancels every request in blackout");
     services.setBlackoutEnabled(true);
     check.expect(services.m_pendingReplies.isEmpty(), "forgets cancelled requests");
+
+    const QJsonArray namesakes = deezerNamesakes(
+        QJsonDocument::fromJson(R"([{"id": 1, "name": "Ann", "nb_fan": 10}, {"id": 2, "name": "ANN!", "nb_fan": 500},
+                                    {"id": 3, "name": "Anne", "nb_fan": 900}])")
+            .array(),
+        canonicalArtistName("Ann"));
+    check.expect(namesakes.size() == 2 && mostFollowed(namesakes).value("id").toInt() == 2,
+                 "picks the best known of the artists sharing a name");
 
     // A 3:20 song: the 4:00 live recording is skipped, and the original 1999 album beats a later compilation.
     const QJsonObject search = QJsonDocument::fromJson(R"json({"recordings": [

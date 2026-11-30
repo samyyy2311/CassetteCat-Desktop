@@ -57,7 +57,7 @@ class LibraryController final : public QAbstractListModel {
     /// The letter, A to Z, a name is filed under in a sorted list, or "#" for numbers, symbols and other scripts.
     Q_INVOKABLE static QString indexLetter(const QString &name);
     Q_INVOKABLE QVariantMap letterRows() const;
-    Q_INVOKABLE QStringList artistNames(const QString &artist) const;
+    Q_INVOKABLE static QStringList artistNames(const QString &artist);
     Q_INVOKABLE void recordListen(const QVariantMap &track, qint64 listenedMs, bool counted = true);
     bool appendPhoneListens(const QList<QJsonObject> &listens);
     QJsonArray listensSince(qint64 since) const;

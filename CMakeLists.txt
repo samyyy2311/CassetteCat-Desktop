@@ -45,6 +45,7 @@ qt_add_executable(CassetteCat
     src/library_scanner.cpp
     src/library_controller.h
     src/library_controller.cpp
+    src/library_listening.cpp
     src/lyrics_store.h
     src/lyrics_store.cpp
     src/audio_pipeline.h

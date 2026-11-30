@@ -11,6 +11,7 @@ ColumnLayout {
 
     signal exportBackupRequested()
     signal importBackupRequested()
+    signal clearListeningRecordRequested()
 
     Layout.fillWidth: true
     spacing: 16
@@ -85,6 +86,33 @@ ColumnLayout {
             font.pixelSize: 11
             lineHeight: 1.3
         }
+    }
+
+    SectionLabel { text: qsTr("Listening Record") }
+
+    SettingCard {
+        SettingRow {
+            iconName: "rotate-ccw"
+            title: qsTr("Clear Listening Record")
+            subtitle: qsTr("Resets play counts, top statistics, milestones and playback history")
+
+            SettingButton {
+                text: qsTr("Clear")
+                iconName: "x"
+                destructive: true
+                onClicked: clearRecordPopup.open()
+            }
+        }
+    }
+
+    ConfirmPopup {
+        id: clearRecordPopup
+        title: qsTr("Clear Listening Record?")
+        message: qsTr("This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.")
+        iconName: "rotate-ccw"
+        confirmText: qsTr("Clear Record")
+        destructive: true
+        onConfirmed: root.clearListeningRecordRequested()
     }
 
     SectionLabel { text: qsTr("Diagnostics & Logs") }

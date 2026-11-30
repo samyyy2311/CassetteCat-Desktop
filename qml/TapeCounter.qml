@@ -10,14 +10,43 @@ Row {
     property bool large: false
     // Lit in the accent once reached, as on a milestone's step.
     property bool lit: false
+    // A counter heading a page counts up from zero each time this changes, and on to each new value after. Small ones
+    // sit in lists and just show their value.
+    property int entry: -1
+    property real shown: 0
+    readonly property real displayed: entry >= 0 ? shown : value
+    // Shown as is, for the loading counter that winds on by itself.
+    property string digitsOverride: ""
 
     readonly property string digits: {
-        const whole = String(Math.max(0, Math.floor(value)))
-        return whole.padStart(Math.max(padTo, whole.length), "0")
+        if (digitsOverride) return digitsOverride
+        const length = Math.max(padTo, String(Math.floor(Math.max(0, value))).length)
+        return String(Math.floor(Math.max(0, displayed))).padStart(length, "0")
     }
     readonly property int firstSignificant: {
         const index = digits.search(/[1-9]/)
         return index < 0 ? digits.length - 1 : index
+    }
+
+    function countFrom(start) {
+        counting.stop()
+        counting.from = start
+        counting.to = value
+        counting.start()
+    }
+
+    onEntryChanged: if (entry >= 0) countFrom(0)
+    onValueChanged: if (entry >= 0) countFrom(shown)
+    Component.onCompleted: if (entry >= 0) countFrom(0)
+
+    // Quick at first and settling slowly onto the value, as a counter does when the tape stops.
+    NumberAnimation {
+        id: counting
+        target: root
+        property: "shown"
+        duration: 1200
+        easing.type: Easing.BezierSpline
+        easing.bezierCurve: [0.16, 1, 0.3, 1, 1, 1]
     }
 
     spacing: 3

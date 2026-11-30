@@ -15,6 +15,10 @@ Rectangle {
     readonly property var shelf: Milestones.artistShelf(milestones)
     readonly property var best: Milestones.best(milestones)
 
+    // Counts each time the page opens, so its counter counts up again.
+    property int entry: 0
+    onVisibleChanged: if (visible) entry++
+
     signal backRequested()
     signal shareRequested(var milestone)
 
@@ -181,6 +185,7 @@ Rectangle {
                     TapeCounter {
                         value: root.milestones.length
                         large: true
+                        entry: root.entry
                     }
 
                     Label {

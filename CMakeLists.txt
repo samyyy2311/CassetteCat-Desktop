@@ -162,6 +162,7 @@ qt_add_qml_module(CassetteCat
         qml/MilestoneRecord.qml
         qml/Milestones.js
         qml/TapeCounter.qml
+        qml/RecordLoading.qml
         qml/LevelMeter.qml
         qml/ArtistPhoto.qml
         qml/HomeSongCard.qml

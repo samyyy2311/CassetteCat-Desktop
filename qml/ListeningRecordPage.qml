@@ -31,6 +31,54 @@ Item {
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
     readonly property string weekOfText: qsTr("Week of %1").arg(
         new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
+    // Counts each time the record comes into view, from another page, from another window or from another of its
+    // tabs, so its counters count up and its charts rise again. Scrolling doesn't.
+    property int entry: 0
+    property real growth: 1
+    property real appear: 0
+
+    function replay() {
+        if (!recordReady) return
+        entry++
+        growthAnimation.restart()
+    }
+
+    // How far a chart's column has risen: they rise one after another from the left, each easing to a stop.
+    function rise(index, count) {
+        const t = Math.min(1, Math.max(0, growth * 1.6 - index / count * 0.6))
+        return 1 - Math.pow(1 - t, 3)
+    }
+
+    NumberAnimation {
+        id: growthAnimation
+        target: root
+        property: "growth"
+        from: 0
+        to: 1
+        duration: 900
+    }
+
+    NumberAnimation {
+        id: appearAnimation
+        target: root
+        property: "appear"
+        to: 1
+        duration: 260
+    }
+
+    onRecordReadyChanged: if (recordReady) {
+        appearAnimation.start()
+        replay()
+    }
+    onCurrentTabChanged: replay()
+
+    Connections {
+        target: Qt.application
+        function onStateChanged() {
+            if (Qt.application.state === Qt.ApplicationActive) root.replay()
+        }
+    }
+
     // The Rewind counter shows hours and minutes, or minutes alone once clicked.
     property bool counterInMinutes: false
     // The milestones page, {period, milestones, totals, posterHeader}, while it's open.
@@ -469,7 +517,7 @@ Item {
                     Rectangle {
                         anchors.bottom: parent.bottom
                         width: parent.width
-                        height: Math.max(2, hourBar.height * hourBar.modelData / hourChart.peak)
+                        height: Math.max(2, hourBar.height * hourBar.modelData / hourChart.peak * root.rise(hourBar.index, 24))
                         radius: 2
                         color: hourBar.index === hourChart.peakHour ? root.appWindow.recordRed
                              : Qt.alpha(root.appWindow.silverDim, 0.5)
@@ -602,6 +650,7 @@ Item {
     EmptyState {
         anchors.centerIn: parent
         visible: root.recordReady && !root.hasData
+        opacity: root.appear
         catImage: "qrc:/qt/qml/CassetteCat/assets/06-calico-player.png"
         title: qsTr("No listening history yet")
         subtitle: qsTr("Play songs most of the way through to record your listening stats and build your personal record")
@@ -614,10 +663,18 @@ Item {
         visible: importDialog.importing
     }
 
+    RecordLoading {
+        x: 28
+        y: 24
+        width: Math.min(560, root.width - 56)
+        visible: !root.recordReady
+    }
+
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
         visible: root.hasData
+        opacity: root.appear
 
         PageToolbar {
             tabs: [
@@ -718,14 +775,6 @@ Item {
                     }
                 }
 
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: "rotate-ccw"
-                    tint: root.appWindow.silverDim
-                    tooltipText: qsTr("Clear listening record")
-                    onClicked: clearPopup.open()
-                }
             }
         }
 
@@ -1575,6 +1624,7 @@ Item {
                                     TapeCounter {
                                         value: root.counterInMinutes ? bigCounter.minutes : Math.floor(bigCounter.minutes / 60)
                                         large: true
+                                        entry: root.entry
                                     }
 
                                     Label {
@@ -1590,6 +1640,7 @@ Item {
                                         visible: !root.counterInMinutes
                                         value: bigCounter.minutes % 60
                                         large: true
+                                        entry: root.entry
                                     }
 
                                     Label {
@@ -1660,13 +1711,17 @@ Item {
                                             anchors.bottomMargin: 8
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             width: Math.min(parent.width, 28)
-                                            height: Math.max(3, (parent.height - 28) * monthBar.value / monthChart.peak)
+                                            height: Math.max(3, (parent.height - 28) * monthBar.value / monthChart.peak
+                                                                * root.rise(monthBar.index, 12))
                                             radius: 4
                                             color: monthBar.selected ? root.appWindow.recordRed
                                                  : (barMouse.containsMouse && monthBar.value > 0 ? root.appWindow.recordRedHover
                                                  : (monthBar.value > 0 ? root.appWindow.borderVariant : root.appWindow.borderSubtle))
 
-                                            Behavior on height { NumberAnimation { duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }
+                                            Behavior on height {
+                                                enabled: root.growth >= 1
+                                                NumberAnimation { duration: UiConstants.durationStd; easing.type: UiConstants.easingStd }
+                                            }
                                         }
 
                                         Label {
@@ -2157,15 +2212,5 @@ Item {
     ListeningHistoryImport {
         id: importDialog
         appWindow: root.appWindow
-    }
-
-    ConfirmPopup {
-        id: clearPopup
-        title: qsTr("Clear Listening Record?")
-        message: qsTr("This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.")
-        iconName: "rotate-ccw"
-        confirmText: qsTr("Clear Record")
-        destructive: true
-        onConfirmed: root.appWindow.clearListeningRecord()
     }
 }

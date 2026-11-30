@@ -117,8 +117,9 @@ ApplicationWindow {
         // loading counts as done. A slow cover stops holding the page back after a second or so.
         onTriggered: {
             ticks++
-            // A page that reads its data in the background, as the Listening Record does, waits until it has.
-            if (window.pageLoader.item && window.pageLoader.item.recordReady === false)
+            // A page that reads its data in the background, as the Listening Record does, waits until it has, and
+            // after a second or so shows its own loading view instead.
+            if (window.pageLoader.item && window.pageLoader.item.recordReady === false && ticks < 24)
                 return
             if ((ticks >= 3 && window.coversLoading === 0) || ticks >= 24) {
                 stop()

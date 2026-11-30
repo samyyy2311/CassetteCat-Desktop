@@ -170,18 +170,24 @@ void StreamingController::setStreamQuality(bool metered, int kbps) {
     settings.setValue(metered ? "stream/meteredQualityKbps" : "stream/qualityKbps", kbps);
 }
 
+// Held until signing in succeeds: saved before, the address would be probed, and the saved account's password or
+// token sent to whatever answers there.
 bool StreamingController::setAwayUrl(const QString &protocol, const QString &url) {
     const QString normalized = normalizeServerUrl(url, protocol == u"jellyfin" ? 8096 : 4533);
     if (normalized.isEmpty() && !url.trimmed().isEmpty())
         return false;
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
-    if (normalized.isEmpty())
+    m_pendingAwayUrls.insert(protocol, normalized);
+    return true;
+}
+
+void StreamingController::saveAwayUrl(const QString &protocol, QSettings &settings) {
+    if (!m_pendingAwayUrls.contains(protocol))
+        return;
+    const QString away = m_pendingAwayUrls.take(protocol);
+    if (away.isEmpty())
         settings.remove("stream/" + protocol + "AwayUrl");
     else
-        settings.setValue("stream/" + protocol + "AwayUrl", normalized);
-    m_activeBase.remove(protocol);
-    checkServerAddresses();
-    return true;
+        settings.setValue("stream/" + protocol + "AwayUrl", away);
 }
 
 // A server with an away address, such as a domain name for when you're out, uses whichever address answers, a home
@@ -730,9 +736,9 @@ void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QSt
 
     QNetworkReply *reply =
         trackReply(m_net->get(jellyfinRequest(QUrl(base + "/Audio/" + remoteId + "/Lyrics"), token)));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_jellyConnectToken] {
         QString result;
-        if (reply->error() == QNetworkReply::NoError) {
+        if (reply->error() == QNetworkReply::NoError && connection == m_jellyConnectToken) {
             const QJsonObject body = QJsonDocument::fromJson(reply->readAll()).object();
             // Timed lyrics are timed throughout, including a first line that starts at zero.
             const bool timed = body.value("Metadata").toObject().value("IsSynced").toBool();
@@ -756,9 +762,10 @@ void StreamingController::fetchSubsonicLyrics(const QString &filePath, const QSt
     QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath] {
+    // Another account signed in since may have a song with the same id, so its lyrics would be the wrong ones.
+    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_subConnectToken] {
         // A server without OpenSubsonic doesn't know the request, which counts as no lyrics.
-        const QString result = reply->error() == QNetworkReply::NoError
+        const QString result = reply->error() == QNetworkReply::NoError && connection == m_subConnectToken
                                    ? subsonicLyricsText(parseSubsonicBody(reply->readAll()))
                                    : QString();
         emit serverLyricsFetched(filePath, result, QStringLiteral("Your server"));

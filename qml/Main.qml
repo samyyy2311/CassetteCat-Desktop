@@ -2654,17 +2654,17 @@ ApplicationWindow {
     }
 
     function startPlayback(source, startIndex, shuffle) {
-        if (!source || source.length === 0) return
+        if (!source || source.length === 0) return false
         player.setShuffleEnabled(!!shuffle)
         const requested = source[Math.max(0, Math.min(startIndex, source.length - 1))]
         const queue = uniqueTracks(source)
-        if (!queue.length) return
+        if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
         originalPlaybackQueue = queue.slice()
         playbackQueue = shuffle
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
             : queue.slice()
-        playQueuedTrack(playbackQueue[shuffle ? 0 : index])
+        return playQueuedTrack(playbackQueue[shuffle ? 0 : index])
     }
 
     property var queueElsewhere: null
@@ -2686,8 +2686,8 @@ ApplicationWindow {
         const offer = queueElsewhere
         queueElsewhere = null
         if (!offer) return
-        startPlayback(offer.tracks, offer.index)
-        if (offer.positionMs > 0) player.seek(offer.positionMs)
+        // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
+        if (startPlayback(offer.tracks, offer.index) && offer.positionMs > 0) player.seek(offer.positionMs)
     }
 
     Timer {
@@ -2786,7 +2786,7 @@ ApplicationWindow {
     }
 
     function playQueuedTrack(track) {
-        if (!track) return
+        if (!track) return false
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
         lastHandledTrack = null
@@ -2794,10 +2794,11 @@ ApplicationWindow {
         if (!player.playTrack(track)) {
             playbackPending = false
             playerStateDirty = true
-            return
+            return false
         }
         loadLyricsForTrack(track)
         queueRevision++
+        return true
     }
 
     function playFromQueue(track) {
@@ -2987,6 +2988,10 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
+            // A server song that won't play may be on a network where only the server's other address answers.
+            const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
+            if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
+                streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {
             parsedLyrics = parseLrc(player.currentLyrics)

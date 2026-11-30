@@ -16,6 +16,7 @@
 class QNetworkAccessManager;
 class QNetworkReply;
 class QNetworkRequest;
+class QSettings;
 class QJsonObject;
 class RemoteTrackModel;
 
@@ -98,10 +99,13 @@ class StreamingController final : public QObject {
     static bool isRemotePath(const QString &filePath);
 
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
+    /// Checks \p url and keeps it as \p protocol's away address, saved once signing in succeeds.
     Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
     Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
     Q_INVOKABLE void saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs);
     Q_INVOKABLE void checkServerQueue();
+    /// Uses whichever of each connected server's addresses answers, its home network one first.
+    Q_INVOKABLE void checkServerAddresses();
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
 
@@ -124,9 +128,10 @@ class StreamingController final : public QObject {
     QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
     QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
     int streamLimitKbps() const;
-    void checkServerAddresses();
+    void saveAwayUrl(const QString &protocol, QSettings &settings);
     void probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check);
     QHash<QString, QString> m_activeBase;
+    QHash<QString, QString> m_pendingAwayUrls;
     QHash<QString, quint64> m_addressChecks;
     void fetchJellyfinLyrics(const QString &filePath, const QString &remoteId);
     void fetchSubsonicLyrics(const QString &filePath, const QString &remoteId);

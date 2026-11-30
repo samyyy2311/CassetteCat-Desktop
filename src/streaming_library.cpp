@@ -81,6 +81,7 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
             settings.remove("stream/subsonicCertDigest");
         }
         settings.setValue("stream/subsonicConnected", true);
+        saveAwayUrl("subsonic", settings);
         settings.sync();
         // The address in use belonged to the server signed in before.
         m_activeBase.remove("subsonic");
@@ -294,6 +295,7 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
         settings.remove("stream/jellyfinCertDigest");
     }
     settings.setValue("stream/jellyfinConnected", true);
+    saveAwayUrl("jellyfin", settings);
     settings.sync();
     m_activeBase.remove("jellyfin");
     checkServerAddresses();

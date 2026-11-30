@@ -1375,10 +1375,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Clear listening record</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>ALL-TIME #1 TRACK</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1793,18 +1789,6 @@
     </message>
     <message>
         <source>Your listening by hour in %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Clear Listening Record?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Clear Record</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3196,6 +3180,13 @@ Try the track title, or add custom lyrics</source>
     </message>
 </context>
 <context>
+    <name>RecordLoading</name>
+    <message>
+        <source>Winding through your record</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>RefineTextInput</name>
     <message>
         <source>Hide password</source>
@@ -3775,6 +3766,30 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Importing a backup applies its saved settings and library state immediately. Passwords, secrets, and server authentication tokens are never exported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Listening Record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Listening Record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Resets play counts, top statistics, milestones and playback history</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Listening Record?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Clear Record</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

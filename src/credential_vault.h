@@ -4,7 +4,7 @@
 #include <QString>
 
 // Windows keeps secrets in Credential Manager and Linux in Secret Service, through libsecret.
-// They never go into QSettings or reach QML.
+// They never go into QSettings, and stored ones are never handed back to QML.
 class CredentialVault final : public QObject {
     Q_OBJECT
 

@@ -592,10 +592,9 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         m_currentLyrics = extractEmbeddedLyrics(filePath);
     }
     m_audioFormat = mediaSource.isLocalFile() ? readAudioFormat(filePath) : QVariantMap();
+    m_position = 0;
     emit currentTrackChanged();
     emit currentLyricsChanged();
-
-    m_position = 0;
     emit positionChanged();
     if (m_replayGainMode != QStringLiteral("off") && !StreamingController::isRemotePath(filePath)) {
         m_currentReplayGainDb = extractReplayGain(filePath, m_replayGainMode == QStringLiteral("album"));

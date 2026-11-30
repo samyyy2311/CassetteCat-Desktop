@@ -140,11 +140,13 @@ void StreamingController::checkServerQueue() {
     QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+    // A reply for an account signed out since is dropped.
+    connect(reply, &QNetworkReply::finished, this, [this, reply, connection = m_subConnectToken] {
         reply->deleteLater();
         const QJsonObject queue = parseSubsonicBody(reply->readAll()).value("playQueue").toObject();
         const QString from = queue.value("changedBy").toString();
-        if (reply->error() != QNetworkReply::NoError || from.isEmpty() || from == subsonicClientName())
+        if (connection != m_subConnectToken || blackoutEnabled() || reply->error() != QNetworkReply::NoError ||
+            from.isEmpty() || from == subsonicClientName())
             return;
         QStringList paths;
         for (const QJsonValue &entry : jsonArrayTolerant(queue, "entry"))

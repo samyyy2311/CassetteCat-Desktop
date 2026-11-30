@@ -82,6 +82,9 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
         }
         settings.setValue("stream/subsonicConnected", true);
         settings.sync();
+        // The address in use belonged to the server signed in before.
+        m_activeBase.remove("subsonic");
+        checkServerAddresses();
         setStatus("subsonic", true, QString());
         updateStatusTexts();
         emit serverConnected("subsonic", user);
@@ -292,6 +295,8 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     }
     settings.setValue("stream/jellyfinConnected", true);
     settings.sync();
+    m_activeBase.remove("jellyfin");
+    checkServerAddresses();
     m_jellyfinQuickConnecting = false;
     m_jellyfinQuickConnectCode.clear();
     emit jellyfinQuickConnectChanged();

@@ -204,6 +204,7 @@ ColumnLayout {
 
                         SettingSwitch {
                             checked: modelData.shown
+                            Accessible.name: qsTr("Show %1").arg(root.homeSectionNames[modelData.id])
                             onToggled: val => {
                                 const list = root.homeSections.slice()
                                 list[index] = { id: modelData.id, shown: val }

@@ -904,6 +904,7 @@ ApplicationWindow {
         if (track && track.filePath) {
             lastTrackRestored = true
             player.restoreTrack(track, appSettings.value("player/lastPosition", 0))
+            loadLyricsForTrack(track)
         } else if (!streaming.remoteLibraryLoading && library.trackCount > 0) {
             lastTrackRestored = true
         }
@@ -2703,7 +2704,7 @@ ApplicationWindow {
             if (window.answeredServerQueues[key]) return
             const tracks = window.tracksForPaths(filePaths).filter(track => !!track)
             const index = tracks.findIndex(track => track.filePath === currentPath)
-            if (index < 0 || (player.currentTrack && player.currentTrack.filePath === currentPath)) return
+            if (index < 0 || (player.isPlaying && player.currentTrack && player.currentTrack.filePath === currentPath)) return
             window.answeredServerQueues[key] = true
             window.queueElsewhere = { from: from, tracks: tracks, index: index, positionMs: positionMs }
         }

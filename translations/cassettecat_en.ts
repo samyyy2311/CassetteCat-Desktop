@@ -645,6 +645,18 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Continue from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Dismiss</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Shuffle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1236,25 +1248,6 @@
 </context>
 <context>
     <name>ListeningHistoryImport</name>
-    <message>
-        <source>Couldn&apos;t save the imported plays</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No listening history found in these files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Everything in these files is already in your record</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>Added %n play(s) to your record</source>
-        <translation>
-            <numerusform>Added %n play to your record</numerusform>
-            <numerusform>Added %n plays to your record</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Import listening history</source>
         <translation type="unfinished"></translation>
@@ -2169,6 +2162,25 @@
     <message>
         <source>Close</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t save the imported plays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>No listening history found in these files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Everything in these files is already in your record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Added %n play(s) to your record</source>
+        <translation type="unfinished">
+            <numerusform>Added %n play to your record</numerusform>
+            <numerusform>Added %n plays to your record</numerusform>
+        </translation>
     </message>
     <message>
         <source>Removed %1 from the queue</source>
@@ -3308,6 +3320,18 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Away Address (optional)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Away address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Used when the address above doesn&apos;t answer, such as when you&apos;re away from home. CassetteCat switches between them by itself.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Your username</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3341,6 +3365,10 @@ Try the track title, or add custom lyrics</source>
             <numerusform>%n song</numerusform>
             <numerusform>%n songs</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Check the away address.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Enter server URL, username, and password.</source>
@@ -3618,6 +3646,34 @@ Try the track title, or add custom lyrics</source>
 <context>
     <name>SettingsAppearanceSection</name>
     <message>
+        <source>Start here</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Heavy Rotation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recently Played</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recently Added</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Forgotten Favorites</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Albums in Rotation</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Font</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3719,6 +3775,26 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Show FLAC, MP3, and AAC badges on track rows and in Now Playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Home</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Choose which sections Home shows, and their order</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move %1 up</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Move %1 down</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4807,7 +4883,47 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Original</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>320 kbps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>256 kbps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>192 kbps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>128 kbps</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Queue &amp; Playback</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Streaming</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Stream Quality</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>How good songs from your server sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On Metered Connections</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Such as your phone&apos;s hotspot. A lower quality uses less data</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

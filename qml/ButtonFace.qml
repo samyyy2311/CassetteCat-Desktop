@@ -1,8 +1,5 @@
 import QtQuick
 
-// The face every button shares, the same as the website's: a dark gradient with a thin border that lightens on hover,
-// and an accent border for the main or selected one. A flat face drops the gradient for buttons over artwork or
-// inside a group.
 Rectangle {
     property bool hovered: false
     property bool accented: false

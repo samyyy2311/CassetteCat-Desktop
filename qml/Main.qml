@@ -44,7 +44,6 @@ ApplicationWindow {
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     readonly property color surfaceBase: "#0E0D0C"
-    // Behind full-bleed artwork in Now Playing and the album and artist pages.
     readonly property color surfaceDeep: "#0B0A09"
     readonly property color surfaceSidebar: "#131211"
     readonly property color surfaceDock: "#151412"
@@ -53,7 +52,6 @@ ApplicationWindow {
     readonly property color surfaceElevated: "#282623"
     readonly property color surfaceInput: "#1A1917"
     readonly property color surfaceTag: "#22201E"
-    // Behind a selected chip or a main action button, which also get an accent border and accent text.
     readonly property color surfaceSelected: "#262320"
     readonly property color silver: "#C4C4C0"
     readonly property color silverDim: "#918E88"
@@ -62,13 +60,11 @@ ApplicationWindow {
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"
     readonly property color windowCloseHover: "#E53935"
-    // Buttons drawn over artwork, which stay dark whatever the cover's colours.
     readonly property color overlayButton: Qt.rgba(0, 0, 0, 0.3)
     readonly property color overlayButtonHover: Qt.rgba(0, 0, 0, 0.5)
     readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.05)
     readonly property color borderVariant: Qt.rgba(1, 1, 1, 0.09)
     readonly property color borderCard: borderVariant
-    // Button faces, the same as the website's.
     readonly property color capTop: "#232120"
     readonly property color capBottom: "#000000"
     readonly property color capBorder: "#3A3835"
@@ -76,7 +72,6 @@ ApplicationWindow {
     readonly property color menuTop: "#1C1A18"
     readonly property color menuBottom: "#121110"
 
-    // A font chosen in Settings replaces both the display and the body font; empty keeps the bundled ones.
     property string appFont: ""
     property string lyricsFont: ""
     property bool libraryLyricsEnabled: false
@@ -88,7 +83,6 @@ ApplicationWindow {
 
     property bool settingsInitialized: false
     property int libraryRevision: 0
-    // Covers on screen that are still loading; the page's loading bar stays up until they're in.
     property int coversLoading: 0
     property bool appQuitting: false
     property string page: "home"
@@ -165,7 +159,6 @@ ApplicationWindow {
     property var favoriteTracks: ({})
     property var playlists: []
     property string playlistStatus: ""
-    // Undoes what playlistStatus reports, while that message is still the one shown.
     property var statusUndo: null
     property string statusUndoText: ""
     onPlaylistStatusChanged: if (playlistStatus) statusTimer.restart()
@@ -204,8 +197,6 @@ ApplicationWindow {
     property int queueRevision: 0
     property bool playbackPending: false
     readonly property bool playerVisuallyPlaying: player.isPlaying || playbackPending
-    // While the paired phone plays and this computer doesn't, the dock shows and controls the phone, like a
-    // Spotify Connect device.
     readonly property var phonePlayback: phoneRemote.phonePlayback
     // Set when the phone starts playing while this computer is idle, and cleared once this computer plays again, so
     // a paused phone or the moment between two songs here never takes over the dock.
@@ -240,7 +231,6 @@ ApplicationWindow {
         ? Math.min(phonePlayback.durationMs, phonePlayback.positionMs + (phonePlayback.isPlaying ? Math.max(0, phoneClock - phonePlayback.updatedAt) : 0))
         : 0
 
-    // The phone as a player, so the dock and Now Playing show it the way they show this computer's player.
     QtObject {
         id: phonePlayer
         readonly property var currentTrack: ({
@@ -346,6 +336,9 @@ ApplicationWindow {
     property bool svcWiki: true
     property bool svcArchive: true
     property bool svcDiscord: false
+    readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "recentlyAdded",
+        "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
+    property var homeSections: defaultHomeSections
     property bool svcPhoneRemote: true
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
@@ -385,7 +378,6 @@ ApplicationWindow {
         value: settingsInitialized && svcPhoneRemote && !offlineBlackout
     }
 
-
     Binding {
         target: player
         property: "audioMeterEnabled"
@@ -418,14 +410,18 @@ ApplicationWindow {
                 restoreLastPlayedTrack()
                 restorePlaybackQueue()
                 restorePlaybackHistory()
+                streaming.checkServerQueue()
             }
         }
-        function onJellyfinLyricsFetched(filePath, lyrics) {
-            if (!player.currentTrack || player.currentTrack.filePath !== filePath) return
+        function onServerLyricsFetched(filePath, lyrics, provider) {
+            const track = player.currentTrack
+            if (!track || track.filePath !== filePath) return
+            // Lyrics picked while the server was asked are kept.
+            if (services.chosenLyrics(track.title || track.fileName || "", track.artist || "", track.album || "").text) return
             if (lyrics && lyrics.trim().length) {
-                applyLyrics(lyrics, "Jellyfin")
+                applyLyrics(lyrics, provider)
             } else if (!offlineBlackout && svcLrclib) {
-                services.fetchLyrics(player.currentTrack.title || player.currentTrack.fileName || "", player.currentTrack.artist || "", player.currentTrack.album || "", player.currentTrack.durationSeconds || 0)
+                services.fetchLyrics(track.title || track.fileName || "", track.artist || "", track.album || "", track.durationSeconds || 0)
             }
         }
     }
@@ -441,7 +437,6 @@ ApplicationWindow {
         }
     }
 
-    // Debounce scans and tag edits before refetching lyrics.
     Timer {
         id: libraryLyricsTimer
         interval: 3000
@@ -570,7 +565,7 @@ ApplicationWindow {
         function onLyricsFetched(title, artist, lyrics, provider) {
             if (player.currentTrack) {
                 const curTitle = player.currentTrack.title || player.currentTrack.fileName || ""
-                if (curTitle.toLowerCase() === title.toLowerCase() || (player.currentTrack.artist && player.currentTrack.artist.toLowerCase() === artist.toLowerCase())) {
+                if (curTitle.toLowerCase() === title.toLowerCase() && (player.currentTrack.artist || "").toLowerCase() === artist.toLowerCase()) {
                     applyLyrics(lyrics, provider)
                 }
             }
@@ -647,7 +642,6 @@ ApplicationWindow {
     property bool updateAvailableState: false
     property string updateUrl: ""
 
-    // Checked at most once a day on launch; a manual check in Settings is always available.
     function checkForUpdatesOnLaunch() {
         if (installedFromStore) return
         if (Date.now() - Number(appSettings.value("updates/lastCheck", 0)) < 24 * 60 * 60 * 1000) return
@@ -790,6 +784,7 @@ ApplicationWindow {
         svcWiki = appSettings.value("services/wiki", true)
         svcArchive = appSettings.value("services/archive", true)
         svcDiscord = appSettings.value("services/discord", false)
+        homeSections = savedHomeSections(appSettings.value("home/sections", ""))
         svcPhoneRemote = appSettings.value("services/phoneRemote", true)
         phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
         try {
@@ -812,12 +807,10 @@ ApplicationWindow {
         } else {
             page = appSettings.value("ui/page", "home")
         }
-        // Don't launch into a page that's off the sidebar.
         if (sidebarHidden.includes(page))
             page = "library"
         if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0)
             Qt.callLater(setupSheet.open)
-        // After an update, what changed is shown once; a first run starts with setup instead.
         if (appSettings.value("ui/lastSeenVersion", "") !== Qt.application.version) {
             if (library.folders.length > 0 && whatsNewSheet.notes.length > 0)
                 Qt.callLater(whatsNewSheet.open)
@@ -911,6 +904,7 @@ ApplicationWindow {
         if (track && track.filePath) {
             lastTrackRestored = true
             player.restoreTrack(track, appSettings.value("player/lastPosition", 0))
+            loadLyricsForTrack(track)
         } else if (!streaming.remoteLibraryLoading && library.trackCount > 0) {
             lastTrackRestored = true
         }
@@ -1363,7 +1357,6 @@ ApplicationWindow {
 
     function finishHistoryTracking() {
         pauseHistoryTracking()
-        // Every listen is logged for the Listening Record's time, marked as a play once it counted as one.
         if (historyTrackedTrack && historyTrackedTrack.format !== "STREAM")
             library.recordListen(historyTrackedTrack, historyAccumulatedMs, historyRecordedForTrack)
         historyTrackedTrack = null
@@ -1443,7 +1436,6 @@ ApplicationWindow {
         inAppShortcutStatus = shortcut === "" ? qsTr("Shortcut cleared") : qsTr("Shortcut saved")
     }
 
-    // While typing, only shortcuts that a text field would not use for itself stay active.
     function shortcutAllowed(sequence) {
         if (sequence.length === 0) return false
         const item = window.activeFocusItem
@@ -1624,6 +1616,21 @@ ApplicationWindow {
     onSvcWikiChanged: saveSetting("services/wiki", svcWiki)
     onSvcArchiveChanged: saveSetting("services/archive", svcArchive)
     onSvcDiscordChanged: saveSetting("services/discord", svcDiscord)
+    onHomeSectionsChanged: saveSetting("home/sections", JSON.stringify(homeSections))
+
+    function savedHomeSections(saved) {
+        let list = []
+        try {
+            list = JSON.parse(saved || "[]")
+        } catch (e) {
+            list = []
+        }
+        const known = defaultHomeSections.map(section => section.id)
+        const kept = (Array.isArray(list) ? list : []).filter(section => section && known.includes(section.id))
+            .map(section => ({ id: section.id, shown: section.shown !== false }))
+        const missing = defaultHomeSections.filter(section => !kept.some(other => other.id === section.id))
+        return kept.concat(missing)
+    }
     onSvcPhoneRemoteChanged: saveSetting("services/phoneRemote", svcPhoneRemote)
     onScrobbleListenBrainzEnabledChanged: saveSetting("scrobble/listenbrainz_enabled", scrobbleListenBrainzEnabled)
     onScrobbleLibreFmEnabledChanged: saveSetting("scrobble/librefm_enabled", scrobbleLibreFmEnabled)
@@ -1728,7 +1735,6 @@ ApplicationWindow {
     property bool wasMaximized: appSettings.value("window/maximized", false) === true
         || appSettings.value("window/maximized", false) === "true"
 
-    /// Shows the window as it was before it was minimized or hidden in the tray.
     function restoreWindow() {
         if (wasMaximized)
             window.showMaximized()
@@ -1792,7 +1798,6 @@ ApplicationWindow {
             window.hide()
             tray.notifyHidden()
         } else if (!appQuitting && miniPlayerWindow && miniPlayerWindow.visible) {
-            // The mini player keeps playing, and going back to the full player brings this window back.
             close.accepted = false
             window.hide()
         } else if (!appQuitting && Qt.platform.os === "osx") {
@@ -1867,6 +1872,7 @@ ApplicationWindow {
             "services/wiki": svcWiki,
             "services/archive": svcArchive,
             "services/discord": svcDiscord,
+            "home/sections": JSON.stringify(homeSections),
             "services/phoneRemote": svcPhoneRemote,
             "scrobble/listenbrainz_enabled": scrobbleListenBrainzEnabled,
             "scrobble/listenbrainz_user": scrobbleListenBrainzUser,
@@ -1924,7 +1930,6 @@ ApplicationWindow {
         window.showMinimized()
     }
 
-    // Full screen covers the taskbar too; leaving it puts the window back the way it was.
     function toggleFullScreen() {
         if (visibility !== Window.FullScreen) showFullScreen()
         else if (wasMaximized) showMaximized()
@@ -2073,7 +2078,6 @@ ApplicationWindow {
         if (track) services.loveTrack(track, !!favs[norm])
     }
 
-    // Loves the liked songs each account lacks, and takes back loves for library songs no longer liked.
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
         // The same check as the heart, so a favourite saved with its path in another case still counts as liked.
@@ -2094,7 +2098,6 @@ ApplicationWindow {
         tracksForPaths(filePaths).forEach(track => { if (track) services.loveTrack(track, favorite) })
     }
 
-    // A like on a server's song goes to the server too, as it does from the phone.
     function syncServerFavorite(filePath, favorite) {
         if (filePath.startsWith("subsonic:") || filePath.startsWith("jellyfin:")) streaming.setServerFavorite(filePath, favorite)
     }
@@ -2191,7 +2194,6 @@ ApplicationWindow {
             const line = lines[i].trim()
             if (!line) continue
 
-            // Metadata tags look timed, but do not belong in the lyric list.
             if (/^\[[a-zA-Z]+:.*\]$/.test(line)) continue
 
             const m = line.match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/)
@@ -2212,8 +2214,6 @@ ApplicationWindow {
         return result
     }
 
-    // Tap to Sync: the next line is stamped with the playback position on each tap, and the
-    // finished timings are written into the file's lyrics.
     property bool lyricsTapSyncing: false
     property var lyricsTapStamps: []
 
@@ -2261,7 +2261,6 @@ ApplicationWindow {
                 if (gapEnd - gapStart >= 6000) items.push({ type: "gap", startMs: gapStart, endMs: gapEnd })
             }
         }
-        // A line is sung until the next line or pause starts, which paces its word fill.
         items.forEach((item, i) => {
             if (item.type === "line") item.endMs = i + 1 < items.length ? items[i + 1].startMs : item.startMs + 4000
         })
@@ -2314,6 +2313,12 @@ ApplicationWindow {
 
     function loadLyricsForTrack(track) {
         lyricsSyncOffsetMs = appSettings.value(lyricsSyncKey(track), 0)
+        // Lyrics picked or written by hand come first, so a pick isn't undone by the song's own lyrics next time.
+        const chosen = services.chosenLyrics(track.title || track.fileName || "", track.artist || "", track.album || "")
+        if (chosen.text) {
+            applyLyrics(chosen.text, chosen.provider)
+            return
+        }
         const local = services.localLyricsFor(track.filePath)
         const embedded = track.lyrics || player.getLyrics(track.filePath)
         if (preferLocalLyrics && local && local.trim().length) {
@@ -2322,9 +2327,9 @@ ApplicationWindow {
             applyLyrics(embedded, "Embedded metadata")
         } else if (!preferLocalLyrics && local && local.trim().length) {
             applyLyrics(local, "Local file")
-        } else if (!offlineBlackout && track.source === "jellyfin" && track.remoteId) {
+        } else if (!offlineBlackout && (track.source === "jellyfin" || track.source === "subsonic") && track.remoteId) {
             applyLyrics("", "")
-            streaming.fetchJellyfinLyrics(track.filePath, track.remoteId)
+            streaming.fetchServerLyrics(track.filePath, track.remoteId)
         } else if (!offlineBlackout && svcLrclib) {
             applyLyrics("", "")
             services.fetchLyrics(track.title || track.fileName || "", track.artist || "", track.album || "", track.durationSeconds || 0)
@@ -2463,7 +2468,6 @@ ApplicationWindow {
 
     property int homePickedTrackCount: -1
 
-    // Swaps in the current copy of each picked track, so tag and cover edits show without reshuffling.
     function refreshHomePicks() {
         const fresh = tracks => tracksForPaths(tracks.map(track => track.filePath)).filter(track => !!track)
         quickPicks = fresh(quickPicks)
@@ -2479,7 +2483,6 @@ ApplicationWindow {
         refreshHomeGroups(groups)
         if (page === "library") refreshLibraryGroups(groups)
         else clearLibraryGroups()
-        // Artwork and tag edits also land here; only a changed library gets new picks.
         if (library.trackCount !== homePickedTrackCount) {
             homePickedTrackCount = library.trackCount
             refreshHomeRecommendations()
@@ -2595,7 +2598,6 @@ ApplicationWindow {
         catalogDetailOpen = false
     }
 
-    // The player bar's cover and title open Now Playing, or start the library when nothing is loaded yet.
     function dockClicked(button) {
         if (phoneInDock) {
             nowPlayingOpen = !nowPlayingOpen
@@ -2652,20 +2654,62 @@ ApplicationWindow {
     }
 
     function startPlayback(source, startIndex, shuffle) {
-        if (!source || source.length === 0) return
+        if (!source || source.length === 0) return false
         player.setShuffleEnabled(!!shuffle)
         const requested = source[Math.max(0, Math.min(startIndex, source.length - 1))]
         const queue = uniqueTracks(source)
-        if (!queue.length) return
+        if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
         originalPlaybackQueue = queue.slice()
         playbackQueue = shuffle
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
             : queue.slice()
-        playQueuedTrack(playbackQueue[shuffle ? 0 : index])
+        return playQueuedTrack(playbackQueue[shuffle ? 0 : index])
     }
 
-    // Continues a queue handed over from the phone with the matching songs in this library, by title and artist.
+    property var queueElsewhere: null
+    // Each offer is made once: dismissing or taking it doesn't bring the same queue back.
+    property var answeredServerQueues: ({})
+    // A queue restored at launch isn't saved until it's played, so it can't replace one another device left.
+    property bool playedSinceLaunch: false
+
+    function saveServerQueue() {
+        const current = player.currentTrack
+        if (!playedSinceLaunch || !current || !String(current.filePath || "").startsWith("subsonic:")) return
+        const queue = activePlaybackQueue()
+        const index = currentQueueIndex(queue)
+        const paths = (index >= 0 ? queue.slice(index) : [current]).map(track => track.filePath)
+        streaming.saveServerQueue(paths, current.filePath, player.position)
+    }
+
+    function continueQueueElsewhere() {
+        const offer = queueElsewhere
+        queueElsewhere = null
+        if (!offer) return
+        // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
+        if (startPlayback(offer.tracks, offer.index) && offer.positionMs > 0) player.seek(offer.positionMs)
+    }
+
+    Timer {
+        interval: 30000
+        repeat: true
+        running: player.isPlaying && !!player.currentTrack && String(player.currentTrack.filePath || "").startsWith("subsonic:")
+        onTriggered: window.saveServerQueue()
+    }
+
+    Connections {
+        target: streaming
+        function onServerQueueFound(filePaths, currentPath, positionMs, from) {
+            const key = [from, currentPath, positionMs].join("|")
+            if (window.answeredServerQueues[key]) return
+            const tracks = window.tracksForPaths(filePaths).filter(track => !!track)
+            const index = tracks.findIndex(track => track.filePath === currentPath)
+            if (index < 0 || (player.isPlaying && player.currentTrack && player.currentTrack.filePath === currentPath)) return
+            window.answeredServerQueues[key] = true
+            window.queueElsewhere = { from: from, tracks: tracks, index: index, positionMs: positionMs }
+        }
+    }
+
     function continueHandoff(tracks, index, positionMs, playing) {
         const byKey = {}
         availableTracks().forEach(track => {
@@ -2742,7 +2786,7 @@ ApplicationWindow {
     }
 
     function playQueuedTrack(track) {
-        if (!track) return
+        if (!track) return false
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
         lastHandledTrack = null
@@ -2750,10 +2794,11 @@ ApplicationWindow {
         if (!player.playTrack(track)) {
             playbackPending = false
             playerStateDirty = true
-            return
+            return false
         }
         loadLyricsForTrack(track)
         queueRevision++
+        return true
     }
 
     function playFromQueue(track) {
@@ -2874,7 +2919,6 @@ ApplicationWindow {
         }
     }
 
-    // Autoplay keeps going with songs like the last one, skipping what was just queued or played.
     function continueWithSimilar() {
         const recent = activePlaybackQueue().concat(playbackHistory).map(track => track.filePath)
         const similar = library.similarTracks(player.currentTrack, recent, 25)
@@ -2883,7 +2927,6 @@ ApplicationWindow {
     }
 
     function playPrevious() {
-        // Past the first 3 seconds Previous restarts the song, as on the phone.
         if (player.position > 3000) {
             player.seek(0)
             return
@@ -2945,6 +2988,10 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
+            // A server song that won't play may be on a network where only the server's other address answers.
+            const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
+            if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
+                streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {
             parsedLyrics = parseLrc(player.currentLyrics)
@@ -2975,11 +3022,13 @@ ApplicationWindow {
             updateActiveLyric()
             playerStateDirty = true
             persistPlayerState()
+            saveServerQueue()
         }
         function onIsPlayingChanged() {
             tray.setPlaying(player.isPlaying)
+            if (player.isPlaying) playedSinceLaunch = true
+            saveServerQueue()
             if (player.isPlaying) {
-                // Music plays on one device at a time, so starting here stops the phone.
                 if (phonePlayback.isPlaying) phoneRemote.sendToPhone("pause")
                 playbackPending = false
                 resumeHistoryTracking()
@@ -3098,7 +3147,8 @@ ApplicationWindow {
                 playCounts: window.playCounts,
                 seenAt: window.seenAt,
                 radioFavorites: window.radioFavoriteStations,
-                radioCustomStations: window.radioCustomStations
+                radioCustomStations: window.radioCustomStations,
+                homeSections: window.homeSections
             }
             const jsonText = JSON.stringify(backupData, null, 2)
             if (appSettings.exportTextFile(selectedFile, jsonText)) {
@@ -3184,6 +3234,8 @@ ApplicationWindow {
                         window.radioCustomStations = data.radioCustomStations
                         appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
                     }
+                    if (Array.isArray(data.homeSections))
+                        window.homeSections = savedHomeSections(JSON.stringify(data.homeSections))
                     if (data.playCounts !== undefined) window.playCounts = numberMap(data.playCounts)
                     if (data.seenAt !== undefined) window.seenAt = numberMap(data.seenAt)
                     reconcileLibraryMaps()
@@ -3216,7 +3268,6 @@ ApplicationWindow {
         onRejected: playlistPendingExport = null
     }
 
-    // Windows 11 Media Controls & Keyboard Media Keys
     Connections {
         target: (typeof smtc !== "undefined") ? smtc : null
         function onPlayRequested() { player.play() }
@@ -3228,7 +3279,6 @@ ApplicationWindow {
         function onPreviousRequested() { window.playPrevious() }
     }
 
-    // Linux MPRIS Media Controls & Keyboard Media Keys
     Connections {
         target: (typeof mpris !== "undefined") ? mpris : null
         function onPlayRequested() { player.play() }
@@ -3337,7 +3387,6 @@ ApplicationWindow {
         function onQuitRequested() { window.quitApp() }
     }
 
-    // Sleep timer helpers
     Timer {
         id: sleepCountdownTimer
         interval: 1000
@@ -3673,7 +3722,6 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             z: 10
 
-            // On Linux the buttons follow the desktop's own: which ones it shows, in its order, and in its style.
             Row {
                 visible: windowFrame.linuxButtons.length > 0
                 height: 60
@@ -3703,7 +3751,6 @@ ApplicationWindow {
                         Rectangle {
                             anchors.fill: parent
                             radius: 12
-                            // GNOME-style desktops fill their buttons; KDE and others show the icon and fill on hover.
                             color: linuxButton.isPressed ? Qt.alpha(textPrimary, 0.24)
                                  : linuxButton.isHovered ? (linuxButton.modelData === "close" && !windowFrame.roundButtons ? recordRed : Qt.alpha(textPrimary, 0.16))
                                  : windowFrame.roundButtons ? Qt.alpha(textPrimary, 0.08) : "transparent"
@@ -4371,7 +4418,6 @@ ApplicationWindow {
                     }
                 }
 
-                // Runs while a page is built out of sight, or the one on screen is still loading covers.
                 LoadingBar {
                     anchors.fill: parent
                     visible: window.page !== window.shownPage || window.coversLoading > 0
@@ -4387,7 +4433,6 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.bottom: miniPlayerDock.top
             z: 350
-            // Stays loaded while the close animation plays.
             active: (catalogDetailOpen || detailExit.running) && !inTray
             transform: Translate { id: detailShift }
             onLoaded: detailEnter.restart()
@@ -4628,7 +4673,6 @@ ApplicationWindow {
                     }
 
                     PressDepthIconButton {
-                        // The phone's song can be liked when the same song is in this library; likes sync to the phone.
                         readonly property string likePath: shownPlayer.currentTrack.filePath || ""
                         Layout.alignment: Qt.AlignVCenter
                         boxSize: 32
@@ -4717,7 +4761,6 @@ ApplicationWindow {
                             onClicked: toggleRepeat()
                         }
 
-                        // Balances Play Here, so play stays centred.
                         Item {
                             Layout.preferredWidth: 34
                             visible: phoneInDock
@@ -4742,7 +4785,6 @@ ApplicationWindow {
                     Layout.alignment: Qt.AlignRight
                     spacing: 8
 
-                    // The tools share one button face, so they read as a group rather than five separate buttons.
                     ButtonFace {
                         Layout.alignment: Qt.AlignVCenter
                         implicitWidth: dockTools.implicitWidth + 8
@@ -4765,7 +4807,6 @@ ApplicationWindow {
                                 tooltipText: phoneInDock ? qsTr("Playing on %1").arg(phonePlayback.name) : phoneRemote.controllerName !== "" ? qsTr("Controlled from %1").arg(phoneRemote.controllerName) : qsTr("Phone Remote")
                                 onClicked: phoneRemoteSheet.open()
 
-                                // Marks a connected phone without making the button look switched on.
                                 Rectangle {
                                     visible: parent.phoneConnected
                                     x: parent.width / 2 + 3
@@ -4877,9 +4918,6 @@ ApplicationWindow {
         }
     }
 
-
-
-    // Short messages, such as a playlist import's result or a removal that can be undone.
     MenuSurface {
         id: statusToast
         readonly property bool undoable: !!window.statusUndo && window.statusUndoText === window.playlistStatus
@@ -5203,7 +5241,6 @@ ApplicationWindow {
                             onRemainingToggled: val => { window.showRemainingTime = val; appSettings.setValue("player/showRemainingTime", val) }
                         }
 
-                        // Shuffle and repeat sit beside the other buttons, evenly spaced, as one centred group.
                         RowLayout {
                             Layout.fillWidth: true
                             spacing: 16
@@ -5551,7 +5588,6 @@ ApplicationWindow {
                                 primary: true
                                 enabled: lyricCustomText.trim().length > 0
                                 onClicked: {
-                                    // Plain text parses too, as untimed lines; lyrics count as synced when they start timed.
                                     const parsed = parseLrc(lyricCustomText)
                                     const synced = parsed.length > 0 && parsed[0].timeMs >= 0
                                     services.cacheLyrics(player.currentTrack.title || player.currentTrack.fileName || "", player.currentTrack.artist || "", player.currentTrack.album || "", synced ? lyricCustomText : "", synced ? "" : lyricCustomText, synced ? "Custom LRC" : "Custom plain")
@@ -5671,7 +5707,6 @@ ApplicationWindow {
         appWindow: window
     }
 
-    // Asks once per version; Settings keeps showing the update after "Later".
     ConfirmPopup {
         id: pairingPrompt
         title: qsTr("Connect %1?").arg(phoneRemote.pairingRequest)
@@ -5746,7 +5781,6 @@ ApplicationWindow {
         }
     }
 
-    // The phone gets a smart playlist as its current songs, kept up to date as the library and likes change.
     Binding {
         target: phoneRemote
         property: "playlists"

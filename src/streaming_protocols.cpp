@@ -4,6 +4,7 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QRandomGenerator>
+#include <QSysInfo>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -40,10 +41,11 @@ bool isPrivateIpv4(quint32 ipv4) {
            (first == 169 && second == 254);
 }
 
-// Unique local (fc00::/7) and link-local (fe80::/10) addresses.
 bool isPrivateIpv6(const Q_IPV6ADDR &ipv6) {
     return (ipv6.c[0] & 0xfe) == 0xfc || (ipv6.c[0] == 0xfe && (ipv6.c[1] & 0xc0) == 0x80);
 }
+
+} // namespace
 
 bool isPrivateOrLocalHost(const QString &host) {
     const QString value = host.trimmed();
@@ -65,6 +67,26 @@ bool isPrivateOrLocalHost(const QString &host) {
     return isIpv4 ? isPrivateIpv4(ipv4) : isPrivateIpv6(address.toIPv6Address());
 }
 
+namespace {
+// Hashed, so the server never learns the machine id itself.
+QString installTag() {
+    static const QString tag = QString::fromLatin1(
+        QCryptographicHash::hash(QSysInfo::machineUniqueId(), QCryptographicHash::Sha256).toHex().left(6));
+    return tag;
+}
+} // namespace
+
+QString subsonicClientName() {
+    const QString host = QSysInfo::machineHostName();
+    return host.isEmpty() ? QStringLiteral("CassetteCat Desktop (%1)").arg(installTag())
+                          : QStringLiteral("CassetteCat Desktop (%1, %2)").arg(host, installTag());
+}
+
+bool isThisSubsonicClient(const QString &client) {
+    return client.startsWith(QLatin1String("CassetteCat Desktop (")) &&
+           (client.endsWith(", " + installTag() + ")") || client.endsWith("(" + installTag() + ")"));
+}
+
 QString withoutTrailingSlashes(QString url) {
     while (url.endsWith('/')) {
         url.chop(1);
@@ -72,7 +94,8 @@ QString withoutTrailingSlashes(QString url) {
     return url;
 }
 
-// A bare http(s) server address: nothing but a scheme, host, port and path.
+namespace {
+
 bool isBareServerUrl(const QUrl &url) {
     const bool web = url.scheme().compare("http", Qt::CaseInsensitive) == 0 ||
                      url.scheme().compare("https", Qt::CaseInsensitive) == 0;
@@ -138,7 +161,7 @@ QUrl subsonicUrl(const QString &base, const QString &endpoint, const QString &us
     q.addQueryItem("t", token);
     q.addQueryItem("s", salt);
     q.addQueryItem("v", kSubsonicVersion);
-    q.addQueryItem("c", kClientName);
+    q.addQueryItem("c", subsonicClientName());
     q.addQueryItem("f", "json");
     for (const auto &item : extra) {
         q.addQueryItem(item.first, item.second);
@@ -229,7 +252,6 @@ QString jellyfinArtist(const QJsonObject &item) {
     return QStringLiteral("Unknown Artist");
 }
 
-// Maps Jellyfin's container names, which can list several, to the formats the library shows.
 QString jellyfinFormat(const QString &rawContainer) {
     const QString container = rawContainer.toUpper();
     static const std::pair<const char *, const char *> known[] = {

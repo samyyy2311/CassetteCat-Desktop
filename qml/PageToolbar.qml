@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A page's tabs with its actions beside them. When both don't fit, the tabs fold into a menu under the current one.
 RowLayout {
     id: root
     property alias tabs: pageTabs.tabs
@@ -31,7 +30,6 @@ RowLayout {
         onSelected: id => root.selected(id)
     }
 
-    // Looks like the current tab, with a chevron to open the others.
     ButtonBase {
         id: foldedTab
         visible: root.folded

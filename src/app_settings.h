@@ -17,7 +17,6 @@ class SettingsController final : public QObject {
     static QVariant globalValue(const QString &key, const QVariant &defaultValue = QVariant());
     static void setGlobalValue(const QString &key, const QVariant &value);
     static QVariantMap globalGroup(const QString &group);
-    /// Removes a key, or a whole group.
     static void removeGlobal(const QString &key);
     /// Larger data kept in its own file, since settings.ini is rewritten whole on every change. The first time it's
     /// read, it moves over from \p legacyKey in settings.ini.
@@ -36,13 +35,9 @@ class SettingsController final : public QObject {
     Q_INVOKABLE QString readTextFile(const QUrl &url) const;
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE void showInFolder(const QString &filePath);
-    /// Returns the file path used for application diagnostics.
     Q_INVOKABLE QString getLogFilePath() const;
-    /// Returns at most the newest \p maxLines lines from the debug log.
     Q_INVOKABLE QString readRecentLogs(int maxLines = 150) const;
-    /// Truncates the current log and removes its rotated predecessor.
     Q_INVOKABLE void clearLogs();
-    /// Opens the current debug log with the platform default handler.
     Q_INVOKABLE void openLogFile();
     /// The languages there are translations for, as {code, name}, each named in its own language.
     Q_INVOKABLE QVariantList languages() const;

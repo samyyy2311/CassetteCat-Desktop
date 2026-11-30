@@ -2,7 +2,6 @@
 
 #include <QDebug>
 
-// Collects a self-check's results and names each one that fails, so a failing run says what broke.
 class SelfCheck {
   public:
     explicit SelfCheck(const char *suite) : m_suite(suite) {}

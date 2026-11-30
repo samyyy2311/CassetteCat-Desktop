@@ -7,7 +7,6 @@ AppListView {
     onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
     property var tracks: []
     property var appWindow
-    // Album pages only: numbered rows without the album artist.
     property string albumArtist: ""
     property bool showFormatBadge: true
 

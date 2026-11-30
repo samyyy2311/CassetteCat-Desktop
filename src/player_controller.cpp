@@ -585,8 +585,6 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         emit errorChanged();
     }
     if (m_currentTrack.value("artworkUrl").toString().isEmpty() && !StreamingController::isRemotePath(filePath)) {
-        // ponytail: load embedded artwork only for the current track; add async thumbnailing if browsing embedded art
-        // needs it.
         m_currentTrack.insert("artworkUrl", extractEmbeddedArtwork(filePath, kFullArtworkSize));
     }
     m_currentLyrics = track.value("lyrics").toString();
@@ -594,10 +592,9 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         m_currentLyrics = extractEmbeddedLyrics(filePath);
     }
     m_audioFormat = mediaSource.isLocalFile() ? readAudioFormat(filePath) : QVariantMap();
+    m_position = 0;
     emit currentTrackChanged();
     emit currentLyricsChanged();
-
-    m_position = 0;
     emit positionChanged();
     if (m_replayGainMode != QStringLiteral("off") && !StreamingController::isRemotePath(filePath)) {
         m_currentReplayGainDb = extractReplayGain(filePath, m_replayGainMode == QStringLiteral("album"));

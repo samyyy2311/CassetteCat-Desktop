@@ -90,6 +90,8 @@ Item {
     property string formatFilter: "ALL"
     property bool stateLoaded: false
     property bool trustCert: false
+    // The away address shown was saved for the saved server, rather than typed for the one being connected.
+    property bool awayAddressSaved: true
 
     function stateKey(name) {
         return "remote/" + root.protocol + "/" + name
@@ -118,6 +120,7 @@ Item {
         const saved = root.streamingController.serverConfigSnapshot()
         if (!serverUrl.text) serverUrl.text = saved[root.protocol + "/url"] || ""
         if (!serverUser.text) serverUser.text = saved[root.protocol + "/username"] || ""
+        if (!serverAwayUrl.text) serverAwayUrl.text = saved[root.protocol + "/awayUrl"] || ""
         root.trustCert = Boolean(saved[root.protocol + "/trustCert"])
     }
 
@@ -138,10 +141,20 @@ Item {
 
     // Plain HTTP beyond the home network sends the password as readable text, so it's confirmed first.
     function confirmUnencrypted(action) {
-        if (!streamingController.isUnencryptedPublicUrl(serverUrl.text)) return true
+        if (!streamingController.isUnencryptedPublicUrl(serverUrl.text) && !streamingController.isUnencryptedPublicUrl(serverAwayUrl.text))
+            return true
         unencryptedConfirm.pendingAction = action
         unencryptedConfirm.open()
         return false
+    }
+
+    function saveAwayUrl() {
+        // An away address belongs to its server, so connecting a different one doesn't carry it over.
+        if (awayAddressSaved && !streamingController.isSavedServer(protocol, serverUrl.text))
+            serverAwayUrl.text = ""
+        const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
+        setError(saved ? "" : qsTr("Check the away address."))
+        return saved
     }
 
     function doConnect(confirmed) {
@@ -151,7 +164,7 @@ Item {
         const password = serverPassword.text
         if (!url || !username || !password) { setError(qsTr("Enter server URL, username, and password.")); return }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
-        setError("")
+        if (!saveAwayUrl()) return
         if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
         else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
     }
@@ -442,7 +455,6 @@ Item {
                 duration: UiConstants.durationFast
             }
 
-            // Counts what the visible view shows after search and format filters.
             readonly property int visibleCount: trackList.visible ? trackList.count : trackGrid.count
 
             property var sortedTracks: {
@@ -634,6 +646,32 @@ Item {
                     Layout.fillWidth: true
                     spacing: 6
 
+                    Label { text: qsTr("Away Address (optional)"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
+
+                    RefineTextInput {
+                        id: serverAwayUrl
+                        Layout.fillWidth: true
+                        placeholder: "https://music.example.com"
+                        accessibleName: qsTr("Away address")
+                        text: { const s = root.streamingController.serverConfigSnapshot(); return s[root.protocol + "/awayUrl"] || "" }
+                        onEdited: root.awayAddressSaved = false
+                        onSubmitted: serverUser.forceActiveFocus()
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Used when the address above doesn't answer, such as when you're away from home. CassetteCat switches between them by itself.")
+                        color: textSecondary
+                        font.family: bodyFont
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
                     Label { text: qsTr("Username"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
 
                     RefineTextInput {
@@ -766,7 +804,9 @@ Item {
                         iconName: "key-round"
                         accessibleName: qsTr("Connect with Jellyfin Quick Connect")
                         onClicked: {
-                            const start = () => root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                            const start = () => {
+                                if (root.saveAwayUrl()) root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                            }
                             if (root.confirmUnencrypted(start)) start()
                         }
                     }

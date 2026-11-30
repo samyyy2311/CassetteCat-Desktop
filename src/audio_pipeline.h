@@ -29,12 +29,9 @@ class AudioPipeline final : public QObject {
     explicit AudioPipeline(QObject *parent = nullptr);
     ~AudioPipeline() override;
 
-    /// The format every source delivers and the device plays.
     static QAudioFormat format();
-    /// A buffer output for one media player; its audio is mixed in at the gain set with setGain().
     QAudioBufferOutput *addSource();
     void setGain(QAudioBufferOutput *source, float gain);
-    /// Drops audio queued from \p source, after a seek or a new song that shouldn't follow on.
     void clear(QAudioBufferOutput *source);
 
     void setDevice(const QAudioDevice &device);
@@ -42,13 +39,11 @@ class AudioPipeline final : public QObject {
     /// Pausing stops the device at once instead of letting queued audio play out.
     void setPaused(bool paused);
 
-    /// Gains in dB for each band, plus a preamp applied before the bands.
     void setEqualizer(bool enabled, const std::array<float, kBandCount> &bandsDb, float preampDb);
 
     /// Reports the RMS level of each buffer \p source delivers, before gain, as it arrives.
     void setMeteredSource(QAudioBufferOutput *source);
 
-    /// Runs the mixer and equalizer on generated signals without a device.
     static bool selfCheck();
 
   signals:
@@ -87,7 +82,6 @@ class AudioPipeline final : public QObject {
     QThread m_audioThread;
     // Lives on the audio thread, where the device is created, fed and destroyed.
     QObject m_audioContext;
-    // Created, used and destroyed on the audio thread only.
     QAudioSink *m_sink = nullptr;
     Feed *m_feed = nullptr;
 };

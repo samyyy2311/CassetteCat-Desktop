@@ -60,7 +60,6 @@ Item {
             }
         }
 
-        // Marks where the dragged song lands: above this row when moving up, below it when moving down.
         Rectangle {
             readonly property bool below: dropArea.drag.source && dropArea.drag.source.dragIndex < root.queueIndex
             y: below ? parent.height - height : 0
@@ -244,5 +243,3 @@ Item {
         }
     }
 }
-
-

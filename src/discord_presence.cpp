@@ -30,7 +30,6 @@ enum Opcode : quint32 { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 
 // Which field the member list shows after "Listening to": 2 is details, the song.
 constexpr int kShowDetails = 2;
 
-// Empty for a song that can't be looked up, which then shows the logo.
 QString artworkKey(const QVariantMap &track) {
     const QString artist = track.value("artist").toString().trimmed().toLower();
     const QString title = track.value("title").toString().trimmed().toLower();
@@ -39,7 +38,6 @@ QString artworkKey(const QVariantMap &track) {
     return artist + QChar(0x1f) + title + QChar(0x1f) + track.value("album").toString().trimmed().toLower();
 }
 
-// The song's public Last.fm page, which needs no account to open.
 QString lastFmUrl(const QString &artist, const QString &title) {
     const auto part = [](const QString &text) {
         return QString::fromUtf8(QUrl::toPercentEncoding(text, " ")).replace(u' ', u'+');
@@ -79,7 +77,6 @@ QByteArray encodeFrame(quint32 opcode, const QJsonObject &payload) {
     return frame + json;
 }
 
-// Takes one complete frame off the front of \p buffer, if one has arrived.
 bool takeFrame(QByteArray &buffer, quint32 &opcode, QJsonObject &payload) {
     if (buffer.size() < 8)
         return false;
@@ -196,7 +193,6 @@ QJsonObject DiscordPresence::activityFor(const QVariantMap &track, bool playing,
         timestamps.insert("end", startMs + durationMs);
     activity.insert("timestamps", timestamps);
 
-    // With a cover, the app logo moves to the small corner image.
     QJsonObject assets{{"large_image", artworkUrl.isEmpty() ? QStringLiteral("cassettecat") : artworkUrl}};
     if (!artworkUrl.isEmpty()) {
         assets.insert("small_image", "cassettecat");
@@ -272,8 +268,6 @@ void DiscordPresence::sendActivity() {
 }
 
 namespace {
-// The cover of the search result that is this song, from the song's own album when iTunes has it there too, as the
-// same song is often on a single, the album and a deluxe edition, each with its own cover.
 // A title without credits for other artists, which tags and iTunes write differently, such as "(feat. ...)". Other
 // bracketed parts, like "(Part One)", are kept, so different songs stay different.
 QString baseTitle(const QString &title) {
@@ -283,6 +277,8 @@ QString baseTitle(const QString &title) {
     return QString(title).remove(credit).trimmed();
 }
 
+// The cover of the search result that is this song, from the song's own album when iTunes has it there too, as the
+// same song is often on a single, the album and a deluxe edition, each with its own cover.
 QString coverFor(const QJsonArray &results, const QVariantMap &track) {
     const QString title = baseTitle(track.value("title").toString());
     const QString artist = track.value("artist").toString().trimmed();
@@ -326,7 +322,6 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
         reply->deleteLater();
         if (m_artworkLookup == key)
             m_artworkLookup.clear();
-        // Turned off, or offline blackout started, while the lookup ran: nothing from it is kept.
         if (!m_enabled)
             return;
         // A request that didn't get through isn't remembered as a song without a cover.
@@ -337,7 +332,6 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
         }
         const QJsonArray results = QJsonDocument::fromJson(reply->readAll()).object().value("results").toArray();
         const QString small = coverFor(results, track);
-        // A song iTunes doesn't have shows the logo.
         m_artwork.insert(key, small.isEmpty() ? QString() : QString(small).replace("100x100bb", "512x512bb"));
         sendActivity();
     });
@@ -381,7 +375,6 @@ bool DiscordPresence::selfCheck() {
     check.expect(activityFor(track, false, 0, 0, 0).isEmpty(), "clears the status when paused");
     check.expect(activityFor({{"title", "X"}}, true, 0, 0, 0).isEmpty(), "shows nothing without an artist");
 
-    // Exchange frames with a local stand-in for the Discord client.
     const QString name = QStringLiteral("cassettecat-discord-check-%1").arg(QCoreApplication::applicationPid());
     QLocalServer::removeServer(name);
     QLocalServer server;
@@ -433,7 +426,6 @@ bool DiscordPresence::selfCheck() {
     check.expect(handshake.second.value("client_id").toString() == kClientId, "names the app in the handshake");
     check.expect(update.first == Frame, "sends the update as a frame");
     check.expect(update.second.value("cmd") == "SET_ACTIVITY", "sets the activity");
-    // The player is paused, so the first update clears the activity.
     check.expect(update.second.value("args").toObject().value("activity").isNull(), "clears the activity when paused");
     return check.passed();
 }

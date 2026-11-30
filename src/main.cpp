@@ -151,7 +151,6 @@ bool singleInstanceSelfCheck() {
     return connected;
 }
 
-/// Restores, raises, and activates the application \p window.
 void activateWindow(QQuickWindow *window) {
     if (!window)
         return;
@@ -173,7 +172,6 @@ void activateWindow(QQuickWindow *window) {
     window->requestActivate();
 }
 
-/// Rotates the debug log when appending \p incomingBytes would exceed its limit.
 void rotateDebugLogIfNeeded(qint64 incomingBytes) {
     if (gDebugLogPath.isEmpty() || gDebugLogBytes + incomingBytes <= kMaxDebugLogBytes)
         return;
@@ -185,7 +183,6 @@ void rotateDebugLogIfNeeded(qint64 incomingBytes) {
     gDebugLogBytes = 0;
 }
 
-/// Initializes the debug-log path, size accounting, and startup rotation.
 void initializeDebugLog() {
     QMutexLocker locker(&gDebugLogMutex);
     gDebugLogPath = debugLogFilePath();
@@ -193,7 +190,6 @@ void initializeDebugLog() {
     rotateDebugLogIfNeeded(0);
 }
 
-/// Redacts and writes a Qt diagnostic \p message to stderr and the debug log.
 void writeDebugLog(QtMsgType, const QMessageLogContext &, const QString &message) {
     QMutexLocker locker(&gDebugLogMutex);
     const QString redacted = CredentialVault::redactSecrets(message);
@@ -271,7 +267,6 @@ bool runAllSelfChecks() {
     return check.passed();
 }
 
-/// Runs the self-check named by the only argument and returns its exit code, or nothing for anything else.
 std::optional<int> runSelfCheck(int argc, char *argv[]) {
     if (argc != 2)
         return std::nullopt;
@@ -415,7 +410,6 @@ static void loadLanguage(QTranslator &translator, const QString &code) {
 }
 
 namespace {
-// Settings that have to be in place before the application object exists.
 void prepareProcess() {
 #ifdef Q_OS_WIN
     SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
@@ -433,7 +427,6 @@ void prepareProcess() {
         qputenv("QSG_TRANSIENT_IMAGES", "1");
 }
 
-// Prints the songs in a folder as JSON and returns the exit code, for --scan-library; nothing for other arguments.
 std::optional<int> scanLibraryCommand(int argc, char *argv[]) {
     if (argc != 3 || std::strcmp(argv[1], "--scan-library") != 0)
         return std::nullopt;
@@ -442,7 +435,6 @@ std::optional<int> scanLibraryCommand(int argc, char *argv[]) {
     return 0;
 }
 
-// The first argument that names an existing file, to open once the app is up.
 QString fileToOpen(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i) {
         const QFileInfo candidate(QString::fromLocal8Bit(argv[i]));
@@ -468,8 +460,6 @@ bool handOffToRunningInstance(const QString &openPath) {
     return false;
 }
 
-// Returns the exit code when another copy is already running and has been handed the file. \p instanceMutex stays
-// held while this copy runs, so later launches find it.
 std::optional<int> handOffIfAlreadyRunning(const QString &openPath, HANDLE &instanceMutex) {
     SetLastError(0);
     instanceMutex = CreateMutexW(nullptr, FALSE, kInstanceMutexName);
@@ -479,8 +469,6 @@ std::optional<int> handOffIfAlreadyRunning(const QString &openPath, HANDLE &inst
 }
 #endif
 
-// Returns the exit code when the file was handed to a running copy instead; carries on without the handoff
-// server if it can't start.
 std::optional<int> startHandoffServer(QLocalServer &server, const QString &openPath) {
     switch (startInstanceServer(server, QString::fromLatin1(kInstanceServerName), openPath)) {
     case InstanceStartResult::HandedOff:
@@ -517,7 +505,6 @@ bool startsInTray(const SettingsController &settings, const TrayController &tray
     return settings.value(QStringLiteral("ui/startMinimizedToTray"), false).toBool() && tray.available();
 }
 
-// Later launches send the file they were asked to open here, and bring this window to the front.
 void acceptInstanceHandoffs(QLocalServer &server, const std::function<void(const QString &)> &handOff) {
     const auto serve = [handOff](QLocalSocket *socket) {
         const auto processRequest = [handOff, socket] {
@@ -539,7 +526,6 @@ void acceptInstanceHandoffs(QLocalServer &server, const std::function<void(const
     acceptPending();
 }
 
-// A file MPRIS asks to open, or nothing for anything that isn't a file on this computer.
 QString localFileFromUri(const QString &uri) {
     const QUrl url(uri);
     const QFileInfo file(url.toLocalFile());

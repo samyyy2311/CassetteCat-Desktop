@@ -11,7 +11,6 @@ Item {
     required property var appWindow
     property alias searchBox: recordSearchBar
     property var tracks: []
-    // All-time totals from the listening log, which holds this computer's listens and the phone's.
     property var listenTotals: library.listeningTotals()
     property var playbackHistory: []
 
@@ -35,7 +34,6 @@ Item {
         return result
     }
 
-    // Listens synced from the phone show up at once.
     Connections {
         target: library
         function onListensChanged() {
@@ -223,7 +221,6 @@ Item {
         return qsTr("%1m").arg(Math.max(1, mins))
     }
 
-
     component StatCard : Item {
         property string label: ""
         property string value: ""
@@ -281,7 +278,6 @@ Item {
         id: rankedRow
         property var rowItem: null
         property int rankNumber: 1
-        // Replaces the all-time play count, for rankings over a shorter period.
         property string countText: ""
 
         readonly property var trackData: rowItem && rowItem.track ? rowItem.track : ({})
@@ -344,7 +340,6 @@ Item {
         }
     }
 
-
     EmptyState {
         anchors.centerIn: parent
         visible: !root.hasData
@@ -355,13 +350,11 @@ Item {
         onActionClicked: root.appWindow.page = "library"
     }
 
-
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
         visible: root.hasData
 
-        // Top bar
         PageToolbar {
             tabs: [
                 { id: "overview", label: qsTr("Overview") },
@@ -479,7 +472,6 @@ Item {
             Layout.fillHeight: true
             currentIndex: ["overview", "tracks", "artists", "albums", "history", "recap"].indexOf(root.currentTab)
 
-            // Overview
             AppFlickable {
                 id: overviewScroll
                 readonly property real availableWidth: width
@@ -496,7 +488,6 @@ Item {
                     width: Math.max(100, overviewScroll.availableWidth - 56)
                     spacing: 28
 
-                    // #1 track spotlight
                     Rectangle {
                         id: heroCard
                         Layout.fillWidth: true
@@ -682,7 +673,6 @@ Item {
                         }
                     }
 
-                    // Top artists
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 12
@@ -744,7 +734,6 @@ Item {
                         }
                     }
 
-                    // Top albums
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 12
@@ -807,7 +796,6 @@ Item {
                         }
                     }
 
-                    // Genre breakdown
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 12
@@ -920,7 +908,6 @@ Item {
                         }
                     }
 
-                    // Heavy rotation: top 5
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 12
@@ -978,7 +965,6 @@ Item {
                 }
             }
 
-            // Tracks
             Item {
                 AppListView {
                     id: topTracksListView
@@ -1012,7 +998,6 @@ Item {
                 }
             }
 
-            // Artists
             Item {
                 AppGridView {
                     id: artistGrid
@@ -1059,7 +1044,6 @@ Item {
                 }
             }
 
-            // Albums
             Item {
                 AppGridView {
                     id: albumGrid
@@ -1107,7 +1091,6 @@ Item {
                 }
             }
 
-            // History
             Item {
                 AppListView {
                     id: historyListView
@@ -1143,7 +1126,6 @@ Item {
                 }
             }
 
-            // Rewind
             AppFlickable {
                 id: recapScroll
                 clip: true

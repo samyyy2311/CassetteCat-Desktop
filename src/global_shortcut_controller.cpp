@@ -28,7 +28,6 @@ constexpr Shortcut shortcutDefinitions[] = {
     {MiniPlayer, "miniPlayer", QT_TRANSLATE_NOOP("GlobalShortcutController", "Toggle Mini Player")}};
 
 #ifdef CASSETTECAT_HAVE_DBUS
-// Ctrl or Alt with one key, as the portal reads it.
 bool isPortalShortcut(const QString &shortcut) {
     QStringList parts = shortcut.split(QLatin1Char('+'), Qt::SkipEmptyParts);
     // "Ctrl++" splits to just "Ctrl"; its key is the plus, as the portal trigger reads it.
@@ -70,7 +69,6 @@ UINT modifierFor(const QString &token) {
     return 0;
 }
 
-// Splits a shortcut into its modifiers and one key; a repeated modifier or a second key makes it invalid.
 bool splitShortcut(const QStringList &parts, UINT &modifiers, QString &keyText) {
     for (const QString &part : parts) {
         const QString token = part.trimmed();
@@ -87,7 +85,6 @@ bool splitShortcut(const QStringList &parts, UINT &modifiers, QString &keyText) 
     return true;
 }
 
-// The virtual key for a key's name, or 0 for one that can't be a global shortcut.
 UINT virtualKey(const QString &keyText) {
     if (keyText.size() == 1 && keyText.at(0).isLetterOrNumber())
         return keyText.at(0).toUpper().unicode();
@@ -144,7 +141,6 @@ int shortcutId(const QString &action) {
     return 0;
 }
 
-// Whether another action already uses this key combination.
 bool takenByAnother(const QVariantMap &shortcuts, const QString &action, UINT modifiers, UINT key) {
     for (const auto &entry : shortcutDefinitions) {
         const QString otherAction = QString::fromLatin1(entry.action);
@@ -214,7 +210,6 @@ GlobalShortcutController::GlobalShortcutController(QObject *parent) : QObject(pa
         connect(m_portal, &PortalShortcuts::bound, this, [this](int count) {
             setStatus(count > 0 ? tr("Global shortcuts are active") : tr("No shortcuts were allowed"));
         });
-        // Turned down in the desktop's dialog, or the desktop couldn't set them up.
         connect(m_portal, &PortalShortcuts::failed, this, [this] {
             m_enabled = false;
             emit enabledChanged();

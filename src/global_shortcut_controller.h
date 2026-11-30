@@ -56,7 +56,6 @@ class GlobalShortcutController final : public QObject, public QAbstractNativeEve
     void setAccessHintsVisible(bool visible);
 
     bool m_enabled = false;
-    // Alt is down with nothing pressed alongside it yet, so letting it go is a tap.
     bool m_altAlone = false;
     bool m_hintsShownByHold = false;
     bool m_accessHintsVisible = false;
@@ -64,6 +63,5 @@ class GlobalShortcutController final : public QObject, public QAbstractNativeEve
     QString m_status;
     QVariantMap m_shortcuts;
     QSet<int> m_registeredIds;
-    // Linux desktops hand out app-wide shortcuts through the desktop portal; null where there isn't one.
     PortalShortcuts *m_portal = nullptr;
 };

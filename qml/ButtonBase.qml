@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Window
 
-// Hover, press, keyboard and tooltip behaviour shared by the round icon buttons; each button draws itself on top.
 Item {
     id: root
     property string tooltipText: ""

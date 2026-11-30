@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// The badge, title and subtitle at the top of a dialog. Extra children, such as a close button, go on the right.
 RowLayout {
     id: root
     property string iconName

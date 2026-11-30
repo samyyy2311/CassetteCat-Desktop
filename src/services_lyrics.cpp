@@ -63,8 +63,15 @@ void ServicesController::cacheLyrics(const QString &title, const QString &artist
     if (text.isEmpty())
         return;
     const QString key = lyrics::key(title, artist, album);
-    if (lyrics::save(key, text, provider.isEmpty() ? "LRCLIB" : provider))
+    if (lyrics::save(key, text, provider.isEmpty() ? "LRCLIB" : provider, true))
         emit lyricsSaved(key, text);
+}
+
+QVariantMap ServicesController::chosenLyrics(const QString &title, const QString &artist, const QString &album) const {
+    const lyrics::Stored stored = lyrics::load(lyrics::key(title, artist, album));
+    if (!stored.chosen || stored.text.isEmpty())
+        return {};
+    return {{"text", stored.text}, {"provider", stored.provider.isEmpty() ? "LRCLIB" : stored.provider}};
 }
 
 void ServicesController::fetchLyrics(const QString &title, const QString &artist, const QString &album,
@@ -86,14 +93,18 @@ void ServicesController::fetchLyrics(const QString &title, const QString &artist
     lookUpLyrics(song, [this, title, artist, album, requestToken](LyricsLookup result, const QString &text) {
         if (result != LyricsLookup::Found)
             return;
-        cacheLyrics(title, artist, album, text, {}, "LRCLIB");
+        // Lyrics picked by hand while the lookup ran are kept, and stay on screen.
+        const QString key = lyrics::key(title, artist, album);
+        if (lyrics::save(key, text, "LRCLIB"))
+            emit lyricsSaved(key, text);
+        else if (lyrics::load(key).chosen)
+            return;
         if (requestToken == m_lyricsRequestToken)
             emit lyricsFetched(title, artist, text, "LRCLIB");
     });
 }
 
 namespace {
-// Timed lyrics when there are any, plain ones otherwise.
 QString lyricsOf(const QJsonObject &result) {
     const QString synced = result.value("syncedLyrics").toString().trimmed();
     return synced.isEmpty() ? result.value("plainLyrics").toString().trimmed() : synced;
@@ -213,7 +224,6 @@ void ServicesController::fetchNextLibraryLyrics() {
     lookUpLyrics(song, [this, song](LyricsLookup result, const QString &text) {
         const QString key = lyrics::keyFor(song);
         if (result == LyricsLookup::Failed) {
-            // Transient failure: retry in a minute, skip the song after three.
             if (++m_libraryLyricsFailures < 3) {
                 QTimer::singleShot(60'000, this, &ServicesController::fetchNextLibraryLyrics);
                 return;
@@ -230,7 +240,6 @@ void ServicesController::fetchNextLibraryLyrics() {
         // The queue may have been rebuilt meanwhile.
         m_libraryLyricsQueue.removeOne(song);
         emit libraryLyricsChanged();
-        // Throttle: one request at a time, with a short gap.
         QTimer::singleShot(300, this, &ServicesController::fetchNextLibraryLyrics);
     });
 }

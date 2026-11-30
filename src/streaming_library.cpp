@@ -81,7 +81,11 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
             settings.remove("stream/subsonicCertDigest");
         }
         settings.setValue("stream/subsonicConnected", true);
+        saveAwayUrl("subsonic", settings);
         settings.sync();
+        // The address in use belonged to the server signed in before.
+        m_activeBase.remove("subsonic");
+        checkServerAddresses();
         setStatus("subsonic", true, QString());
         updateStatusTexts();
         emit serverConnected("subsonic", user);
@@ -226,12 +230,8 @@ void StreamingController::connectJellyfin(const QString &serverUrl, const QStrin
         return;
     }
     const int attempt = ++m_jellyConnectToken;
-    QNetworkRequest request(QUrl(base + "/Users/AuthenticateByName"));
-    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
+    QNetworkRequest request = jellyfinRequest(QUrl(base + "/Users/AuthenticateByName"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    const QString authHeader = jellyfinAuthHeader(deviceId(), {});
-    request.setRawHeader("Authorization", authHeader.toUtf8());
-    request.setRawHeader("X-Emby-Authorization", authHeader.toUtf8());
     QJsonObject payload;
     payload.insert("Username", user);
     payload.insert("Pw", password);
@@ -295,7 +295,10 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
         settings.remove("stream/jellyfinCertDigest");
     }
     settings.setValue("stream/jellyfinConnected", true);
+    saveAwayUrl("jellyfin", settings);
     settings.sync();
+    m_activeBase.remove("jellyfin");
+    checkServerAddresses();
     m_jellyfinQuickConnecting = false;
     m_jellyfinQuickConnectCode.clear();
     emit jellyfinQuickConnectChanged();
@@ -323,12 +326,8 @@ void StreamingController::startJellyfinQuickConnect(const QString &serverUrl, bo
     m_jellyfinQuickConnectCode.clear();
     emit jellyfinQuickConnectChanged();
 
-    QNetworkRequest request(QUrl(base + "/QuickConnect/Initiate"));
-    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
+    QNetworkRequest request = jellyfinRequest(QUrl(base + "/QuickConnect/Initiate"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    const QString header = jellyfinAuthHeader(deviceId(), {});
-    request.setRawHeader("Authorization", header.toUtf8());
-    request.setRawHeader("X-Emby-Authorization", header.toUtf8());
     QNetworkReply *reply = trackReply(m_net->post(request, QByteArray("{}")), trustCert);
     connect(reply, &QNetworkReply::finished, this, [=, this] {
         if (attempt != m_jellyfinQuickConnectToken)
@@ -433,13 +432,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
     q.addQueryItem("Limit", QString::number(kJellyfinPageSize));
     url.setQuery(q);
 
-    const QString header = jellyfinAuthHeader(deviceId(), accessToken);
-    QNetworkRequest request(url);
-    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
-    request.setRawHeader("Authorization", header.toUtf8());
-    request.setRawHeader("X-Emby-Authorization", header.toUtf8());
-    request.setRawHeader("X-Emby-Token", accessToken.toUtf8());
-    QNetworkReply *reply = trackReply(m_net->get(request));
+    QNetworkReply *reply = trackReply(m_net->get(jellyfinRequest(url, accessToken)));
     connect(reply, &QNetworkReply::finished, this, [=, this] {
         if (tokenSnapshot != m_jellyfinRefreshToken)
             return;

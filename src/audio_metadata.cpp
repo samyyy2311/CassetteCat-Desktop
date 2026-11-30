@@ -65,7 +65,6 @@ QString artworkCacheKey(const QString &filePath, int targetDim) {
            QString::number(info.lastModified().toMSecsSinceEpoch()) + ':' + QString::number(targetDim);
 }
 
-// Extension-less path of the cached cover for \p key; the image is saved with ".png" or ".jpg".
 QString artworkCacheBase(const QString &key) {
     return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/covers_v2/" +
            QString::fromLatin1(QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha1).toHex());
@@ -73,7 +72,6 @@ QString artworkCacheBase(const QString &key) {
 
 } // namespace
 
-// Scales the image down to fit \p targetDim and caches it as the cover for \p key.
 QString saveThumbnail(QImageReader &reader, const QString &key, bool png, int targetDim) {
     const QSize sourceSize = reader.size();
     if (!sourceSize.isValid())
@@ -217,8 +215,6 @@ QString pictureBlockArtwork(const QString &filePath, int maxDimension) {
     return {};
 }
 
-// A cover image saved beside the song, for files whose tags carry none.
-// Cover images saved beside songs, in the order they're looked for.
 const QStringList kTagFallbackCovers = {"cover.jpg",   "cover.jpeg", "cover.png",  "folder.jpg",
                                         "folder.jpeg", "folder.png", "front.jpg",  "front.jpeg",
                                         "front.png",   "album.jpg",  "album.jpeg", "album.png"};
@@ -422,7 +418,6 @@ Codec codecOf(const TagLib::AudioProperties *props, const QString &suffix) {
         return {"Vorbis"};
     if (dynamic_cast<const TagLib::Ogg::Opus::Properties *>(props))
         return {"Opus"};
-    // PCM, IEEE float, and the extensible header that wraps them.
     if (auto *wav = dynamic_cast<const TagLib::RIFF::WAV::Properties *>(props))
         return {"WAV", wav->bitsPerSample(), wav->format() == 1 || wav->format() == 3 || wav->format() == 0xFFFE};
     if (auto *aiff = dynamic_cast<const TagLib::RIFF::AIFF::Properties *>(props))
@@ -510,7 +505,6 @@ QString firstProperty(TagLib::PropertyMap &properties, const char *key) {
     }
 }
 
-// Tag formats name the record label differently.
 QString recordLabel(TagLib::PropertyMap &properties) {
     for (const char *key : {"LABEL", "ORGANIZATION", "PUBLISHER", "COPYRIGHT"}) {
         const QString label = firstProperty(properties, key);
@@ -707,7 +701,6 @@ bool writeTrackInfo(const QVariantMap &metadata, QString *error) {
 }
 
 namespace {
-// What an #EXTINF line says about the entry after it.
 struct ExtInf {
     int durationSeconds = 0;
     QString title;

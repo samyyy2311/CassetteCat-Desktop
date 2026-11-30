@@ -266,16 +266,13 @@ bool AudioPipeline::selfCheck() {
         return out[0];
     };
 
-    // A source joins only once primed, and mixes at its gain.
     feed(a, 0.5f, kPrimeFrames / 2);
     const bool waitsForPrime = mixOnce() == 0.0f;
     feed(a, 0.5f, kPrimeFrames);
     pipeline.setGain(a, 0.5f);
     const bool appliesGain = std::abs(mixOnce() - 0.25f) < 1e-6f;
-    // Two sources add up, as during a crossfade or the hand-over to the next song.
     feed(b, 0.2f, kPrimeFrames);
     const bool mixesSources = std::abs(mixOnce() - 0.45f) < 1e-6f;
-    // Clearing a source drops its queue at once.
     pipeline.clear(b);
     const bool clears = std::abs(mixOnce() - 0.25f) < 1e-6f;
 

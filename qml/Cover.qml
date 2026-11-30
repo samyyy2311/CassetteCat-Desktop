@@ -90,7 +90,6 @@ Item {
         countLoading()
     }
 
-    // While a cover is still loading, its page's loading bar stays up instead of showing a blank tile as done.
     readonly property bool loadingArtwork: hasArtwork && activeImage.status === Image.Loading
     property bool countedLoading: false
     onLoadingArtworkChanged: countLoading()

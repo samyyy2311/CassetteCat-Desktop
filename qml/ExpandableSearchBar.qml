@@ -9,7 +9,6 @@ Item {
     property alias input: inputField
     property alias searchInput: inputField
     property string placeholder: qsTr("Search...")
-    // Stays a full field instead of folding to an icon, for places with room for it.
     property bool alwaysOpen: false
     property bool expanded: alwaysOpen
     property int boxSize: 34
@@ -37,7 +36,6 @@ Item {
         NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
     }
 
-    // Closed, it's a round button like the others; open, it's a field to type in.
     ButtonFace {
         id: bgRect
         anchors.fill: parent

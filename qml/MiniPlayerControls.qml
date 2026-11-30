@@ -1,11 +1,9 @@
 import QtQuick
 import QtQuick.Layouts
 
-// The seek bar and playback buttons the mini player shows in each of its views.
 ColumnLayout {
     id: root
     required property var miniPlayer
-    // The cover view draws its own seek bar over the artwork.
     property bool showSeeker: true
     spacing: 4
 
@@ -72,7 +70,6 @@ ColumnLayout {
         Row {
             id: centerControls
             anchors.verticalCenter: parent.verticalCenter
-            // Centred, but moved right while the volume slider is open so the two never overlap.
             x: Math.max((root.miniPlayer.volumePillVisible ? inlineVolPill.width : leftControls.width) + 8,
                         Math.round((parent.width - width) / 2))
             spacing: 8
@@ -125,7 +122,6 @@ ColumnLayout {
             id: rightControls
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            // There's no room for these beside the open volume slider.
             visible: !root.miniPlayer.volumePillVisible
             spacing: 6
 

@@ -1,6 +1,5 @@
 import QtQuick
 
-// What sits behind a dropdown or menu item while it's hovered or reached with the keyboard.
 Rectangle {
     property bool highlighted: false
 

@@ -72,7 +72,6 @@ Item {
         return combined.filter(p => p.name.toLowerCase().includes(q))
     }
 
-    // Grid View (default, matches AlbumCard / ArtistCard layout)
     AppGridView {
         id: playlistGrid
         visible: root.appWindow.libraryViewMode === "grid"
@@ -120,7 +119,6 @@ Item {
         }
     }
 
-    // List View (matches SongRow / Library ListView layout)
     AppListView {
         id: playlistList
         visible: root.appWindow.libraryViewMode !== "grid"

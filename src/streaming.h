@@ -15,6 +15,8 @@
 
 class QNetworkAccessManager;
 class QNetworkReply;
+class QNetworkRequest;
+class QSettings;
 class QJsonObject;
 class RemoteTrackModel;
 
@@ -22,10 +24,9 @@ namespace streaming::detail {
 inline constexpr int requestTimeoutMs = 60'000;
 }
 
-// Streaming-server support (Subsonic/Navidrome, Jellyfin), mirroring the
-// Android data/streaming clients. Secrets live only in the OS credential
-// store plus transient request memory; QSettings holds non-secret config.
-// QML receives track metadata only, never passwords, tokens, or session keys.
+// Subsonic, Navidrome and Jellyfin servers, as the Android app's data/streaming clients handle them. Secrets
+// stay in the system's credential store and in memory for a request; QSettings holds the rest of the
+// settings. QML only ever sees track details, never passwords, tokens or session keys.
 class StreamingController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList remoteTracks READ remoteTracks NOTIFY remoteTracksChanged)
@@ -77,35 +78,35 @@ class StreamingController final : public QObject {
         return m_subsonicModel;
     }
 
-    /// Authenticates with a Subsonic server, optionally trusting its self-signed certificate.
     Q_INVOKABLE void connectSubsonic(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
-    /// Authenticates with a Jellyfin server, optionally trusting its self-signed certificate.
     Q_INVOKABLE void connectJellyfin(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
-    /// Starts Jellyfin Quick Connect for \p serverUrl.
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
     Q_INVOKABLE void cancelJellyfinQuickConnect();
-    /// Whether signing in to \p serverUrl would send the password unencrypted beyond the home network.
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
+    /// Whether \p serverUrl, as typed, is the \p protocol server saved now.
+    Q_INVOKABLE bool isSavedServer(const QString &protocol, const QString &serverUrl) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
-    Q_INVOKABLE void fetchJellyfinLyrics(const QString &filePath, const QString &remoteId);
+    Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
 
-    // C++-only: build an authenticated stream URL for playback. Never exposed to QML.
+    // Carries the server's credentials, so it's never exposed to QML.
     QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
     static bool isRemotePath(const QString &filePath);
 
-    // Non-secret server config snapshot for prefilling the connect sheet.
-    // Tested to exclude secrets.
-    /// Returns the non-secret configuration for the current remote servers.
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
-    /// Reads non-secret remote-server configuration from \p settingsPath.
+    /// Checks \p url and keeps it as \p protocol's away address, saved once signing in succeeds.
+    Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
+    Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
+    Q_INVOKABLE void saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs);
+    Q_INVOKABLE void checkServerQueue();
+    /// Uses whichever of each connected server's addresses answers, its home network one first.
+    Q_INVOKABLE void checkServerAddresses();
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
-    /// Returns whether a certificate digest is already saved for the server at \p url.
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
 
   signals:
@@ -117,9 +118,23 @@ class StreamingController final : public QObject {
     void serverFailed(const QString &protocol, const QString &message);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
-    void jellyfinLyricsFetched(const QString &filePath, const QString &lyrics);
+    void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
+    void serverQueueFound(const QStringList &filePaths, const QString &currentPath, qint64 positionMs,
+                          const QString &from);
 
   private:
+    /// The address requests for the server go to: its away address when only that answers.
+    QString serverBase(const QString &protocol) const;
+    QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
+    QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
+    int streamLimitKbps() const;
+    void saveAwayUrl(const QString &protocol, QSettings &settings);
+    void probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check);
+    QHash<QString, QString> m_activeBase;
+    QHash<QString, QString> m_pendingAwayUrls;
+    QHash<QString, quint64> m_addressChecks;
+    void fetchJellyfinLyrics(const QString &filePath, const QString &remoteId);
+    void fetchSubsonicLyrics(const QString &filePath, const QString &remoteId);
     void updateStatusTexts();
     void setRemoteTracks(const QVariantList &tracks);
     void replaceProviderTracks(const QString &prefix, const QVariantList &tracks);
@@ -136,7 +151,6 @@ class StreamingController final : public QObject {
                          const QList<QSslError> &errors);
     /// Whether to accept \p cert from \p url; \p connecting is true while the user is adding the server.
     bool acceptsCertificate(const QUrl &url, const QSslCertificate &cert, bool connecting);
-    /// Returns whether \p url matches a server configured for certificate trust.
     bool isServerCertTrusted(const QUrl &url, const QSslCertificate &cert = QSslCertificate()) const;
     QString friendlyError(QNetworkReply *reply, const QString &fallback);
     void beginRefresh();
@@ -146,7 +160,6 @@ class StreamingController final : public QObject {
     void fetchSubsonicAlbumIds(const QString &base, const QString &user, const QString &token, const QString &salt,
                                int offset, std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
-    /// Fetches the next available Subsonic album into a shared result list.
     void fetchSubsonicAlbum(const QString &base, const QString &user, const QString &token, const QString &salt,
                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
@@ -154,7 +167,6 @@ class StreamingController final : public QObject {
     void refreshJellyfin(const QString &base, const QString &userId, const QString &accessToken, int tokenSnapshot);
     void fetchJellyfinPage(const QString &base, const QString &userId, const QString &accessToken, int startIndex,
                            std::shared_ptr<QVariantList> out, int tokenSnapshot);
-    /// Persists a successful Jellyfin login and starts library refresh.
     void completeJellyfinLogin(const QString &base, const QJsonObject &result, bool trustCert = false);
 
     QString m_settingsPath;
@@ -191,9 +203,7 @@ class StreamingController final : public QObject {
 
 namespace streaming {
 
-// Deterministic protocol/unit checks. The vault probe is opt-in because some
-// unattended Windows sessions cannot access Credential Manager.
-/// Runs deterministic streaming checks and optionally verifies the credential vault.
+// The vault probe is opt-in, as some unattended Windows sessions can't reach Credential Manager.
 bool runSelfChecks(bool includeVaultProbe = false);
 
 } // namespace streaming

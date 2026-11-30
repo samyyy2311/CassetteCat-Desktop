@@ -7,7 +7,6 @@ import "LibraryTidy.js" as LibraryTidy
 QtObject {
     id: root
 
-    // The songs this check covers, by file path; the full songs are looked up from the library as they're checked.
     property var songPaths: []
     property int checkedCount: 0
     property bool running: false
@@ -19,12 +18,9 @@ QtObject {
     property var details: []
     // Albums missing a cover, one per MusicBrainz release: { releaseId, album, artist, songs }
     property var covers: []
-    // Items turned off in the review: songs by file path, covers by release.
     property var skippedDetails: ({})
     property var skippedCovers: ({})
-    // Every song checked so far, by file path, so a new check of the whole library starts with the others.
     property var checkedBefore: ({})
-    // Songs waiting for a cover being fetched, by the file path the fetch was made for.
     property var pendingCovers: ({})
     property var currentSong: null
 
@@ -50,7 +46,6 @@ QtObject {
         }), "libraryHealth/tagScan")
     }
 
-    // Only what the review shows and applies is kept for a song.
     function brief(song) {
         return { filePath: song.filePath, title: song.title || "", artist: song.artist || "", album: song.album || "" }
     }
@@ -59,7 +54,6 @@ QtObject {
         return song && song.filePath && !song.remoteId && song.format !== "STREAM" && song.title
     }
 
-    // A check of the whole library starts with the songs not checked before; chosen songs are checked again.
     function startLibrary(songs) {
         begin(songs.filter(song => isCheckable(song) && !checkedBefore[song.filePath]))
     }
@@ -125,7 +119,6 @@ QtObject {
 
     function lookUpNext() {
         while (running && checkedCount < songPaths.length) {
-            // A song removed from the library since the check began is passed over.
             const song = library.tracksForPaths([songPaths[checkedCount]])[0]
             if (song) {
                 currentSong = song
@@ -139,7 +132,6 @@ QtObject {
         save()
     }
 
-    // Writes the accepted details into the files, and fetches each accepted album's cover once.
     function apply() {
         const updates = details.filter(item => !skippedDetails[item.song.filePath]).map(item => {
             const update = { filePath: item.song.filePath }

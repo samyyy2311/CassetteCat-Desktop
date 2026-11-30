@@ -18,7 +18,6 @@ Item {
     required property var libraryModel
     anchors.fill: parent
     property alias searchBox: libSearchBar
-    // The first index filed under each letter of a list sorted by the names name() gives, for an IndexRail.
     function letterRows(list, name) {
         const rows = {}
         for (let i = 0; i < list.length; ++i) {
@@ -284,7 +283,6 @@ Item {
                     model: library
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 180))
                     cellWidth: Math.floor((width - 8) / cols)
-                    // Covers are square, so a row is as tall as a column is wide plus the title and artist lines.
                     cellHeight: cellWidth + 50
                     reuseItems: true
                     ScrollBar.vertical: AutoHideScrollBar {}
@@ -503,7 +501,6 @@ Item {
                     model: parent.curAlbums
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 195))
                     cellWidth: Math.floor((width - 8) / cols)
-                    // Album titles take up to two lines.
                     cellHeight: cellWidth + 66
                     reuseItems: true
                     ScrollBar.vertical: AutoHideScrollBar {}

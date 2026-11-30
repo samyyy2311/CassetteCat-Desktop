@@ -6,7 +6,6 @@ Item {
 
     readonly property color accentColor: recordRedHover
 
-    // Indeterminate progress bar along the top edge
     Item {
         anchors.top: parent.top
         anchors.left: parent.left

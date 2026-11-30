@@ -643,6 +643,10 @@ void LibraryController::loadListeningRecord(int year, int month) {
 }
 
 void LibraryController::importListeningHistory(const QStringList &paths) {
+    // One at a time: each leaves out what the log already holds, so two together would both add the same plays.
+    if (m_importingHistory || paths.isEmpty())
+        return;
+    setImportingHistory(true);
     // A play from elsewhere counts towards the library song it was of: the same title and artist, or the same title
     // by the song's main artist, as other services often credit only the first. With no artist, a title only one song
     // has.
@@ -667,7 +671,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         const QString key = matchKey({{"title", title}, {"artist", artist}});
         return byKey.contains(key) ? byKey.value(key) : single(byMainArtist.value(key));
     };
-    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong] {
+    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong, generation = m_logGeneration] {
         const QList<QJsonObject> found = listening_import::read(paths, findSong);
         QFile file(listeningLogFilePath());
         QList<QJsonObject> existing;
@@ -676,22 +680,32 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
                 existing.append(entry);
         }
         const QList<QJsonObject> added = listening_import::withoutRepeats(found, existing);
-        QMetaObject::invokeMethod(qApp, [self, added, found = found.size()] {
+        QMetaObject::invokeMethod(qApp, [self, added, found = found.size(), generation] {
             if (self)
-                self->appendImportedListens(added, int(found));
+                self->appendImportedListens(added, int(found), generation);
         });
     });
 }
 
-void LibraryController::appendImportedListens(const QList<QJsonObject> &listens, int found) {
+void LibraryController::appendImportedListens(const QList<QJsonObject> &listens, int found, quint64 generation) {
+    setImportingHistory(false);
+    if (generation != m_logGeneration)
+        return;
     QFile file(listeningLogFilePath());
     QByteArray lines;
     for (const QJsonObject &listen : listens)
         lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
-    if (!lines.isEmpty() && (!file.open(QIODevice::Append) || file.write(lines) != lines.size())) {
-        qWarning() << "Could not record imported listens:" << file.errorString();
-        emit listeningHistoryImported(-1, found);
-        return;
+    if (!lines.isEmpty()) {
+        const bool opened = file.open(QIODevice::Append);
+        const qint64 before = file.size();
+        if (!opened || file.write(lines) != lines.size()) {
+            qWarning() << "Could not record imported listens:" << file.errorString();
+            // Half a line left behind would join the next listen logged and lose it.
+            if (opened)
+                file.resize(before);
+            emit listeningHistoryImported(-1, found);
+            return;
+        }
     }
     file.close();
     if (!listens.isEmpty())
@@ -699,7 +713,15 @@ void LibraryController::appendImportedListens(const QList<QJsonObject> &listens,
     emit listeningHistoryImported(int(listens.size()), found);
 }
 
+void LibraryController::setImportingHistory(bool importing) {
+    if (m_importingHistory == importing)
+        return;
+    m_importingHistory = importing;
+    emit importingHistoryChanged();
+}
+
 void LibraryController::clearListeningLog() {
+    ++m_logGeneration;
     QFile::remove(listeningLogFilePath());
     emit listensChanged();
 }

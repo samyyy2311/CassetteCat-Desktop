@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QFile>
 #include <QHash>
+#include <QSet>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QTemporaryDir>
@@ -15,7 +16,7 @@
 #include <private/qzipwriter_p.h>
 
 #include <algorithm>
-#include <set>
+#include <map>
 
 namespace listening_import {
 namespace {
@@ -25,6 +26,8 @@ constexpr qint64 hourMs = 3'600'000;
 constexpr qint64 slotMs = 180'000;
 // Plays of the same song this close together are one play, however each file timed it.
 constexpr qint64 samePlayMs = 75'000;
+// A stream shorter than this was skipped at once; kept, it would count a day as one with music.
+constexpr qint64 heardMs = 1000;
 
 // The rule a listen here counts as a play by: most of the song, or half a minute when its length is unknown.
 bool countsAsPlay(qint64 listenedMs, qint64 durationMs) {
@@ -130,13 +133,18 @@ class Reader {
 
     // Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to the hour, and every
     // play on its own, timed exactly but without the artist. The day's plays are counted, each timed by a play of the
-    // same song in the same hour from the other file when it has one.
+    // same song in the same hour from the other file when it has one. Plays on days the daily file doesn't cover are
+    // taken from the other file.
     QList<QJsonObject> listens() {
         if (m_dailyRows.isEmpty())
             return m_listens + m_eachPlay;
         for (QList<qint64> &starts : m_exactStarts)
             std::sort(starts.begin(), starts.end());
-        QHash<QString, int> slotsTaken;
+        QSet<QString> coveredDays;
+        for (const DailyRow &row : std::as_const(m_dailyRows))
+            coveredDays.insert(dayKey(row.title, row.hours.first()));
+        // Times given to each song so far, so a play without an exact start isn't put where it would read as a repeat.
+        QHash<QString, QList<qint64>> taken;
         for (const DailyRow &row : std::as_const(m_dailyRows)) {
             QList<qint64> found;
             for (const qint64 hour : row.hours)
@@ -150,12 +158,19 @@ class Reader {
             }
             const QString key = songKey(row.title, row.artist);
             const auto startOf = [&](int index) {
+                QList<qint64> &times = taken[key];
                 if (index < starts.size()) {
                     for (const qint64 hour : row.hours)
                         m_exactStarts[startKey(row.title, hour)].removeOne(starts.at(index));
+                    times.append(starts.at(index));
                     return starts.at(index);
                 }
-                return row.hours.first() + slotsTaken[key]++ * slotMs;
+                qint64 start = row.hours.first();
+                while (std::any_of(times.cbegin(), times.cend(),
+                                   [start](qint64 time) { return qAbs(time - start) <= samePlayMs; }))
+                    start += slotMs;
+                times.append(start);
+                return start;
             };
             if (row.plays > 0) {
                 for (int index = 0; index < row.plays; ++index)
@@ -167,12 +182,21 @@ class Reader {
                 m_listens.append(skip);
             }
         }
+        for (const QJsonObject &listen : std::as_const(m_eachPlay)) {
+            if (!coveredDays.contains(dayKey(listen.value("title").toString(), qint64(listen.value("at").toDouble()))))
+                m_listens.append(listen);
+        }
         return m_listens;
     }
 
   private:
     static QString startKey(const QString &title, qint64 hour) {
         return title.toLower() + ':' + QString::number(hour);
+    }
+
+    // The song and the day, in UTC as the daily file counts them.
+    static QString dayKey(const QString &title, qint64 at) {
+        return title.toLower() + ':' + QDateTime::fromMSecsSinceEpoch(at, QTimeZone::UTC).date().toString(Qt::ISODate);
     }
 
     void readZip(QIODevice *device, int depth) {
@@ -229,7 +253,7 @@ class Reader {
             const QString artist = text(record, "master_metadata_album_artist_name");
             const qint64 ms = number(record, "ms_played");
             const qint64 end = parseTime(text(record, "ts"));
-            if (!title.isEmpty() && !artist.isEmpty() && end > 0)
+            if (!title.isEmpty() && !artist.isEmpty() && end > 0 && ms >= heardMs)
                 m_listens.append(play(end - ms, title, artist, text(record, "master_metadata_album_album_name"), ms, 0));
         } else if (record.contains("msPlayed")) {
             // Spotify's past year, timed to the minute at its end.
@@ -237,7 +261,7 @@ class Reader {
             const QString artist = text(record, "artistName");
             const qint64 ms = number(record, "msPlayed");
             const qint64 end = parseTime(text(record, "endTime"));
-            if (!title.isEmpty() && !artist.isEmpty() && end > 0)
+            if (!title.isEmpty() && !artist.isEmpty() && end > 0 && ms >= heardMs)
                 m_listens.append(play(end - ms, title, artist, {}, ms, 0));
         } else if (record.contains("track_metadata")) {
             addScrobble(record);
@@ -398,23 +422,58 @@ QList<QJsonObject> read(const QStringList &paths, const SongFinder &findSong) {
 
 QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing) {
     const auto at = [](const QJsonObject &listen) { return static_cast<qint64>(listen.value("at").toDouble()); };
-    const auto key = [](const QJsonObject &listen) {
-        return songKey(listen.value("title").toString(), listen.value("artist").toString());
+    const auto counted = [](const QJsonObject &listen) { return listen.value("counted").toBool(true); };
+    // A play matched to a library song is that song however the download credits its artists.
+    const auto keys = [](const QJsonObject &listen) {
+        QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
+        if (!listen.value("path").toString().isEmpty())
+            keys.append("path:" + listen.value("path").toString());
+        return keys;
     };
-    QHash<QString, std::set<qint64>> seen;
+    // Each listen seen at a time, and where it is in the result; -1 is one already in the log.
+    struct Seen {
+        bool counted;
+        qsizetype added;
+    };
+    QHash<QString, std::map<qint64, Seen>> seen;
+    const auto mark = [&](const QJsonObject &listen, Seen entry) {
+        for (const QString &key : keys(listen))
+            seen[key][at(listen)] = entry;
+    };
     for (const QJsonObject &listen : existing)
-        seen[key(listen)].insert(at(listen));
+        mark(listen, {counted(listen), -1});
     std::stable_sort(imported.begin(), imported.end(), [&](const QJsonObject &a, const QJsonObject &b) {
         return at(a) < at(b);
     });
     QList<QJsonObject> added;
     for (const QJsonObject &listen : std::as_const(imported)) {
-        std::set<qint64> &times = seen[key(listen)];
-        const auto near = times.lower_bound(at(listen) - samePlayMs);
-        if (near != times.end() && *near <= at(listen) + samePlayMs)
+        const Seen *near = nullptr;
+        for (const QString &key : keys(listen)) {
+            const std::map<qint64, Seen> &times = seen[key];
+            const auto found = times.lower_bound(at(listen) - samePlayMs);
+            if (found != times.end() && found->first <= at(listen) + samePlayMs) {
+                near = &found->second;
+                break;
+            }
+        }
+        if (!near) {
+            mark(listen, {counted(listen), added.size()});
+            added.append(listen);
             continue;
-        times.insert(at(listen));
-        added.append(listen);
+        }
+        // A skip and a play of the same song this close are one listen, and it was a play.
+        if (!counted(listen) || near->counted)
+            continue;
+        if (near->added >= 0) {
+            const QJsonObject skip = added.at(near->added);
+            const qsizetype index = near->added;
+            added[index] = listen;
+            mark(skip, {true, index});
+            mark(listen, {true, index});
+        } else {
+            mark(listen, {true, added.size()});
+            added.append(listen);
+        }
     }
     return added;
 }
@@ -506,6 +565,37 @@ bool selfCheck() {
     const QList<QJsonObject> added = withoutRepeats({repeat, spotify.value(1)}, {spotify.value(0)});
     check.expect(added.size() == 1 && added.value(0).value("title") == "Other",
                  "skips a play of the same song within 75 seconds");
+
+    QJsonObject skip = spotify.value(1);
+    QJsonObject played = skip;
+    played.remove("counted");
+    played.insert("at", skip.value("at").toDouble() + 30'000);
+    const QList<QJsonObject> kept = withoutRepeats({skip, played}, {});
+    check.expect(kept.size() == 1 && kept.value(0).value("counted").isUndefined(),
+                 "keeps the play when a skip of the same song comes just before it");
+    QJsonObject credited = spotify.value(0);
+    credited.insert("artist", "Ann & Bo");
+    check.expect(withoutRepeats({credited}, {spotify.value(0)}).isEmpty(),
+                 "knows a library song however its artists are credited");
+
+    const QList<QJsonObject> zero = read(
+        {write("Streaming_History_Audio_2025.json",
+               R"([{"ts":"2025-01-01T10:00:00Z","ms_played":0,"master_metadata_track_name":"Known",
+                    "master_metadata_album_artist_name":"Ann"}])")},
+        library);
+    check.expect(zero.isEmpty(), "leaves out streams skipped at once");
+
+    const QList<QJsonObject> spaced = read(
+        {write("Apple Music - Play History Daily Tracks.csv",
+               "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+               "\"Ann - Known\",20240305,9,400000,2\n"),
+         write("Apple Music Play Activity.csv",
+               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+               "Known,2024-03-05T09:00:00.000Z,200000,200000\n"
+               "Known,2024-03-06T08:00:00.000Z,200000,200000\n")},
+        library);
+    check.expect(spaced.size() == 3, "keeps plays from days the daily file doesn't cover");
+    check.expect(withoutRepeats(spaced, {}).size() == 3, "times a play without an exact start clear of the others");
     return check.passed();
 }
 

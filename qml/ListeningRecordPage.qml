@@ -29,6 +29,8 @@ Item {
     property var recapAlbums: []
     property var recapGenres: []
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
+    // A year or month just picked is shown once worked out; until then its posters would mix the two periods.
+    readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
     readonly property string weekOfText: qsTr("Week of %1").arg(
         new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
     // Counts each time the record comes into view, from another page, from another window or from another of its
@@ -299,6 +301,7 @@ Item {
 
     // The year's months, each with the song played most in it.
     function shareMonths() {
+        if (!recapLoaded) return
         const rows = []
         toArray(recap.monthTopSongs).forEach((top, month) => {
             if (top && top.track) rows.push({
@@ -313,12 +316,13 @@ Item {
 
     // The whole year on one poster.
     function yearCard() {
+        if (!recapLoaded) return null
         return {
             year: recapYear,
             minutes: Math.floor((recap.listenedMs || 0) / 60000),
             plays: recap.plays || 0,
             artists: recapArtists.slice(0, 5).map(row => row.name),
-            songs: recapSongs.slice(0, 5).map(row => row.track.title),
+            songs: recapSongs.slice(0, 5).map(row => row.track.title || row.track.fileName || ""),
             albums: recapAlbums.slice(0, 5).map(row => row.name)
         }
     }
@@ -326,6 +330,7 @@ Item {
     // Rewind shares its year or month; every other tab, the whole record.
     function shareList(title, rows, round) {
         const rewind = currentTab === "recap"
+        if (rewind && !recapLoaded) return
         posterDialog.showList(rewind ? qsTr("Rewind") : qsTr("Listening Record"), title,
                               rewind ? recapPeriod : qsTr("All time"), rows, round)
     }
@@ -660,7 +665,7 @@ Item {
 
     LoadingBar {
         anchors.fill: parent
-        visible: importDialog.importing
+        visible: library.importingHistory
     }
 
     RecordLoading {
@@ -758,7 +763,7 @@ Item {
                     iconName: "folder-input"
                     tint: root.appWindow.textPrimary
                     tooltipText: qsTr("Import listening history")
-                    enabled: !importDialog.importing
+                    enabled: !library.importingHistory
                     onClicked: importDialog.open()
                 }
 
@@ -2211,6 +2216,5 @@ Item {
 
     ListeningHistoryImport {
         id: importDialog
-        appWindow: root.appWindow
     }
 }

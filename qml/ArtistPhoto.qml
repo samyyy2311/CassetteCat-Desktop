@@ -23,8 +23,11 @@ Item {
     Connections {
         target: services
         function onArtistImageLoaded(artist, imageUrl) {
+            // Names in other scripts have nothing left once reduced to Latin letters, so they're compared whole too.
             const key = name => (name || "").toLowerCase().replace(/[^a-z0-9]/g, "")
-            if (key(artist) === key(root.artist) && key(artist).length > 0) root.imageUrl = imageUrl
+            const same = (artist || "").trim().toLowerCase() === root.artist.trim().toLowerCase()
+            if (root.artist && (same || (key(artist).length > 0 && key(artist) === key(root.artist))))
+                root.imageUrl = imageUrl
         }
     }
 

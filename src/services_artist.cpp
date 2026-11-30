@@ -211,7 +211,8 @@ void ServicesController::publishArtistImage(const QString &artist, const QString
     const QString key = canonicalArtistName(artist);
     m_artistImages.insert(key, imageUrl);
     SettingsController::setGlobalValue("artist_images/" + key, imageUrl);
-    emit artistImageLoaded(artist, imageUrl);
+    // A photo chosen, or none, while the download ran still comes first.
+    emit artistImageLoaded(artist, getArtistImage(artist));
 }
 
 void ServicesController::fetchAlbumBio(const QString &album, const QString &artist) {

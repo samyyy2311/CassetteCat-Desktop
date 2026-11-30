@@ -42,6 +42,7 @@ AppDialog {
     }
 
     function showYear(card) {
+        if (!card) return
         items = []
         milestone = null
         headerTitle = qsTr("Rewind")

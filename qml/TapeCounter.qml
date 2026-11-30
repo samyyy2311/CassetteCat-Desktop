@@ -20,7 +20,8 @@ Row {
 
     readonly property string digits: {
         if (digitsOverride) return digitsOverride
-        const length = Math.max(padTo, String(Math.floor(Math.max(0, value))).length)
+        // Sized for the larger of where it's counting from and to, so the windows don't change as it counts down.
+        const length = Math.max(padTo, String(Math.floor(Math.max(0, value, displayed))).length)
         return String(Math.floor(Math.max(0, displayed))).padStart(length, "0")
     }
     readonly property int firstSignificant: {

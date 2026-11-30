@@ -6,21 +6,8 @@ import QtQuick.Layouts
 // Brings in plays made elsewhere: says where each service keeps its history download, then reads the files chosen.
 AppDialog {
     id: root
-    required property var appWindow
-    property bool importing: false
 
     maxWidth: 480
-
-    Connections {
-        target: library
-        function onListeningHistoryImported(added, found) {
-            root.importing = false
-            root.appWindow.playlistStatus = added < 0 ? qsTr("Couldn't save the imported plays")
-                : found === 0 ? qsTr("No listening history found in these files")
-                : added === 0 ? qsTr("Everything in these files is already in your record")
-                : qsTr("Added %n play(s) to your record", "", added)
-        }
-    }
 
     contentItem: ColumnLayout {
         spacing: 16
@@ -150,6 +137,7 @@ AppDialog {
                 text: qsTr("Choose files")
                 iconName: "folder"
                 primary: true
+                enabled: !library.importingHistory
                 onClicked: filesDialog.open()
             }
         }
@@ -161,7 +149,6 @@ AppDialog {
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Listening history (*.zip *.json *.jsonl *.csv)"), qsTr("All files (*)")]
         onAccepted: {
-            root.importing = true
             root.close()
             library.importListeningHistory(selectedFiles.map(url => library.localPath(url)))
         }

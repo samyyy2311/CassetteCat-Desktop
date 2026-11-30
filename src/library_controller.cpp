@@ -191,6 +191,7 @@ LibraryController::LibraryController(QObject *parent)
     m_watchDebounce.setInterval(750);
     connect(this, &LibraryController::tracksChanged, this, [this] {
         m_catalogGroups.clear();
+        m_songTitlesByArtist.clear();
         m_lyricsRead = false;
         ++m_lyricsRevision;
         emit lyricsChanged();
@@ -718,15 +719,21 @@ QStringList LibraryController::artistNames(const QString &artist) {
 }
 
 QStringList LibraryController::songTitlesBy(const QString &artist) const {
-    QStringList titles;
-    for (const QVariant &value : m_tracks) {
-        const QVariantMap track = value.toMap();
-        const QString title = track.value("title").toString().trimmed();
-        if (!title.isEmpty() && !titles.contains(title, Qt::CaseInsensitive) &&
-            splitArtists(track.value("artist").toString()).contains(artist.trimmed(), Qt::CaseInsensitive))
-            titles.append(title);
+    // Asked for each artist whose name others share as their photos load, so the whole library is gone through once.
+    if (m_songTitlesByArtist.isEmpty()) {
+        for (const QVariant &value : m_tracks) {
+            const QVariantMap track = value.toMap();
+            const QString title = track.value("title").toString().trimmed();
+            if (title.isEmpty())
+                continue;
+            for (const QString &name : splitArtists(track.value("artist").toString())) {
+                QStringList &titles = m_songTitlesByArtist[name.toLower()];
+                if (titles.size() < 3 && !titles.contains(title, Qt::CaseInsensitive))
+                    titles.append(title);
+            }
+        }
     }
-    return titles;
+    return m_songTitlesByArtist.value(artist.trimmed().toLower());
 }
 
 QStringList LibraryController::availablePaths() const {

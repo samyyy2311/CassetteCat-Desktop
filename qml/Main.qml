@@ -432,6 +432,13 @@ ApplicationWindow {
 
     Connections {
         target: library
+        // Reported here, as the Listening Record may have been closed while the import ran.
+        function onListeningHistoryImported(added, found) {
+            window.playlistStatus = added < 0 ? qsTr("Couldn't save the imported plays")
+                : found === 0 ? qsTr("No listening history found in these files")
+                : added === 0 ? qsTr("Everything in these files is already in your record")
+                : qsTr("Added %n play(s) to your record", "", added)
+        }
         function onTracksChanged() {
             libraryRevision++
             refreshLibraryState()

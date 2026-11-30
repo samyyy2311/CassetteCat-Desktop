@@ -21,6 +21,8 @@ class LibraryController final : public QAbstractListModel {
     Q_PROPERTY(int trackCount READ trackCount NOTIFY tracksChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY visibleTracksChanged)
     Q_PROPERTY(int lyricsRevision READ lyricsRevision NOTIFY lyricsChanged)
+    // Held here rather than by the page, which may be closed and opened again while an import runs.
+    Q_PROPERTY(bool importingHistory READ importingHistory NOTIFY importingHistoryChanged)
 
   public:
     explicit LibraryController(QObject *parent = nullptr);
@@ -58,7 +60,7 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE static QString indexLetter(const QString &name);
     Q_INVOKABLE QVariantMap letterRows() const;
     Q_INVOKABLE static QStringList artistNames(const QString &artist);
-    /// Titles of the library's songs credited to \p artist.
+    /// Up to three titles of the library's songs credited to \p artist.
     QStringList songTitlesBy(const QString &artist) const;
     Q_INVOKABLE void recordListen(const QVariantMap &track, qint64 listenedMs, bool counted = true);
     bool appendPhoneListens(const QList<QJsonObject> &listens);
@@ -95,6 +97,9 @@ class LibraryController final : public QAbstractListModel {
     int lyricsRevision() const {
         return m_lyricsRevision;
     }
+    bool importingHistory() const {
+        return m_importingHistory;
+    }
     void addLyrics(const QString &key, const QString &text);
     Q_INVOKABLE void setSearchFilter(const QString &query, const QString &format, const QVariantList &excludedFolders,
                                      bool ignoreShortClips);
@@ -109,6 +114,7 @@ class LibraryController final : public QAbstractListModel {
     void listensChanged();
     void listeningRecordLoaded(const QVariantMap &record);
     void listeningHistoryImported(int added, int found);
+    void importingHistoryChanged();
 
   private:
     static bool checkSortKeys();
@@ -118,7 +124,8 @@ class LibraryController final : public QAbstractListModel {
     static bool checkTagEdits();
     static bool checkSimilarTracks();
 
-    void appendImportedListens(const QList<QJsonObject> &listens, int found);
+    void appendImportedListens(const QList<QJsonObject> &listens, int found, quint64 generation);
+    void setImportingHistory(bool importing);
     QVariantMap refreshTrack(const QString &filePath);
     void publishTrackChanges();
     void setFolderPaths(QStringList paths);
@@ -156,6 +163,7 @@ class LibraryController final : public QAbstractListModel {
     bool m_lyricsLoading = false;
     bool m_lyricsWanted = false;
     mutable QVariantMap m_catalogGroups;
+    mutable QHash<QString, QStringList> m_songTitlesByArtist;
     int m_lyricsRevision = 0;
     QVector<int> m_visibleRows;
     QString m_query;
@@ -177,4 +185,7 @@ class LibraryController final : public QAbstractListModel {
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
     quint64 m_recordGeneration = 0;
+    bool m_importingHistory = false;
+    // Advanced by clearing the log, so an import started before doesn't bring its plays back.
+    quint64 m_logGeneration = 0;
 };

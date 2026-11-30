@@ -84,6 +84,8 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
     Q_INVOKABLE void cancelJellyfinQuickConnect();
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
+    /// Whether \p serverUrl, as typed, is the \p protocol server saved now.
+    Q_INVOKABLE bool isSavedServer(const QString &protocol, const QString &serverUrl) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);

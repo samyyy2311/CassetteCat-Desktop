@@ -150,9 +150,7 @@ Item {
 
     function saveAwayUrl() {
         // An away address belongs to its server, so connecting a different one doesn't carry it over.
-        const sameServer = url => url.trim().replace(/\/+$/, "").toLowerCase()
-        if (awayAddressSaved && sameServer(serverUrl.text)
-                !== sameServer(streamingController.serverConfigSnapshot()[protocol + "/url"] || ""))
+        if (awayAddressSaved && !streamingController.isSavedServer(protocol, serverUrl.text))
             serverAwayUrl.text = ""
         const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
         setError(saved ? "" : qsTr("Check the away address."))

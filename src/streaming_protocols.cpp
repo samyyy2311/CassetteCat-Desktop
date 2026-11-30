@@ -67,11 +67,24 @@ bool isPrivateOrLocalHost(const QString &host) {
     return isIpv4 ? isPrivateIpv4(ipv4) : isPrivateIpv6(address.toIPv6Address());
 }
 
+namespace {
+// Hashed, so the server never learns the machine id itself.
+QString installTag() {
+    static const QString tag = QString::fromLatin1(
+        QCryptographicHash::hash(QSysInfo::machineUniqueId(), QCryptographicHash::Sha256).toHex().left(6));
+    return tag;
+}
+} // namespace
+
 QString subsonicClientName() {
-    static const QString name = QSysInfo::machineHostName().isEmpty()
-                                    ? QStringLiteral("CassetteCat Desktop")
-                                    : QStringLiteral("CassetteCat Desktop (%1)").arg(QSysInfo::machineHostName());
-    return name;
+    const QString host = QSysInfo::machineHostName();
+    return host.isEmpty() ? QStringLiteral("CassetteCat Desktop (%1)").arg(installTag())
+                          : QStringLiteral("CassetteCat Desktop (%1, %2)").arg(host, installTag());
+}
+
+bool isThisSubsonicClient(const QString &client) {
+    return client.startsWith(QLatin1String("CassetteCat Desktop (")) &&
+           (client.endsWith(", " + installTag() + ")") || client.endsWith("(" + installTag() + ")"));
 }
 
 QString withoutTrailingSlashes(QString url) {

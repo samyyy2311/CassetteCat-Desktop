@@ -146,7 +146,7 @@ void StreamingController::checkServerQueue() {
         const QJsonObject queue = parseSubsonicBody(reply->readAll()).value("playQueue").toObject();
         const QString from = queue.value("changedBy").toString();
         if (connection != m_subConnectToken || blackoutEnabled() || reply->error() != QNetworkReply::NoError ||
-            from.isEmpty() || from == subsonicClientName())
+            from.isEmpty() || isThisSubsonicClient(from))
             return;
         QStringList paths;
         for (const QJsonValue &entry : jsonArrayTolerant(queue, "entry"))
@@ -346,10 +346,18 @@ bool sameServer(const QUrl &a, const QUrl &b) {
     return a.host().compare(b.host(), Qt::CaseInsensitive) == 0 && a.port(443) == b.port(443);
 }
 
+// A server is reached at its saved address or at its away address, and shows the same certificate at both.
+bool isServerAddress(const QSettings &settings, const QString &service, const QUrl &url) {
+    for (const QString key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
+        const QUrl address(settings.value("stream/" + service + key).toString());
+        if (address.isValid() && !address.host().isEmpty() && sameServer(address, url))
+            return true;
+    }
+    return false;
+}
+
 bool trustsSavedServer(const QSettings &settings, const QString &service, const QUrl &url) {
-    const QUrl savedUrl(settings.value("stream/" + service + "Url").toString());
-    return settings.value("stream/" + service + "TrustCert", false).toBool() && savedUrl.isValid() &&
-           sameServer(savedUrl, url);
+    return settings.value("stream/" + service + "TrustCert", false).toBool() && isServerAddress(settings, service, url);
 }
 
 // Only errors about who issued the certificate can be set aside; any other error keeps the connection refused.
@@ -439,25 +447,11 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
     }
     const QString certDigest = QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex());
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    if (settings.value("stream/subsonicTrustCert", false).toBool()) {
-        const QUrl subUrl(settings.value("stream/subsonicUrl").toString());
-        if (subUrl.isValid() && subUrl.host().compare(url.host(), Qt::CaseInsensitive) == 0 &&
-            (subUrl.port(443) == url.port(443))) {
-            const QString storedDigest = settings.value("stream/subsonicCertDigest").toString();
-            if (!storedDigest.isEmpty() && storedDigest.compare(certDigest, Qt::CaseInsensitive) == 0) {
-                return true;
-            }
-        }
-    }
-    if (settings.value("stream/jellyfinTrustCert", false).toBool()) {
-        const QUrl jellyUrl(settings.value("stream/jellyfinUrl").toString());
-        if (jellyUrl.isValid() && jellyUrl.host().compare(url.host(), Qt::CaseInsensitive) == 0 &&
-            (jellyUrl.port(443) == url.port(443))) {
-            const QString storedDigest = settings.value("stream/jellyfinCertDigest").toString();
-            if (!storedDigest.isEmpty() && storedDigest.compare(certDigest, Qt::CaseInsensitive) == 0) {
-                return true;
-            }
-        }
+    for (const QString provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
+        const QString storedDigest = settings.value("stream/" + provider + "CertDigest").toString();
+        if (trustsSavedServer(settings, provider, url) && !storedDigest.isEmpty() &&
+            storedDigest.compare(certDigest, Qt::CaseInsensitive) == 0)
+            return true;
     }
     return false;
 }
@@ -465,8 +459,7 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
 bool StreamingController::hasPinnedCertificate(const QString &settingsPath, const QUrl &url) {
     QSettings settings(settingsPath, QSettings::IniFormat);
     for (const QString &provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
-        const QUrl serverUrl(settings.value("stream/" + provider + "Url").toString());
-        if (serverUrl.host().compare(url.host(), Qt::CaseInsensitive) == 0 && serverUrl.port(443) == url.port(443) &&
+        if (isServerAddress(settings, provider, url) &&
             !settings.value("stream/" + provider + "CertDigest").toString().isEmpty())
             return true;
     }
@@ -875,6 +868,14 @@ bool StreamingController::isUnencryptedPublicUrl(const QString &serverUrl) const
     return streaming::protocol::isUnencryptedPublicUrl(serverUrl);
 }
 
+bool StreamingController::isSavedServer(const QString &protocol, const QString &serverUrl) const {
+    // Saved addresses are normalised the same way when connecting.
+    const QString typed = normalizeServerUrl(serverUrl, protocol == u"jellyfin" ? 8096 : 4533);
+    const QSettings settings(m_settingsPath, QSettings::IniFormat);
+    return !typed.isEmpty() &&
+           typed.compare(settings.value("stream/" + protocol + "Url").toString(), Qt::CaseInsensitive) == 0;
+}
+
 QVariantMap StreamingController::serverConfigSnapshot() const {
     return serverConfigSnapshot(m_settingsPath);
 }
@@ -934,6 +935,11 @@ bool runSelfChecks(bool includeVaultProbe) {
           "normalize-keeps-typed-http");
     check(isUnencryptedPublicUrl("http://music.example.com"), "unencrypted-public-url");
     check(!isUnencryptedPublicUrl("http://jellyfin.lan"), "unencrypted-home-url");
+    const QString client = subsonicClientName();
+    const QString tag = client.section(", ", -1).section('(', -1);
+    check(isThisSubsonicClient(client), "own-client");
+    check(isThisSubsonicClient("CassetteCat Desktop (renamed, " + tag), "own-client-renamed");
+    check(!isThisSubsonicClient("CassetteCat Desktop (fedora, 000000)"), "other-client-same-name");
     check(!isUnencryptedPublicUrl("https://music.example.com"), "encrypted-public-url");
     check(isUnencryptedPublicUrl("http://100.101.1.2:8096"), "unencrypted-shared-address-url");
     check(normalizeServerUrl("https://user:password@music.example.com").isEmpty(), "normalize-rejects-userinfo");
@@ -1081,6 +1087,9 @@ bool runSelfChecks(bool includeVaultProbe) {
         check(StreamingController::hasPinnedCertificate(settingsPath, serverUrl), "pinned-cert-present");
         const QUrl otherUrl("https://other.example.com");
         check(!StreamingController::hasPinnedCertificate(settingsPath, otherUrl), "pinned-cert-other-host");
+        settings.setValue("stream/subsonicAwayUrl", "https://other.example.com");
+        settings.sync();
+        check(StreamingController::hasPinnedCertificate(settingsPath, otherUrl), "pinned-cert-away-address");
         check(!holdsSecret(snapshot), "snapshot-excludes-secrets");
     }
 

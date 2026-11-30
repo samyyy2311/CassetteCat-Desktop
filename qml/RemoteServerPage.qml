@@ -90,6 +90,8 @@ Item {
     property string formatFilter: "ALL"
     property bool stateLoaded: false
     property bool trustCert: false
+    // The away address shown was saved for the saved server, rather than typed for the one being connected.
+    property bool awayAddressSaved: true
 
     function stateKey(name) {
         return "remote/" + root.protocol + "/" + name
@@ -147,6 +149,11 @@ Item {
     }
 
     function saveAwayUrl() {
+        // An away address belongs to its server, so connecting a different one doesn't carry it over.
+        const sameServer = url => url.trim().replace(/\/+$/, "").toLowerCase()
+        if (awayAddressSaved && sameServer(serverUrl.text)
+                !== sameServer(streamingController.serverConfigSnapshot()[protocol + "/url"] || ""))
+            serverAwayUrl.text = ""
         const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
         setError(saved ? "" : qsTr("Check the away address."))
         return saved
@@ -649,6 +656,7 @@ Item {
                         placeholder: "https://music.example.com"
                         accessibleName: qsTr("Away address")
                         text: { const s = root.streamingController.serverConfigSnapshot(); return s[root.protocol + "/awayUrl"] || "" }
+                        onEdited: root.awayAddressSaved = false
                         onSubmitted: serverUser.forceActiveFocus()
                     }
 

@@ -3142,7 +3142,8 @@ ApplicationWindow {
                 playCounts: window.playCounts,
                 seenAt: window.seenAt,
                 radioFavorites: window.radioFavoriteStations,
-                radioCustomStations: window.radioCustomStations
+                radioCustomStations: window.radioCustomStations,
+                homeSections: window.homeSections
             }
             const jsonText = JSON.stringify(backupData, null, 2)
             if (appSettings.exportTextFile(selectedFile, jsonText)) {
@@ -3228,6 +3229,8 @@ ApplicationWindow {
                         window.radioCustomStations = data.radioCustomStations
                         appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
                     }
+                    if (Array.isArray(data.homeSections))
+                        window.homeSections = savedHomeSections(JSON.stringify(data.homeSections))
                     if (data.playCounts !== undefined) window.playCounts = numberMap(data.playCounts)
                     if (data.seenAt !== undefined) window.seenAt = numberMap(data.seenAt)
                     reconcileLibraryMaps()

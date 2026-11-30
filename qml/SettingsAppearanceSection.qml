@@ -167,9 +167,15 @@ ColumnLayout {
         }
     }
 
-    SectionLabel { text: qsTr("Home") }
+    // The setup sheet doesn't arrange Home, so it shows neither.
+    SectionLabel {
+        visible: root.homeSections.length > 0
+        text: qsTr("Home")
+    }
 
     SettingCard {
+        visible: root.homeSections.length > 0
+
         Repeater {
             model: root.homeSections
 

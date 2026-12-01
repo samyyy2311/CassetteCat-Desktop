@@ -137,7 +137,8 @@ struct DailyRow {
 
 class Reader {
   public:
-    explicit Reader(const SongFinder &findSong) : m_findSong(findSong) {}
+    explicit Reader(const SongFinder &findSong, qint64 unzipLimit = qint64(4) << 30)
+        : m_findSong(findSong), m_unzipLimit(unzipLimit) {}
 
     void readPath(const QString &path) {
         if (path.endsWith(".zip", Qt::CaseInsensitive)) {
@@ -246,19 +247,22 @@ class Reader {
             const QString path = info.filePath.toLower();
             if (info.isDir)
                 continue;
+            // Some downloads wrap their files in further zips; two levels is as deep as they go. Everything else in a
+            // download, often gigabytes of it, is never unpacked.
+            const bool innerZip = path.endsWith(".zip") && depth < 2;
+            if (!innerZip && !isHistoryFile(path))
+                continue;
             // A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
             constexpr qint64 memberLimit = qint64(1) << 30;
-            constexpr qint64 totalLimit = qint64(4) << 30;
-            if (info.size > memberLimit || m_unzipped + info.size > totalLimit)
+            if (info.size > memberLimit || m_unzipped + info.size > m_unzipLimit)
                 continue;
             m_unzipped += info.size;
-            // Some downloads wrap their files in further zips; two levels is as deep as they go.
-            if (path.endsWith(".zip") && depth < 2) {
+            if (innerZip) {
                 QByteArray inner = zip.fileData(info.filePath);
                 QBuffer buffer(&inner);
                 if (buffer.open(QIODevice::ReadOnly))
                     readZip(&buffer, depth + 1);
-            } else if (isHistoryFile(path)) {
+            } else {
                 readFile(zip.fileData(info.filePath));
             }
         }
@@ -462,8 +466,9 @@ class Reader {
     }
 
     SongFinder m_findSong;
-    // How much the zips read so far unpacked to, by what they declare.
+    // How much the zips' members read so far unpack to, by what they declare, and how much they may.
     qint64 m_unzipped = 0;
+    qint64 m_unzipLimit;
     QList<QJsonObject> m_listens;
     QList<DailyRow> m_dailyRows;
     QHash<QString, QList<qint64>> m_exactStarts;
@@ -733,6 +738,18 @@ void checkOtherServices(SelfCheck &check) {
     }
     const QList<QJsonObject> zipped = readFiles({files.path("export.zip")}, library);
     check.expect(zipped.size() == 1, "reads only the history files in zips inside zips");
+
+    // Everything else in a download doesn't use up what may be unpacked before the history is reached.
+    {
+        QZipWriter zip(files.path("large.zip"));
+        zip.addFile("Apple Media Services/Videos/clip.bin", QByteArray(1000, 'x'));
+        zip.addFile("Apple Media Services/Apple Music - Play History Daily Tracks.csv",
+                    "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                    "\"Ann - Known\",20240312,9,200000,1\n");
+    }
+    Reader limited(library, 1024);
+    limited.readPath(files.path("large.zip"));
+    check.expect(limited.listens().size() == 1, "doesn't count files it never unpacks towards the limit");
 }
 
 void checkApple(SelfCheck &check) {

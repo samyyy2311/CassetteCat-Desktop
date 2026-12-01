@@ -419,6 +419,29 @@ template <typename Keep> QList<QJsonObject> entriesWhere(const QList<QJsonObject
     return kept;
 }
 
+// The listens the phone sent that the log doesn't hold yet, marked as the phone's. A phone retries an upload whose
+// answer it missed, and its full history includes this computer's own listens it was sent, so one already in the log,
+// the same song at the same time, isn't counted twice. Plays the phone imported may be ones imported here from another
+// service, timed a little differently, and a play made on the phone may be here already as an import of its scrobble.
+QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QList<QJsonObject> &logged) {
+    const auto identity = [](const QJsonObject &listen) {
+        return QString::number(logAt(listen)) + QChar(0x1f) + LibraryController::matchKey(listen.toVariantMap());
+    };
+    QSet<QString> recorded;
+    for (const QJsonObject &entry : logged)
+        recorded.insert(identity(entry));
+    QList<QJsonObject> live;
+    QList<QJsonObject> imported;
+    for (QJsonObject listen : listens) {
+        if (recorded.contains(identity(listen)))
+            continue;
+        listen.insert("device", "phone");
+        recorded.insert(identity(listen));
+        (listen.contains("imported") ? imported : live).append(listen);
+    }
+    return listening_import::withoutImportedCopies(live, logged) + listening_import::withoutRepeats(imported, logged);
+}
+
 // What the phone fetches: the listens made here after \p since, and with 0 also the plays imported here, which can be
 // older than anything it has. "imports" changes whenever plays are imported, so the phone knows to fetch them.
 QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
@@ -560,6 +583,13 @@ bool checkPhoneListens() {
     imported.insert("at", 600);
     check.expect(phoneListens({imported, played}, 0).value("imports") != all.value("imports"),
                  "tells the phone when other plays were imported");
+    const QJsonObject intro{{"at", 3000}, {"title", "Intro"}, {"artist", "Ann"}, {"ms", 60000}, {"imported", true}};
+    QJsonObject otherIntro = intro;
+    otherIntro.insert("artist", "Bo");
+    check.expect(newPhoneListens({intro, otherIntro}, {}).size() == 2,
+                 "takes two songs from the phone sharing a title and a time");
+    check.expect(newPhoneListens({intro}, {QJsonObject{{"at", 3000}, {"title", "intro"}, {"artist", "ann"}}}).isEmpty(),
+                 "doesn't take a listen from the phone it has already");
     return check.passed();
 }
 
@@ -729,32 +759,12 @@ void LibraryController::recordListen(const QVariantMap &track, qint64 listenedMs
 }
 
 bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
-    // A phone retries an upload whose answer it missed, and its full history includes this computer's own listens it
-    // was sent, so any listen already in the log is not counted twice.
-    const auto identity = [](const QJsonObject &listen) {
-        return QString::number(static_cast<qint64>(listen.value("at").toDouble())) + QChar(0x1f) +
-               listen.value("title").toString();
-    };
     bool readOk = false;
     const QList<QJsonObject> logged = listeningLog().entries(&readOk);
     // Without the log, nothing could be told apart from what it holds; the phone sends them again.
     if (!readOk)
         return false;
-    QSet<QString> recorded;
-    for (const QJsonObject &entry : logged)
-        recorded.insert(identity(entry));
-    QList<QJsonObject> added;
-    QList<QJsonObject> imported;
-    for (QJsonObject listen : listens) {
-        if (recorded.contains(identity(listen)))
-            continue;
-        listen.insert("device", "phone");
-        recorded.insert(identity(listen));
-        (listen.contains("imported") ? imported : added).append(listen);
-    }
-    // Plays the phone imported may be ones imported here from another service, timed a little differently, and a
-    // play made on the phone may be here already as an import of its own scrobble.
-    added = listening_import::withoutImportedCopies(added, logged) + listening_import::withoutRepeats(imported, logged);
+    const QList<QJsonObject> added = newPhoneListens(listens, logged);
     if (!listeningLog().append(added, listeningLog().generation()))
         return false;
     if (!added.isEmpty())

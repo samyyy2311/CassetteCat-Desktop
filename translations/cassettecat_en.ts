@@ -2183,6 +2183,10 @@
         </translation>
     </message>
     <message>
+        <source>Couldn&apos;t clear the listening record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Removed %1 from the queue</source>
         <translation type="unfinished"></translation>
     </message>

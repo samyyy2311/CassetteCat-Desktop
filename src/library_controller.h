@@ -72,7 +72,7 @@ class LibraryController final : public QAbstractListModel {
     /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and
     /// found.
     Q_INVOKABLE void importListeningHistory(const QStringList &paths);
-    Q_INVOKABLE void clearListeningLog();
+    Q_INVOKABLE bool clearListeningLog();
     Q_INVOKABLE QVariantMap homeRecommendations(const QVariantMap &playCounts, const QVariantMap &seenAt,
                                                 const QVariantMap &favorites, const QVariantList &history) const;
     Q_INVOKABLE QVariantMap updateTrackMetadata(const QVariantMap &metadata);

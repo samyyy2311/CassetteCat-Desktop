@@ -8,6 +8,7 @@ Item {
     property string artist: ""
     property string imageUrl: ""
     readonly property bool ready: photo.status === Image.Ready && imageUrl !== ""
+    readonly property bool loading: photo.status === Image.Loading
 
     function load() {
         imageUrl = ""
@@ -26,8 +27,9 @@ Item {
             // Names in other scripts have nothing left once reduced to Latin letters, so they're compared whole too.
             const key = name => (name || "").toLowerCase().replace(/[^a-z0-9]/g, "")
             const same = (artist || "").trim().toLowerCase() === root.artist.trim().toLowerCase()
+            // Asked again, so a photo chosen, or none, comes before what the signal carries.
             if (root.artist && (same || (key(artist).length > 0 && key(artist) === key(root.artist))))
-                root.imageUrl = imageUrl
+                root.imageUrl = services.getArtistImage(root.artist)
         }
     }
 

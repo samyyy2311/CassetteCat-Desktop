@@ -21,6 +21,25 @@ AppDialog {
     property var yearCard: null
 
     readonly property var tier: milestone ? Milestones.tier(milestone.threshold) : null
+    // The preview shrinks to fit a short window; the saved image is always full size.
+    readonly property real previewScale: Math.min(1, Math.max(0.5, ((parent ? parent.height : 900) - 230) / 450))
+    // Pictures still loading, which the saved image waits for, and where it goes once they're in.
+    property int picturesLoading: 0
+    property string pendingPath: ""
+
+    function savePoster(path) {
+        pendingPath = path
+        if (picturesLoading > 0) return
+        pendingPath = ""
+        poster.grabToImage(result => {
+            const saved = result.saveToFile(path)
+            root.appWindow.playlistStatus = saved ? qsTr("Poster saved") : qsTr("Couldn't save the poster")
+            if (saved) root.close()
+        })
+    }
+
+    onPicturesLoadingChanged: if (picturesLoading === 0 && pendingPath) savePoster(pendingPath)
+    onClosed: pendingPath = ""
 
     function showList(header, title, periodText, rows, round) {
         milestone = null
@@ -66,15 +85,15 @@ AppDialog {
 
         Item {
             Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 360
-            Layout.preferredHeight: 450
+            Layout.preferredWidth: 360 * root.previewScale
+            Layout.preferredHeight: 450 * root.previewScale
             clip: true
 
             Rectangle {
                 id: poster
                 width: 1080
                 height: 1350
-                scale: 360 / 1080
+                scale: 360 * root.previewScale / 1080
                 transformOrigin: Item.TopLeft
                 color: "#0B0A0D"
 
@@ -210,12 +229,18 @@ AppDialog {
                                     visible: !root.roundPictures
                                     track: posterRow.modelData.track || ({})
                                     radius: 12
+                                    onLoadingArtworkChanged: root.picturesLoading += loadingArtwork ? 1 : -1
+                                    Component.onCompleted: if (loadingArtwork) root.picturesLoading++
+                                    Component.onDestruction: if (loadingArtwork) root.picturesLoading--
                                 }
 
                                 ArtistPhoto {
                                     anchors.fill: parent
                                     visible: root.roundPictures
                                     artist: root.roundPictures ? posterRow.modelData.title : ""
+                                    onLoadingChanged: root.picturesLoading += loading ? 1 : -1
+                                    Component.onCompleted: if (loading) root.picturesLoading++
+                                    Component.onDestruction: if (loading) root.picturesLoading--
                                 }
                             }
                         }
@@ -313,6 +338,8 @@ AppDialog {
                         height: 700
                         threshold: root.milestone ? root.milestone.threshold : 100
                         artist: root.milestone ? root.milestone.artist || "" : ""
+                        onLoadingChanged: root.picturesLoading += loading ? 1 : -1
+                        Component.onCompleted: if (loading) root.picturesLoading++
                     }
 
                     Label {
@@ -409,13 +436,6 @@ AppDialog {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG image (*.png)")]
-        onAccepted: {
-            const path = library.localPath(selectedFile)
-            poster.grabToImage(result => {
-                const saved = result.saveToFile(path)
-                root.appWindow.playlistStatus = saved ? qsTr("Poster saved") : qsTr("Couldn't save the poster")
-                if (saved) root.close()
-            })
-        }
+        onAccepted: root.savePoster(library.localPath(selectedFile))
     }
 }

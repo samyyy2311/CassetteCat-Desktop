@@ -9,6 +9,7 @@ Item {
     property string artist: ""
     property bool reached: true
     readonly property color tierColor: Milestones.tier(threshold).color
+    readonly property bool loading: photo.loading
 
     implicitWidth: 52
     implicitHeight: 52
@@ -59,6 +60,7 @@ Item {
         }
 
         ArtistPhoto {
+            id: photo
             visible: root.artist !== ""
             anchors.centerIn: parent
             width: root.width * 0.42

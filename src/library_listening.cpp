@@ -55,8 +55,14 @@ class ListeningLog {
             }
             // Read without holding the lock, as a long log takes a while; a listen logged meanwhile reads it again.
             QFile file(listeningLogFilePath());
-            const QList<QJsonObject> read =
-                readListeningLog(file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray());
+            const bool missing = !file.exists();
+            const bool opened = !missing && file.open(QIODevice::ReadOnly);
+            const QList<QJsonObject> read = readListeningLog(opened ? file.readAll() : QByteArray());
+            // A log that can't be read isn't taken for an empty one; it's read again next time.
+            if (!missing && (!opened || file.error() != QFileDevice::NoError)) {
+                qWarning() << "Could not read the listening log:" << file.errorString();
+                return read;
+            }
             QMutexLocker lock(&m_mutex);
             if (m_loaded)
                 return m_entries;
@@ -87,29 +93,40 @@ class ListeningLog {
         QFile file(listeningLogFilePath());
         const bool opened = file.open(QIODevice::Append);
         const qint64 before = file.size();
-        if (!opened || file.write(lines) != lines.size()) {
+        if (!opened || file.write(lines) != lines.size() || !file.flush()) {
             qWarning() << "Could not record listens:" << file.errorString();
-            if (opened)
-                file.resize(before);
+            if (opened && !file.resize(before))
+                qWarning() << "Could not undo a part-written listen:" << file.errorString();
             return false;
         }
         ++m_changes;
         if (m_loaded) {
-            m_entries += listens;
-            std::stable_sort(m_entries.begin(), m_entries.end(), [](const QJsonObject &a, const QJsonObject &b) {
+            const auto earlier = [](const QJsonObject &a, const QJsonObject &b) {
                 return a.value("at").toDouble() < b.value("at").toDouble();
-            });
+            };
+            QList<QJsonObject> added = listens;
+            std::stable_sort(added.begin(), added.end(), earlier);
+            // A listen just ended goes after the rest; only a batch reaching back, such as an import, needs a merge.
+            const qsizetype tail = m_entries.size();
+            m_entries += added;
+            if (tail > 0 && earlier(added.first(), m_entries.at(tail - 1)))
+                std::inplace_merge(m_entries.begin(), m_entries.begin() + tail, m_entries.end(), earlier);
         }
         return true;
     }
 
-    void clear() {
+    bool clear() {
         QMutexLocker lock(&m_mutex);
+        QFile file(listeningLogFilePath());
+        if (file.exists() && !file.remove()) {
+            qWarning() << "Could not clear the listening log:" << file.errorString();
+            return false;
+        }
         ++m_generation;
         ++m_changes;
-        QFile::remove(listeningLogFilePath());
         m_entries.clear();
         m_loaded = true;
+        return true;
     }
 
   private:
@@ -738,24 +755,27 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         const QString key = matchKey({{"title", title}, {"artist", artist}});
         return byKey.contains(key) ? byKey.value(key) : single(byMainArtist.value(key));
     };
-    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong] {
-        const quint64 generation = listeningLog().generation();
+    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong,
+                                          generation = listeningLog().generation()] {
         QList<QJsonObject> found = listening_import::readFiles(paths, findSong);
         for (QJsonObject &listen : found)
             listen.insert("imported", true);
         const QList<QJsonObject> added = listening_import::withoutRepeats(found, listeningLog().entries());
         // Written here, as years of history take a while; clearing the log since drops them.
         const bool saved = listeningLog().append(added, generation);
-        const int count = listeningLog().generation() == generation ? int(added.size()) : 0;
-        QMetaObject::invokeMethod(qApp, [self, saved, count, found = int(found.size())] {
+        const bool cleared = listeningLog().generation() != generation;
+        QMetaObject::invokeMethod(qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size())] {
             if (self)
-                self->finishImport(saved ? count : -1, found);
+                self->finishImport(cleared ? -2 : saved ? added : -1, found);
         });
     });
 }
 
 void LibraryController::finishImport(int added, int found) {
     setImportingHistory(false);
+    // Cleared while it ran: dropped on purpose, so there's nothing to report.
+    if (added == -2)
+        return;
     if (added > 0)
         emit listensChanged();
     emit listeningHistoryImported(added, found);
@@ -768,7 +788,9 @@ void LibraryController::setImportingHistory(bool importing) {
     emit importingHistoryChanged();
 }
 
-void LibraryController::clearListeningLog() {
-    listeningLog().clear();
+bool LibraryController::clearListeningLog() {
+    if (!listeningLog().clear())
+        return false;
     emit listensChanged();
+    return true;
 }

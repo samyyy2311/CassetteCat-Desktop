@@ -1045,7 +1045,7 @@ ApplicationWindow {
         playCounts = {}
         playbackHistory = []
         historyRecordedForTrack = false
-        library.clearListeningLog()
+        if (!library.clearListeningLog()) playlistStatus = qsTr("Couldn't clear the listening record")
     }
 
     function isTrackSelected(path) {

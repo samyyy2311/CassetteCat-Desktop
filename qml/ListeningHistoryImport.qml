@@ -8,6 +8,8 @@ AppDialog {
     id: root
 
     maxWidth: 480
+    // A short window keeps the buttons in view, with the rest scrolling above them.
+    height: Math.min(implicitHeight, (parent ? parent.height : 600) - 32)
 
     contentItem: ColumnLayout {
         spacing: 16
@@ -18,106 +20,124 @@ AppDialog {
             subtitle: qsTr("Bring in the plays you made elsewhere")
         }
 
-        Label {
+        AppFlickable {
+            id: scroll
             Layout.fillWidth: true
-            text: qsTr("Ask your music service for a copy of your data, then choose the zip or files it sends.")
-            color: textSecondary
-            font.family: bodyFont
-            font.pixelSize: 13
-            wrapMode: Text.WordWrap
-        }
-
-        Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: sources.implicitHeight
-            radius: 12
-            color: surfaceElevated
+            Layout.fillHeight: true
+            Layout.preferredHeight: body.implicitHeight
+            contentWidth: width
+            contentHeight: body.implicitHeight
+            clip: true
+            flickableDirection: Flickable.VerticalFlick
+            ScrollBar.vertical: AutoHideScrollBar {}
 
             ColumnLayout {
-                id: sources
-                anchors.left: parent.left
-                anchors.right: parent.right
-                spacing: 0
+                id: body
+                width: scroll.width
+                spacing: 16
 
-                Repeater {
-                    model: [
-                        { name: "Spotify", where: qsTr("Account, Privacy settings, Extended streaming history") },
-                        { name: "Apple Music", where: qsTr("privacy.apple.com, Get a copy of your data, Apple Media Services") },
-                        { name: "YouTube Music", where: qsTr("Google Takeout, YouTube and YouTube Music, history") },
-                        { name: "ListenBrainz", where: qsTr("Settings, Export, including a history brought in from Last.fm") }
-                    ]
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Ask your music service for a copy of your data, then choose the zip or files it sends.")
+                    color: textSecondary
+                    font.family: bodyFont
+                    font.pixelSize: 13
+                    wrapMode: Text.WordWrap
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: sources.implicitHeight
+                    radius: 12
+                    color: surfaceElevated
 
                     ColumnLayout {
-                        id: source
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
+                        id: sources
+                        anchors.left: parent.left
+                        anchors.right: parent.right
                         spacing: 0
 
-                        SettingDivider {
-                            visible: source.index > 0
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.margins: 14
-                            spacing: 12
-
-                            Label {
-                                Layout.alignment: Qt.AlignTop
-                                Layout.preferredWidth: 14
-                                text: source.index + 1
-                                color: accentText
-                                font.family: monoFont
-                                font.pixelSize: 13
-                            }
+                        Repeater {
+                            model: [
+                                { name: "Spotify", where: qsTr("Account, Privacy settings, Extended streaming history") },
+                                { name: "Apple Music", where: qsTr("privacy.apple.com, Get a copy of your data, Apple Media Services") },
+                                { name: "YouTube Music", where: qsTr("Google Takeout, YouTube and YouTube Music, history") },
+                                { name: "ListenBrainz", where: qsTr("Settings, Export, including a history brought in from Last.fm") }
+                            ]
 
                             ColumnLayout {
+                                id: source
+                                required property var modelData
+                                required property int index
                                 Layout.fillWidth: true
-                                spacing: 2
+                                spacing: 0
 
-                                Label {
-                                    text: source.modelData.name
-                                    color: textPrimary
-                                    font.family: displayFont
-                                    font.pixelSize: 14
-                                    font.weight: Font.DemiBold
+                                SettingDivider {
+                                    visible: source.index > 0
                                 }
 
-                                Label {
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    text: source.modelData.where
-                                    color: textSecondary
-                                    font.family: bodyFont
-                                    font.pixelSize: 12
-                                    wrapMode: Text.WordWrap
+                                    Layout.margins: 14
+                                    spacing: 12
+
+                                    Label {
+                                        Layout.alignment: Qt.AlignTop
+                                        Layout.preferredWidth: 14
+                                        text: source.index + 1
+                                        color: accentText
+                                        font.family: monoFont
+                                        font.pixelSize: 13
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Label {
+                                            text: source.modelData.name
+                                            color: textPrimary
+                                            font.family: displayFont
+                                            font.pixelSize: 14
+                                            font.weight: Font.DemiBold
+                                        }
+
+                                        Label {
+                                            Layout.fillWidth: true
+                                            text: source.modelData.where
+                                            color: textSecondary
+                                            font.family: bodyFont
+                                            font.pixelSize: 12
+                                            wrapMode: Text.WordWrap
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
-        }
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 8
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
 
-            LucideIcon {
-                Layout.alignment: Qt.AlignTop
-                Layout.preferredWidth: 16
-                Layout.preferredHeight: 16
-                icon: "shield"
-                color: textSecondary
-            }
+                    LucideIcon {
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 16
+                        Layout.preferredHeight: 16
+                        icon: "shield"
+                        color: textSecondary
+                    }
 
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Read on this computer and never sent anywhere. Plays already in your record are skipped, so importing again is safe.")
-                color: textSecondary
-                font.family: bodyFont
-                font.pixelSize: 12
-                wrapMode: Text.WordWrap
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Read on this computer and never sent anywhere. Plays already in your record are skipped, so importing again is safe.")
+                        color: textSecondary
+                        font.family: bodyFont
+                        font.pixelSize: 12
+                        wrapMode: Text.WordWrap
+                    }
+                }
             }
         }
 

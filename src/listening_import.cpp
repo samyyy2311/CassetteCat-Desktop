@@ -12,12 +12,14 @@
 #include <QSet>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <private/qzipreader_p.h>
 #include <private/qzipwriter_p.h>
 
 #include <algorithm>
+#include <cmath>
 #include <map>
 
 namespace listening_import {
@@ -45,12 +47,12 @@ qint64 parseTime(const QString &text) {
     QString value = text.trimmed();
     if (value.size() > 10 && value.at(10) == ' ')
         value[10] = 'T';
+    // Read as UTC from the start, as read in local time an hour skipped by a clock change wouldn't exist.
+    static const QRegularExpression zone(QStringLiteral("(Z|[+-]\\d{2}:?\\d{2})$"));
+    if (!zone.match(value).hasMatch())
+        value += 'Z';
     const QDateTime time = QDateTime::fromString(value, Qt::ISODateWithMs);
-    if (!time.isValid())
-        return 0;
-    if (time.timeSpec() == Qt::LocalTime)
-        return QDateTime(time.date(), time.time(), QTimeZone::UTC).toMSecsSinceEpoch();
-    return time.toMSecsSinceEpoch();
+    return time.isValid() ? time.toMSecsSinceEpoch() : 0;
 }
 
 QString text(const QJsonObject &record, const QString &key) {
@@ -60,7 +62,9 @@ QString text(const QJsonObject &record, const QString &key) {
 // A number some exports write as a string.
 qint64 number(const QJsonObject &record, const QString &key) {
     const QJsonValue value = record.value(key);
-    return static_cast<qint64>(value.isString() ? value.toString().toDouble() : value.toDouble());
+    const double number = value.isString() ? value.toString().toDouble() : value.toDouble();
+    // Far beyond any real time or length, and small enough to turn seconds into milliseconds safely.
+    return std::isfinite(number) && std::abs(number) < 1e15 ? static_cast<qint64>(number) : 0;
 }
 
 // Rows of comma-separated values, with quoted fields that may hold commas, quotes and line breaks.
@@ -149,9 +153,9 @@ class Reader {
             return m_listens + m_eachPlay;
         for (QList<qint64> &starts : m_exactStarts)
             std::sort(starts.begin(), starts.end());
-        QSet<QString> coveredDays;
+        QHash<QString, QSet<QString>> coveredDays;
         for (const DailyRow &row : std::as_const(m_dailyRows))
-            coveredDays.insert(dayKey(row.title, row.hours.first()));
+            coveredDays[dayKey(row.title, row.hours.first())].insert(row.artist.toLower());
         // Times given to each song so far, so a play without an exact start isn't put where it would read as a repeat.
         // The phone times them the same way, so the same download gives the same listens on both.
         QHash<QString, QList<qint64>> taken;
@@ -201,7 +205,12 @@ class Reader {
             }
         }
         for (const QJsonObject &listen : std::as_const(m_eachPlay)) {
-            if (!coveredDays.contains(dayKey(listen.value("title").toString(), qint64(listen.value("at").toDouble()))))
+            // The play-by-play file's artist may be the library's guess, so a title only one artist has that day is
+            // theirs; where two share it, the artist decides.
+            const QSet<QString> artists =
+                coveredDays.value(dayKey(listen.value("title").toString(), qint64(listen.value("at").toDouble())));
+            if (artists.isEmpty() ||
+                (artists.size() > 1 && !artists.contains(listen.value("artist").toString().toLower())))
                 m_listens.append(listen);
         }
         return m_listens;
@@ -475,8 +484,11 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         // A month's total is a month of plays dated its first day, not one listen covering the time before it.
         if (listen.contains("plays"))
             continue;
-        const qint64 ms = static_cast<qint64>(listen.value("ms").toDouble());
-        mark(listen, at(listen), {at(listen) - qMax<qint64>(0, ms), counted(listen), -1});
+        const qint64 ms = qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
+        if (listen.contains("imported"))
+            mark(listen, at(listen) + ms, {at(listen), counted(listen), -1});
+        else
+            mark(listen, at(listen), {at(listen) - ms, counted(listen), -1});
     }
     std::stable_sort(imported.begin(), imported.end(),
                      [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
@@ -573,6 +585,15 @@ QList<QJsonObject> checkSpotify(SelfCheck &check) {
                     "master_metadata_album_artist_name":"Ann"}])")},
                   library);
     check.expect(zero.isEmpty(), "leaves out streams skipped at once");
+
+    // Half past two on the night many clocks go forward, which doesn't exist in local time there.
+    const QList<QJsonObject> utc =
+        readFiles({write("StreamingHistory_music_1.json",
+                         R"([{"endTime":"2024-03-31 02:30","artistName":"Bo","trackName":"Other","msPlayed":60000}])")},
+                  library);
+    check.expect(utc.value(0).value("at").toDouble() ==
+                     QDateTime(QDate(2024, 3, 31), QTime(2, 29), QTimeZone::UTC).toMSecsSinceEpoch(),
+                 "reads a time without a zone as UTC");
     return spotify;
 }
 
@@ -665,6 +686,18 @@ void checkApple(SelfCheck &check) {
     check.expect(sharedTitle.size() == 2 && sharedTitle.value(0).value("at").toDouble() == nine &&
                      sharedTitle.value(1).value("at").toDouble() == nine,
                  "gives no exact start to songs of two artists sharing a title in an hour");
+
+    const QList<QJsonObject> byArtist = readFiles(
+        {write("Apple Music - Play History Daily Tracks.csv",
+               "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+               "\"Ann - Intro\",20240309,9,60000,1\n\"Bo - Intro\",20240309,9,60000,1\n"),
+         write("Apple Music Play Activity.csv",
+               "Song Name,Artist Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+               "Intro,Ann,2024-03-09T09:10:00.000Z,60000,60000\n"
+               "Intro,Cy,2024-03-09T15:00:00.000Z,60000,60000\n")},
+        library);
+    check.expect(byArtist.size() == 3 && byArtist.value(2).value("artist") == "Cy",
+                 "keeps another artist's play of a title the daily file covers");
 }
 
 void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
@@ -697,6 +730,12 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     total.insert("plays", 40);
     total.insert("ms", 40 * 300'000);
     check.expect(withoutRepeats({scrobbled}, {total}).size() == 1, "doesn't take a month's total for a listen");
+    QJsonObject importedBefore = logged;
+    importedBefore.insert("imported", true);
+    QJsonObject endedLater = logged;
+    endedLater.insert("at", ended + 280'000);
+    check.expect(withoutRepeats({endedLater}, {importedBefore}).isEmpty(),
+                 "takes an imported listen as starting at its time");
 }
 
 } // namespace

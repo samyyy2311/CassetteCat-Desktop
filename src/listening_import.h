@@ -16,7 +16,7 @@ namespace listening_import {
 using SongFinder = std::function<QVariantMap(const QString &title, const QString &artist)>;
 
 /// Reads the chosen files as one import, as their plays may overlap.
-QList<QJsonObject> read(const QStringList &paths, const SongFinder &findSong);
+QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong);
 
 /// \p imported without the plays already in \p existing or earlier in \p imported: the same song within 75 seconds,
 /// as two downloads of the same plays time them differently, or within a listen already logged.

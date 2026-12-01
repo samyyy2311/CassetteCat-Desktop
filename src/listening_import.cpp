@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QHash>
 #include <QSet>
 #include <QJsonArray>
@@ -271,7 +272,8 @@ class Reader {
             const qint64 ms = number(record, "ms_played");
             const qint64 end = parseTime(text(record, "ts"));
             if (!title.isEmpty() && !artist.isEmpty() && end > 0 && ms >= heardMs)
-                m_listens.append(play(end - ms, title, artist, text(record, "master_metadata_album_album_name"), ms, 0));
+                m_listens.append(
+                    play(end - ms, title, artist, text(record, "master_metadata_album_album_name"), ms, 0));
         } else if (record.contains("msPlayed")) {
             // Spotify's past year, timed to the minute at its end.
             const QString title = text(record, "trackName");
@@ -300,7 +302,8 @@ class Reader {
             ms = number(info, "duration") * 1000;
         const qint64 at = number(record, "listened_at") * 1000;
         if (at > 0)
-            addCounted(at, text(metadata, "track_name"), text(metadata, "artist_name"), text(metadata, "release_name"), ms);
+            addCounted(at, text(metadata, "track_name"), text(metadata, "artist_name"), text(metadata, "release_name"),
+                       ms);
     }
 
     // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
@@ -365,7 +368,8 @@ class Reader {
                 }
                 if (starts.isEmpty())
                     starts.append(QDateTime(day, QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch());
-                const DailyRow daily{described.mid(dash + 3).trimmed(), described.left(dash).trimmed(), starts, plays, ms};
+                const DailyRow daily{described.mid(dash + 3).trimmed(), described.left(dash).trimmed(), starts, plays,
+                                     ms};
                 if (!earlier.contains(daily.identity()))
                     m_dailyRows.append(daily);
             }
@@ -388,8 +392,8 @@ class Reader {
                 continue;
             m_exactStarts[startKey(name, at - at % hourMs)].append(at);
             // On its own, without an artist, the library can still say who it was.
-            const QString by = cell(row, artist).isEmpty() ? m_findSong(name, {}).value("artist").toString()
-                                                           : cell(row, artist);
+            const QString by =
+                cell(row, artist).isEmpty() ? m_findSong(name, {}).value("artist").toString() : cell(row, artist);
             if (!by.isEmpty())
                 m_eachPlay.append(play(at, name, by, cell(row, album), ms, cell(row, length).toLongLong()));
         }
@@ -424,8 +428,8 @@ class Reader {
         if (title.isEmpty() || artist.isEmpty())
             return;
         const QVariantMap song = m_findSong(title, artist);
-        m_listens.append(
-            entry(at, title, artist, album, ms > 0 ? ms : qint64(song.value("durationSeconds").toDouble() * 1000), song));
+        m_listens.append(entry(at, title, artist, album,
+                               ms > 0 ? ms : qint64(song.value("durationSeconds").toDouble() * 1000), song));
     }
 
     SongFinder m_findSong;
@@ -437,7 +441,7 @@ class Reader {
 
 } // namespace
 
-QList<QJsonObject> read(const QStringList &paths, const SongFinder &findSong) {
+QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong) {
     Reader reader(findSong);
     for (const QString &path : paths)
         reader.readPath(path);
@@ -474,9 +478,8 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         const qint64 ms = static_cast<qint64>(listen.value("ms").toDouble());
         mark(listen, at(listen), {at(listen) - qMax<qint64>(0, ms), counted(listen), -1});
     }
-    std::stable_sort(imported.begin(), imported.end(), [&](const QJsonObject &a, const QJsonObject &b) {
-        return at(a) < at(b);
-    });
+    std::stable_sort(imported.begin(), imported.end(),
+                     [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
     QList<QJsonObject> added;
     for (const QJsonObject &listen : std::as_const(imported)) {
         const Seen *near = nullptr;
@@ -510,67 +513,84 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     return added;
 }
 
-bool selfCheck() {
-    SelfCheck check("Listening history import");
-    QTemporaryDir dir;
-    const auto write = [&](const QString &name, const QByteArray &data) {
-        QFile file(dir.filePath(name));
-        check.expect(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "writes a test file");
-        return file.fileName();
-    };
-    const SongFinder library = [](const QString &title, const QString &artist) -> QVariantMap {
-        if (title.compare("Known", Qt::CaseInsensitive) == 0 && (artist.isEmpty() || artist == "Ann"))
-            return {{"filePath", "C:/Music/known.flac"}, {"artist", "Ann"}, {"album", "First"}, {"durationSeconds", 200}};
-        return {};
-    };
+namespace {
 
-    const QList<QJsonObject> spotify = read(
-        {write("Streaming_History_Audio_2024.json",
-               R"([{"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Known",
+// The files a check writes, in a folder of their own, and the library they're matched to.
+class TestFiles {
+  public:
+    explicit TestFiles(SelfCheck &check) : m_check(check) {}
+
+    QString write(const QString &name, const QByteArray &data) {
+        QDir().mkpath(QFileInfo(m_dir.filePath(name)).path());
+        QFile file(m_dir.filePath(name));
+        m_check.expect(file.open(QIODevice::WriteOnly) && file.write(data) == data.size(), "writes a test file");
+        return file.fileName();
+    }
+
+    QString path(const QString &name) const {
+        return m_dir.filePath(name);
+    }
+
+    static QVariantMap library(const QString &title, const QString &artist) {
+        if (title.compare("Known", Qt::CaseInsensitive) == 0 && (artist.isEmpty() || artist == "Ann"))
+            return {
+                {"filePath", "C:/Music/known.flac"}, {"artist", "Ann"}, {"album", "First"}, {"durationSeconds", 200}};
+        return {};
+    }
+
+  private:
+    SelfCheck &m_check;
+    QTemporaryDir m_dir;
+};
+
+QList<QJsonObject> checkSpotify(SelfCheck &check) {
+    TestFiles files(check);
+    const auto write = [&](const QString &name, const QByteArray &data) { return files.write(name, data); };
+    const SongFinder library = &TestFiles::library;
+    const QList<QJsonObject> spotify =
+        readFiles({write("Streaming_History_Audio_2024.json",
+                         R"([{"ts":"2024-03-01T10:03:20Z","ms_played":200000,"master_metadata_track_name":"Known",
                     "master_metadata_album_artist_name":"Ann","master_metadata_album_album_name":"First"},
                    {"ts":"2024-03-01T10:04:00Z","ms_played":20000,"master_metadata_track_name":"Other",
                     "master_metadata_album_artist_name":"Bo"},
                    {"ts":"2024-03-01T11:00:00Z","ms_played":900000,"episode_name":"A podcast"}])"),
-         write("StreamingHistory_music_0.json",
-               R"([{"endTime":"2024-03-02 09:00","artistName":"Bo","trackName":"Other","msPlayed":40000}])")},
-        library);
+                   write("StreamingHistory_music_0.json",
+                         R"([{"endTime":"2024-03-02 09:00","artistName":"Bo","trackName":"Other","msPlayed":40000}])")},
+                  library);
     check.expect(spotify.size() == 3, "reads Spotify's full and past-year histories, leaving podcasts out");
     check.expect(spotify.value(0).value("at").toDouble() ==
                      QDateTime(QDate(2024, 3, 1), QTime(10, 0), QTimeZone::UTC).toMSecsSinceEpoch(),
                  "times a stream from its start");
-    check.expect(spotify.value(0).value("path") == "C:/Music/known.flac" && spotify.value(0).value("counted").isUndefined(),
+    check.expect(spotify.value(0).value("path") == "C:/Music/known.flac" &&
+                     spotify.value(0).value("counted").isUndefined(),
                  "counts a stream of most of a library song towards it");
     check.expect(spotify.value(1).value("counted") == false, "counts a short stream of an unknown length as a skip");
     check.expect(spotify.value(2).value("counted").isUndefined(), "counts half a minute of an unknown length");
 
-    const QList<QJsonObject> apple = read(
-        {write("Apple Music - Play History Daily Tracks.csv",
-               "Country,Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-               "IN,\"Ann - Known\",20240305,\"9, 10\",400000,2\n"),
-         write("Apple Music Play Activity.csv",
-               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
-               "Known,2024-03-05T09:10:00.000Z,200000,200000\n"
-               "Known,2024-03-05T09:11:00.000Z,5000,200000\n"
-               "Known,2024-03-05T10:20:00.000Z,200000,200000\n")},
-        library);
-    check.expect(apple.size() == 2, "counts each of a day's plays once, though the other file has them too");
-    check.expect(apple.value(0).value("at").toDouble() ==
-                         QDateTime(QDate(2024, 3, 5), QTime(9, 10), QTimeZone::UTC).toMSecsSinceEpoch() &&
-                     apple.value(1).value("at").toDouble() ==
-                         QDateTime(QDate(2024, 3, 5), QTime(10, 20), QTimeZone::UTC).toMSecsSinceEpoch(),
-                 "times a day's plays by the exact starts, in UTC, leaving out a resumed play");
+    const QList<QJsonObject> zero =
+        readFiles({write("Streaming_History_Audio_2025.json",
+                         R"([{"ts":"2025-01-01T10:00:00Z","ms_played":0,"master_metadata_track_name":"Known",
+                    "master_metadata_album_artist_name":"Ann"}])")},
+                  library);
+    check.expect(zero.isEmpty(), "leaves out streams skipped at once");
+    return spotify;
+}
 
-    const QList<QJsonObject> others = read(
-        {write("watch-history.json",
-               R"([{"header":"YouTube Music","title":"Watched Song","titleUrl":"https://music.youtube.com/x",
+void checkOtherServices(SelfCheck &check) {
+    TestFiles files(check);
+    const auto write = [&](const QString &name, const QByteArray &data) { return files.write(name, data); };
+    const SongFinder library = &TestFiles::library;
+    const QList<QJsonObject> others =
+        readFiles({write("watch-history.json",
+                         R"([{"header":"YouTube Music","title":"Watched Song","titleUrl":"https://music.youtube.com/x",
                     "subtitles":[{"name":"Cy - Topic"}],"time":"2024-04-01T08:00:00.000Z"},
                    {"header":"YouTube","title":"Watched A video","subtitles":[{"name":"Dee"}],
                     "time":"2024-04-01T09:00:00.000Z"}])"),
-         write("listens.jsonl",
-               R"({"listened_at":1712000000,"track_metadata":{"track_name":"Known","artist_name":"Ann"}})"
-               "\n"
-               R"({"listened_at":1712000500,"track_metadata":{"track_name":"Gone","artist_name":"Eve"}})")},
-        library);
+                   write("listens.jsonl",
+                         R"({"listened_at":1712000000,"track_metadata":{"track_name":"Known","artist_name":"Ann"}})"
+                         "\n"
+                         R"({"listened_at":1712000500,"track_metadata":{"track_name":"Gone","artist_name":"Eve"}})")},
+                  library);
     check.expect(others.size() == 3, "reads YouTube Music and ListenBrainz, leaving other videos out");
     check.expect(others.value(0).value("artist") == "Cy", "names a YouTube Music play by the artist's channel");
     check.expect(others.value(1).value("ms").toDouble() == 200000, "times a scrobble by the library's song");
@@ -586,12 +606,68 @@ bool selfCheck() {
         zip.addFile("Spotify Extended Streaming History/Userdata.json", R"([{"ms_played":1}])");
     }
     {
-        QZipWriter zip(dir.filePath("export.zip"));
+        QZipWriter zip(files.path("export.zip"));
         zip.addFile("my_spotify_data.zip", inner);
     }
-    const QList<QJsonObject> zipped = read({dir.filePath("export.zip")}, library);
+    const QList<QJsonObject> zipped = readFiles({files.path("export.zip")}, library);
     check.expect(zipped.size() == 1, "reads only the history files in zips inside zips");
+}
 
+void checkApple(SelfCheck &check) {
+    TestFiles files(check);
+    const auto write = [&](const QString &name, const QByteArray &data) { return files.write(name, data); };
+    const SongFinder library = &TestFiles::library;
+    const QList<QJsonObject> apple =
+        readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                         "Country,Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                         "IN,\"Ann - Known\",20240305,\"9, 10\",400000,2\n"),
+                   write("Apple Music Play Activity.csv",
+                         "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+                         "Known,2024-03-05T09:10:00.000Z,200000,200000\n"
+                         "Known,2024-03-05T09:11:00.000Z,5000,200000\n"
+                         "Known,2024-03-05T10:20:00.000Z,200000,200000\n")},
+                  library);
+    check.expect(apple.size() == 2, "counts each of a day's plays once, though the other file has them too");
+    check.expect(apple.value(0).value("at").toDouble() ==
+                         QDateTime(QDate(2024, 3, 5), QTime(9, 10), QTimeZone::UTC).toMSecsSinceEpoch() &&
+                     apple.value(1).value("at").toDouble() ==
+                         QDateTime(QDate(2024, 3, 5), QTime(10, 20), QTimeZone::UTC).toMSecsSinceEpoch(),
+                 "times a day's plays by the exact starts, in UTC, leaving out a resumed play");
+
+    const QList<QJsonObject> spaced =
+        readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                         "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                         "\"Ann - Known\",20240305,9,400000,2\n"),
+                   write("Apple Music Play Activity.csv",
+                         "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+                         "Known,2024-03-05T09:00:00.000Z,200000,200000\n"
+                         "Known,2024-03-06T08:00:00.000Z,200000,200000\n")},
+                  library);
+    check.expect(spaced.size() == 3, "keeps plays from days the daily file doesn't cover");
+    check.expect(withoutRepeats(spaced, {}).size() == 3, "times a play without an exact start clear of the others");
+
+    const QByteArray daily = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                             "\"Ann - Known\",20240307,9,200000,1\n";
+    const QList<QJsonObject> twice = readFiles({write("Apple Music - Play History Daily Tracks.csv", daily),
+                                                write("second/Apple Music - Play History Daily Tracks.csv", daily)},
+                                               library);
+    check.expect(twice.size() == 1, "counts a day two downloads share once");
+
+    const QList<QJsonObject> sharedTitle =
+        readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                         "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                         "\"Ann - Intro\",20240308,9,60000,1\n\"Bo - Intro\",20240308,9,60000,1\n"),
+                   write("Apple Music Play Activity.csv",
+                         "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+                         "Intro,2024-03-08T09:40:00.000Z,60000,60000\n")},
+                  library);
+    const qint64 nine = QDateTime(QDate(2024, 3, 8), QTime(9, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    check.expect(sharedTitle.size() == 2 && sharedTitle.value(0).value("at").toDouble() == nine &&
+                     sharedTitle.value(1).value("at").toDouble() == nine,
+                 "gives no exact start to songs of two artists sharing a title in an hour");
+}
+
+void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     QJsonObject repeat = spotify.value(0);
     repeat.insert("at", repeat.value("at").toDouble() + 60'000);
     const QList<QJsonObject> added = withoutRepeats({repeat, spotify.value(1)}, {spotify.value(0)});
@@ -621,47 +697,16 @@ bool selfCheck() {
     total.insert("plays", 40);
     total.insert("ms", 40 * 300'000);
     check.expect(withoutRepeats({scrobbled}, {total}).size() == 1, "doesn't take a month's total for a listen");
+}
 
-    const QList<QJsonObject> zero = read(
-        {write("Streaming_History_Audio_2025.json",
-               R"([{"ts":"2025-01-01T10:00:00Z","ms_played":0,"master_metadata_track_name":"Known",
-                    "master_metadata_album_artist_name":"Ann"}])")},
-        library);
-    check.expect(zero.isEmpty(), "leaves out streams skipped at once");
+} // namespace
 
-    const QList<QJsonObject> spaced = read(
-        {write("Apple Music - Play History Daily Tracks.csv",
-               "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-               "\"Ann - Known\",20240305,9,400000,2\n"),
-         write("Apple Music Play Activity.csv",
-               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
-               "Known,2024-03-05T09:00:00.000Z,200000,200000\n"
-               "Known,2024-03-06T08:00:00.000Z,200000,200000\n")},
-        library);
-    check.expect(spaced.size() == 3, "keeps plays from days the daily file doesn't cover");
-    check.expect(withoutRepeats(spaced, {}).size() == 3, "times a play without an exact start clear of the others");
-
-    const QByteArray daily = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-                             "\"Ann - Known\",20240307,9,200000,1\n";
-    QDir().mkpath(dir.filePath("second"));
-    const QList<QJsonObject> twice =
-        read({write("Apple Music - Play History Daily Tracks.csv", daily),
-              write("second/Apple Music - Play History Daily Tracks.csv", daily)},
-             library);
-    check.expect(twice.size() == 1, "counts a day two downloads share once");
-
-    const QList<QJsonObject> sharedTitle = read(
-        {write("Apple Music - Play History Daily Tracks.csv",
-               "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-               "\"Ann - Intro\",20240308,9,60000,1\n\"Bo - Intro\",20240308,9,60000,1\n"),
-         write("Apple Music Play Activity.csv",
-               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
-               "Intro,2024-03-08T09:40:00.000Z,60000,60000\n")},
-        library);
-    const qint64 nine = QDateTime(QDate(2024, 3, 8), QTime(9, 0), QTimeZone::UTC).toMSecsSinceEpoch();
-    check.expect(sharedTitle.size() == 2 && sharedTitle.value(0).value("at").toDouble() == nine &&
-                     sharedTitle.value(1).value("at").toDouble() == nine,
-                 "gives no exact start to songs of two artists sharing a title in an hour");
+bool selfCheck() {
+    SelfCheck check("Listening history import");
+    const QList<QJsonObject> spotify = checkSpotify(check);
+    checkOtherServices(check);
+    checkApple(check);
+    checkRepeats(check, spotify);
     return check.passed();
 }
 

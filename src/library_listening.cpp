@@ -160,10 +160,9 @@ QVariantMap logTrack(const QJsonObject &entry) {
 
 // Services name the same genre differently, as "Hip-Hop/Rap", "Hip Hop" or "Rap", so those count as one.
 QString genreKey(const QString &genre) {
-    static const QHash<QString, QString> families{{"hiphop", "hiphoprap"}, {"rap", "hiphoprap"},
-                                                  {"raphiphop", "hiphoprap"}, {"rb", "rbsoul"},
-                                                  {"rnb", "rbsoul"},          {"randb", "rbsoul"},
-                                                  {"rnbsoul", "rbsoul"}};
+    static const QHash<QString, QString> families{
+        {"hiphop", "hiphoprap"}, {"rap", "hiphoprap"}, {"raphiphop", "hiphoprap"}, {"rb", "rbsoul"},
+        {"rnb", "rbsoul"},       {"randb", "rbsoul"},  {"rnbsoul", "rbsoul"}};
     QString key;
     for (const QChar c : genre.toLower()) {
         if (c.isLetterOrNumber())
@@ -422,9 +421,11 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     totals.insert("playsByPath", playsByPath);
     totals.insert("milestones", milestones);
     totals.insert("weekStart", weekStart);
-    totals.insert("thisWeek", periodRecord(entriesWhere(entries, [&](const QJsonObject &e) {
-                                  return logAt(e) >= weekStart;
-                              })).value("topSongs").toList().mid(0, 5));
+    totals.insert("thisWeek",
+                  periodRecord(entriesWhere(entries, [&](const QJsonObject &e) { return logAt(e) >= weekStart; }))
+                      .value("topSongs")
+                      .toList()
+                      .mid(0, 5));
 
     const QList<QJsonObject> yearEntries =
         entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
@@ -527,8 +528,8 @@ bool checkInsights() {
                         {"ms", 3 * 60'000}});
     }
     // A month's total from the phone is logged last but comes first in time.
-    log += logLine({{"at", msAt("2025-06-01T00:00:00")}, {"title", "Old"}, {"artist", "Dee"}, {"ms", 80 * 60'000},
-                    {"plays", 90}});
+    log += logLine(
+        {{"at", msAt("2025-06-01T00:00:00")}, {"title", "Old"}, {"artist", "Dee"}, {"ms", 80 * 60'000}, {"plays", 90}});
     const QVariantMap totals = totalsFromLog(log);
     const QVariantList milestones = totals.value("milestones").toList();
     check.expect(milestoneOf(milestones, "minutes", 100).value("at").toLongLong() == msAt("2025-12-31T21:00:00"),
@@ -728,7 +729,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         byTitle[title.trimmed().toLower()].append(track);
     }
     const listening_import::SongFinder findSong = [byKey, byMainArtist, byTitle](const QString &title,
-                                                                                  const QString &artist) {
+                                                                                 const QString &artist) {
         const auto single = [](const QVariantList &tracks) {
             return tracks.size() == 1 ? tracks.first().toMap() : QVariantMap();
         };
@@ -739,7 +740,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
     };
     QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong] {
         const quint64 generation = listeningLog().generation();
-        QList<QJsonObject> found = listening_import::read(paths, findSong);
+        QList<QJsonObject> found = listening_import::readFiles(paths, findSong);
         for (QJsonObject &listen : found)
             listen.insert("imported", true);
         const QList<QJsonObject> added = listening_import::withoutRepeats(found, listeningLog().entries());

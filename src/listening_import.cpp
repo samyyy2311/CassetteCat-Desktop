@@ -70,7 +70,7 @@ qint64 number(const QJsonObject &record, const QString &key) {
 // A number from a CSV cell, kept to the same bounds as a JSON one.
 qint64 cellNumber(const QString &cell) {
     const qint64 number = cell.toLongLong();
-    return std::abs(number) < qint64(1e15) ? number : 0;
+    return number > -qint64(1e15) && number < qint64(1e15) ? number : 0;
 }
 
 // Rows of comma-separated values, with quoted fields that may hold commas, quotes and line breaks.
@@ -501,9 +501,13 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     QHash<QString, std::map<qint64, Seen>> loggedEnds;
     // Each song's longest listen in the record, which bounds how far past a time a listen covering it can end.
     QHash<QString, qint64> longest;
+    // Each song's longest play among those compared by their times, which bounds how far apart two of the same can be.
+    QHash<QString, qint64> longestSeen;
     const auto mark = [&](const QJsonObject &listen, Seen entry) {
-        for (const QString &key : keys(listen))
+        for (const QString &key : keys(listen)) {
             seen[key][at(listen)] = entry;
+            longestSeen[key] = qMax(longestSeen.value(key), entry.ms);
+        }
     };
     for (const QJsonObject &listen : existing) {
         // A month's total is a month of plays dated its first day, not one listen covering any time.
@@ -544,12 +548,13 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             }
             if (near)
                 break;
-            // Two downloads of one play time it a little differently: within 75 seconds, and less than half of the
-            // earlier one's length apart, so a short song played twice in a row is two plays. At the same time it's
-            // the same play however long it was, as a length may be unknown.
+            // Two downloads of one play time it a little differently: less than half of the earlier one's length
+            // apart, so a short song played twice in a row is two plays. At the same time it's the same play however
+            // long it was, as a length may be unknown.
             const std::map<qint64, Seen> &plays = seen[key];
-            for (auto play = plays.lower_bound(time - samePlayMs);
-                 play != plays.end() && play->first <= time + samePlayMs; ++play) {
+            const qint64 reach = qMax(samePlayMs, qMax(longestSeen.value(key), msOf(listen)) / 2);
+            for (auto play = plays.lower_bound(time - reach); play != plays.end() && play->first <= time + reach;
+                 ++play) {
                 const qint64 half = (play->first <= time ? play->second.ms : msOf(listen)) / 2;
                 if (play->first != time && qAbs(time - play->first) >= half)
                     continue;
@@ -856,6 +861,10 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     playAgain.insert("at", ended + 5'000);
     check.expect(withoutRepeats({playAgain}, {skipBefore, playBefore}).isEmpty(),
                  "takes a play already in the record over a skip next to it");
+    QJsonObject downloadedAgain = logged;
+    downloadedAgain.insert("at", ended + 120'000);
+    check.expect(withoutRepeats({logged, downloadedAgain}, {}).size() == 1,
+                 "knows a long play two downloads time minutes apart");
 }
 
 } // namespace

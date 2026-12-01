@@ -22,6 +22,10 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
 /// as two downloads of the same plays time them differently, or within a listen already logged.
 QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing);
 
+/// \p live without the listens already in \p existing as an import, such as a ListenBrainz scrobble of the same play
+/// imported on this device, timed part way through it.
+QList<QJsonObject> withoutImportedCopies(const QList<QJsonObject> &live, const QList<QJsonObject> &existing);
+
 bool selfCheck();
 
 } // namespace listening_import

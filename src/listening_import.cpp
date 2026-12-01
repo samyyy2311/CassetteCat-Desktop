@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace listening_import {
 namespace {
@@ -193,12 +194,14 @@ class Reader {
                     times.append(starts.at(index));
                     return starts.at(index);
                 }
-                // Spread over the hours the row names before a second one in any of them.
-                for (qint64 step = 0;; step += slotMs) {
+                // A whole play apart, at least, so two long plays aren't later read as one, and spread over the
+                // hours the row names before a second one in any of them.
+                const qint64 apart = qMax(slotMs, row.plays > 0 ? row.ms / row.plays : row.ms);
+                for (qint64 step = 0;; step += apart) {
                     for (const qint64 hour : row.hours) {
                         const qint64 start = hour + step;
                         if (std::none_of(times.cbegin(), times.cend(),
-                                         [start](qint64 time) { return qAbs(time - start) <= samePlayMs; })) {
+                                         [start, apart](qint64 time) { return qAbs(time - start) < apart; })) {
                             times.append(start);
                             return start;
                         }
@@ -476,19 +479,49 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
     return reader.listens();
 }
 
+namespace {
+// A play matched to a library song is that song however the download credits its artists.
+QStringList repeatKeys(const QJsonObject &listen) {
+    QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
+    if (!listen.value("path").toString().isEmpty())
+        keys.append("path:" + listen.value("path").toString());
+    return keys;
+}
+} // namespace
+
+QList<QJsonObject> withoutImportedCopies(const QList<QJsonObject> &live, const QList<QJsonObject> &existing) {
+    QHash<QString, std::set<qint64>> imported;
+    for (const QJsonObject &listen : existing) {
+        if (listen.contains("imported") && !listen.contains("plays")) {
+            for (const QString &key : repeatKeys(listen))
+                imported[key].insert(static_cast<qint64>(listen.value("at").toDouble()));
+        }
+    }
+    QList<QJsonObject> kept;
+    for (const QJsonObject &listen : live) {
+        const qint64 end = static_cast<qint64>(listen.value("at").toDouble());
+        const qint64 ms = qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
+        const qint64 from = end - ms + qMin(ms / 4, samePlayMs);
+        const QStringList keys = repeatKeys(listen);
+        const bool copied =
+            !listen.contains("plays") && std::any_of(keys.cbegin(), keys.cend(), [&](const QString &key) {
+                const std::set<qint64> &times = imported[key];
+                const auto found = times.lower_bound(from);
+                return found != times.end() && *found <= end;
+            });
+        if (!copied)
+            kept.append(listen);
+    }
+    return kept;
+}
+
 QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing) {
     const auto at = [](const QJsonObject &listen) { return static_cast<qint64>(listen.value("at").toDouble()); };
     const auto msOf = [](const QJsonObject &listen) {
         return qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
     };
     const auto counted = [](const QJsonObject &listen) { return listen.value("counted").toBool(true); };
-    // A play matched to a library song is that song however the download credits its artists.
-    const auto keys = [](const QJsonObject &listen) {
-        QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
-        if (!listen.value("path").toString().isEmpty())
-            keys.append("path:" + listen.value("path").toString());
-        return keys;
-    };
+    const auto keys = repeatKeys;
     // Each play seen, by when it's timed, with its length and where it is in the result; -1 is one in the log.
     struct Seen {
         qint64 ms;
@@ -738,7 +771,7 @@ void checkApple(SelfCheck &check) {
     const QList<QJsonObject> spread =
         readFiles({write("Apple Music - Play History Daily Tracks.csv",
                          "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-                         "\"Ann - Known\",20240310,\"9, 10\",600000,3\n")},
+                         "\"Ann - Known\",20240310,\"9, 10\",450000,3\n")},
                   library);
     const auto hourOf = [&](int index) {
         return QDateTime::fromMSecsSinceEpoch(qint64(spread.value(index).value("at").toDouble()), QTimeZone::UTC)
@@ -747,6 +780,16 @@ void checkApple(SelfCheck &check) {
     check.expect(spread.size() == 3 && hourOf(0) == QTime(9, 0) && hourOf(1) == QTime(10, 0) &&
                      hourOf(2) == QTime(9, 3),
                  "spreads plays without an exact start over the hours named");
+
+    const QList<QJsonObject> longPlays =
+        readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                         "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                         "\"Ann - Known\",20240311,9,960000,2\n")},
+                  library);
+    check.expect(longPlays.size() == 2 &&
+                     longPlays.value(1).value("at").toDouble() - longPlays.value(0).value("at").toDouble() == 480'000 &&
+                     withoutRepeats(longPlays, {}).size() == 2,
+                 "spaces long plays without an exact start a whole play apart");
 
     const QByteArray daily = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
                              "\"Ann - Known\",20240307,9,200000,1\n";
@@ -865,6 +908,11 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     downloadedAgain.insert("at", ended + 120'000);
     check.expect(withoutRepeats({logged, downloadedAgain}, {}).size() == 1,
                  "knows a long play two downloads time minutes apart");
+    QJsonObject scrobbleImported = scrobbled;
+    scrobbleImported.insert("imported", true);
+    check.expect(withoutImportedCopies({logged}, {scrobbleImported}).isEmpty() &&
+                     withoutImportedCopies({shortLogged}, {scrobbleImported}).size() == 1,
+                 "knows a play made elsewhere is here already as an import of its scrobble");
 }
 
 } // namespace

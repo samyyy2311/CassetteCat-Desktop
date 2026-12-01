@@ -986,6 +986,9 @@ RemoteControlServer::Response RemoteControlServer::savePhoneListens(const QJsonO
             entry.insert("counted", false);
         if (listen.value("plays").isDouble())
             entry.insert("plays", qMax(1, listen.value("plays").toInt()));
+        // The phone's imported plays are timed when they began, as this computer's are.
+        if (listen.value("imported").toBool())
+            entry.insert("imported", true);
         listens.append(entry);
     }
     return {m_library->appendPhoneListens(listens) ? 200 : 500, {}};

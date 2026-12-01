@@ -477,7 +477,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         qsizetype added;
     };
     QHash<QString, std::map<qint64, Seen>> seen;
-    // Listens logged here, timed when they ended rather than began, so only the time inside them matches.
+    // Listens already in the record by when they ended: one logged here is timed then, one imported when it began.
     QHash<QString, std::map<qint64, Seen>> loggedEnds;
     const auto mark = [&](const QJsonObject &listen, Seen entry) {
         for (const QString &key : keys(listen))
@@ -487,12 +487,11 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         // A month's total is a month of plays dated its first day, not one listen covering any time.
         if (listen.contains("plays"))
             continue;
-        if (listen.contains("imported")) {
+        const bool importedBefore = listen.contains("imported");
+        if (importedBefore)
             mark(listen, {msOf(listen), counted(listen), -1});
-            continue;
-        }
         for (const QString &key : keys(listen))
-            loggedEnds[key][at(listen)] = {msOf(listen), counted(listen), -1};
+            loggedEnds[key][at(listen) + (importedBefore ? msOf(listen) : 0)] = {msOf(listen), counted(listen), -1};
     }
     std::stable_sort(imported.begin(), imported.end(),
                      [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
@@ -501,9 +500,9 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         const qint64 time = at(listen);
         const Seen *near = nullptr;
         for (const QString &key : keys(listen)) {
-            // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen logged
-            // here is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or after it
-            // of the same song is another.
+            // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen already
+            // in the record is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or
+            // after it of the same song is another.
             const std::map<qint64, Seen> &ends = loggedEnds[key];
             const auto logged = ends.lower_bound(time);
             if (logged != ends.end() &&
@@ -772,6 +771,11 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     justBefore.insert("at", ended - 290'000);
     check.expect(withoutRepeats({justBefore}, {logged}).size() == 1,
                  "keeps a play of the same song just before one logged");
+    QJsonObject spotifyEarlier = logged;
+    spotifyEarlier.insert("imported", true);
+    spotifyEarlier.insert("at", ended - 300'000);
+    check.expect(withoutRepeats({scrobbled}, {spotifyEarlier}).isEmpty(),
+                 "knows a scrobble made part way through a play imported before");
 }
 
 } // namespace

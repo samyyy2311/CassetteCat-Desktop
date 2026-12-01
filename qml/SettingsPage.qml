@@ -613,6 +613,7 @@ Item {
                                         backupStatus: root.backupStatus
                                         onExportBackupRequested: root.exportBackupRequested()
                                         onImportBackupRequested: root.importBackupRequested()
+                                        onClearListeningRecordRequested: root.appWindow.clearListeningRecord()
                                     }
                                 }
                             }

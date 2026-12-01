@@ -677,8 +677,7 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
         return likesSnapshot();
     if (path == "/api/listens") {
         const qint64 since = QUrlQuery(url).queryItemValue("since").toLongLong();
-        return {200,
-                QJsonDocument(QJsonObject{{"listens", m_library->listensSince(since)}}).toJson(QJsonDocument::Compact)};
+        return {200, QJsonDocument(m_library->listensForPhone(since)).toJson(QJsonDocument::Compact)};
     }
     if (path == "/api/playlists")
         return playlistsForPhone();
@@ -986,6 +985,9 @@ RemoteControlServer::Response RemoteControlServer::savePhoneListens(const QJsonO
             entry.insert("counted", false);
         if (listen.value("plays").isDouble())
             entry.insert("plays", qMax(1, listen.value("plays").toInt()));
+        // The phone's imported plays are timed when they began, as this computer's are.
+        if (listen.value("imported").toBool())
+            entry.insert("imported", true);
         listens.append(entry);
     }
     return {m_library->appendPhoneListens(listens) ? 200 : 500, {}};

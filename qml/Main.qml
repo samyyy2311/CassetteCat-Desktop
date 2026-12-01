@@ -117,6 +117,10 @@ ApplicationWindow {
         // loading counts as done. A slow cover stops holding the page back after a second or so.
         onTriggered: {
             ticks++
+            // A page that reads its data in the background, as the Listening Record does, waits until it has, and
+            // after a second or so shows its own loading view instead.
+            if (window.pageLoader.item && window.pageLoader.item.recordReady === false && ticks < 24)
+                return
             if ((ticks >= 3 && window.coversLoading === 0) || ticks >= 24) {
                 stop()
                 window.shownPage = window.page
@@ -428,6 +432,13 @@ ApplicationWindow {
 
     Connections {
         target: library
+        // Reported here, as the Listening Record may have been closed while the import ran.
+        function onListeningHistoryImported(added, found) {
+            window.playlistStatus = added < 0 ? qsTr("Couldn't save the imported plays")
+                : found === 0 ? qsTr("No listening history found in these files")
+                : added === 0 ? qsTr("Everything in these files is already in your record")
+                : qsTr("Added %n play(s) to your record", "", added)
+        }
         function onTracksChanged() {
             libraryRevision++
             refreshLibraryState()
@@ -1034,7 +1045,7 @@ ApplicationWindow {
         playCounts = {}
         playbackHistory = []
         historyRecordedForTrack = false
-        library.clearListeningLog()
+        if (!library.clearListeningLog()) playlistStatus = qsTr("Couldn't clear the listening record")
     }
 
     function isTrackSelected(path) {

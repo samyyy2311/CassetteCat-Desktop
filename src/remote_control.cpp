@@ -40,7 +40,9 @@ constexpr quint16 kPreferredPort = 47800;
 constexpr char kDiscoveryProbe[] = "CASSETTECAT_DISCOVER";
 constexpr qsizetype kMaxHeaderBytes = 8 * 1024;
 constexpr qsizetype kMaxBodyBytes = 64 * 1024;
-constexpr qsizetype kMaxBackupBytes = 16 * 1024 * 1024;
+constexpr qsizetype kMaxSyncBytes = 16 * 1024 * 1024;
+// The phone's backup holds its whole listening log, about 185 bytes a listen, so a long record needs more room.
+constexpr qsizetype kMaxBackupBytes = 64 * 1024 * 1024;
 constexpr int kMaxFailedAttempts = 10;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // Same alphabet as the Android listening room codes, without look-alike characters.
@@ -425,8 +427,10 @@ RequestHead parseRequestHead(const QByteArray &header) {
 }
 
 qsizetype maxBodyBytes(const QByteArray &target) {
-    static const QList<QByteArray> syncTargets{"/api/backup", "/api/likes", "/api/playlists", "/api/listens"};
-    return syncTargets.contains(target) ? kMaxBackupBytes : kMaxBodyBytes;
+    if (target == "/api/backup")
+        return kMaxBackupBytes;
+    static const QList<QByteArray> syncTargets{"/api/likes", "/api/playlists", "/api/listens"};
+    return syncTargets.contains(target) ? kMaxSyncBytes : kMaxBodyBytes;
 }
 
 QByteArray httpReply(int status, const QByteArray &contentType, QByteArray body) {
@@ -1065,6 +1069,9 @@ bool RemoteControlServer::selfCheck() {
     // Each group starts its own server, so one group's leftovers can't hide another's failure.
     SelfCheck check("Remote control");
     check.expect(checkRequests(), "requests");
+    check.expect(maxBodyBytes("/api/backup") == 64 * 1024 * 1024 && maxBodyBytes("/api/listens") == 16 * 1024 * 1024 &&
+                     maxBodyBytes("/api/play") == 64 * 1024,
+                 "takes a phone backup of a long listening record");
     check.expect(checkPhone(), "phone");
     check.expect(checkPairing(), "pairing");
     check.expect(checkLibraryData(), "library data");

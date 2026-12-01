@@ -109,6 +109,9 @@ ColumnLayout {
         id: clearRecordPopup
         title: qsTr("Clear Listening Record?")
         message: qsTr("This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.")
+            + (phoneRemote.pairedPhones.length > 0
+               ? " " + qsTr("Your phone keeps its own copy, so clear it on the phone too.")
+               : "")
         iconName: "rotate-ccw"
         confirmText: qsTr("Clear Record")
         destructive: true

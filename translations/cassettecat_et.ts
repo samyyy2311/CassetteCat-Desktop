@@ -3869,6 +3869,10 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Your phone keeps its own copy, so clear it on the phone too.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Clear Record</source>
         <translation type="unfinished"></translation>
     </message>

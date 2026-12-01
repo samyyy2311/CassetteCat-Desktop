@@ -459,6 +459,9 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
 
 QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing) {
     const auto at = [](const QJsonObject &listen) { return static_cast<qint64>(listen.value("at").toDouble()); };
+    const auto msOf = [](const QJsonObject &listen) {
+        return qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
+    };
     const auto counted = [](const QJsonObject &listen) { return listen.value("counted").toBool(true); };
     // A play matched to a library song is that song however the download credits its artists.
     const auto keys = [](const QJsonObject &listen) {
@@ -467,44 +470,63 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             keys.append("path:" + listen.value("path").toString());
         return keys;
     };
-    // Each listen seen, by when it ended, with when it began and where it is in the result; -1 is one in the log.
+    // Each play seen, by when it's timed, with its length and where it is in the result; -1 is one in the log.
     struct Seen {
-        qint64 start;
+        qint64 ms;
         bool counted;
         qsizetype added;
     };
     QHash<QString, std::map<qint64, Seen>> seen;
-    const auto mark = [&](const QJsonObject &listen, qint64 end, Seen entry) {
+    // Listens logged here, timed when they ended rather than began, so only the time inside them matches.
+    QHash<QString, std::map<qint64, Seen>> loggedEnds;
+    const auto mark = [&](const QJsonObject &listen, Seen entry) {
         for (const QString &key : keys(listen))
-            seen[key][end] = entry;
+            seen[key][at(listen)] = entry;
     };
-    // The log times a listen when it ended, while downloads time it when it began and ListenBrainz part way through,
-    // so a listen in the log covers the whole of it.
     for (const QJsonObject &listen : existing) {
-        // A month's total is a month of plays dated its first day, not one listen covering the time before it.
+        // A month's total is a month of plays dated its first day, not one listen covering any time.
         if (listen.contains("plays"))
             continue;
-        const qint64 ms = qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
-        if (listen.contains("imported"))
-            mark(listen, at(listen) + ms, {at(listen), counted(listen), -1});
-        else
-            mark(listen, at(listen), {at(listen) - ms, counted(listen), -1});
+        if (listen.contains("imported")) {
+            mark(listen, {msOf(listen), counted(listen), -1});
+            continue;
+        }
+        for (const QString &key : keys(listen))
+            loggedEnds[key][at(listen)] = {msOf(listen), counted(listen), -1};
     }
     std::stable_sort(imported.begin(), imported.end(),
                      [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
     QList<QJsonObject> added;
     for (const QJsonObject &listen : std::as_const(imported)) {
+        const qint64 time = at(listen);
         const Seen *near = nullptr;
         for (const QString &key : keys(listen)) {
-            const std::map<qint64, Seen> &times = seen[key];
-            const auto found = times.lower_bound(at(listen) - samePlayMs);
-            if (found != times.end() && found->second.start - samePlayMs <= at(listen)) {
-                near = &found->second;
+            // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen logged
+            // here is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or after it
+            // of the same song is another.
+            const std::map<qint64, Seen> &ends = loggedEnds[key];
+            const auto logged = ends.lower_bound(time);
+            if (logged != ends.end() &&
+                time >= logged->first - logged->second.ms + qMin(logged->second.ms / 4, samePlayMs)) {
+                near = &logged->second;
                 break;
             }
+            // Two downloads of one play time it a little differently: within 75 seconds, and less than half of the
+            // earlier one's length apart, so a short song played twice in a row is two plays.
+            const std::map<qint64, Seen> &plays = seen[key];
+            for (auto play = plays.lower_bound(time - samePlayMs);
+                 play != plays.end() && play->first <= time + samePlayMs; ++play) {
+                const qint64 half = (play->first <= time ? play->second.ms : msOf(listen)) / 2;
+                if (qAbs(time - play->first) < half) {
+                    near = &play->second;
+                    break;
+                }
+            }
+            if (near)
+                break;
         }
         if (!near) {
-            mark(listen, at(listen), {at(listen), counted(listen), added.size()});
+            mark(listen, {msOf(listen), counted(listen), added.size()});
             added.append(listen);
             continue;
         }
@@ -515,10 +537,10 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             const QJsonObject skip = added.at(near->added);
             const qsizetype index = near->added;
             added[index] = listen;
-            mark(skip, at(skip), {at(skip), true, index});
-            mark(listen, at(listen), {at(listen), true, index});
+            mark(skip, {msOf(skip), true, index});
+            mark(listen, {msOf(listen), true, index});
         } else {
-            mark(listen, at(listen), {at(listen), true, added.size()});
+            mark(listen, {msOf(listen), true, added.size()});
             added.append(listen);
         }
     }
@@ -703,14 +725,16 @@ void checkApple(SelfCheck &check) {
 void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     QJsonObject repeat = spotify.value(0);
     repeat.insert("at", repeat.value("at").toDouble() + 60'000);
-    const QList<QJsonObject> added = withoutRepeats({repeat, spotify.value(1)}, {spotify.value(0)});
+    QJsonObject importedEarlier = spotify.value(0);
+    importedEarlier.insert("imported", true);
+    const QList<QJsonObject> added = withoutRepeats({repeat, spotify.value(1)}, {importedEarlier});
     check.expect(added.size() == 1 && added.value(0).value("title") == "Other",
                  "skips a play of the same song within 75 seconds");
 
     QJsonObject skip = spotify.value(1);
     QJsonObject played = skip;
     played.remove("counted");
-    played.insert("at", skip.value("at").toDouble() + 30'000);
+    played.insert("at", skip.value("at").toDouble() + 5'000);
     const QList<QJsonObject> kept = withoutRepeats({skip, played}, {});
     check.expect(kept.size() == 1 && kept.value(0).value("counted").isUndefined(),
                  "keeps the play when a skip of the same song comes just before it");
@@ -732,10 +756,22 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     check.expect(withoutRepeats({scrobbled}, {total}).size() == 1, "doesn't take a month's total for a listen");
     QJsonObject importedBefore = logged;
     importedBefore.insert("imported", true);
-    QJsonObject endedLater = logged;
-    endedLater.insert("at", ended + 280'000);
-    check.expect(withoutRepeats({endedLater}, {importedBefore}).isEmpty(),
+    QJsonObject importedAgain = logged;
+    importedAgain.insert("at", ended + 30'000);
+    QJsonObject playedBefore = logged;
+    playedBefore.insert("at", ended - 290'000);
+    const QList<QJsonObject> again = withoutRepeats({playedBefore, importedAgain}, {importedBefore});
+    check.expect(again.size() == 1 && again.value(0).value("at") == playedBefore.value("at"),
                  "takes an imported listen as starting at its time");
+    const QJsonObject shortLogged{{"at", ended}, {"title", "Short"}, {"artist", "Ann"}, {"ms", 40'000}};
+    QJsonObject replayed = shortLogged;
+    replayed.insert("at", ended + 2'000);
+    check.expect(withoutRepeats({replayed}, {shortLogged}).size() == 1,
+                 "keeps a short song played again just after one logged");
+    QJsonObject justBefore = logged;
+    justBefore.insert("at", ended - 290'000);
+    check.expect(withoutRepeats({justBefore}, {logged}).size() == 1,
+                 "keeps a play of the same song just before one logged");
 }
 
 } // namespace

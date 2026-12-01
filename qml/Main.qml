@@ -3192,7 +3192,12 @@ ApplicationWindow {
                     if (data.sidebarOrder) window.setSidebarPages(data.sidebarOrder, data.sidebarHidden || [])
                     if (data.excludedFolders) { window.excludedFolders = data.excludedFolders; appSettings.setValue("library/excludedFolders", data.excludedFolders) }
                     if (data.resumeQueueOnLaunch !== undefined) { window.resumeQueueOnLaunch = data.resumeQueueOnLaunch; appSettings.setValue("player/resumeQueueOnLaunch", data.resumeQueueOnLaunch) }
-                    if (Array.isArray(data.playlists)) { window.playlists = data.playlists; appSettings.setValue("library/playlists", JSON.stringify(data.playlists)) }
+                    // The backup's playlists replace those with the same id, and ones made since it was taken stay.
+                    if (Array.isArray(data.playlists)) {
+                        const restoredIds = new Set(data.playlists.map(playlist => playlist.id))
+                        window.playlists = data.playlists.concat(window.playlists.filter(playlist => !restoredIds.has(playlist.id)))
+                        appSettings.setValue("library/playlists", JSON.stringify(window.playlists))
+                    }
                     if (data.globalShortcutsEnabled !== undefined) { window.chooseGlobalShortcuts(data.globalShortcutsEnabled) }
                     if (data.globalShortcutBindings) {
                         for (const action in data.globalShortcutBindings) {

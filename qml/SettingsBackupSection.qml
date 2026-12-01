@@ -108,10 +108,9 @@ ColumnLayout {
     ConfirmPopup {
         id: clearRecordPopup
         title: qsTr("Clear Listening Record?")
-        // A paired phone sends its own copy of the record when it syncs, which would bring it back.
         message: qsTr("This will reset all your play counts, top statistics, and playback history. Your music library files and playlists will not be affected.")
             + (phoneRemote.pairedPhones.length > 0
-               ? " " + qsTr("Your phone keeps its own copy and sends it here when it syncs, so clear it on the phone too.")
+               ? " " + qsTr("Your phone keeps its own copy, so clear it on the phone too.")
                : "")
         iconName: "rotate-ccw"
         confirmText: qsTr("Clear Record")

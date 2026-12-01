@@ -3869,7 +3869,7 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Your phone keeps its own copy and sends it here when it syncs, so clear it on the phone too.</source>
+        <source>Your phone keeps its own copy, so clear it on the phone too.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

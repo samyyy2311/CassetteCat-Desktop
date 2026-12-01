@@ -475,10 +475,13 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         qint64 ms;
         bool counted;
         qsizetype added;
+        qint64 start = 0;
     };
     QHash<QString, std::map<qint64, Seen>> seen;
     // Listens already in the record by when they ended: one logged here is timed then, one imported when it began.
     QHash<QString, std::map<qint64, Seen>> loggedEnds;
+    // Each song's longest listen in the record, which bounds how far past a time a listen covering it can end.
+    QHash<QString, qint64> longest;
     const auto mark = [&](const QJsonObject &listen, Seen entry) {
         for (const QString &key : keys(listen))
             seen[key][at(listen)] = entry;
@@ -490,8 +493,14 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         const bool importedBefore = listen.contains("imported");
         if (importedBefore)
             mark(listen, {msOf(listen), counted(listen), -1});
-        for (const QString &key : keys(listen))
-            loggedEnds[key][at(listen) + (importedBefore ? msOf(listen) : 0)] = {msOf(listen), counted(listen), -1};
+        // One imported ends just before its length is up, so a play starting then is the next one. One logged here
+        // ends at its time, as do plays imported before they were marked, which a re-import must still find there.
+        const qint64 start = importedBefore ? at(listen) : at(listen) - msOf(listen);
+        const qint64 end = importedBefore ? at(listen) + msOf(listen) - 1 : at(listen);
+        for (const QString &key : keys(listen)) {
+            loggedEnds[key][end] = {msOf(listen), counted(listen), -1, start};
+            longest[key] = qMax(longest.value(key), msOf(listen));
+        }
     }
     std::stable_sort(imported.begin(), imported.end(),
                      [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
@@ -503,13 +512,19 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen already
             // in the record is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or
             // after it of the same song is another.
+            // Every listen ending from then on that could reach back to it, as listens can overlap. A skip doesn't
+            // cover a play.
             const std::map<qint64, Seen> &ends = loggedEnds[key];
-            const auto logged = ends.lower_bound(time);
-            if (logged != ends.end() &&
-                time >= logged->first - logged->second.ms + qMin(logged->second.ms / 4, samePlayMs)) {
-                near = &logged->second;
-                break;
+            for (auto logged = ends.lower_bound(time);
+                 logged != ends.end() && logged->first <= time + longest.value(key); ++logged) {
+                const Seen &span = logged->second;
+                if (time >= span.start + qMin(span.ms / 4, samePlayMs) && (span.counted || !counted(listen))) {
+                    near = &span;
+                    break;
+                }
             }
+            if (near)
+                break;
             // Two downloads of one play time it a little differently: within 75 seconds, and less than half of the
             // earlier one's length apart, so a short song played twice in a row is two plays.
             const std::map<qint64, Seen> &plays = seen[key];
@@ -776,6 +791,15 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     spotifyEarlier.insert("at", ended - 300'000);
     check.expect(withoutRepeats({scrobbled}, {spotifyEarlier}).isEmpty(),
                  "knows a scrobble made part way through a play imported before");
+    QJsonObject nextPlay = spotifyEarlier;
+    nextPlay.remove("imported");
+    nextPlay.insert("at", spotifyEarlier.value("at").toDouble() + 300'000);
+    check.expect(withoutRepeats({nextPlay}, {spotifyEarlier}).size() == 1,
+                 "keeps a play starting just as one imported before ends");
+    const QJsonObject longLogged{{"at", ended + 600'000}, {"title", "Long"}, {"artist", "Ann"}, {"ms", 900'000}};
+    QJsonObject inBoth = scrobbled;
+    inBoth.insert("at", ended - 100'000);
+    check.expect(withoutRepeats({inBoth}, {logged, longLogged}).isEmpty(), "finds a listen that overlaps another");
 }
 
 } // namespace

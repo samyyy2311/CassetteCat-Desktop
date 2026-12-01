@@ -732,13 +732,16 @@ bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
     for (const QJsonObject &entry : listeningLog().entries())
         recorded.insert(identity(entry));
     QList<QJsonObject> added;
+    QList<QJsonObject> imported;
     for (QJsonObject listen : listens) {
         if (recorded.contains(identity(listen)))
             continue;
         listen.insert("device", "phone");
         recorded.insert(identity(listen));
-        added.append(listen);
+        (listen.contains("imported") ? imported : added).append(listen);
     }
+    // Plays the phone imported may be ones imported here from another service, timed a little differently.
+    added += listening_import::withoutRepeats(imported, listeningLog().entries());
     if (!listeningLog().append(added, listeningLog().generation()))
         return false;
     if (!added.isEmpty())

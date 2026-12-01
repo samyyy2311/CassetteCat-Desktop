@@ -5,6 +5,7 @@
 
 #include <QBuffer>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <QHash>
 #include <QSet>
@@ -113,6 +114,13 @@ struct DailyRow {
     QList<qint64> hours;
     int plays;
     qint64 ms;
+
+    QString identity() const {
+        QStringList parts{title, artist, QString::number(plays), QString::number(ms)};
+        for (const qint64 hour : hours)
+            parts.append(QString::number(hour));
+        return parts.join(QChar(0x1f));
+    }
 };
 
 class Reader {
@@ -144,11 +152,20 @@ class Reader {
         for (const DailyRow &row : std::as_const(m_dailyRows))
             coveredDays.insert(dayKey(row.title, row.hours.first()));
         // Times given to each song so far, so a play without an exact start isn't put where it would read as a repeat.
+        // The phone times them the same way, so the same download gives the same listens on both.
         QHash<QString, QList<qint64>> taken;
+        // The exact starts have no artist, so where two artists' songs share a title in an hour, neither takes them.
+        QHash<QString, QSet<QString>> artistsInHour;
+        for (const DailyRow &row : std::as_const(m_dailyRows)) {
+            for (const qint64 hour : row.hours)
+                artistsInHour[startKey(row.title, hour)].insert(row.artist.toLower());
+        }
         for (const DailyRow &row : std::as_const(m_dailyRows)) {
             QList<qint64> found;
-            for (const qint64 hour : row.hours)
-                found += m_exactStarts.value(startKey(row.title, hour));
+            for (const qint64 hour : row.hours) {
+                if (artistsInHour.value(startKey(row.title, hour)).size() == 1)
+                    found += m_exactStarts.value(startKey(row.title, hour));
+            }
             std::sort(found.begin(), found.end());
             // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
             QList<qint64> starts;
@@ -326,6 +343,11 @@ class Reader {
             const int date = column({"Date Played"});
             const int count = column({"Play Count"});
             const int hours = column({"Hours"});
+            // Two downloads chosen together repeat the days they share; a row the same as one from an earlier file is
+            // that file's, so it's counted once.
+            QSet<QString> earlier;
+            for (const DailyRow &row : std::as_const(m_dailyRows))
+                earlier.insert(row.identity());
             for (const QStringList &row : rows.mid(1)) {
                 const QString described = cell(row, description);
                 const qsizetype dash = described.indexOf(" - ");
@@ -343,7 +365,9 @@ class Reader {
                 }
                 if (starts.isEmpty())
                     starts.append(QDateTime(day, QTime(12, 0), QTimeZone::UTC).toMSecsSinceEpoch());
-                m_dailyRows.append({described.mid(dash + 3).trimmed(), described.left(dash).trimmed(), starts, plays, ms});
+                const DailyRow daily{described.mid(dash + 3).trimmed(), described.left(dash).trimmed(), starts, plays, ms};
+                if (!earlier.contains(daily.identity()))
+                    m_dailyRows.append(daily);
             }
             return;
         }
@@ -609,6 +633,28 @@ bool selfCheck() {
         library);
     check.expect(spaced.size() == 3, "keeps plays from days the daily file doesn't cover");
     check.expect(withoutRepeats(spaced, {}).size() == 3, "times a play without an exact start clear of the others");
+
+    const QByteArray daily = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                             "\"Ann - Known\",20240307,9,200000,1\n";
+    QDir().mkpath(dir.filePath("second"));
+    const QList<QJsonObject> twice =
+        read({write("Apple Music - Play History Daily Tracks.csv", daily),
+              write("second/Apple Music - Play History Daily Tracks.csv", daily)},
+             library);
+    check.expect(twice.size() == 1, "counts a day two downloads share once");
+
+    const QList<QJsonObject> sharedTitle = read(
+        {write("Apple Music - Play History Daily Tracks.csv",
+               "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+               "\"Ann - Intro\",20240308,9,60000,1\n\"Bo - Intro\",20240308,9,60000,1\n"),
+         write("Apple Music Play Activity.csv",
+               "Song Name,Event Start Timestamp,Play Duration Milliseconds,Media Duration In Milliseconds\n"
+               "Intro,2024-03-08T09:40:00.000Z,60000,60000\n")},
+        library);
+    const qint64 nine = QDateTime(QDate(2024, 3, 8), QTime(9, 0), QTimeZone::UTC).toMSecsSinceEpoch();
+    check.expect(sharedTitle.size() == 2 && sharedTitle.value(0).value("at").toDouble() == nine &&
+                     sharedTitle.value(1).value("at").toDouble() == nine,
+                 "gives no exact start to songs of two artists sharing a title in an hour");
     return check.passed();
 }
 

@@ -64,7 +64,9 @@ class LibraryController final : public QAbstractListModel {
     QStringList songTitlesBy(const QString &artist) const;
     Q_INVOKABLE void recordListen(const QVariantMap &track, qint64 listenedMs, bool counted = true);
     bool appendPhoneListens(const QList<QJsonObject> &listens);
-    QJsonArray listensSince(qint64 since) const;
+    /// For the phone: {listens, imports}, the listens made here after \p since, all imported ones too when it's 0, and
+    /// a number that changes whenever plays are imported here.
+    QJsonObject listensForPhone(qint64 since) const;
     /// Works out, off the main thread, the record of the whole log from both devices and of \p year, or one \p month
     /// (0-11) of it, then emits listeningRecordLoaded with {totals, recap, years}. Only the latest request is answered.
     Q_INVOKABLE void loadListeningRecord(int year, int month);

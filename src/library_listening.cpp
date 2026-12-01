@@ -414,6 +414,31 @@ template <typename Keep> QList<QJsonObject> entriesWhere(const QList<QJsonObject
     return kept;
 }
 
+// What the phone fetches: the listens made here after \p since, and with 0 also the plays imported here, which can be
+// older than anything it has. "imports" changes whenever plays are imported, so the phone knows to fetch them.
+QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
+    QJsonArray listens;
+    qint64 count = 0;
+    qint64 times = 0;
+    for (const QJsonObject &entry : entries) {
+        if (entry.contains("device"))
+            continue;
+        const bool imported = entry.contains("imported");
+        if (imported) {
+            ++count;
+            times = (times + logAt(entry)) % (qint64(1) << 31);
+        }
+        if (imported ? since != 0 : logAt(entry) <= since)
+            continue;
+        QJsonObject listen = entry;
+        listen.remove("path");
+        listens.append(listen);
+    }
+    // Which plays as well as how many, so importing others after clearing still reads as new; small enough to stay
+    // exact as a JSON number.
+    return {{"listens", listens}, {"imports", double(count * (qint64(1) << 31) + times)}};
+}
+
 // The whole record and one year of it, or one month of that year, from a log in time order.
 QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int month) {
     QVariantMap totals = periodRecord(entries);
@@ -511,6 +536,26 @@ QJsonObject phoneListen(const QString &title) {
 QByteArray logLine(const QJsonObject &entry) {
     return QJsonDocument(entry).toJson(QJsonDocument::Compact) + '\n';
 }
+bool checkPhoneListens() {
+    SelfCheck check("Listening record sync");
+    const QJsonObject played{{"at", 1000}, {"path", "C:/Music/a.flac"}, {"title", "A"}, {"ms", 1000}};
+    const QJsonObject fromPhone{{"at", 2000}, {"title", "B"}, {"ms", 1000}, {"device", "phone"}};
+    QJsonObject imported{{"at", 500}, {"title", "C"}, {"ms", 1000}, {"imported", true}};
+    const QJsonObject before = phoneListens({played, fromPhone}, 0);
+    const QJsonObject all = phoneListens({imported, played, fromPhone}, 0);
+    check.expect(all.value("listens").toArray().size() == 2 &&
+                     all.value("listens").toArray().at(0).toObject().value("imported").toBool() &&
+                     !all.value("listens").toArray().at(1).toObject().contains("path"),
+                 "sends the whole record, imports included, without the phone's own or file paths");
+    check.expect(phoneListens({imported, played}, 100).value("listens").toArray().size() == 1,
+                 "sends only listens made here since the last sync");
+    check.expect(all.value("imports") != before.value("imports"), "tells the phone when plays were imported");
+    imported.insert("at", 600);
+    check.expect(phoneListens({imported, played}, 0).value("imports") != all.value("imports"),
+                 "tells the phone when other plays were imported");
+    return check.passed();
+}
+
 QVariantMap recapFromLog(const QByteArray &log, int year, int month) {
     return listeningRecord(readListeningLog(log), year, month).value("recap").toMap();
 }
@@ -655,6 +700,7 @@ bool LibraryController::checkRecap() {
     check.expect(totals.value("playsByPath").toMap().value("C:/Music/here.flac").toInt() == 1,
                  "counts plays of each library file");
     check.expect(checkInsights(), "insights");
+    check.expect(checkPhoneListens(), "sync");
     return check.passed();
 }
 
@@ -700,18 +746,8 @@ bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
     return true;
 }
 
-// Imported plays stay on this computer: the phone imports its own, and fetches only listens newer than its last sync.
-QJsonArray LibraryController::listensSince(qint64 since) const {
-    QJsonArray listens;
-    for (const QJsonObject &entry : listeningLog().entries()) {
-        if (entry.contains("device") || entry.contains("imported") ||
-            static_cast<qint64>(entry.value("at").toDouble()) <= since)
-            continue;
-        QJsonObject listen = entry;
-        listen.remove("path");
-        listens.append(listen);
-    }
-    return listens;
+QJsonObject LibraryController::listensForPhone(qint64 since) const {
+    return phoneListens(listeningLog().entries(), since);
 }
 
 void LibraryController::loadListeningRecord(int year, int month) {

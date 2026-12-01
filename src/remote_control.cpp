@@ -677,8 +677,7 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
         return likesSnapshot();
     if (path == "/api/listens") {
         const qint64 since = QUrlQuery(url).queryItemValue("since").toLongLong();
-        return {200,
-                QJsonDocument(QJsonObject{{"listens", m_library->listensSince(since)}}).toJson(QJsonDocument::Compact)};
+        return {200, QJsonDocument(m_library->listensForPhone(since)).toJson(QJsonDocument::Compact)};
     }
     if (path == "/api/playlists")
         return playlistsForPhone();

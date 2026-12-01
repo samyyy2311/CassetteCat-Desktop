@@ -34,6 +34,12 @@ TestCase {
         compare(shelf[0].threshold, 250)
     }
 
+    function test_artist_named_like_an_object_key() {
+        const shelf = Milestones.artistShelf([{ kind: "plays", threshold: 100, at: 1, artist: "Constructor" }])
+        compare(shelf.length, 1)
+        compare(shelf[0].artist, "Constructor")
+    }
+
     function test_best_puts_the_ladder_first() {
         const best = Milestones.best([
             { kind: "plays", threshold: 1000, at: 1, artist: "Ann" },

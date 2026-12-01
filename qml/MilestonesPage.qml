@@ -49,12 +49,18 @@ Rectangle {
         radius: 12
         color: surfaceCard
         border.width: 1
-        border.color: reached ? Qt.alpha(tier.color, tileMouse.containsMouse ? 0.7 : 0.35) : borderSubtle
+        border.color: reached ? Qt.alpha(tier.color, tileMouse.containsMouse || activeFocus ? 0.7 : 0.35) : borderSubtle
         opacity: reached || progress >= 0 ? 1 : 0.5
 
         Accessible.role: reached ? Accessible.Button : Accessible.StaticText
         Accessible.name: Milestones.tierName(tier.name) + ", " + threshold + " " + unit
         Accessible.onPressAction: if (reached) root.shareRequested(milestone)
+        activeFocusOnTab: reached
+        Keys.onReturnPressed: root.shareRequested(milestone)
+        Keys.onEnterPressed: root.shareRequested(milestone)
+        // Space opens the poster rather than reaching the play/pause shortcut.
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.shareRequested(milestone) }
 
         RowLayout {
             id: tileRow

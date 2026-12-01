@@ -32,7 +32,8 @@ function best(milestones) {
 
 // Each artist's highest milestone, highest first, and the latest first among equals.
 function artistShelf(milestones) {
-    const highest = {}
+    // Without inherited keys, so an artist called "constructor" is grouped like any other.
+    const highest = Object.create(null)
     for (const milestone of milestones) {
         if (!milestone.artist) continue
         const key = milestone.artist.toLowerCase()

@@ -67,6 +67,12 @@ qint64 number(const QJsonObject &record, const QString &key) {
     return std::isfinite(number) && std::abs(number) < 1e15 ? static_cast<qint64>(number) : 0;
 }
 
+// A number from a CSV cell, kept to the same bounds as a JSON one.
+qint64 cellNumber(const QString &cell) {
+    const qint64 number = cell.toLongLong();
+    return std::abs(number) < qint64(1e15) ? number : 0;
+}
+
 // Rows of comma-separated values, with quoted fields that may hold commas, quotes and line breaks.
 QList<QStringList> csvRows(const QString &csv) {
     QList<QStringList> rows;
@@ -187,12 +193,17 @@ class Reader {
                     times.append(starts.at(index));
                     return starts.at(index);
                 }
-                qint64 start = row.hours.first();
-                while (std::any_of(times.cbegin(), times.cend(),
-                                   [start](qint64 time) { return qAbs(time - start) <= samePlayMs; }))
-                    start += slotMs;
-                times.append(start);
-                return start;
+                // Spread over the hours the row names before a second one in any of them.
+                for (qint64 step = 0;; step += slotMs) {
+                    for (const qint64 hour : row.hours) {
+                        const qint64 start = hour + step;
+                        if (std::none_of(times.cbegin(), times.cend(),
+                                         [start](qint64 time) { return qAbs(time - start) <= samePlayMs; })) {
+                            times.append(start);
+                            return start;
+                        }
+                    }
+                }
             };
             if (row.plays > 0) {
                 for (int index = 0; index < row.plays; ++index)
@@ -232,6 +243,12 @@ class Reader {
             const QString path = info.filePath.toLower();
             if (info.isDir)
                 continue;
+            // A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
+            constexpr qint64 memberLimit = qint64(1) << 30;
+            constexpr qint64 totalLimit = qint64(4) << 30;
+            if (info.size > memberLimit || m_unzipped + info.size > totalLimit)
+                continue;
+            m_unzipped += info.size;
             // Some downloads wrap their files in further zips; two levels is as deep as they go.
             if (path.endsWith(".zip") && depth < 2) {
                 QByteArray inner = zip.fileData(info.filePath);
@@ -365,7 +382,7 @@ class Reader {
                 const qsizetype dash = described.indexOf(" - ");
                 const QDate day = QDate::fromString(cell(row, date), "yyyyMMdd");
                 const int plays = cell(row, count).toInt();
-                const qint64 ms = cell(row, played).toLongLong();
+                const qint64 ms = cellNumber(cell(row, played));
                 if (dash < 0 || !day.isValid() || (plays <= 0 && ms <= 0))
                     continue;
                 QList<qint64> starts;
@@ -395,7 +412,7 @@ class Reader {
             return;
         for (const QStringList &row : rows.mid(1)) {
             const QString name = cell(row, title);
-            const qint64 ms = cell(row, played).toLongLong();
+            const qint64 ms = cellNumber(cell(row, played));
             const qint64 at = parseTime(cell(row, start));
             if (name.isEmpty() || ms <= 0 || at <= 0)
                 continue;
@@ -404,7 +421,7 @@ class Reader {
             const QString by =
                 cell(row, artist).isEmpty() ? m_findSong(name, {}).value("artist").toString() : cell(row, artist);
             if (!by.isEmpty())
-                m_eachPlay.append(play(at, name, by, cell(row, album), ms, cell(row, length).toLongLong()));
+                m_eachPlay.append(play(at, name, by, cell(row, album), ms, cellNumber(cell(row, length))));
         }
     }
 
@@ -442,6 +459,8 @@ class Reader {
     }
 
     SongFinder m_findSong;
+    // How much the zips read so far unpacked to, by what they declare.
+    qint64 m_unzipped = 0;
     QList<QJsonObject> m_listens;
     QList<DailyRow> m_dailyRows;
     QHash<QString, QList<qint64>> m_exactStarts;
@@ -508,12 +527,12 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     for (const QJsonObject &listen : std::as_const(imported)) {
         const qint64 time = at(listen);
         const Seen *near = nullptr;
+        const Seen *skip = nullptr;
         for (const QString &key : keys(listen)) {
             // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen already
             // in the record is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or
-            // after it of the same song is another.
-            // Every listen ending from then on that could reach back to it, as listens can overlap. A skip doesn't
-            // cover a play.
+            // after it of the same song is another, as is a play inside a skip. Listens can overlap, so each one
+            // ending from then on that could reach back to it is looked at.
             const std::map<qint64, Seen> &ends = loggedEnds[key];
             for (auto logged = ends.lower_bound(time);
                  logged != ends.end() && logged->first <= time + longest.value(key); ++logged) {
@@ -526,19 +545,27 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             if (near)
                 break;
             // Two downloads of one play time it a little differently: within 75 seconds, and less than half of the
-            // earlier one's length apart, so a short song played twice in a row is two plays.
+            // earlier one's length apart, so a short song played twice in a row is two plays. At the same time it's
+            // the same play however long it was, as a length may be unknown.
             const std::map<qint64, Seen> &plays = seen[key];
             for (auto play = plays.lower_bound(time - samePlayMs);
                  play != plays.end() && play->first <= time + samePlayMs; ++play) {
                 const qint64 half = (play->first <= time ? play->second.ms : msOf(listen)) / 2;
-                if (qAbs(time - play->first) < half) {
+                if (play->first != time && qAbs(time - play->first) >= half)
+                    continue;
+                // A play found is the listen; a skip only stands in for one until a play turns up.
+                if (play->second.counted) {
                     near = &play->second;
                     break;
                 }
+                if (!skip)
+                    skip = &play->second;
             }
             if (near)
                 break;
         }
+        if (!near)
+            near = skip;
         if (!near) {
             mark(listen, {msOf(listen), counted(listen), added.size()});
             added.append(listen);
@@ -703,6 +730,19 @@ void checkApple(SelfCheck &check) {
     check.expect(spaced.size() == 3, "keeps plays from days the daily file doesn't cover");
     check.expect(withoutRepeats(spaced, {}).size() == 3, "times a play without an exact start clear of the others");
 
+    const QList<QJsonObject> spread =
+        readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                         "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                         "\"Ann - Known\",20240310,\"9, 10\",600000,3\n")},
+                  library);
+    const auto hourOf = [&](int index) {
+        return QDateTime::fromMSecsSinceEpoch(qint64(spread.value(index).value("at").toDouble()), QTimeZone::UTC)
+            .time();
+    };
+    check.expect(spread.size() == 3 && hourOf(0) == QTime(9, 0) && hourOf(1) == QTime(10, 0) &&
+                     hourOf(2) == QTime(9, 3),
+                 "spreads plays without an exact start over the hours named");
+
     const QByteArray daily = "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
                              "\"Ann - Known\",20240307,9,200000,1\n";
     const QList<QJsonObject> twice = readFiles({write("Apple Music - Play History Daily Tracks.csv", daily),
@@ -800,6 +840,22 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     QJsonObject inBoth = scrobbled;
     inBoth.insert("at", ended - 100'000);
     check.expect(withoutRepeats({inBoth}, {logged, longLogged}).isEmpty(), "finds a listen that overlaps another");
+    const QJsonObject unknownLength{{"at", ended}, {"title", "Song"}, {"artist", "Eve"}, {"ms", 0}, {"imported", true}};
+    QJsonObject sameAgain = unknownLength;
+    sameAgain.remove("imported");
+    check.expect(withoutRepeats({sameAgain}, {unknownLength}).isEmpty(),
+                 "knows the same song at the same time however long it was");
+    QJsonObject skipBefore = logged;
+    skipBefore.insert("imported", true);
+    skipBefore.insert("counted", false);
+    QJsonObject playBefore = skipBefore;
+    playBefore.remove("counted");
+    playBefore.insert("at", ended + 10'000);
+    QJsonObject playAgain = playBefore;
+    playAgain.remove("imported");
+    playAgain.insert("at", ended + 5'000);
+    check.expect(withoutRepeats({playAgain}, {skipBefore, playBefore}).isEmpty(),
+                 "takes a play already in the record over a skip next to it");
 }
 
 } // namespace

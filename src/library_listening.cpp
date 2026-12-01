@@ -44,7 +44,10 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
 // change to the file goes through it, whether from the main thread or an import's.
 class ListeningLog {
   public:
-    QList<QJsonObject> entries() {
+    // \p readOk, when given, says whether the log could be read: one that couldn't isn't an empty one.
+    QList<QJsonObject> entries(bool *readOk = nullptr) {
+        if (readOk)
+            *readOk = true;
         while (true) {
             quint64 changes;
             {
@@ -61,6 +64,8 @@ class ListeningLog {
             // A log that can't be read isn't taken for an empty one; it's read again next time.
             if (!missing && (!opened || file.error() != QFileDevice::NoError)) {
                 qWarning() << "Could not read the listening log:" << file.errorString();
+                if (readOk)
+                    *readOk = false;
                 return read;
             }
             QMutexLocker lock(&m_mutex);
@@ -426,7 +431,9 @@ QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
         const bool imported = entry.contains("imported");
         if (imported) {
             ++count;
-            times = (times + logAt(entry)) % (qint64(1) << 31);
+            const QByteArray song =
+                (entry.value("title").toString() + '\x1f' + entry.value("artist").toString()).toUtf8();
+            times = (times + logAt(entry) + qint64(qChecksum(song)) * 65'537) % (qint64(1) << 31);
         }
         if (imported ? since != 0 : logAt(entry) <= since)
             continue;
@@ -728,8 +735,13 @@ bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
         return QString::number(static_cast<qint64>(listen.value("at").toDouble())) + QChar(0x1f) +
                listen.value("title").toString();
     };
+    bool readOk = false;
+    const QList<QJsonObject> logged = listeningLog().entries(&readOk);
+    // Without the log, nothing could be told apart from what it holds; the phone sends them again.
+    if (!readOk)
+        return false;
     QSet<QString> recorded;
-    for (const QJsonObject &entry : listeningLog().entries())
+    for (const QJsonObject &entry : logged)
         recorded.insert(identity(entry));
     QList<QJsonObject> added;
     QList<QJsonObject> imported;
@@ -741,7 +753,7 @@ bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
         (listen.contains("imported") ? imported : added).append(listen);
     }
     // Plays the phone imported may be ones imported here from another service, timed a little differently.
-    added += listening_import::withoutRepeats(imported, listeningLog().entries());
+    added += listening_import::withoutRepeats(imported, logged);
     if (!listeningLog().append(added, listeningLog().generation()))
         return false;
     if (!added.isEmpty())
@@ -799,9 +811,13 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         QList<QJsonObject> found = listening_import::readFiles(paths, findSong);
         for (QJsonObject &listen : found)
             listen.insert("imported", true);
-        const QList<QJsonObject> added = listening_import::withoutRepeats(found, listeningLog().entries());
-        // Written here, as years of history take a while; clearing the log since drops them.
-        const bool saved = listeningLog().append(added, generation);
+        bool readOk = false;
+        const QList<QJsonObject> logged = listeningLog().entries(&readOk);
+        const QList<QJsonObject> added =
+            readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
+        // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
+        // read fails the import rather than letting plays already in it in again.
+        const bool saved = readOk && listeningLog().append(added, generation);
         const bool cleared = listeningLog().generation() != generation;
         QMetaObject::invokeMethod(qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size())] {
             if (self)

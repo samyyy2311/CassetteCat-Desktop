@@ -1277,7 +1277,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Read on this computer and never sent anywhere. Plays already in your record are skipped, so importing again is safe.</source>
+        <source>Read on this computer and never sent to any service; the plays imported reach your phone when it syncs. Plays already in your record are skipped, so importing again is safe.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

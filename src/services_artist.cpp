@@ -7,7 +7,9 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
+#include <QBuffer>
 #include <QImage>
+#include <QImageReader>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -31,14 +33,28 @@ void ServicesController::setArtistSongTitles(std::function<QStringList(const QSt
 
 bool ServicesController::chooseArtistImage(const QString &artist, const QUrl &fileUrl) {
     QFile file(fileUrl.toLocalFile());
-    const QByteArray image = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
-    if (QImage::fromData(image).isNull())
+    QByteArray image = file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+    QBuffer buffer(&image);
+    QImageReader reader(&buffer);
+    reader.setAutoTransform(true);
+    const QImage decoded = reader.read();
+    if (decoded.isNull())
         return false;
+    bool png = fileUrl.toLocalFile().endsWith(".png", Qt::CaseInsensitive);
+    // A phone's photo is often stored on its side with a note to turn it, which a small one kept as it is would lose.
+    if (reader.transformation() != QImageIOHandler::TransformationNone) {
+        QByteArray turned;
+        QBuffer output(&turned);
+        if (!output.open(QIODevice::WriteOnly) || !decoded.save(&output, "PNG"))
+            return false;
+        image = turned;
+        png = true;
+    }
     // Named by its content, so a picture chosen later isn't mistaken for this one already saved.
     const QString key = canonicalArtistName(artist.trimmed());
     const QString saved = saveCachedImage(
-        image, "artist-chosen-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(),
-        fileUrl.toLocalFile().endsWith(".png", Qt::CaseInsensitive), "artists");
+        image, "artist-chosen-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(), png,
+        "artists");
     if (saved.isEmpty())
         return false;
     setChosenArtistImage(artist, saved);
@@ -295,8 +311,9 @@ void ServicesController::downloadArtistImage(const QString &artist, const QStrin
         if (image.size() <= 32 || image.size() > 3 * 1024 * 1024) {
             return;
         }
+        // Named by its content, so a photo found again shows rather than the one cached on screen under the old name.
         const QString local = saveCachedImage(
-            image, "artist-" + key,
+            image, "artist-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(),
             reply->header(QNetworkRequest::ContentTypeHeader).toString().contains("png", Qt::CaseInsensitive),
             "artists");
         if (!local.isEmpty()) {

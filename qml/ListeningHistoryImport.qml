@@ -131,7 +131,7 @@ AppDialog {
 
                     Label {
                         Layout.fillWidth: true
-                        text: qsTr("Read on this computer and never sent anywhere. Plays already in your record are skipped, so importing again is safe.")
+                        text: qsTr("Read on this computer and never sent to any service; the plays imported reach your phone when it syncs. Plays already in your record are skipped, so importing again is safe.")
                         color: textSecondary
                         font.family: bodyFont
                         font.pixelSize: 12

@@ -742,12 +742,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         QList<QJsonObject> found = listening_import::read(paths, findSong);
         for (QJsonObject &listen : found)
             listen.insert("imported", true);
-        QList<QJsonObject> existing;
-        for (const QJsonObject &entry : listeningLog().entries()) {
-            if (!isMonthTotal(entry))
-                existing.append(entry);
-        }
-        const QList<QJsonObject> added = listening_import::withoutRepeats(found, existing);
+        const QList<QJsonObject> added = listening_import::withoutRepeats(found, listeningLog().entries());
         // Written here, as years of history take a while; clearing the log since drops them.
         const bool saved = listeningLog().append(added, generation);
         const int count = listeningLog().generation() == generation ? int(added.size()) : 0;

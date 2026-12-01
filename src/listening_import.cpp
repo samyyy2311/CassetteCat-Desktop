@@ -468,6 +468,9 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     // The log times a listen when it ended, while downloads time it when it began and ListenBrainz part way through,
     // so a listen in the log covers the whole of it.
     for (const QJsonObject &listen : existing) {
+        // A month's total is a month of plays dated its first day, not one listen covering the time before it.
+        if (listen.contains("plays"))
+            continue;
         const qint64 ms = static_cast<qint64>(listen.value("ms").toDouble());
         mark(listen, at(listen), {at(listen) - qMax<qint64>(0, ms), counted(listen), -1});
     }
@@ -614,6 +617,10 @@ bool selfCheck() {
     const QList<QJsonObject> scrobbles = withoutRepeats({scrobbled, later}, {logged});
     check.expect(scrobbles.size() == 1 && scrobbles.value(0).value("at") == later.value("at"),
                  "knows a scrobble made part way through a listen already logged");
+    QJsonObject total = logged;
+    total.insert("plays", 40);
+    total.insert("ms", 40 * 300'000);
+    check.expect(withoutRepeats({scrobbled}, {total}).size() == 1, "doesn't take a month's total for a listen");
 
     const QList<QJsonObject> zero = read(
         {write("Streaming_History_Audio_2025.json",

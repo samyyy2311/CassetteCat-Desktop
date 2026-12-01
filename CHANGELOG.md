@@ -4,6 +4,52 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.0.4] - 2026-12-01
+
+### Listening Record
+
+* Milestones from 100 to 100,000 minutes and plays, as bronze to diamond records, with milestones for the artists you play most. Open Milestones from the Overview to see them all.
+* Your current and longest streak, this week's top songs and the hours you listen most.
+* Rewind sets a year beside the one before, lists the artists you first played that year, and offers the whole year on one card once it's over.
+* Click the big counter to switch between hours and minutes.
+* Save any top list, this week, the whole year or a single milestone as an image to share.
+* Bring in what you played on Spotify, Apple Music, YouTube Music or ListenBrainz with Import listening history at the top of the Listening Record. Importing again adds nothing twice, and history imported here or on your paired phone reaches the other.
+* Genres spelled differently, such as Hip-Hop/Rap and Rap, count as one.
+* Clearing the record has moved to Settings > Backup & Diagnostics.
+
+### Library and Home
+
+* Choose an artist's photo yourself from the photo on their page.
+* Choose which Home sections show, and their order, in Settings > Look & Feel.
+* Restoring a settings backup keeps the playlists you've made since it.
+
+### Servers
+
+* Add an away address for your server, used by itself when the home address doesn't answer. Find it where you connect your server.
+* Choose a separate stream quality for metered connections in Settings > Playback.
+* Your queue is kept on your Navidrome or Subsonic server, and Home offers to carry on from another device.
+
+### Lyrics
+
+* Lyrics you pick from LRCLIB or write yourself stay picked.
+* Lyrics from your own Navidrome or Subsonic server show before searching LRCLIB.
+
+### Scrobbling and Discord
+
+* Sync Likes sends only the loves each account doesn't have yet.
+* Discord shows the song and its cover on your profile, with a button to open it on Last.fm.
+
+### Linux
+
+* CassetteCat runs natively on Wayland. Wayland can't keep a window on top, so the mini player's pin is hidden there.
+
+### Fixes
+
+* Turning shuffle on shuffles everything after the current song, and the queue no longer jumps when it reshuffles.
+* Daily backups from a phone with a long listening record are no longer refused.
+
+---
+
 ## [1.0.3] - 2026-11-26
 
 ### Library

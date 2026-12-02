@@ -43,7 +43,13 @@
   <a href="https://apps.microsoft.com/detail/9NXNRR95X3K0"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from the Microsoft Store" height="52" /></a>
 </p>
 
-On Windows 10 and 11, the Microsoft Store version updates itself.
+On Windows 10 and 11, the Microsoft Store version updates itself. You can also install it with winget:
+
+```powershell
+winget install cassettecat
+```
+
+and update it with `winget upgrade cassettecat`.
 
 Everything else is on the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) page:
 

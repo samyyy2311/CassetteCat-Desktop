@@ -528,8 +528,7 @@ class Reader {
 
 } // namespace
 
-QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong,
-                             QList<ImportedPlaylist> *playlists) {
+QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong, QList<ImportedPlaylist> *playlists) {
     Reader reader(findSong);
     for (const QString &path : paths)
         reader.readPath(path);

@@ -273,15 +273,16 @@ struct RecapTallies {
     void add(const QJsonObject &entry, qint64 ms, int plays) {
         const QString artistText = entry.value("artist").toString();
         // Playing a song on both devices counts as one song.
-        songs.add(LibraryController::matchKey({{"title", entry.value("title").toString()}, {"artist", artistText}}),
-                  [&] { return QVariantMap{{"track", logTrack(entry)}}; }, ms, plays);
+        songs.add(
+            LibraryController::matchKey({{"title", entry.value("title").toString()}, {"artist", artistText}}),
+            [&] { return QVariantMap{{"track", logTrack(entry)}}; }, ms, plays);
         for (const QString &artist : LibraryController::artistNames(artistText))
-            artists.add(artist.toLower(), [&] { return QVariantMap{{"name", artist}, {"track", logTrack(entry)}}; }, ms,
-                        plays);
+            artists.add(
+                artist.toLower(), [&] { return QVariantMap{{"name", artist}, {"track", logTrack(entry)}}; }, ms, plays);
         const QString album = entry.value("album").toString().trimmed();
         if (!album.isEmpty())
-            albums.add(album.toLower(), [&] { return QVariantMap{{"name", album}, {"track", logTrack(entry)}}; }, ms,
-                       plays);
+            albums.add(
+                album.toLower(), [&] { return QVariantMap{{"name", album}, {"track", logTrack(entry)}}; }, ms, plays);
         const QString genre = entry.value("genre").toString().trimmed();
         if (!genre.isEmpty()) {
             const QString key = genreKey(genre);
@@ -485,6 +486,12 @@ QList<QJsonObject> listensByStart(const QList<QJsonObject> &entries) {
     return listens;
 }
 
+// Text from a song's tags: a spreadsheet would run one starting like a formula, so it's kept as text.
+QString textCell(const QString &value) {
+    static const QString formulaStarts = QStringLiteral("=+-@\t\r");
+    return !value.isEmpty() && formulaStarts.contains(value.front()) ? '\'' + value : value;
+}
+
 QString csvCell(const QString &value) {
     const bool quoted = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r');
     return quoted ? '"' + QString(value).replace('"', "\"\"") + '"' : value;
@@ -496,9 +503,9 @@ QByteArray listensCsv(const QList<QJsonObject> &entries) {
     for (const QJsonObject &listen : listensByStart(entries)) {
         const QStringList cells{
             QDateTime::fromSecsSinceEpoch(startSeconds(listen), QTimeZone::UTC).toString(Qt::ISODate),
-            listen.value("title").toString(),
-            listen.value("artist").toString(),
-            listen.value("album").toString(),
+            textCell(listen.value("title").toString()),
+            textCell(listen.value("artist").toString()),
+            textCell(listen.value("album").toString()),
             QString::number(logMs(listen)),
             listen.value("counted").toBool(true) ? "true" : "false",
             listen.value("imported").toBool() ? "true" : "false"};
@@ -516,10 +523,10 @@ QByteArray listensJsonl(const QList<QJsonObject> &entries) {
     for (const QJsonObject &listen : listensByStart(entries)) {
         if (!listen.value("counted").toBool(true))
             continue;
-        QJsonObject metadata{
-            {"artist_name", listen.value("artist").toString()},
-            {"track_name", listen.value("title").toString()},
-            {"additional_info", QJsonObject{{"duration_played_ms", logMs(listen)}, {"submission_client", "CassetteCat"}}}};
+        QJsonObject metadata{{"artist_name", listen.value("artist").toString()},
+                             {"track_name", listen.value("title").toString()},
+                             {"additional_info", QJsonObject{{"duration_played_ms", logMs(listen)},
+                                                             {"submission_client", "CassetteCat"}}}};
         if (!listen.value("album").toString().trimmed().isEmpty())
             metadata.insert("release_name", listen.value("album").toString());
         jsonl += QJsonDocument(QJsonObject{{"listened_at", startSeconds(listen)}, {"track_metadata", metadata}})
@@ -595,8 +602,9 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         months[entryMonth] = months[entryMonth].toDouble() + logMs(entry);
         if (!entry.value("title").toString().isEmpty()) {
             const QVariantMap track = logTrack(entry);
-            monthSongs[entryMonth].add(LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; },
-                                       logMs(entry), logPlays(entry));
+            monthSongs[entryMonth].add(
+                LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; }, logMs(entry),
+                logPlays(entry));
         }
     }
     QVariantList monthTopSongs;
@@ -727,6 +735,15 @@ bool checkExport() {
                  "gives a listen's start and quotes a title with a comma and quotes");
     check.expect(csv.value(3).endsWith(",5000,false,false\r") && csv.size() == 5,
                  "keeps skips and leaves out monthly totals");
+    QJsonObject formula = logged;
+    formula.insert("title", "=1+1");
+    formula.insert("artist", "@me");
+    QJsonObject comma = logged;
+    comma.insert("title", "-ish, ok");
+    const QList<QByteArray> guarded = listensCsv({formula, comma}).split('\n');
+    check.expect(guarded.value(1).startsWith("2023-11-14T22:13:20Z,'=1+1,'@me,A,") &&
+                     guarded.value(2).startsWith("2023-11-14T22:13:20Z,\"'-ish, ok\",Someone,"),
+                 "keeps a title or artist that starts like a formula as text");
 
     QTemporaryDir dir;
     QFile file(dir.filePath("listens.jsonl"));
@@ -960,39 +977,39 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         const QString key = matchKey({{"title", title}, {"artist", artist}});
         return byKey.contains(key) ? byKey.value(key) : single(byMainArtist.value(key));
     };
-    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong,
-                                          generation = listeningLog().generation()] {
-        QList<listening_import::ImportedPlaylist> playlists;
-        QList<QJsonObject> found = listening_import::readFiles(paths, findSong, &playlists);
-        // Each playlist holds only the songs in the library, of all those the service listed.
-        QVariantList offered;
-        int listed = 0;
-        for (const listening_import::ImportedPlaylist &playlist : std::as_const(playlists)) {
-            QStringList trackPaths;
-            for (const auto &[title, artist] : playlist.songs) {
-                const QString path = findSong(title, artist).value("filePath").toString();
-                if (!path.isEmpty())
-                    trackPaths.append(path);
+    QThreadPool::globalInstance()->start(
+        [self = QPointer(this), paths, findSong, generation = listeningLog().generation()] {
+            QList<listening_import::ImportedPlaylist> playlists;
+            QList<QJsonObject> found = listening_import::readFiles(paths, findSong, &playlists);
+            // Each playlist holds only the songs in the library, of all those the service listed.
+            QVariantList offered;
+            int listed = 0;
+            for (const listening_import::ImportedPlaylist &playlist : std::as_const(playlists)) {
+                QStringList trackPaths;
+                for (const auto &[title, artist] : playlist.songs) {
+                    const QString path = findSong(title, artist).value("filePath").toString();
+                    if (!path.isEmpty())
+                        trackPaths.append(path);
+                }
+                listed += int(playlist.songs.size());
+                offered.append(QVariantMap{{"name", playlist.name}, {"trackPaths", trackPaths}});
             }
-            listed += int(playlist.songs.size());
-            offered.append(QVariantMap{{"name", playlist.name}, {"trackPaths", trackPaths}});
-        }
-        for (QJsonObject &listen : found)
-            listen.insert("imported", true);
-        bool readOk = false;
-        const QList<QJsonObject> logged = listeningLog().entries(&readOk);
-        const QList<QJsonObject> added =
-            readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
-        // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
-        // read fails the import rather than letting plays already in it in again.
-        const bool saved = readOk && listeningLog().append(added, generation);
-        const bool cleared = listeningLog().generation() != generation;
-        QMetaObject::invokeMethod(qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size()),
-                                         offered, listed] {
-            if (self)
-                self->finishImport(cleared ? -2 : saved ? added : -1, found, offered, listed);
+            for (QJsonObject &listen : found)
+                listen.insert("imported", true);
+            bool readOk = false;
+            const QList<QJsonObject> logged = listeningLog().entries(&readOk);
+            const QList<QJsonObject> added =
+                readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
+            // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
+            // read fails the import rather than letting plays already in it in again.
+            const bool saved = readOk && listeningLog().append(added, generation);
+            const bool cleared = listeningLog().generation() != generation;
+            QMetaObject::invokeMethod(
+                qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size()), offered, listed] {
+                    if (self)
+                        self->finishImport(cleared ? -2 : saved ? added : -1, found, offered, listed);
+                });
         });
-    });
 }
 
 void LibraryController::finishImport(int added, int found, const QVariantList &playlists, int playlistSongs) {

@@ -75,7 +75,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void loadListeningRecord(int year, int month);
     /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
     /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and
-    /// found, and the playlists the files hold, as {name, trackPaths} of the library's songs, of \p playlistSongs listed.
+    /// found, and the playlists the files hold, as {name, trackPaths} of the library's songs, of \p playlistSongs
+    /// listed.
     Q_INVOKABLE void importListeningHistory(const QStringList &paths);
     /// Writes every listen to \p file as CSV, or in ListenBrainz's listen format, one play a line.
     Q_INVOKABLE bool exportListeningRecord(const QUrl &file, bool listenBrainz) const;

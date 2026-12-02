@@ -23,7 +23,7 @@
   <a href="https://www.qt.io"><img src="https://img.shields.io/badge/Qt_6-2A2A2A?style=flat-square&logo=qt&logoColor=41CD52" alt="Qt 6" /></a>
   <a href="https://isocpp.org"><img src="https://img.shields.io/badge/C%2B%2B20-2A2A2A?style=flat-square&logo=cplusplus&logoColor=659AD2" alt="C++20" /></a>
   <a href="https://github.com/samyyy2311/CassetteCat-Desktop/releases"><img src="https://img.shields.io/github/downloads/samyyy2311/CassetteCat-Desktop/total?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=downloads&logo=github&logoColor=white" alt="GitHub downloads" /></a>
-  <a href="https://winstall.app/apps/CassetteCat.CassetteCat"><img src="https://img.shields.io/badge/winget-cassettecat-2A2A2A?style=flat-square&labelColor=2A2A2A&logo=windows&logoColor=white" alt="winget" /></a>
+  <a href="https://winstall.app/apps/CassetteCat.CassetteCat"><img src="https://img.shields.io/badge/winget-cassettecat-2A2A2A?style=flat-square&labelColor=2A2A2A&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCc+PHBhdGggZmlsbD0nd2hpdGUnIGQ9J00zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Jy8+PC9zdmc+" alt="winget" /></a>
   <br />
   <a href="https://alternativeto.net/software/cassettecat/about/"><img src="https://img.shields.io/badge/AlternativeTo-2A2A2A?style=flat-square&logo=alternativeto&logoColor=white" alt="AlternativeTo" /></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/samyyy2311/CassetteCat-Desktop?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=CodeRabbit&logo=coderabbit&logoColor=FF570A" alt="CodeRabbit pull request reviews" /></a>
@@ -50,7 +50,12 @@ On Windows 10 and 11, the Microsoft Store version updates itself. You can also i
 winget install cassettecat
 ```
 
-and update it with `winget upgrade cassettecat`.
+and update it with `winget upgrade cassettecat`. With [Scoop](https://scoop.sh):
+
+```powershell
+scoop bucket add caffeinelabs https://github.com/samyyy2311/scoop-bucket
+scoop install cassettecat
+```
 
 Everything else is on the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) page:
 

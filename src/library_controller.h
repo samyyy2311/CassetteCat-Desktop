@@ -15,6 +15,9 @@
 #include <QVariantMap>
 #include <QVector>
 
+#include <optional>
+#include <utility>
+
 class LibraryController final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList folders READ folders NOTIFY changed)
@@ -186,6 +189,7 @@ class LibraryController final : public QAbstractListModel {
     QVariantList m_scannedTracks;
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
-    quint64 m_recordGeneration = 0;
+    bool m_loadingRecord = false;
+    std::optional<std::pair<int, int>> m_queuedRecord;
     bool m_importingHistory = false;
 };

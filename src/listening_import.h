@@ -6,6 +6,7 @@
 #include <QVariantMap>
 
 #include <functional>
+#include <utility>
 
 /// Listening history downloaded from Spotify, Apple Music, YouTube Music and ListenBrainz, read into listening log
 /// entries. A file chosen directly is recognised by what's in it, whatever it's called. In a zip, including zips inside
@@ -15,8 +16,15 @@ namespace listening_import {
 /// The library track a play from elsewhere was of, or an empty map, so the play counts towards that song.
 using SongFinder = std::function<QVariantMap(const QString &title, const QString &artist)>;
 
-/// Reads the chosen files as one import, as their plays may overlap.
-QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong);
+/// A playlist in a download, each song as its title and artist.
+struct ImportedPlaylist {
+    QString name;
+    QList<std::pair<QString, QString>> songs;
+};
+
+/// Reads the chosen files as one import, as their plays may overlap, and the playlists they hold into \p playlists.
+QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSong,
+                             QList<ImportedPlaylist> *playlists = nullptr);
 
 /// \p imported without the plays already in \p existing or earlier in \p imported: the same song within 75 seconds,
 /// as two downloads of the same plays time them differently, or within a listen already logged.

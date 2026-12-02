@@ -2191,6 +2191,26 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Export Listening Record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>ListenBrainz files (*.jsonl)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Listening record exported.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export failed: couldn&apos;t open the destination file.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Collapse</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2429,6 +2449,32 @@ Try the track title, or add custom lyrics</source>
     <message>
         <source>Deny</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %n playlist(s) too?</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 of their %2 songs are in your library. Only those are added, and a playlist with the same name here gains the songs it&apos;s missing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Import playlists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Imported %n playlist(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
     </message>
     <message>
         <source>Update available</source>
@@ -3850,6 +3896,22 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Listening Record</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export as CSV</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Every listen with its time, for spreadsheets</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Export for ListenBrainz</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your plays in ListenBrainz&apos;s listen format</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

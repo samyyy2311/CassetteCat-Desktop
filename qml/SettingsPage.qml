@@ -124,6 +124,7 @@ Item {
     signal openJellyfinRequested()
     signal openSubsonicRequested()
     signal exportBackupRequested()
+    signal exportListeningRecordRequested(bool listenBrainz)
     signal importBackupRequested()
     signal audioDeviceSelected(string id)
     signal miniPlayerAlwaysOnTopSelected(bool value)
@@ -612,6 +613,7 @@ Item {
                                     SettingsBackupSection {
                                         backupStatus: root.backupStatus
                                         onExportBackupRequested: root.exportBackupRequested()
+                                        onExportListeningRecordRequested: listenBrainz => root.exportListeningRecordRequested(listenBrainz)
                                         onImportBackupRequested: root.importBackupRequested()
                                         onClearListeningRecordRequested: root.appWindow.clearListeningRecord()
                                     }

@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
+import "RecordCards.js" as RecordCards
 import "RecordPeriods.js" as RecordPeriods
 
 Item {
@@ -28,8 +29,6 @@ Item {
     property int recapMonth: -1
     // Days picked instead, as {from, to}: the start of the first and of the day after the last, in ms.
     property var recapDays: null
-    readonly property string recapPeriod: recapDays ? daysLabel(recapDays)
-        : recapMonth >= 0 ? monthName(recapMonth) + " " + recapYear : "" + recapYear
     // A year of its own, rather than a month of one or days picked, which have no year's extras.
     readonly property bool recapIsYear: recapMonth < 0 && !recapDays
     // What the recap on screen covers; it stays until the next one picked is worked out, so nothing shifts meanwhile.
@@ -100,7 +99,7 @@ Item {
 
     // The Rewind counter shows minutes, or hours and minutes once clicked.
     property bool counterInMinutes: true
-    // The milestones page, {period, milestones, totals, posterHeader}, while it's open.
+    // The milestones page, {period, milestones, totals, cardLabel}, while it's open.
     property var milestonesView: null
     property bool historyOpen: false
 
@@ -165,6 +164,14 @@ Item {
             root.recapAlbums = root.toArray(root.recap.topAlbums)
             root.recapGenres = root.toArray(root.recap.topGenres)
             root.recordReady = true
+            root.playAskedRewind()
+        }
+    }
+
+    Connections {
+        target: root.appWindow
+        function onRewindToOpenChanged() {
+            root.playAskedRewind()
         }
     }
 
@@ -312,76 +319,67 @@ Item {
         return root.filteredTracks.map(r => r.track).filter(t => t && t.filePath)
     }
 
-    function hourName(hour) {
-        const twelveHour = /a/i.test(Qt.locale().timeFormat(Locale.ShortFormat))
-        return new Date(2000, 0, 1, hour).toLocaleTimeString(Qt.locale(), twelveHour ? "h AP" : "HH:mm")
-    }
-
     function milestoneCaption(milestone) {
         const amount = Number(milestone.threshold).toLocaleString(Qt.locale(), "f", 0)
         if (milestone.artist) return qsTr("%1 · %2 plays").arg(milestone.artist).arg(amount)
         return milestone.kind === "minutes" ? qsTr("%1 minutes").arg(amount) : qsTr("%1 plays").arg(amount)
     }
 
-    // The rows of a list poster: the first ten, ranked.
-    function songRows(rows) {
-        return rows.slice(0, 10).map((row, i) => ({
-            label: String(i + 1),
-            title: row.track.title || row.track.fileName || "",
-            detail: row.track.artist || "",
-            track: row.track
-        }))
+    // The period at the foot of a card: Rewind's shown, or the whole record's.
+    function cardLabel(rewind) {
+        if (!rewind) return RecordCards.label({})
+        return recap.to ? RecordCards.label({ days: shownPeriod }) : RecordCards.label({ year: recap.year, month: recap.month })
     }
 
-    function artistRows(rows) {
-        return rows.slice(0, 10).map((row, i) => ({
-            label: String(i + 1), title: row.name, detail: formatCount(row.plays ?? row.count)
-        }))
-    }
-
-    function albumRows(rows) {
-        return rows.slice(0, 10).map((row, i) => ({
-            label: String(i + 1),
-            title: row.name,
-            detail: row.artist || (row.track && row.track.artist) || "",
-            track: row.track
-        }))
-    }
-
-    // The year's months, each with the song played most in it.
-    function shareMonths() {
-        if (!recapLoaded) return
-        const rows = []
-        toArray(recap.monthTopSongs).forEach((top, month) => {
-            if (top && top.track) rows.push({
-                label: Qt.locale().standaloneMonthName(month, Locale.ShortFormat),
-                title: top.track.title,
-                detail: top.track.artist,
-                track: top.track
-            })
+    // Every card of the period, as a show that plays them through or straight to picking one.
+    function shareRecord(rewind, show) {
+        if (rewind && !recapLoaded) return
+        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), rewind ? recap : listenTotals), {
+            show: show,
+            heading: qsTr("Your %1,\nrewound.").arg(shownPeriod),
+            title: !rewind ? qsTr("Listening Record")
+                 : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2)) : shownPeriod
         })
-        posterDialog.showList(qsTr("Rewind"), qsTr("Top Songs by Month"), "" + recapYear, rows, false)
     }
 
-    // The whole year on one poster.
-    function yearCard() {
-        if (!recapLoaded) return null
-        return {
-            year: recapYear,
-            minutes: Math.floor((recap.listenedMs || 0) / 60000),
-            plays: recap.plays || 0,
-            artists: recapArtists.slice(0, 5).map(row => row.name),
-            songs: recapSongs.slice(0, 5).map(row => row.track.title || row.track.fileName || ""),
-            albums: recapAlbums.slice(0, 5).map(row => row.name)
-        }
-    }
-
-    // Rewind shares its year or month; every other tab, the whole record.
-    function shareList(title, rows, round) {
+    // A top list as a card, "songs", "artists" or "albums", ranked either way as the page can be.
+    function shareList(kind) {
         const rewind = currentTab === "recap"
         if (rewind && !recapLoaded) return
-        posterDialog.showList(rewind ? qsTr("Rewind") : qsTr("Listening Record"), title,
-                              rewind ? recapPeriod : qsTr("All time"), rows, round)
+        const rows = rewind
+            ? ({ songs: recapSongs, artists: recapArtists, albums: recapAlbums })[kind]
+                .map(row => ({ name: row.name, track: row.track, plays: row.plays, ms: row.listenedMs }))
+            : ({ songs: playedTracks, artists: allArtistRanks, albums: allAlbumRanks })[kind]
+                .map(row => ({ name: row.name, track: row.track, plays: row.count, ms: row.ms }))
+        const label = cardLabel(rewind)
+        const totals = rewind ? recap : listenTotals
+        posterDialog.showCards([RecordCards.list(label, kind, RecordPeriods.rankedBy(rows, false), totals, false)], {
+            minuteCards: [RecordCards.list(label, kind, RecordPeriods.rankedBy(rows, true), totals, true)],
+            byMinutes: rankByMinutes,
+            title: rewind ? shownPeriod : qsTr("Listening Record")
+        })
+    }
+
+    // An artist's milestone plays their most played song; any other, the most played of all.
+    function shareMilestone(label, milestone) {
+        const name = (milestone.artist || "").toLowerCase()
+        const artist = name ? allArtistRanks.find(row => row.name.toLowerCase() === name) : null
+        const song = artist ? artist.track : mostPlayed.length > 0 ? mostPlayed[0].track : null
+        posterDialog.showCards([RecordCards.milestone(label, milestone, song)], { title: qsTr("Milestone") })
+    }
+
+    // A year's Rewind asked for from elsewhere, as when one is over, plays once that year is worked out.
+    function playAskedRewind() {
+        const year = appWindow.rewindToOpen
+        if (!year || !recordReady) return
+        currentTab = "recap"
+        if (recapYear !== year || recapMonth >= 0 || recapDays) {
+            showYear(year)
+            return
+        }
+        if (!recapLoaded) return
+        appWindow.rewindToOpen = 0
+        shareRecord(true, true)
     }
 
     function formatCount(count) {
@@ -573,7 +571,7 @@ Item {
         spacing: 10
 
         Label {
-            text: qsTr("Mostly around %1").arg(root.hourName(hourChart.peakHour))
+            text: qsTr("Mostly around %1").arg(RecordCards.hourText(hourChart.peakHour))
             color: root.appWindow.textPrimary
             font.family: root.appWindow.bodyFont
             font.pixelSize: 14
@@ -618,7 +616,7 @@ Item {
                     required property int modelData
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
-                    text: root.hourName(modelData)
+                    text: RecordCards.hourText(modelData)
                     color: root.appWindow.silverDim
                     font.family: root.appWindow.bodyFont
                     font.pixelSize: 11
@@ -633,7 +631,7 @@ Item {
         property var milestones: []
         property var totals: null
         property string period: ""
-        property string posterHeader: ""
+        property string cardLabel: ""
         readonly property var latest: milestones.slice().sort((a, b) => b.at - a.at).slice(0, 6)
 
         Layout.fillWidth: true
@@ -648,7 +646,7 @@ Item {
                 period: milestonesSection.period,
                 milestones: milestonesSection.milestones,
                 totals: milestonesSection.totals,
-                posterHeader: milestonesSection.posterHeader
+                cardLabel: milestonesSection.cardLabel
             }
         }
 
@@ -665,7 +663,7 @@ Item {
                     width: 140
                     height: 170
                     accessibleName: milestoneCaption.text
-                    onClicked: posterDialog.showMilestone(milestonesSection.posterHeader, modelData)
+                    onClicked: root.shareMilestone(milestonesSection.cardLabel, modelData)
 
                     ColumnLayout {
                         anchors.fill: parent
@@ -775,6 +773,27 @@ Item {
             Row {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
+
+                PressDepthIconButton {
+                    visible: root.currentTab === "recap" && root.shownIsYear && root.recapHasPlays
+                    boxSize: 34
+                    iconSize: 16
+                    iconName: "rewind"
+                    tint: root.appWindow.recordRedHover
+                    tooltipText: qsTr("Play your %1 Rewind").arg(root.recap.year)
+                    onClicked: root.shareRecord(true, true)
+                }
+
+                PressDepthIconButton {
+                    visible: root.currentTab !== "recap" || root.recapHasPlays
+                    boxSize: 34
+                    iconSize: 16
+                    iconName: "share-2"
+                    tint: root.appWindow.textPrimary
+                    tooltipText: qsTr("Share as an image")
+                    enabled: root.currentTab === "recap" ? root.recapLoaded : root.totalPlays > 0
+                    onClicked: root.shareRecord(root.currentTab === "recap", false)
+                }
 
                 PressDepthIconButton {
                     boxSize: 34
@@ -1114,8 +1133,8 @@ Item {
                             title: qsTr("This Week")
                             subtitle: root.weekOfText
                             shareable: true
-                            onShareClicked: posterDialog.showList(qsTr("Listening Record"), qsTr("This Week"),
-                                                                  root.weekOfText, root.songRows(weekSection.weekSongs), false)
+                            onShareClicked: posterDialog.showCards([RecordCards.week(root.weekOfText, weekSection.weekSongs)],
+                                                                   { title: qsTr("This Week") })
                         }
 
                         Repeater {
@@ -1166,7 +1185,7 @@ Item {
 
                             ShareButton {
                                 Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList(qsTr("Top Artists"), root.artistRows(root.artistRanks), true)
+                                onClicked: root.shareList("artists")
                             }
 
                             SeeAllLink {
@@ -1232,7 +1251,7 @@ Item {
 
                             ShareButton {
                                 Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList(qsTr("Top Albums"), root.albumRows(root.albumRanks), false)
+                                onClicked: root.shareList("albums")
                             }
 
                             SeeAllLink {
@@ -1411,7 +1430,7 @@ Item {
 
                             ShareButton {
                                 Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList(qsTr("Top Songs"), root.songRows(root.mostPlayed), false)
+                                onClicked: root.shareList("songs")
                             }
 
                             SeeAllLink {
@@ -1440,7 +1459,7 @@ Item {
                         milestones: root.toArray(root.listenTotals.milestones)
                         totals: ({ minutes: Math.floor((root.listenTotals.listenedMs || 0) / 60000), plays: root.totalPlays })
                         period: qsTr("All time")
-                        posterHeader: qsTr("Milestone")
+                        cardLabel: root.cardLabel(false)
                     }
 
                     ColumnLayout {
@@ -1708,7 +1727,8 @@ Item {
                                 visible: root.recapHasPlays && root.recapIsYear
                                 Layout.alignment: Qt.AlignVCenter
                                 tooltipText: qsTr("Share top songs by month")
-                                onClicked: root.shareMonths()
+                                onClicked: posterDialog.showCards([RecordCards.months(root.cardLabel(true), root.recap)],
+                                                                  { title: root.shownPeriod })
                             }
 
                             PressDepthIconButton {
@@ -1954,59 +1974,6 @@ Item {
                             label: qsTr("Longest Streak")
                             value: qsTr("%n day(s)", "", root.recap.longestStreak || 0)
                             subtitle: qsTr("%n day(s) with music", "", root.recap.daysListened || 0)
-                        }
-                    }
-
-                    // Offered once a year is over, or in its December.
-                    CardBase {
-                        id: yearCardPrompt
-                        visible: root.recapHasPlays && root.shownIsYear
-                            && (root.recap.year < new Date().getFullYear() || new Date().getMonth() === 11)
-                        Layout.fillWidth: true
-                        implicitHeight: yearCardRow.implicitHeight + 32
-                        accessibleName: qsTr("Your %1 on one card").arg(root.recap.year)
-                        onClicked: posterDialog.showYear(root.yearCard())
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: 12
-                            color: root.appWindow.surfaceCard
-                            border.width: 1
-                            border.color: yearCardPrompt.highlighted ? root.appWindow.borderVariant : root.appWindow.borderSubtle
-                        }
-
-                        RowLayout {
-                            id: yearCardRow
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            spacing: 12
-
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                spacing: 2
-
-                                Label {
-                                    text: qsTr("Your %1 on one card").arg(root.recap.year)
-                                    color: root.appWindow.textPrimary
-                                    font.family: root.appWindow.displayFont
-                                    font.pixelSize: 15
-                                    font.weight: Font.DemiBold
-                                }
-
-                                Label {
-                                    text: qsTr("Minutes, top artists, songs and albums")
-                                    color: root.appWindow.textSecondary
-                                    font.family: root.appWindow.bodyFont
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            LucideIcon {
-                                Layout.preferredWidth: 18
-                                Layout.preferredHeight: 18
-                                icon: "share-2"
-                                color: root.appWindow.recordRed
-                            }
                         }
                     }
 
@@ -2276,7 +2243,7 @@ Item {
                             title: qsTr("Top Artists")
                             subtitle: qsTr("Who you played most in %1").arg(root.shownPeriod)
                             shareable: true
-                            onShareClicked: root.shareList(qsTr("Top Artists"), root.artistRows(root.recapArtists), true)
+                            onShareClicked: root.shareList("artists")
                         }
 
                         AppListView {
@@ -2308,7 +2275,7 @@ Item {
                             title: qsTr("Top Songs")
                             subtitle: qsTr("Your most played songs of %1").arg(root.shownPeriod)
                             shareable: true
-                            onShareClicked: root.shareList(qsTr("Top Songs"), root.songRows(root.recapSongs), false)
+                            onShareClicked: root.shareList("songs")
                         }
 
                         Repeater {
@@ -2331,7 +2298,7 @@ Item {
                             ? ({ minutes: Math.floor((root.recap.listenedMs || 0) / 60000), plays: root.recap.plays || 0 })
                             : null
                         period: root.shownPeriod
-                        posterHeader: root.shownIsYear ? qsTr("Rewind %1").arg(root.recap.year) : qsTr("Milestone")
+                        cardLabel: root.cardLabel(true)
                     }
 
                     ColumnLayout {
@@ -2360,7 +2327,7 @@ Item {
         milestones: root.milestonesView ? root.milestonesView.milestones : []
         totals: root.milestonesView ? root.milestonesView.totals : null
         onBackRequested: root.milestonesView = null
-        onShareRequested: milestone => posterDialog.showMilestone(root.milestonesView.posterHeader, milestone)
+        onShareRequested: milestone => root.shareMilestone(root.milestonesView.cardLabel, milestone)
     }
 
     // Every listen, newest first under its day, read a page at a time as the list nears its end.

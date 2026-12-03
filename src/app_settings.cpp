@@ -244,6 +244,11 @@ void SettingsController::copyToClipboard(const QString &text) {
     }
 }
 
+void SettingsController::copyImageToClipboard(const QImage &image) {
+    if (auto *cb = QGuiApplication::clipboard())
+        cb->setImage(image);
+}
+
 void SettingsController::showInFolder(const QString &filePath) {
     if (filePath.isEmpty())
         return;

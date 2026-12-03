@@ -337,17 +337,41 @@ QVariantList milestonesReached(const QList<QJsonObject> &entries) {
     return reached;
 }
 
+// The song listened to longest from one day to another, both included, among single listens.
+QVariantMap topTrackBetween(const QList<QJsonObject> &entries, QDate first, QDate last) {
+    QHash<QString, qint64> listened;
+    QString top;
+    QJsonObject topEntry;
+    for (const QJsonObject &entry : entries) {
+        const QDate day = localTime(logAt(entry)).date();
+        if (isMonthTotal(entry) || entry.value("title").toString().isEmpty() || day < first || day > last)
+            continue;
+        const QString key = LibraryController::matchKey(
+            {{"title", entry.value("title").toString()}, {"artist", entry.value("artist").toString()}});
+        const qint64 ms = listened[key] += logMs(entry);
+        if (top.isEmpty() || ms > listened.value(top)) {
+            top = key;
+            topEntry = entry;
+        }
+    }
+    return top.isEmpty() ? QVariantMap() : logTrack(topEntry);
+}
+
 // The rankings and totals of a period's listens, with what its single listens show besides: the hours they fall in,
-// the runs of days with music, and each artist's milestones.
+// the runs of days with music, the day with the most, and each artist's milestones.
 QVariantMap periodRecord(const QList<QJsonObject> &entries) {
     RecapTallies tallies;
     int plays = 0;
     qint64 listenedMs = 0;
     qint64 firstListen = 0;
     QList<qint64> hourly(24, 0);
+    std::map<QDate, qint64> dailyMs;
     int daysListened = 0;
     int run = 0;
     int longestRun = 0;
+    QDate runStart;
+    QDate longestFrom;
+    QDate longestTo;
     QDate lastDay;
     QHash<QString, int> artistPlays;
     QVariantList artistMilestones;
@@ -364,9 +388,16 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
         if (firstListen == 0)
             firstListen = logAt(entry);
         hourly[at.time().hour()] += logMs(entry);
+        dailyMs[at.date()] += logMs(entry);
         if (at.date() != lastDay) {
             run = lastDay.isValid() && lastDay.addDays(1) == at.date() ? run + 1 : 1;
-            longestRun = qMax(longestRun, run);
+            if (run == 1)
+                runStart = at.date();
+            if (run > longestRun) {
+                longestRun = run;
+                longestFrom = runStart;
+                longestTo = at.date();
+            }
             ++daysListened;
             lastDay = at.date();
         }
@@ -387,10 +418,24 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
         hourlyMs.append(ms);
     // A run of days goes on until a whole day passes without music.
     const bool running = lastDay.isValid() && lastDay >= QDate::currentDate().addDays(-1);
+    // The first of the days with the most listening, with the song played longest on it, and on the longest run.
+    const auto busiest = std::max_element(dailyMs.cbegin(), dailyMs.cend(),
+                                          [](const auto &a, const auto &b) { return a.second < b.second; });
+    const QVariantMap busiestDay =
+        busiest == dailyMs.cend() ? QVariantMap()
+                                  : QVariantMap{{"at", busiest->first.startOfDay().toMSecsSinceEpoch()},
+                                                {"ms", busiest->second},
+                                                {"track", topTrackBetween(entries, busiest->first, busiest->first)}};
+    const QVariantMap longestRunDays = longestRun == 0
+                                           ? QVariantMap()
+                                           : QVariantMap{{"from", longestFrom.startOfDay().toMSecsSinceEpoch()},
+                                                         {"to", longestTo.startOfDay().toMSecsSinceEpoch()},
+                                                         {"track", topTrackBetween(entries, longestFrom, longestTo)}};
     return {{"plays", plays},
             {"listenedMs", listenedMs},
             {"songCount", tallies.songs.playedCount()},
             {"artistCount", tallies.artists.playedCount()},
+            {"albumCount", tallies.albums.playedCount()},
             {"firstListen", firstListen},
             {"topSongs", tallies.songs.ranked(10)},
             {"topArtists", tallies.artists.ranked(10)},
@@ -399,6 +444,8 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
             {"hourlyMs", hourlyMs},
             {"daysListened", daysListened},
             {"longestStreak", longestRun},
+            {"longestRun", longestRunDays},
+            {"busiestDay", busiestDay},
             {"currentStreak", running ? run : 0},
             {"artistMilestones", artistMilestones}};
 }
@@ -732,6 +779,23 @@ bool checkInsights() {
                  "finds the artists first played in a year");
     check.expect(year.value("lastYear").toMap().value("plays").toInt() == 97, "compares a year with the one before");
     check.expect(year.value("daysListened").toInt() == 5, "counts a year's days with music");
+
+    const auto listen = [](const QString &date, const QString &title, int minutes) {
+        return logLine({{"at", msAt(date)}, {"title", title}, {"artist", title}, {"ms", minutes * 60'000}});
+    };
+    const QVariantMap days =
+        totalsFromLog(listen("2026-04-01T09:00:00", "Early", 6) + listen("2026-04-02T09:00:00", "Long", 10) +
+                      listen("2026-04-02T10:00:00", "Early", 1) + listen("2026-04-03T09:00:00", "Early", 6) +
+                      listen("2026-04-09T09:00:00", "Late", 20));
+    const QVariantMap busiestDay = days.value("busiestDay").toMap();
+    check.expect(busiestDay.value("at").toLongLong() == msAt("2026-04-09T00:00:00") &&
+                     busiestDay.value("track").toMap().value("title") == "Late",
+                 "finds the biggest day and the song played longest on it");
+    const QVariantMap longestRun = days.value("longestRun").toMap();
+    check.expect(longestRun.value("from").toLongLong() == msAt("2026-04-01T00:00:00") &&
+                     longestRun.value("to").toLongLong() == msAt("2026-04-03T00:00:00") &&
+                     longestRun.value("track").toMap().value("title") == "Early",
+                 "finds the longest run's days and the song played longest over them");
 
     QByteArray artistLog;
     for (int i = 0; i < 100; ++i) {

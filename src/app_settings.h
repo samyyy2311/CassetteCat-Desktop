@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QImage>
 #include <QObject>
 #include <QRecursiveMutex>
 #include <QSettings>
@@ -34,6 +35,7 @@ class SettingsController final : public QObject {
     Q_INVOKABLE bool exportTextFile(const QUrl &url, const QString &text);
     Q_INVOKABLE QString readTextFile(const QUrl &url) const;
     Q_INVOKABLE void copyToClipboard(const QString &text);
+    Q_INVOKABLE void copyImageToClipboard(const QImage &image);
     Q_INVOKABLE void showInFolder(const QString &filePath);
     Q_INVOKABLE QString getLogFilePath() const;
     Q_INVOKABLE QString readRecentLogs(int maxLines = 150) const;

@@ -231,7 +231,8 @@ Fonts loadBundledFonts() {
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_sans_semibold.ttf", nullptr},
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_sans_bold.ttf", nullptr},
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_regular.ttf", &fonts.mono},
-                       {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_semibold.ttf", nullptr}};
+                       {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_semibold.ttf", nullptr},
+                       {":/qt/qml/CassetteCat/fonts/silkscreen_regular.ttf", nullptr}};
 
     for (const auto &entry : fontEntries) {
         int id = QFontDatabase::addApplicationFont(entry.path);

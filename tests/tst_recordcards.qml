@@ -79,12 +79,4 @@ TestCase {
         verify(RecordCards.artTone(pixels([[30, 30, 30, 255], [120, 118, 121, 255]])).mono)
         verify(RecordCards.artTone([]).mono)
     }
-
-    function test_only_files_here_are_played() {
-        compare(RecordCards.songUrl("C:\\Music\\a.flac"), "file:///C:/Music/a.flac")
-        compare(RecordCards.songUrl("/home/me/a.flac"), "file:///home/me/a.flac")
-        compare(RecordCards.songUrl("subsonic:12"), "")
-        compare(RecordCards.songUrl("https://example.org/a.mp3"), "")
-        compare(RecordCards.songUrl(""), "")
-    }
 }

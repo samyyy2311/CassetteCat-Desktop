@@ -8,6 +8,7 @@
 #include <QVariantMap>
 
 class AudioPipeline;
+class QAudioOutput;
 class QMediaDevices;
 class QQuickWindow;
 class QTimer;
@@ -164,4 +165,38 @@ class PlayerController final : public QObject {
     bool m_crossfadeReady = false;
     float m_fadingGain = 1.0f;
     float m_fadeIn = 1.0f;
+};
+
+// Plays a song from a third of the way in for the Listening Record's cards, apart from the queue and the listening
+// log. Songs are given by path, as a server song's address carries the server's credentials and stays here.
+class PreviewPlayer final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString path READ path NOTIFY pathChanged)
+    Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
+
+  public:
+    explicit PreviewPlayer(StreamingController *streaming, QObject *parent = nullptr);
+
+    QString path() const {
+        return m_path;
+    }
+    float volume() const;
+    void setVolume(float volume);
+
+    // An empty path stops it; ready() follows once a song can play.
+    Q_INVOKABLE void load(const QString &path);
+    Q_INVOKABLE void play();
+    Q_INVOKABLE void pause();
+
+  signals:
+    void pathChanged();
+    void volumeChanged();
+    void ready();
+
+  private:
+    friend class PlayerController;
+    StreamingController *m_streaming;
+    QMediaPlayer *m_player;
+    QAudioOutput *m_output;
+    QString m_path;
 };

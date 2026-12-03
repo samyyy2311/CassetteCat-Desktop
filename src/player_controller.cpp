@@ -11,6 +11,7 @@
 #include <QAudioBufferOutput>
 #include <QAudioDevice>
 #include <QAudioFormat>
+#include <QAudioOutput>
 #include <QMediaDevices>
 #include <QBuffer>
 #include <QDataStream>
@@ -410,6 +411,15 @@ bool PlayerController::checkPlayback() {
     check.expect(waitFor([&] { return player.position() > position + 100; }), "keeps playing after a seek back");
     check.expect(player.audioLevel() == 0.0, "clears the level when the meter turns off");
     check.expect(player.error().isEmpty(), "plays without errors");
+
+    PreviewPlayer preview(nullptr);
+    bool ready = false;
+    connect(&preview, &PreviewPlayer::ready, [&] { ready = true; });
+    preview.load(waveFile.fileName());
+    check.expect(waitFor([&] { return ready; }), "loads a preview");
+    check.expect(preview.m_player->position() > 2000, "starts a preview a third of the way in");
+    preview.load({});
+    check.expect(preview.path().isEmpty() && preview.m_player->source().isEmpty(), "stops a preview");
     return check.passed();
 }
 
@@ -720,6 +730,52 @@ QUrl PlayerController::resolveMediaSource(const QVariantMap &track) const {
         return url;
     }
     return QUrl::fromLocalFile(filePath);
+}
+
+PreviewPlayer::PreviewPlayer(StreamingController *streaming, QObject *parent)
+    : QObject(parent), m_streaming(streaming), m_player(new QMediaPlayer(this)), m_output(new QAudioOutput(this)) {
+    m_output->setVolume(0);
+    m_player->setAudioOutput(m_output);
+    connect(m_output, &QAudioOutput::volumeChanged, this, &PreviewPlayer::volumeChanged);
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status != QMediaPlayer::LoadedMedia)
+            return;
+        if (m_player->isSeekable())
+            m_player->setPosition(m_player->duration() / 3);
+        emit ready();
+    });
+}
+
+float PreviewPlayer::volume() const {
+    return m_output->volume();
+}
+
+void PreviewPlayer::setVolume(float volume) {
+    m_output->setVolume(volume);
+}
+
+void PreviewPlayer::load(const QString &path) {
+    m_player->stop();
+    QUrl source;
+    if (StreamingController::isRemotePath(path)) {
+        const qsizetype colon = path.indexOf(':');
+        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1));
+    } else if (!path.isEmpty()) {
+        source = QUrl::fromLocalFile(path);
+    }
+    m_player->setSource(source);
+    if (m_path != path) {
+        m_path = path;
+        emit pathChanged();
+    }
+}
+
+void PreviewPlayer::play() {
+    m_player->play();
+}
+
+void PreviewPlayer::pause() {
+    m_player->pause();
 }
 
 void PlayerController::setAudioLevel(qreal level) {

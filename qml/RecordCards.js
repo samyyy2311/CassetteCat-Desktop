@@ -397,13 +397,3 @@ function milestone(cardLabel, reached, song) {
         song: song
     }
 }
-
-// A song's local file as a URL to play, or "" for one with no file here, such as a listen from the phone or a song
-// on a server.
-function songUrl(path) {
-    // A scheme before a colon, as in "subsonic:", rather than a drive letter.
-    const remote = path.includes("://") || (path.indexOf(":") > 1 && !path.startsWith("/"))
-    if (!path || remote) return ""
-    const file = path.split("\\").join("/")
-    return file.startsWith("/") ? "file://" + file : "file:///" + file
-}

@@ -6,7 +6,6 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import QtQuick.Shapes
 import QtQuick.Window
-import QtMultimedia
 import "RecordCards.js" as RecordCards
 
 // Cards of the record to share, over the whole window, each playing its song. As a show it opens on a title page,
@@ -209,13 +208,13 @@ Popup {
     onRevealedChanged: runProgress()
     onHeldChanged: {
         runProgress()
-        if (held) music.pause()
-        else if (music.source.toString() !== "") music.play()
+        if (held) previewPlayer.pause()
+        else if (previewPlayer.path !== "") previewPlayer.play()
     }
-    onPlayingSongChanged: music.cue()
+    onPlayingSongChanged: cueSong()
     onMutedChanged: {
         appSettings.setValue("share/muted", muted)
-        music.cue()
+        cueSong()
     }
 
     // What was playing pauses while the cards play their songs, and carries on from there afterwards.
@@ -230,8 +229,7 @@ Popup {
         exporting = false
         fadeOut.stop()
         fadeIn.stop()
-        music.stop()
-        music.source = ""
+        previewPlayer.load("")
         if (resumeAfter) player.play()
     }
 
@@ -265,42 +263,31 @@ Popup {
     }
 
     // Each card's song from about a third of the way in, faded in and out between cards.
-    MediaPlayer {
-        id: music
-        property string next: ""
+    property string cuedSong: ""
 
-        function cue() {
-            const song = root.muted ? null : root.playingSong
-            next = song ? RecordCards.songUrl(song.filePath || "") : ""
-            if (next === source.toString() && playbackState !== MediaPlayer.StoppedState) return
-            fadeOut.restart()
-        }
+    function cueSong() {
+        const song = muted ? null : playingSong
+        cuedSong = song ? song.filePath || "" : ""
+        if (cuedSong !== previewPlayer.path) fadeOut.restart()
+    }
 
-        audioOutput: AudioOutput {
-            id: musicOut
-            volume: 0
-        }
-        onMediaStatusChanged: if (mediaStatus === MediaPlayer.LoadedMedia && source.toString() !== "") {
-            position = duration / 3
-            if (!root.held) play()
+    Connections {
+        target: previewPlayer
+        function onReady() {
+            if (!root.held) previewPlayer.play()
             fadeIn.restart()
         }
     }
 
     SequentialAnimation {
         id: fadeOut
-        NumberAnimation { target: musicOut; property: "volume"; to: 0; duration: 250 }
-        ScriptAction {
-            script: {
-                music.stop()
-                music.source = music.next
-            }
-        }
+        NumberAnimation { target: previewPlayer; property: "volume"; to: 0; duration: 250 }
+        ScriptAction { script: previewPlayer.load(root.cuedSong) }
     }
 
     NumberAnimation {
         id: fadeIn
-        target: musicOut
+        target: previewPlayer
         property: "volume"
         from: 0
         to: player.volume

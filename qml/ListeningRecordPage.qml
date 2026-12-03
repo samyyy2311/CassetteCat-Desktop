@@ -778,7 +778,7 @@ Item {
                     visible: root.currentTab === "recap" && root.shownIsYear && root.recapHasPlays
                     boxSize: 34
                     iconSize: 16
-                    iconName: "rewind"
+                    iconName: "play"
                     tint: root.appWindow.recordRedHover
                     tooltipText: qsTr("Play your %1 Rewind").arg(root.recap.year)
                     onClicked: root.shareRecord(true, true)

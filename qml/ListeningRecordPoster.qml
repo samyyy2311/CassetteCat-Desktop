@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -47,6 +48,8 @@ Popup {
     property bool muted: appSettings.value("share/muted", false) === true || appSettings.value("share/muted", false) === "true"
 
     readonly property var tones: [262, 192, 338, 252, 146, 220, 352, 110, 322]
+    // Colours read off cards' art, by leadKey, as RecordCards.artTone gives them; null for art that didn't load.
+    property var artTones: ({})
     readonly property int cardMs: 7000
     readonly property var shownCards: byMinutes && minuteCards.length > 0 ? minuteCards : cards
     readonly property var playingCard: stage === "story" ? shownCards[current] : stage === "end" ? shownCards[picked] : shownCards[0]
@@ -81,18 +84,38 @@ Popup {
         progress = 0
         leaving = -1
         paused = false
+        artTones = {}
         revealed = false
         patienceOver = false
         open()
         patience.restart()
     }
 
-    function hueOf(card) {
-        return tones[((card && card.tone) || 0) % tones.length] / 360
+    // A card's colours, as the phone's: those of its tone in a set, or else of its art once read, the app's red until
+    // then or with none. Art with hardly any colour gives greys.
+    function coloursOf(card) {
+        const red = root.appWindow.recordRed
+        const tone = card && card.tone >= 0 ? { hue: tones[card.tone % tones.length] / 360, saturation: 0.6, mono: false }
+                   : artTones[leadKey(leadOf(card))]
+                     || { hue: Math.max(0, red.hslHue), saturation: Math.min(0.8, Math.max(0.45, red.hslSaturation)), mono: false }
+        const shade = (saturation, lightness) => Qt.hsla(tone.hue, saturation, lightness, 1)
+        const mono = tone.mono
+        return {
+            panel: shade(tone.saturation, mono ? 0.16 : 0.28),
+            accent: shade(mono ? 0.04 : 0.9, 0.84),
+            text: shade(0.2, 0.97),
+            muted: shade(tone.saturation * 0.4, 0.8),
+            line: shade(tone.saturation, mono ? 0.24 : 0.36),
+            dim: shade(tone.saturation * 0.8, mono ? 0.34 : 0.46)
+        }
     }
 
     function panelOf(card) {
-        return Qt.hsla(hueOf(card), 0.6, 0.28, 1)
+        return coloursOf(card).panel
+    }
+
+    function leadKey(lead) {
+        return !lead ? "" : lead.artist ? "artist:" + lead.artist.toLowerCase() : RecordCards.songKey(lead.track || {})
     }
 
     // The art a card's ground is washed with: its own, its song on repeat, or the song it plays.
@@ -311,6 +334,10 @@ Popup {
         readonly property var photo: photoLoader.item
         readonly property bool photoReady: !!photo && photo.ready
         readonly property bool loading: cover.loadingArtwork || (!!photo && (photo.loading || photo.waiting))
+        // Once its art has come, or failed to: the address of the picture it shows, or "" for none.
+        readonly property bool artSettled: !loading && (!photoLoader.active || !!photo)
+                                           && (photoReady || cover.showingFallback || cover.activeImage.status === Image.Ready)
+        readonly property string artUrl: photoReady ? photo.imageUrl : cover.showingFallback ? "" : String(cover.activeImage.source)
         property bool counted: false
 
         function recount() {
@@ -370,6 +397,7 @@ Popup {
         property var counter: null
         // Shared grooves to show instead of painting its own.
         property Item grooves: null
+        readonly property alias picture: wash
 
         Rectangle {
             anchors.fill: parent
@@ -393,6 +421,7 @@ Popup {
             }
 
             CardPicture {
+                id: wash
                 anchors.fill: parent
                 art: ground.art
                 counter: ground.counter
@@ -442,6 +471,41 @@ Popup {
                 return state / 4294967296
             }
             for (let i = 0; i < 8000; ++i) ctx.fillRect(next() * width, next() * height, 2, 2)
+        }
+    }
+
+    // Reads a card's colour off its art, drawn small: RecordCards.artTone of its pixels.
+    Canvas {
+        id: toneReader
+        width: 24
+        height: 24
+        visible: false
+        // The picture's address by key, while it loads.
+        property var reading: ({})
+
+        function read(key, url) {
+            if (key in reading) return
+            if (!url) {
+                root.artTones = Object.assign({}, root.artTones, { [key]: null })
+                return
+            }
+            reading[key] = url
+            loadImage(url)
+            if (isImageLoaded(url)) imageLoaded()
+        }
+
+        onImageLoaded: {
+            const context = getContext("2d")
+            for (const key in reading) {
+                const url = reading[key]
+                if (!isImageLoaded(url)) continue
+                context.clearRect(0, 0, width, height)
+                context.drawImage(url, 0, 0, width, height)
+                const tone = RecordCards.artTone(context.getImageData(0, 0, width, height).data)
+                unloadImage(url)
+                delete reading[key]
+                root.artTones = Object.assign({}, root.artTones, { [key]: tone })
+            }
         }
     }
 
@@ -1366,15 +1430,34 @@ Popup {
 
         readonly property var body: card.body || ({})
         readonly property var art: card.art || []
-        readonly property real hue: root.hueOf(card)
-        readonly property color panel: root.panelOf(card)
-        readonly property color accent: Qt.hsla(hue, 0.9, 0.84, 1)
-        readonly property color text: Qt.hsla(hue, 0.2, 0.97, 1)
-        readonly property color muted: Qt.hsla(hue, 0.24, 0.8, 1)
-        readonly property color line: Qt.hsla(hue, 0.6, 0.36, 1)
-        readonly property color dim: Qt.hsla(hue, 0.48, 0.46, 1)
+        readonly property var colours: root.coloursOf(card)
+        readonly property color panel: colours.panel
+        readonly property color accent: colours.accent
+        readonly property color text: colours.text
+        readonly property color muted: colours.muted
+        readonly property color line: colours.line
+        readonly property color dim: colours.dim
         readonly property color rule: Qt.alpha(text, 0.13)
         readonly property var lead: root.leadOf(card)
+        // Without a tone its colour is its art's, which holds the show back until it's read.
+        readonly property string artKey: card.tone >= 0 ? "" : root.leadKey(lead)
+        readonly property bool waitingForColour: artKey !== "" && !(artKey in root.artTones)
+        property bool countedColour: false
+
+        function readColour() {
+            if (waitingForColour && ground.picture.artSettled) toneReader.read(artKey, ground.picture.artUrl)
+            if (waitingForColour === countedColour) return
+            countedColour = waitingForColour
+            root.countLoading(face, countedColour ? 1 : -1)
+        }
+
+        onWaitingForColourChanged: readColour()
+        Component.onCompleted: readColour()
+        Component.onDestruction: if (countedColour) root.countLoading(face, -1)
+        Connections {
+            target: ground.picture
+            function onArtSettledChanged() { face.readColour() }
+        }
 
         readonly property FontMetrics boldMetrics: FontMetrics { font.family: "Space Grotesk"; font.weight: Font.Bold; font.pixelSize: 100 }
         readonly property FontMetrics lightMetrics: FontMetrics { font.family: "Space Grotesk"; font.weight: Font.Light; font.pixelSize: 100 }
@@ -1423,6 +1506,7 @@ Popup {
         height: 1920
 
         Ground {
+            id: ground
             anchors.fill: parent
             panel: face.panel
             art: face.lead
@@ -1768,6 +1852,14 @@ Popup {
         }
 
 
+        // The title page's and the last page's grounds share theirs, drawn once at the window's size.
+        Grooves {
+            id: pageGrooves
+            anchors.fill: parent
+            visible: false
+            layer.enabled: true
+        }
+
         // The title page: the year's covers drifting past, the title, and a button to play.
         Item {
             id: intro
@@ -1779,6 +1871,7 @@ Popup {
                 panel: root.panelOf(root.cards[0])
                 art: root.introCovers.length > 0 ? { track: root.introCovers[0] } : null
                 counter: introCounter
+                grooves: pageGrooves
             }
 
             MouseArea {
@@ -1847,16 +1940,59 @@ Popup {
             }
         }
 
-        // The last page's ground: the picked card's own, darkened.
+        // The last page's ground: the picked card's own, darkened, a newly picked one fading in over the last.
         Item {
+            id: endGround
             anchors.fill: parent
             visible: root.stage === "end"
+            property int under: 0
+            property int fadingIn: 0
+
+            Connections {
+                target: root
+                function onPickedChanged() {
+                    if (root.stage === "end" && root.opened) {
+                        // Picked again mid-fade, the one fading in settles at once and the new one fades over it.
+                        if (pickedFade.running) endGround.under = endGround.fadingIn
+                        endGround.fadingIn = root.picked
+                        pickedFade.restart()
+                    } else {
+                        pickedFade.stop()
+                        endGround.under = root.picked
+                    }
+                }
+            }
 
             Ground {
                 anchors.fill: parent
+                panel: root.panelOf(root.shownCards[endGround.under])
+                art: root.leadOf(root.shownCards[endGround.under])
+                counter: introCounter
+                grooves: pageGrooves
+            }
+
+            Ground {
+                id: pickedGround
+                anchors.fill: parent
+                opacity: 0
+                visible: opacity > 0
                 panel: root.panelOf(root.shownCards[root.picked])
                 art: root.leadOf(root.shownCards[root.picked])
                 counter: introCounter
+                grooves: pageGrooves
+            }
+
+            NumberAnimation {
+                id: pickedFade
+                target: pickedGround
+                property: "opacity"
+                from: 0
+                to: 1
+                duration: 450
+                onFinished: {
+                    endGround.under = root.picked
+                    pickedGround.opacity = 0
+                }
             }
 
             Rectangle {
@@ -2133,7 +2269,7 @@ Popup {
                         width: picked ? 24 : 8
                         height: 8
                         radius: 4
-                        color: Qt.hsla(root.hueOf(modelData), 0.6, 0.28, picked ? 1 : 0.7)
+                        color: Qt.alpha(root.panelOf(modelData), picked ? 1 : 0.7)
                         border.width: 1
                         border.color: Qt.alpha("white", picked ? 0.9 : 0.3)
 
@@ -2177,7 +2313,12 @@ Popup {
                     text: qsTr("Save image")
                     iconName: "image"
                     primary: true
-                    onClicked: saveDialog.open()
+                    onClicked: {
+                        const card = root.shownCards[root.picked]
+                        const name = root.shownCards.length > 1 ? card.label + " " + (root.picked + 1) : card.label
+                        saveDialog.selectedFile = saveDialog.currentFolder + "/" + name.replace(/[\\/:*?"<>|]/g, "-") + ".png"
+                        saveDialog.open()
+                    }
                 }
             }
 
@@ -2247,6 +2388,7 @@ Popup {
         id: saveDialog
         title: qsTr("Save image")
         fileMode: FileDialog.SaveFile
+        currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG image (*.png)")]
         onAccepted: root.saveCard(library.localPath(selectedFile))

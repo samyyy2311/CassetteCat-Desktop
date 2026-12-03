@@ -187,11 +187,15 @@ Item {
     onRecapDaysChanged: Qt.callLater(refreshRecord)
     property string searchQuery: ""
 
-    readonly property var playedTracks: {
+    // Songs heard without a counted play rank by minutes only.
+    readonly property var heardTracks: {
         const playCounts = listenTotals.playsByPath || {}
         const listened = listenTotals.msByPath || {}
-        const rows = (tracks || []).filter(track => track && track.filePath && (playCounts[track.filePath] || 0) > 0)
+        return (tracks || []).filter(track => track && track.filePath && (playCounts[track.filePath] || listened[track.filePath]))
             .map(track => ({ track: track, count: playCounts[track.filePath] || 0, ms: listened[track.filePath] || 0 }))
+    }
+    readonly property var playedTracks: {
+        const rows = heardTracks.filter(row => row.count > 0)
         rows.sort((left, right) => right.count - left.count)
         rows.forEach((row, i) => { row.rank = i + 1 })
         return rows
@@ -201,7 +205,7 @@ Item {
     function rankedBy(rows) {
         return RecordPeriods.rankedBy(rows, rankByMinutes)
     }
-    readonly property var rankedTracks: rankByMinutes ? rankedBy(playedTracks).map((row, i) => Object.assign({}, row, { rank: i + 1 }))
+    readonly property var rankedTracks: rankByMinutes ? rankedBy(heardTracks).map((row, i) => Object.assign({}, row, { rank: i + 1 }))
                                                       : playedTracks
 
     readonly property var recentListens: toArray(listenTotals.recent)

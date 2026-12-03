@@ -595,10 +595,10 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     }
     QVariantMap playsByPath;
     QVariantMap msByPath;
-    for (auto it = plays.cbegin(); it != plays.cend(); ++it) {
+    for (auto it = plays.cbegin(); it != plays.cend(); ++it)
         playsByPath.insert(it.key(), it.value());
-        msByPath.insert(it.key(), listened.value(it.key()));
-    }
+    for (auto it = listened.cbegin(); it != listened.cend(); ++it)
+        msByPath.insert(it.key(), it.value());
     QVariantList yearList;
     QVariantMap monthsByYear;
     for (auto year = listenedMonths.crbegin(); year != listenedMonths.crend(); ++year) {

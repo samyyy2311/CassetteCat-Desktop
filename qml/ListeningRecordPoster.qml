@@ -17,6 +17,7 @@ Popup {
     id: root
     required property var appWindow
     property var cards: []
+    property var wall: []
     // The same cards ranked by minutes, for a list that can rank either way.
     property var minuteCards: []
     property bool byMinutes: false
@@ -69,9 +70,11 @@ Popup {
         NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
     }
 
-    // A set of cards; options are {show, heading, title, minuteCards, byMinutes}.
+    // A set of cards; options are {show, heading, title, minuteCards, byMinutes, wall}, wall being tracks whose covers
+    // the title page shows first.
     function showCards(list, options) {
         cards = list
+        wall = options.wall || []
         minuteCards = options.minuteCards || []
         byMinutes = !!options.byMinutes
         show = !!options.show && list.length > 1
@@ -189,9 +192,10 @@ Popup {
         })
     }
 
-    function saveCard(path) {
+    function saveCard(url) {
         exportPicked(result => {
-            root.appWindow.playlistStatus = result.saveToFile(path) ? qsTr("Image saved") : qsTr("Couldn't save the image")
+            root.appWindow.playlistStatus = appSettings.saveImage(url, result.image)
+                ? qsTr("Image saved") : qsTr("Couldn't save the card. Check there's space and try again.")
         })
     }
 
@@ -391,30 +395,44 @@ Popup {
             color: ground.panel
         }
 
-        // Drawn tiny and blurred, as on the phone, so only its colours are left, then stretched a little past the edges,
-        // where the blur fades.
-        Item {
-            visible: !!ground.art
+        // Loads the art for the wash, unseen.
+        CardPicture {
+            id: wash
             width: 24
-            height: Math.max(1, Math.round(24 * ground.height / Math.max(1, ground.width)))
+            height: 24
+            opacity: 0
+            art: ground.art
+            counter: ground.counter
+        }
+
+        // Only the art's colours, as on the phone: cropped to the ground's shape, drawn 24 pixels wide, blurred with its
+        // edges held, so nothing fades in at them, then stretched over the whole ground. A canvas holds the screen's
+        // pixels, so it's sized for 24 of those.
+        Canvas {
+            readonly property string url: wash.artSettled ? wash.artUrl : ""
+            readonly property int rows: Math.max(4, Math.round(24 * ground.height / Math.max(1, ground.width)))
+            visible: !!ground.art && url !== ""
+            width: 24 / Screen.devicePixelRatio
+            height: rows / Screen.devicePixelRatio
             x: (ground.width - width) / 2
             y: (ground.height - height) / 2
-            scale: ground.width * 1.2 / 24
-            layer.enabled: visible
-            layer.smooth: true
-            layer.effect: MultiEffect {
-                blurEnabled: true
-                blur: 1
-                blurMax: 12
-            }
+            scale: ground.width / width
+            smooth: true
 
-            CardPicture {
-                id: wash
-                anchors.fill: parent
-                art: ground.art
-                counter: ground.counter
-                tile: ground.panel
-                mark: ground.panel
+            onUrlChanged: if (url) {
+                loadImage(url)
+                if (isImageLoaded(url)) requestPaint()
+            }
+            onImageLoaded: requestPaint()
+            onPaint: {
+                if (!url || !isImageLoaded(url)) return
+                const context = getContext("2d")
+                // Art is square, so its middle is what fits the ground's shape.
+                context.drawImage(url, (width - height) / 2, 0, height, height)
+                const pixels = context.getImageData(0, 0, 24, rows)
+                RecordCards.blurPixels(pixels.data, 24, rows)
+                // putImageData leaves a Qt canvas as it was; drawing the pixels as an image doesn't.
+                context.drawImage(pixels, 0, 0, width, height)
             }
         }
 
@@ -465,8 +483,9 @@ Popup {
     // Reads a card's colour off its art, drawn small: RecordCards.artTone of its pixels.
     Canvas {
         id: toneReader
-        width: 24
-        height: 24
+        // 24 of the screen's pixels, which a canvas holds.
+        width: 24 / Screen.devicePixelRatio
+        height: 24 / Screen.devicePixelRatio
         visible: false
         // The picture's address by key, while it loads.
         property var reading: ({})
@@ -479,17 +498,18 @@ Popup {
             }
             reading[key] = url
             loadImage(url)
-            if (isImageLoaded(url)) imageLoaded()
+            requestPaint()
         }
 
-        onImageLoaded: {
+        onImageLoaded: requestPaint()
+        onPaint: {
             const context = getContext("2d")
             for (const key in reading) {
                 const url = reading[key]
                 if (!isImageLoaded(url)) continue
                 context.clearRect(0, 0, width, height)
                 context.drawImage(url, 0, 0, width, height)
-                const tone = RecordCards.artTone(context.getImageData(0, 0, width, height).data)
+                const tone = RecordCards.artTone(context.getImageData(0, 0, 24, 24).data)
                 unloadImage(url)
                 delete reading[key]
                 root.artTones = Object.assign({}, root.artTones, { [key]: tone })
@@ -623,9 +643,12 @@ Popup {
         property var look: null
         property var section: ({})
         property real room: 0
-        readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 60) / 80))))
-        readonly property real rowHeight: Math.max(80, Math.min(124, (room - 60) / Math.max(1, rows.length)))
+        // A long ranking, such as a year's twelve months, keeps every row, its rows and type tighter to fit.
+        readonly property real tightest: (section.shown || 0) > 10 ? 60 : 80
+        readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 60) / tightest))))
+        readonly property real rowHeight: Math.max(tightest, Math.min(124, (room - 60) / Math.max(1, rows.length)))
         readonly property real thumb: rowHeight * 0.74
+        readonly property real scale: Math.min(1, rowHeight / 92)
 
         implicitHeight: 60 + rows.length * rowHeight
 
@@ -654,7 +677,7 @@ Popup {
                     width: 46
                     horizontalAlignment: Text.AlignRight
                     style: "bold"
-                    size: 40
+                    size: 40 * pictureList.scale
                     color: pictureRow.index < 3 ? pictureList.look.accent : pictureList.look.muted
                     text: pictureRow.index + 1
                 }
@@ -673,10 +696,10 @@ Popup {
 
                 CardLine {
                     x: pictureRow.textLeft
-                    baselineAt: pictureRow.modelData.detail ? pictureRow.middle - 2 : pictureRow.middle + 16
+                    baselineAt: pictureRow.modelData.detail ? pictureRow.middle - 2 * pictureList.scale : pictureRow.middle + 16
                     width: pictureList.width - x - pictureRow.valueWidth
                     style: "bold"
-                    size: 46
+                    size: 46 * pictureList.scale
                     color: pictureList.look.text
                     text: pictureRow.modelData.title
                 }
@@ -684,9 +707,9 @@ Popup {
                 CardLine {
                     visible: !!pictureRow.modelData.detail
                     x: pictureRow.textLeft
-                    baselineAt: pictureRow.middle + 40
+                    baselineAt: pictureRow.middle + 40 * pictureList.scale
                     width: pictureList.width - x - pictureRow.valueWidth
-                    size: 32
+                    size: 32 * pictureList.scale
                     color: pictureList.look.muted
                     text: pictureRow.modelData.detail || ""
                 }
@@ -1758,7 +1781,7 @@ Popup {
                         id: wallRow
                         required property int index
                         // Each row its own turn of the covers, repeated so its slide loops without a seam.
-                        readonly property var turn: Array.from({ length: wall.across }, (_, i) => wall.covers[(index * 3 + i) % wall.covers.length])
+                        readonly property var turn: Array.from({ length: wall.across }, (_, i) => wall.covers[(index * 6 + i) % wall.covers.length])
                         x: index % 2 === 0 ? -wall.shift * wall.span : (wall.shift - 1) * wall.span
                         spacing: wall.gap
 
@@ -1794,7 +1817,7 @@ Popup {
         readonly property bool counted: true
     }
 
-    // The title page shows the covers of the songs in the set.
+    // The title page shows the year's top albums, then the covers of the songs in the set, one a cover.
     readonly property var introCovers: {
         if (!show) return []
         const covers = []
@@ -1806,6 +1829,7 @@ Popup {
             seen.add(key)
             covers.push(art.track)
         }
+        wall.forEach(track => add({ track: track }))
         cards.forEach(card => {
             const body = card.body || {}
             ;(card.art || []).forEach(add)
@@ -1813,7 +1837,7 @@ Popup {
             if (body.repeat) add(body.repeat.art)
             add({ track: card.song })
         })
-        return covers.slice(0, 12)
+        return covers.slice(0, 24)
     }
 
     // Rounds a card's corners where it's shown and in the image that goes out.
@@ -1903,26 +1927,33 @@ Popup {
                     wrapMode: Text.WordWrap
                 }
 
-                Rectangle {
+                AbstractButton {
+                    id: startButton
                     Layout.alignment: Qt.AlignHCenter
                     Layout.topMargin: 40
                     Layout.bottomMargin: 48
                     implicitWidth: 72
                     implicitHeight: 72
-                    radius: 36
-                    color: "white"
+                    text: qsTr("Start Rewind")
+                    focusPolicy: Qt.StrongFocus
+                    onClicked: root.start()
 
-                    Accessible.role: Accessible.Button
-                    Accessible.name: qsTr("Play")
-                    Accessible.onPressAction: root.start()
+                    background: Rectangle {
+                        radius: 36
+                        color: "white"
+                        border.width: startButton.visualFocus ? 3 : 0
+                        border.color: root.appWindow.recordRed
+                    }
 
-                    LucideIcon {
-                        anchors.centerIn: parent
-                        anchors.horizontalCenterOffset: 2
-                        width: 30
-                        height: 30
-                        icon: "play"
-                        color: "black"
+                    contentItem: Item {
+                        LucideIcon {
+                            anchors.centerIn: parent
+                            anchors.horizontalCenterOffset: 2
+                            width: 30
+                            height: 30
+                            icon: "play"
+                            color: "black"
+                        }
                     }
                 }
             }
@@ -2022,6 +2053,8 @@ Popup {
                     height: 1920
                     asynchronous: true
                     sourceComponent: RecordCard { card: deckCard.modelData }
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: RecordCards.spoken(modelData)
                     onLoaded: root.cardsBuilt++
                     Component.onDestruction: if (status === Loader.Ready) root.cardsBuilt--
                     // Every card is drawn once ahead and keeps its layer, so none flashes in as the show moves on;
@@ -2036,8 +2069,12 @@ Popup {
                     layer.enabled: true
                     layer.smooth: true
                     layer.mipmap: true
-                    layer.textureSize: Qt.size(Math.max(64, Math.ceil(1080 * root.storyScale * Screen.devicePixelRatio)),
-                                               Math.max(64, Math.ceil(1920 * root.storyScale * Screen.devicePixelRatio)))
+                    // A full-size card takes several megabytes, so only the one in view and its neighbours are kept at the
+                    // story's size, the rest at half; on the last page all are kept at the size they're shown.
+                    readonly property real textureScale: root.stage === "end" ? root.cardScale
+                                                       : Math.abs(index - root.current) <= 1 ? root.storyScale : root.storyScale / 2
+                    layer.textureSize: Qt.size(Math.max(64, Math.ceil(1080 * textureScale * Screen.devicePixelRatio)),
+                                               Math.max(64, Math.ceil(1920 * textureScale * Screen.devicePixelRatio)))
                     layer.effect: MultiEffect {
                         maskEnabled: true
                         maskSource: cornerMask
@@ -2379,6 +2416,6 @@ Popup {
         currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG image (*.png)")]
-        onAccepted: root.saveCard(library.localPath(selectedFile))
+        onAccepted: root.saveCard(selectedFile)
     }
 }

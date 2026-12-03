@@ -334,8 +334,10 @@ Item {
     // Every card of the period, as a show that plays them through or straight to picking one.
     function shareRecord(rewind, show) {
         if (rewind && !recapLoaded) return
-        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), rewind ? recap : listenTotals), {
+        const record = rewind ? recap : listenTotals
+        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), record), {
             show: show,
+            wall: Array.from(record.topAlbums || []).slice(0, 24).map(row => row.track),
             heading: qsTr("Your %1,\nrewound.").arg(shownPeriod),
             title: !rewind ? qsTr("Listening Record")
                  : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2)) : shownPeriod

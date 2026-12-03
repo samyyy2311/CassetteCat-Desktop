@@ -468,15 +468,18 @@ float PlayerController::effectiveVolume() const {
         factor = std::pow(10.0f, m_currentReplayGainDb / 20.0f);
         factor = std::clamp(factor, 0.05f, 2.0f);
     }
+    return std::clamp(m_baseVolume * factor, 0.0f, 1.0f) * volumeLimit();
+}
+
+float PlayerController::volumeLimit() {
     // The volume limit scales everything down, so the slider keeps its full range and full volume plays at the limit.
     // It's squared because loudness follows the level in decibels: a straight 50% sounds only a little quieter,
     // while this turns 50% down by about 12 dB.
-    float limit = 1.0f;
-    if (SettingsController::globalValue("player/volumeLimitEnabled", false).toBool()) {
-        limit = std::clamp(SettingsController::globalValue("player/maxVolumePercent", 80).toInt(), 10, 100) / 100.0f;
-        limit *= limit;
-    }
-    return std::clamp(m_baseVolume * factor, 0.0f, 1.0f) * limit;
+    if (!SettingsController::globalValue("player/volumeLimitEnabled", false).toBool())
+        return 1.0f;
+    const float limit =
+        std::clamp(SettingsController::globalValue("player/maxVolumePercent", 80).toInt(), 10, 100) / 100.0f;
+    return limit * limit;
 }
 
 void PlayerController::finishCrossfade() {
@@ -736,7 +739,6 @@ PreviewPlayer::PreviewPlayer(StreamingController *streaming, QObject *parent)
     : QObject(parent), m_streaming(streaming), m_player(new QMediaPlayer(this)), m_output(new QAudioOutput(this)) {
     m_output->setVolume(0);
     m_player->setAudioOutput(m_output);
-    connect(m_output, &QAudioOutput::volumeChanged, this, &PreviewPlayer::volumeChanged);
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status != QMediaPlayer::LoadedMedia)
             return;
@@ -747,11 +749,15 @@ PreviewPlayer::PreviewPlayer(StreamingController *streaming, QObject *parent)
 }
 
 float PreviewPlayer::volume() const {
-    return m_output->volume();
+    return m_volume;
 }
 
 void PreviewPlayer::setVolume(float volume) {
-    m_output->setVolume(volume);
+    if (qFuzzyCompare(m_volume, volume))
+        return;
+    m_volume = volume;
+    m_output->setVolume(volume * PlayerController::volumeLimit());
+    emit volumeChanged();
 }
 
 void PreviewPlayer::load(const QString &path) {

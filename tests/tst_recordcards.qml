@@ -65,6 +65,20 @@ TestCase {
         compare(RecordCards.label({}), "All time")
     }
 
+    function test_a_card_is_described_for_screen_readers() {
+        const cards = RecordCards.overview("Cassette Rewind ’26", year(true))
+        compare(RecordCards.spoken(cards[2]), "Cassette Rewind ’26, The song you couldn't skip: Song 0")
+        compare(RecordCards.spoken(cards[7]), "Cassette Rewind ’26, Your genres, ranked, Rock, Jazz, Folk")
+    }
+
+    function test_a_blur_keeps_the_edges_and_softens_the_middle() {
+        const pixels = new Array(4 * 9).fill(0)
+        pixels[4 * 4] = 250
+        RecordCards.blurPixels(pixels, 3, 3)
+        verify(pixels[4 * 4] < 250 && pixels[0] > 0)
+        compare(pixels[3], 255)
+    }
+
     function pixels(colours) {
         return colours.reduce((all, colour) => all.concat(colour), [])
     }

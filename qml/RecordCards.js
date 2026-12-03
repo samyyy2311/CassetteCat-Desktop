@@ -42,6 +42,48 @@ function label(period) {
     return qsTr("All time")
 }
 
+// Blurs RGBA pixels in place much as a gaussian would, as the phone does: box blurs either way, three times, with the
+// edges held rather than faded.
+function blurPixels(pixels, width, height) {
+    const blurLine = (horizontal) => {
+        const source = Array.from(pixels)
+        const lines = horizontal ? height : width
+        const length = horizontal ? width : height
+        const at = (line, position) => 4 * (horizontal ? line * width + position : position * width + line)
+        for (let line = 0; line < lines; ++line) {
+            for (let position = 0; position < length; ++position) {
+                const to = at(line, position)
+                for (let channel = 0; channel < 3; ++channel) {
+                    let sum = 0
+                    for (let step = -2; step <= 2; ++step)
+                        sum += source[at(line, Math.min(length - 1, Math.max(0, position + step))) + channel]
+                    pixels[to + channel] = sum / 5
+                }
+                pixels[to + 3] = 255
+            }
+        }
+    }
+    for (let pass = 0; pass < 3; ++pass) {
+        blurLine(true)
+        blurLine(false)
+    }
+}
+
+// What a card shows, in a line, for screen readers: its period, then what it's about.
+function spoken(card) {
+    const body = card.body || {}
+    const number = counter => (counter.headline || count(counter.value || 0)) + " " + counter.unit
+    const titles = section => [section.title].concat(Array.from(section.rows || []).slice(0, 3).map(row => row.title))
+    const shows = {
+        spotlight: () => [body.eyebrow + ": " + body.name],
+        facts: () => [body.title].concat(Array.from(body.facts || []).map(fact => fact.label + " " + fact.value)),
+        names: () => titles(body.section),
+        rows: () => titles(body.section),
+        summary: () => [number(body.counter)].concat([body.a, body.b].map(list => (Array.from(list.rows || [])[0] || {}).title).filter(Boolean))
+    }[body.kind]
+    return [card.label].concat(shows ? shows() : [number(body.counter)]).join(", ")
+}
+
 // A song told apart by title and artist, as a song played on both devices counts as one.
 function songKey(track) {
     return ((track.title || track.fileName || "") + "\u001f" + (track.artist || "")).toLowerCase()
@@ -350,7 +392,8 @@ function months(cardLabel, record) {
     const title = qsTr("Top Songs by Month")
     return {
         label: cardLabel,
-        art: rows.length >= 4 ? rows.slice(0, 4).map(row => row.art) : rows.slice(0, 1).map(row => row.art),
+        // Twelve rows need the whole card, so the covers are in the rows rather than across the top.
+        art: [],
         body: {
             kind: "rows",
             counter: { value: Math.floor((record.listenedMs || 0) / 60000), unit: qsTr("minutes of music"), caption: "" },

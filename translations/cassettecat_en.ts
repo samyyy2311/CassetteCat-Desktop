@@ -1846,10 +1846,6 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Couldn&apos;t save the image</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Image copied</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1858,7 +1854,11 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Play</source>
+        <source>Couldn&apos;t save the card. Check there&apos;s space and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Start Rewind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

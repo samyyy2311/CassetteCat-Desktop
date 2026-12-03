@@ -41,6 +41,8 @@ class PlayerController final : public QObject {
     explicit PlayerController(QObject *parent = nullptr, StreamingController *streaming = nullptr);
     ~PlayerController() override;
     static bool selfCheck();
+    // How far the Volume Limit scales playback down, from 1 with no limit.
+    static float volumeLimit();
 
     QVariantMap currentTrack() const;
     QVariantMap audioFormat() const {
@@ -199,4 +201,5 @@ class PreviewPlayer final : public QObject {
     QMediaPlayer *m_player;
     QAudioOutput *m_output;
     QString m_path;
+    float m_volume = 0;
 };

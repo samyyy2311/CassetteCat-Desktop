@@ -555,6 +555,26 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     return recent;
 }
 
+// A year's listening time in each month, and the song played most in each, from that year's log.
+std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries) {
+    QVariantList months(12, 0.0);
+    Tallies monthSongs[12];
+    for (const QJsonObject &entry : yearEntries) {
+        const int entryMonth = logMonth(entry);
+        months[entryMonth] = months[entryMonth].toDouble() + logMs(entry);
+        if (!entry.value("title").toString().isEmpty()) {
+            const QVariantMap track = logTrack(entry);
+            monthSongs[entryMonth].add(
+                LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; }, logMs(entry),
+                logPlays(entry));
+        }
+    }
+    QVariantList monthTopSongs;
+    for (const Tallies &songs : monthSongs)
+        monthTopSongs.append(songs.ranked(1).value(0));
+    return {months, monthTopSongs};
+}
+
 // The whole record and one year of it, one month of that year, or the single listens from \p from up to \p to, from a
 // log in time order.
 QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int month, qint64 from = 0, qint64 to = 0) {
@@ -606,6 +626,14 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
                       .value("topSongs")
                       .toList()
                       .mid(0, 5));
+    // The whole record's months are the latest year's, as on the phone.
+    if (!yearList.isEmpty()) {
+        const int latest = yearList.first().toInt();
+        const auto [months, monthTopSongs] =
+            monthsOf(entriesWhere(entries, [latest](const QJsonObject &e) { return logYear(e) == latest; }));
+        totals.insert("months", months);
+        totals.insert("monthTopSongs", monthTopSongs);
+    }
 
     // Days can cross years, so they have no year's months, and a month's total has no day to fall on.
     if (to > from) {
@@ -621,21 +649,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
 
     const QList<QJsonObject> yearEntries =
         entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
-    QVariantList months(12, 0.0);
-    Tallies monthSongs[12];
-    for (const QJsonObject &entry : yearEntries) {
-        const int entryMonth = logMonth(entry);
-        months[entryMonth] = months[entryMonth].toDouble() + logMs(entry);
-        if (!entry.value("title").toString().isEmpty()) {
-            const QVariantMap track = logTrack(entry);
-            monthSongs[entryMonth].add(
-                LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; }, logMs(entry),
-                logPlays(entry));
-        }
-    }
-    QVariantList monthTopSongs;
-    for (const Tallies &songs : monthSongs)
-        monthTopSongs.append(songs.ranked(1).value(0));
+    const auto [months, monthTopSongs] = monthsOf(yearEntries);
 
     QVariantMap recap = periodRecord(
         month < 0 ? yearEntries
@@ -860,6 +874,9 @@ bool LibraryController::checkRecap() {
                  "adds up each library file's listening time");
     check.expect(logTotals.value("monthsByYear").toMap().value("2026").toList() == QVariantList{2, 6},
                  "lists each year's months with listens");
+    check.expect(logTotals.value("months").toList().value(6).toDouble() == 200000 &&
+                     logTotals.value("months").toList().value(11).toDouble() == 0,
+                 "gives the whole record the latest year's months");
     const QVariantList recent = logTotals.value("recent").toList();
     check.expect(recent.size() == 4 && recent.first().toMap().value("track").toMap().value("filePath") == "b.flac",
                  "lists the latest listens first");

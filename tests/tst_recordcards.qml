@@ -64,6 +64,22 @@ TestCase {
         compare(RecordCards.label({}), "All time")
     }
 
+    function pixels(colours) {
+        return colours.reduce((all, colour) => all.concat(colour), [])
+    }
+
+    function test_a_card_takes_the_hue_of_its_most_colourful_art() {
+        const tone = RecordCards.artTone(pixels([[30, 30, 30, 255], [40, 90, 200, 255], [200, 200, 200, 255], [0, 0, 0, 0]]))
+        verify(!tone.mono)
+        fuzzyCompare(tone.hue, 221.25 / 360, 0.002)
+        verify(tone.saturation >= 0.45 && tone.saturation <= 0.8)
+    }
+
+    function test_grey_or_empty_art_gives_no_colour() {
+        verify(RecordCards.artTone(pixels([[30, 30, 30, 255], [120, 118, 121, 255]])).mono)
+        verify(RecordCards.artTone([]).mono)
+    }
+
     function test_only_files_here_are_played() {
         compare(RecordCards.songUrl("C:\\Music\\a.flac"), "file:///C:/Music/a.flac")
         compare(RecordCards.songUrl("/home/me/a.flac"), "file:///home/me/a.flac")

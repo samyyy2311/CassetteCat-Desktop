@@ -6,9 +6,7 @@
 // A card is {label, art, body, song, tone}. Every card has the cat and its period, the label, at the foot, and differs
 // in its body, whose "kind" is one of: total, spotlight, facts, meters, names, summary, rows or progress. A piece of
 // art is {track} for a song's cover, or {artist, track} for an artist's photo with the song's cover where there's none.
-// The song plays while the card is shown. The colour is the tone'th of the set.
-
-const TONE_COUNT = 9
+// The song plays while the card is shown. The colour is the tone'th of the set, or without a tone its art's.
 
 function count(value) {
     return Number(value).toLocaleString(Qt.locale(), "f", 0)
@@ -56,11 +54,47 @@ function peakIndex(values) {
     return peak
 }
 
-// Single cards take a colour by their name, so each list or milestone keeps its own.
-function toneOf(text) {
-    let sum = 0
-    for (let i = 0; i < text.length; ++i) sum += text.charCodeAt(i)
-    return sum % TONE_COUNT
+// A colour for a card from its art's pixels, RGBA, as {hue, saturation, mono}: the hue of the most colourful pixel
+// neither near black nor near white, or no colour for art with hardly any. The same as the phone's.
+function artTone(pixels) {
+    let count = 0
+    let totalSat = 0
+    let maxSat = 0
+    let accent = null
+    const top = [0, 0, 0]
+    let topWeight = 0
+    const rows = Math.round(Math.sqrt(pixels.length / 4))
+    for (let i = 0; i + 3 < pixels.length; i += 4) {
+        if (pixels[i + 3] < 128) continue
+        const r = pixels[i] / 255
+        const g = pixels[i + 1] / 255
+        const b = pixels[i + 2] / 255
+        const high = Math.max(r, g, b)
+        const sat = high > 0 ? (high - Math.min(r, g, b)) / high : 0
+        const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        totalSat += sat
+        ++count
+        if (Math.floor(i / 4 / rows) < rows * 0.45) {
+            const weight = (1 + sat * 2.5) * Math.max(0.1, 1 - Math.abs(lum - 0.5) * 0.7)
+            top[0] += r * weight
+            top[1] += g * weight
+            top[2] += b * weight
+            topWeight += weight
+        }
+        if (sat > maxSat && lum >= 0.15 && lum <= 0.85) {
+            maxSat = sat
+            accent = [r, g, b]
+        }
+    }
+    if (count === 0 || (totalSat / count < 0.12 && maxSat < 0.2)) return { hue: 0, saturation: 0.04, mono: true }
+    const [r, g, b] = accent || (topWeight > 0 ? top.map(value => value / topWeight) : [0, 0, 0])
+    // Pushed to the saturation the phone gives an accent; scaling for brightness after leaves the hue alone.
+    const high = Math.max(r, g, b)
+    const sat = high > 0 ? (high - Math.min(r, g, b)) / high : 0
+    const target = sat > 0.05 ? Math.min(0.72, Math.max(0.28, sat * 1.3)) : 0
+    const adjust = value => sat > 0.001 && target > 0.001 ? high - (high - value) * target / sat : value
+    const colour = Qt.rgba(adjust(r), adjust(g), adjust(b), 1)
+    return { hue: Math.max(0, colour.hslHue), saturation: Math.min(0.8, Math.max(0.45, colour.hslSaturation)), mono: false }
 }
 
 /*
@@ -298,8 +332,7 @@ function list(cardLabel, kind, rows, totals, byMinutes) {
                 round: kind === "artists"
             }
         },
-        song: top.length > 0 ? top[0].track : null,
-        tone: toneOf(title)
+        song: top.length > 0 ? top[0].track : null
     }
 }
 
@@ -323,8 +356,7 @@ function months(cardLabel, record) {
             counter: { value: Math.floor((record.listenedMs || 0) / 60000), unit: qsTr("minutes of music"), caption: "" },
             section: { title: title, rows: rows, shown: 12, round: false }
         },
-        song: rows.length > 0 ? rows[0].art.track : null,
-        tone: toneOf(title)
+        song: rows.length > 0 ? rows[0].art.track : null
     }
 }
 
@@ -344,8 +376,7 @@ function week(cardLabel, songs) {
                 round: false
             }
         },
-        song: songs.length > 0 ? songs[0].track : null,
-        tone: toneOf(title)
+        song: songs.length > 0 ? songs[0].track : null
     }
 }
 
@@ -363,8 +394,7 @@ function milestone(cardLabel, reached, song) {
             fraction: 1,
             label: qsTr("Reached on %1").arg(new Date(reached.at).toLocaleDateString(Qt.locale(), "d MMM yyyy"))
         },
-        song: song,
-        tone: toneOf(what)
+        song: song
     }
 }
 

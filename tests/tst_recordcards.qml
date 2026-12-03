@@ -59,7 +59,8 @@ TestCase {
     }
 
     function test_a_card_names_its_period() {
-        compare(RecordCards.label({ year: 2026, month: -1 }), "Cassette Rewind 2026")
+        compare(RecordCards.label({ year: 2026, month: -1 }), "Cassette Rewind ’26")
+        compare(RecordCards.label({ year: 2005, month: -1 }), "Cassette Rewind ’05")
         compare(RecordCards.label({ days: "3 – 9 Apr" }), "3 – 9 Apr")
         compare(RecordCards.label({}), "All time")
     }

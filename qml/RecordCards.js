@@ -38,7 +38,7 @@ function monthName(month, format) {
 function label(period) {
     if (period.days) return period.days
     if (period.month >= 0) return monthName(period.month, QtQml.Locale.LongFormat) + " " + period.year
-    if (period.year) return qsTr("Cassette Rewind %1").arg(period.year)
+    if (period.year) return qsTr("Cassette Rewind ’%1").arg(String(period.year % 100).padStart(2, "0"))
     return qsTr("All time")
 }
 

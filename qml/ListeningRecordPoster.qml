@@ -391,14 +391,15 @@ Popup {
             color: ground.panel
         }
 
-        // Drawn small and blurred, then stretched a little past the edges, where the blur fades.
+        // Drawn tiny and blurred, as on the phone, so only its colours are left, then stretched a little past the edges,
+        // where the blur fades.
         Item {
             visible: !!ground.art
-            width: 64
-            height: Math.max(1, Math.round(64 * ground.height / Math.max(1, ground.width)))
+            width: 24
+            height: Math.max(1, Math.round(24 * ground.height / Math.max(1, ground.width)))
             x: (ground.width - width) / 2
             y: (ground.height - height) / 2
-            scale: ground.width * 1.2 / 64
+            scale: ground.width * 1.2 / 24
             layer.enabled: visible
             layer.smooth: true
             layer.effect: MultiEffect {

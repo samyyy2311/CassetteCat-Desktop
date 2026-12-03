@@ -3263,7 +3263,7 @@ Try the track title, or add custom lyrics</source>
         </translation>
     </message>
     <message>
-        <source>Cassette Rewind %1</source>
+        <source>Cassette Rewind ’%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

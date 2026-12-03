@@ -5,6 +5,7 @@ import QtQuick.Layouts
 Item {
     id: root
     property int count: 0
+    property string text: qsTr("See all %1").arg(count)
 
     signal clicked()
 
@@ -14,7 +15,7 @@ Item {
     implicitHeight: content.implicitHeight
 
     Accessible.role: Accessible.Link
-    Accessible.name: qsTr("See all %1").arg(count)
+    Accessible.name: text
     Accessible.onPressAction: root.clicked()
     activeFocusOnTab: true
     Keys.onReturnPressed: root.clicked()
@@ -29,7 +30,7 @@ Item {
         spacing: 4
 
         Label {
-            text: qsTr("See all %1").arg(root.count)
+            text: root.text
             color: root.tint
             font.family: bodyFont
             font.pixelSize: 13

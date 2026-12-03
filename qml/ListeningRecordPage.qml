@@ -3,6 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
 import QtQuick.Window
+import "RecordPeriods.js" as RecordPeriods
 
 Item {
     id: root
@@ -14,17 +15,27 @@ Item {
     property var tracks: []
     // All-time totals from the listening log, which holds this computer's listens and the phone's.
     property var listenTotals: ({})
-    property var playbackHistory: []
     // Until the log has been read once, the page waits behind the loading bar rather than showing itself empty.
     property bool recordReady: false
 
     property string currentTab: "overview"
+    // Songs, Artists and Albums rank by plays, or by listening time, which suits long tracks better.
+    property bool rankByMinutes: false
 
     // Set once the page is made, which loads the record; a binding here would load it again as the page is built in
     // the background.
     property int recapYear: 0
     property int recapMonth: -1
-    readonly property string recapPeriod: recapMonth >= 0 ? monthName(recapMonth) + " " + recapYear : "" + recapYear
+    // Days picked instead, as {from, to}: the start of the first and of the day after the last, in ms.
+    property var recapDays: null
+    readonly property string recapPeriod: recapDays ? daysLabel(recapDays)
+        : recapMonth >= 0 ? monthName(recapMonth) + " " + recapYear : "" + recapYear
+    // A year of its own, rather than a month of one or days picked, which have no year's extras.
+    readonly property bool recapIsYear: recapMonth < 0 && !recapDays
+    // What the recap on screen covers; it stays until the next one picked is worked out, so nothing shifts meanwhile.
+    readonly property bool shownIsYear: recap.month === -1 && !recap.to
+    readonly property string shownPeriod: recap.to ? daysLabel({ from: recap.from, to: recap.to })
+        : recap.month >= 0 ? monthName(recap.month) + " " + recap.year : "" + (recap.year || "")
     property var recapYears: []
     property var recap: ({})
     property var recapSongs: []
@@ -34,6 +45,7 @@ Item {
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
     // A year or month just picked is shown once worked out; until then its posters would mix the two periods.
     readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
+        && recap.from === (recapDays ? recapDays.from : 0)
     readonly property string weekOfText: qsTr("Week of %1").arg(
         new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
     // Counts each time the record comes into view, from another page, from another window or from another of its
@@ -86,10 +98,11 @@ Item {
         }
     }
 
-    // The Rewind counter shows hours and minutes, or minutes alone once clicked.
-    property bool counterInMinutes: false
+    // The Rewind counter shows minutes, or hours and minutes once clicked.
+    property bool counterInMinutes: true
     // The milestones page, {period, milestones, totals, posterHeader}, while it's open.
     property var milestonesView: null
+    property bool historyOpen: false
 
     // Lists from C++ arrive as sequence objects; plain arrays keep Array methods available.
     function toArray(list) {
@@ -99,7 +112,37 @@ Item {
     }
 
     function refreshRecord() {
-        library.loadListeningRecord(recapYear, recapMonth)
+        library.loadListeningRecord(recapYear, recapMonth, recapDays ? recapDays.from : 0, recapDays ? recapDays.to : 0)
+    }
+
+    function showYear(year) {
+        recapDays = null
+        recapMonth = -1
+        recapYear = year
+    }
+
+    // The days picked as the locale writes a date range, with the year only when it isn't this one.
+    function daysLabel(days) {
+        const first = new Date(days.from)
+        const last = new Date(days.to - 1)
+        const thisYear = new Date().getFullYear()
+        const format = date => date.toLocaleDateString(Qt.locale(), date.getFullYear() === thisYear ? "d MMM" : "d MMM yyyy")
+        return first.toDateString() === last.toDateString() ? format(first) : format(first) + " – " + format(last)
+    }
+
+    function minutesText(ms) {
+        return ms < 60000 ? qsTr("< 1 min") : qsTr("%1 min").arg(Math.floor(ms / 60000).toLocaleString(Qt.locale(), "f", 0))
+    }
+
+    // How long ago a listen was, to the minute, or its date after a week.
+    function agoText(at) {
+        const minutes = Math.floor((Date.now() - at) / 60000)
+        if (minutes < 1) return qsTr("Just now")
+        if (minutes < 60) return qsTr("%n minute(s) ago", "", minutes)
+        if (minutes < 24 * 60) return qsTr("%n hour(s) ago", "", Math.floor(minutes / 60))
+        if (minutes < 7 * 24 * 60) return qsTr("%n day(s) ago", "", Math.floor(minutes / (24 * 60)))
+        const date = new Date(at)
+        return date.toLocaleDateString(Qt.locale(), date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")
     }
 
     Component.onCompleted: recapYear = new Date().getFullYear()
@@ -113,9 +156,9 @@ Item {
         function onListeningRecordLoaded(record) {
             root.listenTotals = record.totals
             const years = root.toArray(record.years)
-            const currentYear = new Date().getFullYear()
-            if (!years.includes(currentYear)) years.unshift(currentYear)
             root.recapYears = years
+            // Opens on the latest year with listens, and goes back to it when the one shown no longer has any.
+            if (!root.recapDays && years.length > 0 && !years.includes(root.recapYear)) root.showYear(years[0])
             root.recap = record.recap
             root.recapSongs = root.toArray(root.recap.topSongs)
             root.recapArtists = root.toArray(root.recap.topArtists)
@@ -134,19 +177,27 @@ Item {
         Qt.callLater(refreshRecord)
     }
     onRecapMonthChanged: Qt.callLater(refreshRecord)
+    onRecapDaysChanged: Qt.callLater(refreshRecord)
     property string searchQuery: ""
 
     readonly property var playedTracks: {
         const playCounts = listenTotals.playsByPath || {}
+        const listened = listenTotals.msByPath || {}
         const rows = (tracks || []).filter(track => track && track.filePath && (playCounts[track.filePath] || 0) > 0)
-            .map(track => ({ track: track, count: playCounts[track.filePath] || 0 }))
+            .map(track => ({ track: track, count: playCounts[track.filePath] || 0, ms: listened[track.filePath] || 0 }))
         rows.sort((left, right) => right.count - left.count)
         rows.forEach((row, i) => { row.rank = i + 1 })
         return rows
     }
     readonly property var mostPlayed: (playedTracks || []).slice(0, 50)
 
-    readonly property var recentTracks: (playbackHistory || []).slice(0, 50)
+    function rankedBy(rows) {
+        return RecordPeriods.rankedBy(rows, rankByMinutes)
+    }
+    readonly property var rankedTracks: rankByMinutes ? rankedBy(playedTracks).map((row, i) => Object.assign({}, row, { rank: i + 1 }))
+                                                      : playedTracks
+
+    readonly property var recentListens: toArray(listenTotals.recent)
     readonly property int totalPlays: listenTotals.plays || 0
     readonly property int uniquePlayed: listenTotals.songCount || 0
     readonly property int totalDurationSeconds: Math.round((listenTotals.listenedMs || 0) / 1000)
@@ -164,11 +215,13 @@ Item {
 
     readonly property var allArtistRanks: {
         const counts = {}
+        const listened = {}
         const sampleTracks = {}
         playedTracks.forEach(row => {
             const names = library.artistNames(row.track ? row.track.artist || "" : "")
             for (const artist of names.length > 0 ? names : ["Unknown Artist"]) {
                 counts[artist] = (counts[artist] || 0) + row.count
+                listened[artist] = (listened[artist] || 0) + row.ms
                 if (!sampleTracks[artist] && row.track) sampleTracks[artist] = row.track
             }
         })
@@ -176,6 +229,7 @@ Item {
             artist: artist,
             name: artist,
             count: counts[artist],
+            ms: listened[artist],
             track: sampleTracks[artist] || ({})
         })).sort((left, right) => right.count - left.count)
     }
@@ -194,10 +248,12 @@ Item {
                     name: album,
                     artist: artist,
                     count: 0,
+                    ms: 0,
                     track: row.track
                 }
             }
             groups[key].count += row.count
+            groups[key].ms += row.ms
         })
         return Object.values(groups).sort((left, right) => right.count - left.count)
     }
@@ -224,12 +280,12 @@ Item {
         "#C4C4C0"
     ]
 
-    readonly property bool hasData: totalPlays > 0 || recentTracks.length > 0
+    readonly property bool hasData: totalPlays > 0 || recentListens.length > 0
 
     readonly property var filteredTracks: {
-        if (!searchQuery.trim()) return mostPlayed
+        if (!searchQuery.trim()) return rankedTracks.slice(0, 50)
         const q = searchQuery.toLowerCase().trim()
-        return playedTracks.filter(r => {
+        return rankedTracks.filter(r => {
             const title = (r.track && (r.track.title || r.track.fileName) || "").toLowerCase()
             const artist = (r.track && r.track.artist || "").toLowerCase()
             const album = (r.track && r.track.album || "").toLowerCase()
@@ -238,31 +294,19 @@ Item {
     }
 
     readonly property var filteredArtists: {
-        if (!searchQuery.trim()) return artistRanks
+        if (!searchQuery.trim()) return rankedBy(allArtistRanks).slice(0, 30)
         const q = searchQuery.toLowerCase().trim()
-        return allArtistRanks.filter(r => (r.artist || "").toLowerCase().includes(q))
+        return rankedBy(allArtistRanks).filter(r => (r.artist || "").toLowerCase().includes(q))
     }
 
     readonly property var filteredAlbums: {
-        if (!searchQuery.trim()) return albumRanks
+        if (!searchQuery.trim()) return rankedBy(allAlbumRanks).slice(0, 30)
         const q = searchQuery.toLowerCase().trim()
-        return allAlbumRanks.filter(r => (r.album || "").toLowerCase().includes(q) || (r.artist || "").toLowerCase().includes(q))
-    }
-
-    readonly property var filteredHistory: {
-        if (!searchQuery.trim()) return recentTracks
-        const q = searchQuery.toLowerCase().trim()
-        return recentTracks.filter(t => {
-            const title = (t && (t.title || t.fileName) || "").toLowerCase()
-            const artist = (t && t.artist || "").toLowerCase()
-            const album = (t && t.album || "").toLowerCase()
-            return title.includes(q) || artist.includes(q) || album.includes(q)
-        })
+        return rankedBy(allAlbumRanks).filter(r => (r.album || "").toLowerCase().includes(q) || (r.artist || "").toLowerCase().includes(q))
     }
 
     readonly property var activeTabTracks: {
         if (root.currentTab === "recap") return root.recapSongs.map(row => row.track)
-        if (root.currentTab === "history") return root.filteredHistory
         if (root.currentTab === "artists") return root.filteredArtists.map(r => r.track).filter(t => t && t.filePath)
         if (root.currentTab === "albums") return root.filteredAlbums.map(r => r.track).filter(t => t && t.filePath)
         return root.filteredTracks.map(r => r.track).filter(t => t && t.filePath)
@@ -444,6 +488,33 @@ Item {
             Layout.preferredWidth: 60
             horizontalAlignment: Text.AlignRight
             text: rankedRow.countText
+            color: root.appWindow.silverDim
+            font.family: root.appWindow.monoFont
+            font.pixelSize: 11
+        }
+    }
+
+    // A listen from the log, with when it was.
+    component ListenRow : RowLayout {
+        id: listenRow
+        property var listen: ({})
+        property string whenText: ""
+
+        Layout.fillWidth: true
+        spacing: 10
+
+        SongRow {
+            Layout.fillWidth: true
+            track: listenRow.listen.track
+            showAlbum: true
+            onFavoriteClicked: root.appWindow.toggleFavorite(listenRow.listen.track.filePath)
+            onClicked: root.appWindow.playTrack(listenRow.listen.track)
+        }
+
+        Label {
+            Layout.preferredWidth: 110
+            horizontalAlignment: Text.AlignRight
+            text: listenRow.whenText
             color: root.appWindow.silverDim
             font.family: root.appWindow.monoFont
             font.pixelSize: 11
@@ -690,10 +761,9 @@ Item {
         PageToolbar {
             tabs: [
                 { id: "overview", label: qsTr("Overview") },
-                { id: "tracks", label: qsTr("Top Tracks") },
-                { id: "artists", label: qsTr("Top Artists") },
-                { id: "albums", label: qsTr("Top Albums") },
-                { id: "history", label: qsTr("History") },
+                { id: "tracks", label: qsTr("Songs") },
+                { id: "artists", label: qsTr("Artists") },
+                { id: "albums", label: qsTr("Albums") },
                 { id: "recap", label: qsTr("Rewind") }
             ]
             current: root.currentTab
@@ -789,6 +859,25 @@ Item {
             }
         }
 
+        Row {
+            visible: ["tracks", "artists", "albums"].includes(root.currentTab)
+            Layout.leftMargin: 28
+            Layout.bottomMargin: 10
+            spacing: 8
+
+            FilterChip {
+                text: qsTr("Plays")
+                selected: !root.rankByMinutes
+                onClicked: root.rankByMinutes = false
+            }
+
+            FilterChip {
+                text: qsTr("Minutes")
+                selected: root.rankByMinutes
+                onClicked: root.rankByMinutes = true
+            }
+        }
+
         StackLayout {
             id: recordStack
             transform: Translate { id: tabShift }
@@ -804,7 +893,7 @@ Item {
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            currentIndex: ["overview", "tracks", "artists", "albums", "history", "recap"].indexOf(root.currentTab)
+            currentIndex: ["overview", "tracks", "artists", "albums", "recap"].indexOf(root.currentTab)
 
             AppFlickable {
                 id: overviewScroll
@@ -1368,6 +1457,60 @@ Item {
                             hours: root.toArray(root.listenTotals.hourlyMs)
                         }
                     }
+
+                    // Last and folded away, as it's the record's raw log rather than a summary of it.
+                    ColumnLayout {
+                        id: recentSection
+                        property bool open: false
+                        Layout.fillWidth: true
+                        visible: root.recentListens.length > 0
+                        spacing: 4
+
+                        ButtonBase {
+                            Layout.fillWidth: true
+                            implicitHeight: 32
+                            Accessible.role: Accessible.Button
+                            Accessible.name: qsTr("Recently played")
+                            onClicked: recentSection.open = !recentSection.open
+
+                            RowLayout {
+                                anchors.fill: parent
+                                spacing: 8
+
+                                OverlineLabel {
+                                    Layout.fillWidth: true
+                                    text: qsTr("Recently played")
+                                    color: root.appWindow.textSecondary
+                                }
+
+                                LucideIcon {
+                                    Layout.preferredWidth: 16
+                                    Layout.preferredHeight: 16
+                                    icon: "chevron-down"
+                                    color: root.appWindow.textSecondary
+                                    rotation: recentSection.open ? 180 : 0
+                                    Behavior on rotation { NumberAnimation { duration: UiConstants.durationFast } }
+                                }
+                            }
+                        }
+
+                        Repeater {
+                            model: recentSection.open ? root.recentListens : []
+
+                            ListenRow {
+                                required property var modelData
+                                listen: modelData
+                                whenText: root.agoText(modelData.at)
+                            }
+                        }
+
+                        SeeAllLink {
+                            visible: recentSection.open
+                            Layout.topMargin: 6
+                            text: qsTr("See all")
+                            onClicked: root.historyOpen = true
+                        }
+                    }
                 }
             }
 
@@ -1387,6 +1530,7 @@ Item {
                         width: topTracksListView.width
                         rowItem: modelData
                         rankNumber: (modelData && modelData.rank !== undefined) ? modelData.rank : (index + 1)
+                        countText: root.rankByMinutes ? root.minutesText(modelData.ms) : ""
                     }
                 }
 
@@ -1429,7 +1573,7 @@ Item {
                             cardHeight: 225
                             name: modelData.artist
                             count: modelData.count
-                            subtitle: qsTr("%n play(s)", "", modelData.count)
+                            subtitle: root.rankByMinutes ? root.minutesText(modelData.ms) : qsTr("%n play(s)", "", modelData.count)
                             track: modelData.track
                             onClicked: root.appWindow.openCatalogDetail("artist", modelData.artist, modelData.track)
                         }
@@ -1476,7 +1620,8 @@ Item {
                             name: modelData.album
                             artist: modelData.artist
                             count: modelData.count
-                            subtitle: (modelData.artist ? (modelData.artist + " • ") : "") + qsTr("%n play(s)", "", modelData.count)
+                            subtitle: (modelData.artist ? (modelData.artist + " • ") : "")
+                                      + (root.rankByMinutes ? root.minutesText(modelData.ms) : qsTr("%n play(s)", "", modelData.count))
                             track: modelData.track
                             onClicked: root.appWindow.openCatalogDetail("album", modelData.album, modelData.track)
                         }
@@ -1489,41 +1634,6 @@ Item {
                     catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
                     title: root.searchQuery.trim().length > 0 ? qsTr("No Albums Found") : qsTr("No Albums Recorded")
                     subtitle: root.searchQuery.trim().length > 0 ? qsTr("No albums match \"%1\"").arg(root.searchQuery) : qsTr("Albums with qualified plays will appear here")
-                    actionLabel: root.searchQuery.trim().length > 0 ? qsTr("Clear Search") : qsTr("Explore Library")
-                    onActionClicked: {
-                        if (root.searchQuery.trim().length > 0) root.searchQuery = ""
-                        else root.appWindow.page = "library"
-                    }
-                }
-            }
-
-            Item {
-                AppListView {
-                    id: historyListView
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 24
-                    clip: true
-                    model: root.filteredHistory
-                    spacing: 4
-                    reuseItems: true
-                    ScrollBar.vertical: AutoHideScrollBar {}
-
-                    delegate: SongRow {
-                        width: historyListView.width
-                        track: modelData
-                        showAlbum: true
-                        onFavoriteClicked: root.appWindow.toggleFavorite(modelData.filePath)
-                        onClicked: root.appWindow.playTrack(modelData)
-                    }
-                }
-
-                EmptyState {
-                    anchors.fill: parent
-                    visible: root.filteredHistory.length === 0
-                    catImage: "qrc:/qt/qml/CassetteCat/assets/06-calico-player.png"
-                    title: root.searchQuery.trim().length > 0 ? qsTr("No History Found") : qsTr("No History Recorded")
-                    subtitle: root.searchQuery.trim().length > 0 ? qsTr("No tracks match \"%1\"").arg(root.searchQuery) : qsTr("Playback history will appear here as you listen to music")
                     actionLabel: root.searchQuery.trim().length > 0 ? qsTr("Clear Search") : qsTr("Explore Library")
                     onActionClicked: {
                         if (root.searchQuery.trim().length > 0) root.searchQuery = ""
@@ -1547,55 +1657,91 @@ Item {
                     width: Math.max(100, recapScroll.width - 56)
                     spacing: 28
 
-                    RowLayout {
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 16
+                        spacing: 6
 
-                        ColumnLayout {
+                        // The choices follow a click at once; the record under them follows once it's worked out.
+                        RowLayout {
+                            id: yearStepper
+                            readonly property var steps: RecordPeriods.yearSteps(root.recapYears, root.recapYear, !!root.recapDays)
+                            readonly property var older: steps.older
+                            readonly property var newer: steps.newer
+                            Layout.fillWidth: true
                             spacing: 4
 
+                            PressDepthIconButton {
+                                boxSize: 32
+                                iconSize: 16
+                                iconName: "chevron-left"
+                                tint: root.appWindow.textSecondary
+                                enabled: yearStepper.older !== undefined
+                                opacity: enabled ? 1 : 0.3
+                                tooltipText: enabled ? qsTr("Show %1").arg(yearStepper.older) : ""
+                                onClicked: root.showYear(yearStepper.older)
+                            }
+
                             Label {
-                                text: qsTr("Your %1").arg(root.recapPeriod)
+                                Layout.minimumWidth: 64
+                                horizontalAlignment: Text.AlignHCenter
+                                text: root.recapDays ? root.daysLabel(root.recapDays) : "" + root.recapYear
                                 color: root.appWindow.textPrimary
-                                font.family: root.appWindow.displayFont
-                                font.pixelSize: 26
-                                font.weight: Font.Bold
+                                font.family: root.appWindow.monoFont
+                                font.pixelSize: 17
+                                font.weight: Font.DemiBold
                             }
 
-                            Label {
-                                visible: root.recapHasPlays
-                                readonly property var since: new Date(root.recap.firstListen || 0)
-                                text: qsTr("Since %1").arg(since.toLocaleDateString(Qt.locale(),
-                                    since.getFullYear() === new Date().getFullYear() ? "d MMMM" : "d MMMM yyyy"))
-                                color: root.appWindow.textSecondary
-                                font.family: root.appWindow.bodyFont
-                                font.pixelSize: 13
+                            PressDepthIconButton {
+                                boxSize: 32
+                                iconSize: 16
+                                iconName: "chevron-right"
+                                tint: root.appWindow.textSecondary
+                                enabled: yearStepper.newer !== undefined
+                                opacity: enabled ? 1 : 0.3
+                                tooltipText: enabled ? qsTr("Show %1").arg(yearStepper.newer) : ""
+                                onClicked: root.showYear(yearStepper.newer)
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            ShareButton {
+                                visible: root.recapHasPlays && root.recapIsYear
+                                Layout.alignment: Qt.AlignVCenter
+                                tooltipText: qsTr("Share top songs by month")
+                                onClicked: root.shareMonths()
+                            }
+
+                            PressDepthIconButton {
+                                boxSize: 30
+                                iconSize: 14
+                                iconName: "calendar-days"
+                                tint: root.recapDays ? root.appWindow.recordRed : root.appWindow.textSecondary
+                                tooltipText: qsTr("Pick dates")
+                                onClicked: datePicker.openFor(root.recapDays, root.recapYear)
                             }
                         }
 
-                        Item { Layout.fillWidth: true }
+                        PageTabs {
+                            visible: !root.recapDays
+                            Layout.leftMargin: 8
+                            spacing: 18
+                            tabs: [{ id: "-1", label: "" + root.recapYear }].concat(
+                                root.toArray((root.listenTotals.monthsByYear || {})["" + root.recapYear]).map(month => ({
+                                    id: "" + month, label: Qt.locale().standaloneMonthName(month, Locale.ShortFormat)
+                                })))
+                            current: "" + root.recapMonth
+                            onSelected: id => root.recapMonth = Number(id)
+                        }
 
-                        ShareButton {
+                        Label {
                             visible: root.recapHasPlays
-                            Layout.alignment: Qt.AlignVCenter
-                            tooltipText: qsTr("Share top songs by month")
-                            onClicked: root.shareMonths()
-                        }
-
-                        Row {
-                            visible: root.recapYears.length > 1
-                            spacing: 8
-
-                            Repeater {
-                                model: root.recapYears
-
-                                FilterChip {
-                                    required property var modelData
-                                    text: "" + modelData
-                                    selected: root.recapYear === modelData
-                                    onClicked: root.recapYear = modelData
-                                }
-                            }
+                            readonly property var since: new Date(root.recap.firstListen || 0)
+                            Layout.topMargin: 4
+                            text: qsTr("Since %1").arg(since.toLocaleDateString(Qt.locale(),
+                                since.getFullYear() === new Date().getFullYear() ? "d MMMM" : "d MMMM yyyy"))
+                            color: root.appWindow.textSecondary
+                            font.family: root.appWindow.bodyFont
+                            font.pixelSize: 13
                         }
                     }
 
@@ -1604,7 +1750,7 @@ Item {
                         Layout.preferredHeight: 320
                         visible: !root.recapHasPlays
                         catImage: "qrc:/qt/qml/CassetteCat/assets/06-calico-player.png"
-                        title: qsTr("Nothing recorded for %1 yet").arg(root.recapPeriod)
+                        title: qsTr("Nothing recorded for %1 yet").arg(root.shownPeriod)
                         subtitle: qsTr("Songs you play most of the way through are counted here, with the date you played them")
                     }
 
@@ -1690,8 +1836,10 @@ Item {
                             }
                         }
 
+                        // Days picked can cross years, so they have no year's chart of their own.
                         Item {
                             id: monthChart
+                            visible: !root.recap.to
                             readonly property var months: root.toArray(root.recap.months)
                             readonly property real peak: Math.max(1, ...months)
                             Layout.fillWidth: true
@@ -1793,7 +1941,7 @@ Item {
                         }
 
                         StatCard {
-                            visible: root.recapMonth < 0 && (root.recap.busiestMonth ?? -1) >= 0
+                            visible: root.shownIsYear && (root.recap.busiestMonth ?? -1) >= 0
                             label: qsTr("Busiest month")
                             value: (root.recap.busiestMonth ?? -1) >= 0 ? root.monthName(root.recap.busiestMonth) : ""
                             subtitle: (root.recap.busiestMonth ?? -1) >= 0
@@ -1802,7 +1950,7 @@ Item {
                         }
 
                         StatCard {
-                            visible: root.recapMonth < 0
+                            visible: root.shownIsYear
                             label: qsTr("Longest Streak")
                             value: qsTr("%n day(s)", "", root.recap.longestStreak || 0)
                             subtitle: qsTr("%n day(s) with music", "", root.recap.daysListened || 0)
@@ -1812,11 +1960,11 @@ Item {
                     // Offered once a year is over, or in its December.
                     CardBase {
                         id: yearCardPrompt
-                        visible: root.recapHasPlays && root.recapMonth < 0
-                            && (root.recapYear < new Date().getFullYear() || new Date().getMonth() === 11)
+                        visible: root.recapHasPlays && root.shownIsYear
+                            && (root.recap.year < new Date().getFullYear() || new Date().getMonth() === 11)
                         Layout.fillWidth: true
                         implicitHeight: yearCardRow.implicitHeight + 32
-                        accessibleName: qsTr("Your %1 on one card").arg(root.recapYear)
+                        accessibleName: qsTr("Your %1 on one card").arg(root.recap.year)
                         onClicked: posterDialog.showYear(root.yearCard())
 
                         Rectangle {
@@ -1838,7 +1986,7 @@ Item {
                                 spacing: 2
 
                                 Label {
-                                    text: qsTr("Your %1 on one card").arg(root.recapYear)
+                                    text: qsTr("Your %1 on one card").arg(root.recap.year)
                                     color: root.appWindow.textPrimary
                                     font.family: root.appWindow.displayFont
                                     font.pixelSize: 15
@@ -1865,9 +2013,9 @@ Item {
                     ColumnLayout {
                         id: comparison
                         readonly property var lastYear: root.recap.lastYear || null
-                        readonly property int lastYearNumber: root.recapYear - 1
+                        readonly property int lastYearNumber: root.recap.year - 1
                         Layout.fillWidth: true
-                        visible: root.recapHasPlays && root.recapMonth < 0 && lastYear !== null
+                        visible: root.recapHasPlays && root.shownIsYear && lastYear !== null
                         spacing: 14
 
                         RecapHeading {
@@ -1926,7 +2074,7 @@ Item {
 
                                 Repeater {
                                     model: [
-                                        { year: root.recapYear, value: meters.modelData.now, text: meters.modelData.nowText, current: true },
+                                        { year: root.recap.year, value: meters.modelData.now, text: meters.modelData.nowText, current: true },
                                         { year: comparison.lastYearNumber, value: meters.modelData.before, text: meters.modelData.beforeText, current: false }
                                     ]
 
@@ -1979,7 +2127,7 @@ Item {
 
                             Repeater {
                                 model: comparison.lastYear ? [
-                                    { year: root.recapYear, artist: root.recapArtists.length ? root.recapArtists[0].name : "", current: true },
+                                    { year: root.recap.year, artist: root.recapArtists.length ? root.recapArtists[0].name : "", current: true },
                                     { year: comparison.lastYearNumber, artist: comparison.lastYear.topArtists.length ? comparison.lastYear.topArtists[0].name : "", current: false }
                                 ] : []
 
@@ -2034,7 +2182,7 @@ Item {
                             text: qsTr("Open %1 in Rewind").arg(comparison.lastYearNumber)
                             iconName: "rewind"
                             onClicked: {
-                                root.recapYear = comparison.lastYearNumber
+                                root.showYear(comparison.lastYearNumber)
                                 recapScroll.contentY = 0
                             }
                         }
@@ -2044,13 +2192,13 @@ Item {
                         id: newArtists
                         readonly property var artists: root.toArray(root.recap.newArtists)
                         Layout.fillWidth: true
-                        visible: root.recapHasPlays && root.recapMonth < 0 && artists.length > 0
+                        visible: root.recapHasPlays && root.shownIsYear && artists.length > 0
                         spacing: 4
 
                         RecapHeading {
                             Layout.bottomMargin: 8
                             title: qsTr("New This Year")
-                            subtitle: qsTr("%n artist(s) you first played in %1", "", newArtists.artists.length).arg(root.recapYear)
+                            subtitle: qsTr("%n artist(s) you first played in %1", "", newArtists.artists.length).arg(root.recap.year)
                         }
 
                         Repeater {
@@ -2126,7 +2274,7 @@ Item {
 
                         SectionHeading {
                             title: qsTr("Top Artists")
-                            subtitle: qsTr("Who you played most in %1").arg(root.recapPeriod)
+                            subtitle: qsTr("Who you played most in %1").arg(root.shownPeriod)
                             shareable: true
                             onShareClicked: root.shareList(qsTr("Top Artists"), root.artistRows(root.recapArtists), true)
                         }
@@ -2158,7 +2306,7 @@ Item {
                         SectionHeading {
                             Layout.bottomMargin: 8
                             title: qsTr("Top Songs")
-                            subtitle: qsTr("Your most played songs of %1").arg(root.recapPeriod)
+                            subtitle: qsTr("Your most played songs of %1").arg(root.shownPeriod)
                             shareable: true
                             onShareClicked: root.shareList(qsTr("Top Songs"), root.songRows(root.recapSongs), false)
                         }
@@ -2179,11 +2327,11 @@ Item {
                     MilestonesSection {
                         milestones: root.toArray(root.recap.milestones)
                         // A month shows the milestones reached in it; a year has its own ladder, counted from zero.
-                        totals: root.recapMonth < 0
+                        totals: root.shownIsYear
                             ? ({ minutes: Math.floor((root.recap.listenedMs || 0) / 60000), plays: root.recap.plays || 0 })
                             : null
-                        period: root.recapPeriod
-                        posterHeader: root.recapMonth < 0 ? qsTr("Rewind %1").arg(root.recapYear) : qsTr("Milestone")
+                        period: root.shownPeriod
+                        posterHeader: root.shownIsYear ? qsTr("Rewind %1").arg(root.recap.year) : qsTr("Milestone")
                     }
 
                     ColumnLayout {
@@ -2193,7 +2341,7 @@ Item {
 
                         RecapHeading {
                             title: qsTr("When You Listen")
-                            subtitle: qsTr("Your listening by hour in %1").arg(root.recapPeriod)
+                            subtitle: qsTr("Your listening by hour in %1").arg(root.shownPeriod)
                         }
 
                         HourChart {
@@ -2213,6 +2361,93 @@ Item {
         totals: root.milestonesView ? root.milestonesView.totals : null
         onBackRequested: root.milestonesView = null
         onShareRequested: milestone => posterDialog.showMilestone(root.milestonesView.posterHeader, milestone)
+    }
+
+    // Every listen, newest first under its day, read a page at a time as the list nears its end.
+    Rectangle {
+        id: historyPage
+        property int count: 0
+        readonly property var listens: visible && count > 0 ? root.toArray(library.recentListens(count)) : []
+        anchors.fill: parent
+        visible: root.historyOpen
+        color: surfaceDeep
+        focus: visible
+        onVisibleChanged: count = visible ? 200 : 0
+        Keys.onEscapePressed: root.historyOpen = false
+
+        function dayText(at) {
+            const date = new Date(at)
+            const today = new Date()
+            const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+            if (date.toDateString() === today.toDateString()) return qsTr("Today")
+            if (date.toDateString() === yesterday.toDateString()) return qsTr("Yesterday")
+            return date.toLocaleDateString(Qt.locale(), date.getFullYear() === today.getFullYear() ? "ddd d MMM" : "ddd d MMM yyyy")
+        }
+
+        ColumnLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: 20
+                Layout.rightMargin: 28
+                Layout.topMargin: 12
+                Layout.bottomMargin: 8
+                spacing: 10
+
+                PressDepthIconButton {
+                    boxSize: 34
+                    iconSize: 16
+                    iconName: "chevron-left"
+                    tooltipText: qsTr("Back")
+                    onClicked: root.historyOpen = false
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("History")
+                    color: textPrimary
+                    font.family: displayFont
+                    font.pixelSize: 20
+                    font.weight: Font.Bold
+                }
+            }
+
+            AppListView {
+                id: historyList
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.leftMargin: 24
+                Layout.rightMargin: 24
+                clip: true
+                spacing: 4
+                bottomMargin: 32
+                model: historyPage.listens.map(listen => Object.assign({ day: historyPage.dayText(listen.at) }, listen))
+                section.property: "day"
+                section.delegate: OverlineLabel {
+                    required property string section
+                    topPadding: 16
+                    bottomPadding: 6
+                    text: section
+                }
+                ScrollBar.vertical: AutoHideScrollBar {}
+                onAtYEndChanged: if (atYEnd && historyPage.listens.length === historyPage.count) historyPage.count += 200
+
+                delegate: ListenRow {
+                    required property var modelData
+                    width: historyList.width
+                    listen: modelData
+                    whenText: new Date(modelData.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                }
+            }
+        }
+    }
+
+    RecordDatePicker {
+        id: datePicker
+        first: new Date(root.listenTotals.firstListen || Date.now())
+        onPicked: days => root.recapDays = days
     }
 
     ListeningRecordPoster {

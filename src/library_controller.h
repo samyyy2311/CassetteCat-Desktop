@@ -16,6 +16,7 @@
 #include <QVector>
 
 #include <optional>
+#include <tuple>
 #include <utility>
 
 class LibraryController final : public QAbstractListModel {
@@ -72,7 +73,10 @@ class LibraryController final : public QAbstractListModel {
     QJsonObject listensForPhone(qint64 since) const;
     /// Works out, off the main thread, the record of the whole log from both devices and of \p year, or one \p month
     /// (0-11) of it, then emits listeningRecordLoaded with {totals, recap, years}. Only the latest request is answered.
-    Q_INVOKABLE void loadListeningRecord(int year, int month);
+    /// With \p to after \p from, the recap is instead of the single listens from \p from up to \p to (ms).
+    Q_INVOKABLE void loadListeningRecord(int year, int month, qint64 from = 0, qint64 to = 0);
+    /// The latest \p count single listens, newest first, as {track, at}.
+    Q_INVOKABLE QVariantList recentListens(int count) const;
     /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
     /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and
     /// found.
@@ -190,6 +194,6 @@ class LibraryController final : public QAbstractListModel {
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
     bool m_loadingRecord = false;
-    std::optional<std::pair<int, int>> m_queuedRecord;
+    std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
     bool m_importingHistory = false;
 };

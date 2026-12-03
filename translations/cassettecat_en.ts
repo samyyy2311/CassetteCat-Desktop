@@ -1320,15 +1320,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top Tracks</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Top Artists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Top Albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1422,6 +1430,39 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>&lt; 1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n minute(s) ago</source>
+        <translation>
+            <numerusform>%n minute ago</numerusform>
+            <numerusform>%n minutes ago</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hour(s) ago</source>
+        <translation>
+            <numerusform>%n hour ago</numerusform>
+            <numerusform>%n hours ago</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n day(s) ago</source>
+        <translation>
+            <numerusform>%n day ago</numerusform>
+            <numerusform>%n days ago</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>%1 · %2 plays</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1465,11 +1506,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Songs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Listening Record playlist saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Your phone will sync the next time it connects</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minutes</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1565,6 +1622,14 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Recently played</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>No Tracks Found</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1617,27 +1682,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No History Found</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No History Recorded</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Playback history will appear here as you listen to music</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Your %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Since %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Share top songs by month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pick dates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3192,6 +3249,25 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Add Station</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecordDatePicker</name>
+    <message>
+        <source>Pick dates</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the first day, then the last.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

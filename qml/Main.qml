@@ -4257,7 +4257,6 @@ ApplicationWindow {
                                     libraryRevision
                                     return window.availableTracks()
                                 }
-                                playbackHistory: window.playbackHistory
                             }
                         }
                     }

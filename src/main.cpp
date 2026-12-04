@@ -329,8 +329,8 @@ static void setupWindowsFrameless(QQuickWindow *window) {
     MARGINS margins = {1, 1, 1, 1};
     DwmExtendFrameIntoClientArea(hwnd, &margins);
 
-    // Matching the app background (#0E0D0C) keeps Windows 11 from drawing a light line around the window.
-    COLORREF borderColor = RGB(14, 13, 12);
+    // Matching the app background (#000000) keeps Windows 11 from drawing a light line around the window.
+    COLORREF borderColor = RGB(0, 0, 0);
     DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &borderColor, sizeof(borderColor));
 
     // Frameless windows get square corners unless they ask; Windows 11 rounds them like other apps.

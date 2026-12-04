@@ -43,16 +43,16 @@ ApplicationWindow {
         return shade
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
-    readonly property color surfaceBase: "#0E0D0C"
-    readonly property color surfaceDeep: "#0B0A09"
-    readonly property color surfaceSidebar: "#131211"
-    readonly property color surfaceDock: "#151412"
-    readonly property color surfaceCard: "#181715"
-    readonly property color surfaceCardHover: "#22201D"
-    readonly property color surfaceElevated: "#282623"
-    readonly property color surfaceInput: "#1A1917"
-    readonly property color surfaceTag: "#22201E"
-    readonly property color surfaceSelected: "#262320"
+    readonly property color surfaceBase: "#000000"
+    readonly property color surfaceDeep: "#000000"
+    readonly property color surfaceSidebar: "#121212"
+    readonly property color surfaceDock: "#141414"
+    readonly property color surfaceCard: "#171717"
+    readonly property color surfaceCardHover: "#212121"
+    readonly property color surfaceElevated: "#272727"
+    readonly property color surfaceInput: "#191919"
+    readonly property color surfaceTag: "#212121"
+    readonly property color surfaceSelected: "#242424"
     readonly property color silver: "#C4C4C0"
     readonly property color silverDim: "#918E88"
     readonly property color textPrimary: "#F5F0EC"
@@ -65,12 +65,12 @@ ApplicationWindow {
     readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.05)
     readonly property color borderVariant: Qt.rgba(1, 1, 1, 0.09)
     readonly property color borderCard: borderVariant
-    readonly property color capTop: "#232120"
+    readonly property color capTop: "#222222"
     readonly property color capBottom: "#000000"
-    readonly property color capBorder: "#3A3835"
-    readonly property color capBorderHover: "#6E6C68"
-    readonly property color menuTop: "#1C1A18"
-    readonly property color menuBottom: "#121110"
+    readonly property color capBorder: "#393939"
+    readonly property color capBorderHover: "#6E6E6E"
+    readonly property color menuTop: "#1B1B1B"
+    readonly property color menuBottom: "#111111"
 
     property string appFont: ""
     property string lyricsFont: ""

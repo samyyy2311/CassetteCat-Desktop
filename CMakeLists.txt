@@ -130,6 +130,7 @@ qt_add_qml_module(CassetteCat
         qml/SongRow.qml
         qml/TrackTitles.js
         qml/QueueOrder.js
+        qml/ImportedPlaylists.js
         qml/LibraryTidy.js
         qml/TagScan.qml
         qml/SettingsLibraryHealthSection.qml
@@ -252,6 +253,7 @@ qt_add_qml_module(CassetteCat
         qml/icons/bold.svg
         qml/icons/file-audio.svg
         qml/icons/file-text.svg
+        qml/icons/file-spreadsheet.svg
         qml/icons/image.svg
         qml/icons/languages.svg
         qml/icons/monitor-down.svg
@@ -601,6 +603,7 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME catalog-tracklist COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_catalogtracklist.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME track-titles COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_tracktitles.qml")
     add_test(NAME queue-order COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queueorder.qml")
+    add_test(NAME imported-playlists COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_importedplaylists.qml")
     add_test(NAME milestones COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_milestones.qml")
     add_test(NAME library-tidy COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_librarytidy.qml")
     add_test(NAME lyrics-text COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_lyricstext.qml")

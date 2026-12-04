@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -5,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import "LyricsText.js" as LyricsText
 import "QueueOrder.js" as QueueOrder
+import "ImportedPlaylists.js" as ImportedPlaylists
 import "LibraryTidy.js" as LibraryTidy
 
 ApplicationWindow {
@@ -433,7 +435,16 @@ ApplicationWindow {
     Connections {
         target: library
         // Reported here, as the Listening Record may have been closed while the import ran.
-        function onListeningHistoryImported(added, found) {
+        function onListeningHistoryImported(added, found, playlists, playlistSongs) {
+            // Lists from C++ arrive as sequences; the merge needs plain arrays.
+            const offered = Array.from(playlists, playlist => ({ name: playlist.name, trackPaths: Array.from(playlist.trackPaths) }))
+            if (offered.length > 0) {
+                playlistImportOffer.playlists = offered
+                playlistImportOffer.listed = playlistSongs
+                playlistImportOffer.open()
+                // Playlists without plays: the offer says what was found.
+                if (found === 0) return
+            }
             window.playlistStatus = added < 0 ? qsTr("Couldn't save the imported plays")
                 : found === 0 ? qsTr("No listening history found in these files")
                 : added === 0 ? qsTr("Everything in these files is already in your record")
@@ -3284,6 +3295,29 @@ ApplicationWindow {
         onRejected: playlistPendingExport = null
     }
 
+    FileDialog {
+        id: exportListeningDialog
+        property bool listenBrainz: false
+        title: qsTr("Export Listening Record")
+        fileMode: FileDialog.SaveFile
+        nameFilters: listenBrainz ? [qsTr("ListenBrainz files (*.jsonl)")] : [qsTr("CSV files (*.csv)")]
+        defaultSuffix: listenBrainz ? "jsonl" : "csv"
+        onAccepted: {
+            const exported = library.exportListeningRecord(selectedFile, listenBrainz)
+            if (settingsLoader.item) settingsLoader.item.recordExport = {
+                listenBrainz: listenBrainz,
+                message: exported ? qsTr("Listening record exported.") : qsTr("Export failed: couldn't open the destination file.")
+            }
+        }
+
+        function openFor(exportListenBrainz) {
+            listenBrainz = exportListenBrainz
+            selectedFile = StandardPaths.writableLocation(StandardPaths.DocumentsLocation) + "/CassetteCat_Listening_Record_"
+                + Qt.formatDate(new Date(), "yyyy-MM-dd") + (listenBrainz ? ".jsonl" : ".csv")
+            open()
+        }
+    }
+
     Connections {
         target: (typeof smtc !== "undefined") ? smtc : null
         function onPlayRequested() { player.play() }
@@ -4397,6 +4431,7 @@ ApplicationWindow {
                                 onOpenJellyfinRequested: page = "jellyfin"
                                 onOpenSubsonicRequested: page = "subsonic"
                                 onExportBackupRequested: exportBackupDialog.open()
+                                onExportListeningRecordRequested: listenBrainz => exportListeningDialog.openFor(listenBrainz)
                                 onImportBackupRequested: importBackupDialog.open()
                                 onCloseToTraySelected: value => window.closeToTray = value
                                 onStartMinimizedToTraySelected: value => window.startMinimizedToTray = value
@@ -5740,6 +5775,28 @@ ApplicationWindow {
         function onPairingRequestChanged() {
             if (phoneRemote.pairingRequest !== "") pairingPrompt.open()
             else pairingPrompt.close()
+        }
+    }
+
+    ConfirmPopup {
+        id: playlistImportOffer
+        property var playlists: []
+        property int listed: 0
+        readonly property int count: playlists.filter(playlist => playlist.trackPaths.length > 0).length
+        readonly property int found: playlists.reduce((total, playlist) => total + playlist.trackPaths.length, 0)
+        title: qsTr("Import %n playlist(s) too?", "", playlists.length)
+        subtitle: ""
+        message: qsTr("%1 of their %2 songs are in your library. Only those are added, and a playlist here with the same name, other than a smart one, gains the songs it's missing.")
+            .arg(found.toLocaleString(Qt.locale(), "f", 0)).arg(listed.toLocaleString(Qt.locale(), "f", 0))
+        iconName: "list-music"
+        confirmText: qsTr("Import playlists")
+        cancelText: qsTr("Skip")
+        // None of their songs are in the library, so there's nothing to add.
+        confirmEnabled: count > 0
+        onConfirmed: {
+            window.playlists = ImportedPlaylists.withImported(window.playlists, playlists,
+                                                       () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6))
+            window.playlistStatus = qsTr("Imported %n playlist(s)", "", count)
         }
     }
 

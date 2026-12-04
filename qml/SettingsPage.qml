@@ -55,6 +55,8 @@ Item {
     property bool svcDiscord: false
     property bool svcPhoneRemote: false
     property string backupStatus: ""
+    // How the last listening record export went, shown on its own row: {listenBrainz, message}.
+    property var recordExport: ({})
     property string currentSection: "library"
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
@@ -124,6 +126,7 @@ Item {
     signal openJellyfinRequested()
     signal openSubsonicRequested()
     signal exportBackupRequested()
+    signal exportListeningRecordRequested(bool listenBrainz)
     signal importBackupRequested()
     signal audioDeviceSelected(string id)
     signal miniPlayerAlwaysOnTopSelected(bool value)
@@ -611,7 +614,9 @@ Item {
                                 sourceComponent: Component {
                                     SettingsBackupSection {
                                         backupStatus: root.backupStatus
+                                        recordExport: root.recordExport
                                         onExportBackupRequested: root.exportBackupRequested()
+                                        onExportListeningRecordRequested: listenBrainz => root.exportListeningRecordRequested(listenBrainz)
                                         onImportBackupRequested: root.importBackupRequested()
                                         onClearListeningRecordRequested: root.appWindow.clearListeningRecord()
                                     }

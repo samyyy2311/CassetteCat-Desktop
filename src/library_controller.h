@@ -75,8 +75,11 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void loadListeningRecord(int year, int month);
     /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
     /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and
-    /// found.
+    /// found, and the playlists the files hold, as {name, trackPaths} of the library's songs, of \p playlistSongs
+    /// listed.
     Q_INVOKABLE void importListeningHistory(const QStringList &paths);
+    /// Writes every listen to \p file as CSV, or in ListenBrainz's listen format, one play a line.
+    Q_INVOKABLE bool exportListeningRecord(const QUrl &file, bool listenBrainz) const;
     Q_INVOKABLE bool clearListeningLog();
     Q_INVOKABLE QVariantMap homeRecommendations(const QVariantMap &playCounts, const QVariantMap &seenAt,
                                                 const QVariantMap &favorites, const QVariantList &history) const;
@@ -118,7 +121,7 @@ class LibraryController final : public QAbstractListModel {
     void lyricsChanged();
     void listensChanged();
     void listeningRecordLoaded(const QVariantMap &record);
-    void listeningHistoryImported(int added, int found);
+    void listeningHistoryImported(int added, int found, const QVariantList &playlists, int playlistSongs);
     void importingHistoryChanged();
 
   private:
@@ -129,7 +132,7 @@ class LibraryController final : public QAbstractListModel {
     static bool checkTagEdits();
     static bool checkSimilarTracks();
 
-    void finishImport(int added, int found);
+    void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);
     QVariantMap refreshTrack(const QString &filePath);
     void publishTrackChanges();

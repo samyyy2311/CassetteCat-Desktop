@@ -58,6 +58,13 @@ TestCase {
         verify(cards.every(card => card.song.filePath))
     }
 
+    function test_the_artist_card_plays_a_song_credited_to_the_artist() {
+        const record = year(true)
+        record.topSongs[3].track.artist = "Artist 0 Tribute Band"
+        record.topSongs[6].track.artist = "Artist 5 feat. Artist 0"
+        compare(RecordCards.overview("", record)[1].song.title, "Song 6")
+    }
+
     function test_a_month_has_no_busiest_month_card() {
         const record = year(true)
         record.month = 3

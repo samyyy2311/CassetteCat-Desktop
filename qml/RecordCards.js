@@ -183,6 +183,9 @@ function overview(cardLabel, record) {
     const playable = track => !!track.filePath
     const topPlayable = (songs.find(row => playable(row.track)) || { track: null }).track
     const used = new Set(topPlayable ? [songKey(topPlayable)] : [])
+    // Split as LibraryController::splitArtists does, so "Band feat. Singer" counts for both and "Art" not for "Artemis".
+    const artistNames = artist => (artist || "").split(/\s*(?:[,&;/]|\b(?:feat|ft)\b\.?|\bfeaturing\b)\s*/i)
+        .map(name => name.trim().toLowerCase())
     const nextSong = preferred => {
         const found = (preferred || []).concat(songs.map(row => row.track)).filter(playable).find(track => {
             const fresh = !used.has(songKey(track))
@@ -210,7 +213,7 @@ function overview(cardLabel, record) {
             details: [qsTr("#1 of %1 artists").arg(count(record.artistCount || artists.length))],
             stats: figures(topArtist)
         },
-        song: nextSong(songs.map(row => row.track).filter(track => (track.artist || "").includes(topArtist.name)))
+        song: nextSong(songs.map(row => row.track).filter(track => artistNames(track.artist).includes(topArtist.name.toLowerCase())))
     })
     if (topSong) {
         // The top song in front of the next four, one cover an album.

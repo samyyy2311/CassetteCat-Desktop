@@ -13,14 +13,34 @@
 #include <QPointer>
 #include <QSet>
 #include <QThreadPool>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <iterator>
+#include <limits>
 
 namespace {
 
+// The local date and time of a moment. Converting to local time is slow, and a record converts every listen several
+// times, so each day's offset from UTC is looked up once; a day the clocks change on is converted listen by listen.
+// ponytail: the cache keeps the time zone the app started in; a zone changed while it runs shows from the next start.
+QDateTime localTime(qint64 at) {
+    constexpr qint64 day = 86'400'000;
+    constexpr qint64 clocksChange = std::numeric_limits<qint64>::min();
+    static thread_local QHash<qint64, qint64> offsets;
+    const qint64 utcDay = at / day;
+    auto offset = offsets.constFind(utcDay);
+    if (offset == offsets.cend()) {
+        const int first = QDateTime::fromMSecsSinceEpoch(utcDay * day).offsetFromUtc();
+        const int last = QDateTime::fromMSecsSinceEpoch(utcDay * day + day - 1).offsetFromUtc();
+        offset = offsets.insert(utcDay, first == last ? first * 1000LL : clocksChange);
+    }
+    return *offset == clocksChange ? QDateTime::fromMSecsSinceEpoch(at)
+                                   : QDateTime::fromMSecsSinceEpoch(at + *offset, QTimeZone::UTC);
+}
+
 int logYear(const QJsonObject &entry) {
-    return QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(entry.value("at").toDouble())).date().year();
+    return localTime(static_cast<qint64>(entry.value("at").toDouble())).date().year();
 }
 
 QList<QJsonObject> readListeningLog(const QByteArray &log) {
@@ -163,7 +183,7 @@ qint64 logMs(const QJsonObject &entry) {
 }
 
 int logMonth(const QJsonObject &entry) {
-    return QDateTime::fromMSecsSinceEpoch(logAt(entry)).date().month() - 1;
+    return localTime(logAt(entry)).date().month() - 1;
 }
 
 // A month's total from the phone stands for plays from before single listens were kept. It is dated the first of its
@@ -197,12 +217,14 @@ QString genreKey(const QString &genre) {
 // that order.
 class Tallies {
   public:
-    void add(const QString &key, const QVariantMap &item, qint64 ms, int plays) {
-        if (!m_tallies.contains(key)) {
+    // The item is made only for a key not seen before; making one for every listen was most of a record's work.
+    template <typename MakeItem> void add(const QString &key, MakeItem makeItem, qint64 ms, int plays) {
+        auto found = m_tallies.find(key);
+        if (found == m_tallies.end()) {
             m_order.append(key);
-            m_tallies.insert(key, Tally{item});
+            found = m_tallies.insert(key, Tally{makeItem()});
         }
-        Tally &tally = m_tallies[key];
+        Tally &tally = *found;
         tally.plays += plays;
         tally.listenedMs += ms;
     }
@@ -246,18 +268,23 @@ struct RecapTallies {
     // A genre spelled several ways is named the way it was played most.
     QHash<QString, QHash<QString, int>> genreSpellings;
 
-    void add(const QVariantMap &track, qint64 ms, int plays) {
+    void add(const QJsonObject &entry, qint64 ms, int plays) {
+        const QString artistText = entry.value("artist").toString();
         // Playing a song on both devices counts as one song.
-        songs.add(LibraryController::matchKey(track), {{"track", track}}, ms, plays);
-        for (const QString &artist : LibraryController::artistNames(track.value("artist").toString()))
-            artists.add(artist.toLower(), {{"name", artist}, {"track", track}}, ms, plays);
-        const QString album = track.value("album").toString().trimmed();
+        songs.add(LibraryController::matchKey({{"title", entry.value("title").toString()}, {"artist", artistText}}),
+                  [&] { return QVariantMap{{"track", logTrack(entry)}}; }, ms, plays);
+        for (const QString &artist : LibraryController::artistNames(artistText))
+            artists.add(artist.toLower(), [&] { return QVariantMap{{"name", artist}, {"track", logTrack(entry)}}; }, ms,
+                        plays);
+        const QString album = entry.value("album").toString().trimmed();
         if (!album.isEmpty())
-            albums.add(album.toLower(), {{"name", album}, {"track", track}}, ms, plays);
-        const QString genre = track.value("genre").toString().trimmed();
+            albums.add(album.toLower(), [&] { return QVariantMap{{"name", album}, {"track", logTrack(entry)}}; }, ms,
+                       plays);
+        const QString genre = entry.value("genre").toString().trimmed();
         if (!genre.isEmpty()) {
-            genres.add(genreKey(genre), {{"key", genreKey(genre)}}, ms, plays);
-            genreSpellings[genreKey(genre)][genre] += plays;
+            const QString key = genreKey(genre);
+            genres.add(key, [&] { return QVariantMap{{"key", key}}; }, ms, plays);
+            genreSpellings[key][genre] += plays;
         }
     }
 
@@ -328,10 +355,10 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
         listenedMs += logMs(entry);
         // An untitled total covers songs the phone no longer has; like the phone, it counts but isn't listed.
         if (!entry.value("title").toString().isEmpty())
-            tallies.add(logTrack(entry), logMs(entry), entryPlays);
+            tallies.add(entry, logMs(entry), entryPlays);
         if (isMonthTotal(entry))
             continue;
-        const QDateTime at = QDateTime::fromMSecsSinceEpoch(logAt(entry));
+        const QDateTime at = localTime(logAt(entry));
         if (firstListen == 0)
             firstListen = logAt(entry);
         hourly[at.time().hour()] += logMs(entry);
@@ -507,7 +534,8 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         const int entryMonth = logMonth(entry);
         months[entryMonth] = months[entryMonth].toDouble() + logMs(entry);
         if (!entry.value("title").toString().isEmpty()) {
-            monthSongs[entryMonth].add(LibraryController::matchKey(logTrack(entry)), {{"track", logTrack(entry)}},
+            const QVariantMap track = logTrack(entry);
+            monthSongs[entryMonth].add(LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; },
                                        logMs(entry), logPlays(entry));
         }
     }
@@ -527,7 +555,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     if (month >= 0) {
         QVariantList reachedInMonth;
         for (const QVariant &milestone : milestones) {
-            const QDate reached = QDateTime::fromMSecsSinceEpoch(milestone.toMap().value("at").toLongLong()).date();
+            const QDate reached = localTime(milestone.toMap().value("at").toLongLong()).date();
             if (reached.year() == year && reached.month() - 1 == month)
                 reachedInMonth.append(milestone);
         }
@@ -618,6 +646,13 @@ QVariantMap milestoneOf(const QVariantList &milestones, const QString &kind, qin
 
 bool checkInsights() {
     SelfCheck check("Listening record insights");
+    bool sameTimes = true;
+    // Every 7 minutes for two years, so both of a year's clock changes, where there are any, are passed.
+    for (qint64 at = msAt("2025-01-01T00:00:00"); at < msAt("2027-01-01T00:00:00"); at += 7 * 60'000 + 13'000) {
+        const QDateTime local = QDateTime::fromMSecsSinceEpoch(at);
+        sameTimes = sameTimes && localTime(at).date() == local.date() && localTime(at).time() == local.time();
+    }
+    check.expect(sameTimes, "finds each listen's local date and time");
     QByteArray log;
     for (int day = 0; day < 12; ++day) {
         log += logLine({{"at", msAt("2025-12-25T21:00:00") + day * 86'400'000LL},
@@ -777,12 +812,22 @@ QJsonObject LibraryController::listensForPhone(qint64 since) const {
 }
 
 void LibraryController::loadListeningRecord(int year, int month) {
-    const quint64 generation = ++m_recordGeneration;
-    // A record holding years of imported history takes a while to read and rank.
-    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, generation] {
+    // A record holding years of imported history takes a while to read and rank, and listens arrive meanwhile. One is
+    // worked out at a time, so they don't slow each other down, and of those asked for meanwhile only the last follows.
+    if (m_loadingRecord) {
+        m_queuedRecord = {year, month};
+        return;
+    }
+    m_loadingRecord = true;
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month] {
         const QVariantMap record = listeningRecord(listeningLog().entries(), year, month);
-        QMetaObject::invokeMethod(qApp, [self, record, generation] {
-            if (self && generation == self->m_recordGeneration)
+        QMetaObject::invokeMethod(qApp, [self, record] {
+            if (!self)
+                return;
+            self->m_loadingRecord = false;
+            if (const auto queued = std::exchange(self->m_queuedRecord, std::nullopt))
+                self->loadListeningRecord(queued->first, queued->second);
+            else
                 emit self->listeningRecordLoaded(record);
         });
     });

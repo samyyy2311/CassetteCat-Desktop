@@ -6,7 +6,8 @@ import QtQuick.Window
 
 Item {
     id: root
-    readonly property string countText: qsTr("%n play(s)", "", root.totalPlays) + " • " + qsTr("%n track(s)", "", root.uniquePlayed)
+    // Blank while loading, so the header doesn't read as an empty record.
+    readonly property string countText: !recordReady ? "" : qsTr("%n play(s)", "", root.totalPlays) + " • " + qsTr("%n track(s)", "", root.uniquePlayed)
 
     required property var appWindow
     property alias searchBox: recordSearchBar
@@ -19,7 +20,9 @@ Item {
 
     property string currentTab: "overview"
 
-    property int recapYear: new Date().getFullYear()
+    // Set once the page is made, which loads the record; a binding here would load it again as the page is built in
+    // the background.
+    property int recapYear: 0
     property int recapMonth: -1
     readonly property string recapPeriod: recapMonth >= 0 ? monthName(recapMonth) + " " + recapYear : "" + recapYear
     property var recapYears: []
@@ -99,7 +102,7 @@ Item {
         library.loadListeningRecord(recapYear, recapMonth)
     }
 
-    Component.onCompleted: refreshRecord()
+    Component.onCompleted: recapYear = new Date().getFullYear()
 
     Connections {
         target: library
@@ -671,9 +674,10 @@ Item {
     }
 
     RecordLoading {
-        x: 28
-        y: 24
-        width: Math.min(560, root.width - 56)
+        anchors.centerIn: parent
+        // Drawn at 560 wide and scaled, so it keeps its proportions and fills more of a large window.
+        width: 560
+        scale: Math.max(0.5, Math.min((root.width - 56) / width, (root.height - 48) / height, 1.6))
         visible: !root.recordReady
     }
 

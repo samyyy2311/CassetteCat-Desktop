@@ -282,44 +282,51 @@ AppDialog {
                         font.pixelSize: 30
                     }
 
-                    Repeater {
-                        model: root.yearCard ? [
-                            { title: qsTr("Top Artists"), names: root.yearCard.artists },
-                            { title: qsTr("Top Songs"), names: root.yearCard.songs },
-                            { title: qsTr("Top Albums"), names: root.yearCard.albums }
-                        ] : []
+                    // Stacked rather than placed, so each list starts below the last however tall it is.
+                    Column {
+                        x: 55
+                        y: 500
+                        width: parent.width - 110
+                        spacing: 30
 
-                        Column {
-                            id: yearList
-                            required property var modelData
-                            required property int index
-                            x: 55
-                            y: 540 + index * 255
-                            width: parent.width - 110
-                            spacing: 6
+                        Repeater {
+                            model: root.yearCard ? [
+                                { title: qsTr("Top Artists"), names: root.yearCard.artists },
+                                { title: qsTr("Top Songs"), names: root.yearCard.songs },
+                                { title: qsTr("Top Albums"), names: root.yearCard.albums }
+                            ] : []
 
-                            Label {
-                                text: yearList.modelData.title
-                                color: recordRed
-                                font.family: monoFont
-                                font.pixelSize: 26
-                                font.capitalization: Font.AllUppercase
-                                font.letterSpacing: 2
-                            }
-
-                            Repeater {
-                                model: yearList.modelData.names
+                            Column {
+                                id: yearList
+                                required property var modelData
+                                width: parent.width
+                                spacing: 4
 
                                 Label {
-                                    required property var modelData
-                                    required property int index
-                                    width: parent.width
-                                    text: (index + 1) + "   " + modelData
-                                    color: "#FFFFFF"
-                                    font.family: displayFont
-                                    font.pixelSize: 34
-                                    font.weight: Font.DemiBold
-                                    elide: Text.ElideRight
+                                    bottomPadding: 6
+                                    text: yearList.modelData.title
+                                    color: recordRed
+                                    font.family: monoFont
+                                    font.pixelSize: 24
+                                    font.capitalization: Font.AllUppercase
+                                    font.letterSpacing: 2
+                                }
+
+                                Repeater {
+                                    model: yearList.modelData.names
+
+                                    Label {
+                                        required property var modelData
+                                        required property int index
+                                        width: parent.width
+                                        text: (index + 1) + "   " + modelData
+                                        color: "#FFFFFF"
+                                        font.family: displayFont
+                                        font.pixelSize: 28
+                                        font.weight: Font.DemiBold
+                                        elide: Text.ElideRight
+                                        maximumLineCount: 1
+                                    }
                                 }
                             }
                         }

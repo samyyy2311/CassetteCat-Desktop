@@ -113,6 +113,11 @@ QStringList splitArtists(const QString &artist) {
     static const QRegularExpression separator(
         QStringLiteral("\\s*(?:[,&;/]|(?:\\b(?:feat|ft)\\b\\.?)|\\bfeaturing\\b)\\s*"),
         QRegularExpression::CaseInsensitiveOption);
+    // A listening record splits each listen's artists several times, and the expression is the slow part.
+    static thread_local QHash<QString, QStringList> splits;
+    const auto known = splits.constFind(artist);
+    if (known != splits.cend())
+        return *known;
     const QString value = artist.trimmed();
     if (value.isEmpty())
         return {QStringLiteral("Unknown Artist")};
@@ -123,7 +128,7 @@ QStringList splitArtists(const QString &artist) {
         if (!trimmed.isEmpty() && !result.contains(trimmed, Qt::CaseInsensitive))
             result.append(trimmed);
     }
-    return result.isEmpty() ? QStringList{value} : result;
+    return splits.insert(artist, result.isEmpty() ? QStringList{value} : result).value();
 }
 
 QString sortKey(const QString &value) {

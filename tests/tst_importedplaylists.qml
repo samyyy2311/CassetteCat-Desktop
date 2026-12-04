@@ -28,4 +28,11 @@ TestCase {
         compare(again.map(playlist => playlist.id), merged.map(playlist => playlist.id))
         compare(again.map(playlist => playlist.trackPaths), merged.map(playlist => playlist.trackPaths))
     }
+
+    function test_a_name_in_other_case_matches_and_keeps_repeated_songs() {
+        const mine = { id: "a", name: "Mix", trackPaths: ["s1", "s1", "s2"] }
+        const merged = ImportedPlaylists.withImported([mine], [{ name: "mix", trackPaths: ["s3", "s1"] }], newId)
+        compare(merged.length, 1)
+        compare(merged[0].trackPaths, ["s1", "s1", "s2", "s3"])
+    }
 }

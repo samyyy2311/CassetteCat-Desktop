@@ -1030,9 +1030,9 @@ void LibraryController::finishImport(int added, int found, const QVariantList &p
 bool LibraryController::exportListeningRecord(const QUrl &file, bool listenBrainz) const {
     bool readOk = false;
     const QList<QJsonObject> entries = listeningLog().entries(&readOk);
+    const QByteArray data = listenBrainz ? listensJsonl(entries) : listensCsv(entries);
     QSaveFile output(file.toLocalFile());
-    return readOk && output.open(QIODevice::WriteOnly) &&
-           output.write(listenBrainz ? listensJsonl(entries) : listensCsv(entries)) >= 0 && output.commit();
+    return readOk && output.open(QIODevice::WriteOnly) && output.write(data) == data.size() && output.commit();
 }
 
 void LibraryController::setImportingHistory(bool importing) {

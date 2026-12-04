@@ -2452,13 +2452,13 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message numerus="yes">
         <source>Import %n playlist(s) too?</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Import %n playlist too?</numerusform>
+            <numerusform>Import %n playlists too?</numerusform>
         </translation>
     </message>
     <message>
-        <source>%1 of their %2 songs are in your library. Only those are added, and a playlist with the same name here gains the songs it&apos;s missing.</source>
+        <source>%1 of their %2 songs are in your library. Only those are added, and a playlist here with the same name, other than a smart one, gains the songs it&apos;s missing.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2471,9 +2471,9 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message numerus="yes">
         <source>Imported %n playlist(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>Imported %n playlist</numerusform>
+            <numerusform>Imported %n playlists</numerusform>
         </translation>
     </message>
     <message>

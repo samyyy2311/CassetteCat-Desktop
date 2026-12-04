@@ -238,7 +238,7 @@ class Reader {
     QList<ImportedPlaylist> playlists() const {
         QList<ImportedPlaylist> playlists = m_playlists;
         for (const auto &[name, ids] : m_applePlaylists) {
-            ImportedPlaylist playlist{name, {}};
+            ImportedPlaylist playlist{name, {}, ids.size()};
             for (const qint64 id : ids) {
                 if (m_appleTracks.contains(id))
                     playlist.songs.append(m_appleTracks.value(id));
@@ -326,8 +326,9 @@ class Reader {
             const QString name = text(record, "Title");
             QList<qint64> ids;
             for (const QJsonValue &id : record.value("Playlist Item Identifiers").toArray()) {
-                if (id.isDouble())
-                    ids.append(qint64(id.toDouble()));
+                // Checked, as a number too large for an id can't be converted.
+                if (const qint64 number = id.toInteger(-1); number >= 0)
+                    ids.append(number);
             }
             if (text(record, "Container Type") == "Playlist" && !name.isEmpty() && !ids.isEmpty())
                 m_applePlaylists.append({name, ids});
@@ -365,6 +366,7 @@ class Reader {
                 if (!text(track, "trackName").isEmpty())
                     found.songs.append({text(track, "trackName"), text(track, "artistName")});
             }
+            found.listed = found.songs.size();
             if (!found.name.isEmpty() && !found.songs.isEmpty())
                 m_playlists.append(found);
         }
@@ -632,7 +634,10 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             for (auto logged = ends.lower_bound(time);
                  logged != ends.end() && logged->first <= time + longest.value(key); ++logged) {
                 const Seen &span = logged->second;
-                if (time >= span.start + qMin(span.ms / 4, samePlayMs) && (span.counted || !counted(listen))) {
+                // An export times a listen at its start, to the second, so one read back from it lands right there.
+                const bool exportedStart = time <= span.start && span.start - time < 1000;
+                if ((exportedStart || time >= span.start + qMin(span.ms / 4, samePlayMs)) &&
+                    (span.counted || !counted(listen))) {
                     near = &span;
                     break;
                 }
@@ -940,6 +945,10 @@ void checkRepeats(SelfCheck &check, const QList<QJsonObject> &spotify) {
     replayed.insert("at", ended + 2'000);
     check.expect(withoutRepeats({replayed}, {shortLogged}).size() == 1,
                  "keeps a short song played again just after one logged");
+    QJsonObject exported = logged;
+    exported.insert("at", (ended - 300'000) / 1000 * 1000);
+    exported.insert("imported", true);
+    check.expect(withoutRepeats({exported}, {logged}).isEmpty(), "knows a listen read back from an export of it");
     QJsonObject justBefore = logged;
     justBefore.insert("at", ended - 290'000);
     check.expect(withoutRepeats({justBefore}, {logged}).size() == 1,
@@ -994,7 +1003,7 @@ void checkPlaylists(SelfCheck &check) {
                                   {"Track Identifier": 2, "Title": "Instant Crush", "Artist": "Daft Punk"}])";
     const QByteArray applePlaylists =
         R"([{"Container Type": "Favorites Playlist", "Title": "Favorite Songs", "Playlist Item Identifiers": [1]},
-            {"Container Type": "Playlist", "Title": "RAM", "Playlist Item Identifiers": [2, 1, 99]}])";
+            {"Container Type": "Playlist", "Title": "RAM", "Playlist Item Identifiers": [2, 1, 99, 1e100]}])";
     const QByteArray spotify = R"({"playlists": [{"name": "Road", "items": [
                                     {"track": {"trackName": "Get Lucky", "artistName": "Daft Punk"}},
                                     {"track": null, "episode": {"episodeName": "A podcast"}}]}]})";
@@ -1002,7 +1011,8 @@ void checkPlaylists(SelfCheck &check) {
         using Songs = QList<std::pair<QString, QString>>;
         return found.size() == 2 && found[0].name == "Road" && found[0].songs == Songs{{"Get Lucky", "Daft Punk"}} &&
                found[1].name == "RAM" &&
-               found[1].songs == Songs{{"Instant Crush", "Daft Punk"}, {"Get Lucky", "Daft Punk"}};
+               found[1].songs == Songs{{"Instant Crush", "Daft Punk"}, {"Get Lucky", "Daft Punk"}} &&
+               found[0].listed == 1 && found[1].listed == 3;
     };
     QList<ImportedPlaylist> chosen;
     const QList<QJsonObject> listens =

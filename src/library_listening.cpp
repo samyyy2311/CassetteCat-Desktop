@@ -517,11 +517,12 @@ QByteArray listensCsv(const QList<QJsonObject> &entries) {
     return csv;
 }
 
-// The plays in ListenBrainz's format, one a line, which ListenBrainz and this app can import. Skips aren't plays.
+// The plays in ListenBrainz's format, one a line, which ListenBrainz and this app can import. Skips aren't plays, and a
+// play of a song with no artist is left out, as ListenBrainz takes none without one.
 QByteArray listensJsonl(const QList<QJsonObject> &entries) {
     QByteArray jsonl;
     for (const QJsonObject &listen : listensByStart(entries)) {
-        if (!listen.value("counted").toBool(true))
+        if (!listen.value("counted").toBool(true) || listen.value("artist").toString().trimmed().isEmpty())
             continue;
         QJsonObject metadata{{"artist_name", listen.value("artist").toString()},
                              {"track_name", listen.value("title").toString()},
@@ -744,6 +745,10 @@ bool checkExport() {
     check.expect(guarded.value(1).startsWith("2023-11-14T22:13:20Z,'=1+1,'@me,A,") &&
                      guarded.value(2).startsWith("2023-11-14T22:13:20Z,\"'-ish, ok\",Someone,"),
                  "keeps a title or artist that starts like a formula as text");
+
+    QJsonObject noArtist = logged;
+    noArtist.insert("artist", "");
+    check.expect(listensJsonl({noArtist}).isEmpty(), "leaves a play with no artist out of the ListenBrainz file");
 
     QTemporaryDir dir;
     QFile file(dir.filePath("listens.jsonl"));
@@ -991,7 +996,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
                     if (!path.isEmpty())
                         trackPaths.append(path);
                 }
-                listed += int(playlist.songs.size());
+                listed += int(playlist.listed);
                 offered.append(QVariantMap{{"name", playlist.name}, {"trackPaths", trackPaths}});
             }
             for (QJsonObject &listen : found)

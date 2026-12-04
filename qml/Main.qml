@@ -438,7 +438,7 @@ ApplicationWindow {
         function onListeningHistoryImported(added, found, playlists, playlistSongs) {
             // Lists from C++ arrive as sequences; the merge needs plain arrays.
             const offered = Array.from(playlists, playlist => ({ name: playlist.name, trackPaths: Array.from(playlist.trackPaths) }))
-            if (offered.some(playlist => playlist.trackPaths.length > 0)) {
+            if (offered.length > 0) {
                 playlistImportOffer.playlists = offered
                 playlistImportOffer.listed = playlistSongs
                 playlistImportOffer.open()
@@ -3304,8 +3304,10 @@ ApplicationWindow {
         defaultSuffix: listenBrainz ? "jsonl" : "csv"
         onAccepted: {
             const exported = library.exportListeningRecord(selectedFile, listenBrainz)
-            setBackupStatus(exported ? qsTr("Listening record exported.")
-                                     : qsTr("Export failed: couldn't open the destination file."), !exported)
+            if (settingsLoader.item) settingsLoader.item.recordExport = {
+                listenBrainz: listenBrainz,
+                message: exported ? qsTr("Listening record exported.") : qsTr("Export failed: couldn't open the destination file.")
+            }
         }
 
         function openFor(exportListenBrainz) {
@@ -5782,13 +5784,15 @@ ApplicationWindow {
         property int listed: 0
         readonly property int count: playlists.filter(playlist => playlist.trackPaths.length > 0).length
         readonly property int found: playlists.reduce((total, playlist) => total + playlist.trackPaths.length, 0)
-        title: qsTr("Import %n playlist(s) too?", "", count)
+        title: qsTr("Import %n playlist(s) too?", "", playlists.length)
         subtitle: ""
-        message: qsTr("%1 of their %2 songs are in your library. Only those are added, and a playlist with the same name here gains the songs it's missing.")
+        message: qsTr("%1 of their %2 songs are in your library. Only those are added, and a playlist here with the same name, other than a smart one, gains the songs it's missing.")
             .arg(found.toLocaleString(Qt.locale(), "f", 0)).arg(listed.toLocaleString(Qt.locale(), "f", 0))
         iconName: "list-music"
         confirmText: qsTr("Import playlists")
         cancelText: qsTr("Skip")
+        // None of their songs are in the library, so there's nothing to add.
+        confirmEnabled: count > 0
         onConfirmed: {
             window.playlists = ImportedPlaylists.withImported(window.playlists, playlists,
                                                        () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6))

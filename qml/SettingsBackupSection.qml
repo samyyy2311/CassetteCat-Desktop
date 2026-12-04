@@ -6,6 +6,7 @@ ColumnLayout {
     id: root
     property string backupStatus: ""
     property bool backupFailed: false
+    property var recordExport: ({})
     property bool logsVisible: false
     property string recentLogs: ""
 
@@ -95,7 +96,8 @@ ColumnLayout {
         SettingRow {
             iconName: "file-spreadsheet"
             title: qsTr("Export as CSV")
-            subtitle: qsTr("Every listen with its time, for spreadsheets")
+            subtitle: root.recordExport.message && !root.recordExport.listenBrainz ? root.recordExport.message
+                      : qsTr("Every listen with its time, for spreadsheets")
 
             SettingButton {
                 text: qsTr("Export")
@@ -108,7 +110,8 @@ ColumnLayout {
         SettingRow {
             iconName: "file-text"
             title: qsTr("Export for ListenBrainz")
-            subtitle: qsTr("Your plays in ListenBrainz's listen format")
+            subtitle: root.recordExport.message && root.recordExport.listenBrainz ? root.recordExport.message
+                      : qsTr("Your plays in ListenBrainz's listen format")
 
             SettingButton {
                 text: qsTr("Export")

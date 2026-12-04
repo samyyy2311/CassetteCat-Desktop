@@ -55,6 +55,8 @@ Item {
     property bool svcDiscord: false
     property bool svcPhoneRemote: false
     property string backupStatus: ""
+    // How the last listening record export went, shown on its own row: {listenBrainz, message}.
+    property var recordExport: ({})
     property string currentSection: "library"
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
@@ -612,6 +614,7 @@ Item {
                                 sourceComponent: Component {
                                     SettingsBackupSection {
                                         backupStatus: root.backupStatus
+                                        recordExport: root.recordExport
                                         onExportBackupRequested: root.exportBackupRequested()
                                         onExportListeningRecordRequested: listenBrainz => root.exportListeningRecordRequested(listenBrainz)
                                         onImportBackupRequested: root.importBackupRequested()

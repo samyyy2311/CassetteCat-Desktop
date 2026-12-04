@@ -10,6 +10,7 @@ AppDialog {
     property string iconName: ""
     property bool destructive: false
     property string confirmText: ""
+    property bool confirmEnabled: true
     property string cancelText: qsTr("Cancel")
 
     signal confirmed()
@@ -48,6 +49,7 @@ AppDialog {
 
             SettingButton {
                 text: root.confirmText
+                enabled: root.confirmEnabled
                 primary: !root.destructive
                 destructive: root.destructive
                 onClicked: {

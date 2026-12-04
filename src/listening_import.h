@@ -17,9 +17,11 @@ namespace listening_import {
 using SongFinder = std::function<QVariantMap(const QString &title, const QString &artist)>;
 
 /// A playlist in a download, each song as its title and artist.
+// A playlist as a service lists it: its songs by title and artist, of \c listed, counting songs that couldn't be read.
 struct ImportedPlaylist {
     QString name;
     QList<std::pair<QString, QString>> songs;
+    qsizetype listed = 0;
 };
 
 /// Reads the chosen files as one import, as their plays may overlap, and the playlists they hold into \p playlists.

@@ -8,6 +8,7 @@
 #include <QVariantMap>
 
 class AudioPipeline;
+class QAudioDevice;
 class QAudioOutput;
 class QMediaDevices;
 class QQuickWindow;
@@ -61,6 +62,7 @@ class PlayerController final : public QObject {
     float volume() const;
     QVariantList audioOutputs() const;
     QString audioDeviceId() const;
+    QAudioDevice outputDevice() const;
     QString error() const;
     QString replayGainMode() const;
     QVariantMap equalizer() const {
@@ -177,7 +179,8 @@ class PreviewPlayer final : public QObject {
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
 
   public:
-    explicit PreviewPlayer(StreamingController *streaming, QObject *parent = nullptr);
+    // Plays through the output  player does, the one picked in Settings or the default while it's unplugged.
+    PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent = nullptr);
 
     QString path() const {
         return m_path;
@@ -197,6 +200,7 @@ class PreviewPlayer final : public QObject {
 
   private:
     friend class PlayerController;
+    const PlayerController *m_playback;
     StreamingController *m_streaming;
     QMediaPlayer *m_player;
     QAudioOutput *m_output;

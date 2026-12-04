@@ -613,7 +613,7 @@ int main(int argc, char *argv[]) {
     LibraryController library(&app);
     StreamingController streaming(settingsFilePath(), &app);
     PlayerController player(&app, &streaming);
-    PreviewPlayer previewPlayer(&streaming, &app);
+    PreviewPlayer previewPlayer(&player, &streaming, &app);
     ServicesController services(&app);
     QObject::connect(&services, &ServicesController::lyricsSaved, &library, &LibraryController::addLyrics);
     services.setArtistSongTitles([&library](const QString &artist) { return library.songTitlesBy(artist); });

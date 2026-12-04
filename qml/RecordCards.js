@@ -172,15 +172,17 @@ function overview(cardLabel, record) {
     const peak = peakHour >= 0 ? hourText(peakHour) : ""
 
     // A different top song on each card, in rank order; the top song's own card keeps the first, and the artist's
-    // and album's play their own.
-    const used = new Set(topSong ? [songKey(topSong.track)] : [])
+    // and album's play their own. Only songs on this computer can play: one heard only on the phone has no file.
+    const playable = track => !!track.filePath
+    const topPlayable = (songs.find(row => playable(row.track)) || { track: null }).track
+    const used = new Set(topPlayable ? [songKey(topPlayable)] : [])
     const nextSong = preferred => {
-        const found = (preferred || []).concat(songs.map(row => row.track)).find(track => {
+        const found = (preferred || []).concat(songs.map(row => row.track)).filter(playable).find(track => {
             const fresh = !used.has(songKey(track))
             used.add(songKey(track))
             return fresh
         })
-        return found || (topSong ? topSong.track : null)
+        return found || topPlayable
     }
 
     const cards = []
@@ -227,7 +229,7 @@ function overview(cardLabel, record) {
                 stats: figures(topSong),
                 next: songs.slice(1, 5).map(row => ({ title: row.track.title || row.track.fileName || "", detail: row.track.artist || "" }))
             },
-            song: topSong.track
+            song: topPlayable
         })
     }
     if (topAlbum) cards.push({
@@ -341,7 +343,7 @@ function overview(cardLabel, record) {
             b: { title: qsTr("Top Songs"), rows: songs.slice(0, 5).map(row => ({ title: row.track.title || row.track.fileName || "" })), shown: 5 },
             facts: summaryFacts
         },
-        song: topSong ? topSong.track : null
+        song: topPlayable
     })
     // Each card of the set in its own colour, in turn.
     return cards.map((card, index) => Object.assign(card, { label: cardLabel, tone: index }))

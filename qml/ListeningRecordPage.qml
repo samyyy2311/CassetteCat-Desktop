@@ -2424,7 +2424,10 @@ Item {
     RecordDatePicker {
         id: datePicker
         first: new Date(root.listenTotals.firstListen || Date.now())
-        onPicked: days => root.recapDays = days
+        onPicked: days => {
+            root.recapMonth = -1
+            root.recapDays = days
+        }
     }
 
     ListeningRecordPoster {

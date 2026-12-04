@@ -185,6 +185,11 @@ AppDialog {
                     Accessible.name: inMonth ? date.toLocaleDateString(Qt.locale(), Locale.LongFormat) : ""
                     Accessible.ignored: !inMonth
                     Accessible.onPressAction: if (allowed) root.pick(date)
+                    activeFocusOnTab: allowed
+                    Keys.onReturnPressed: root.pick(date)
+                    Keys.onEnterPressed: root.pick(date)
+                    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+                    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.pick(date) }
 
                     // The band runs between the ends, reaching only inward from each.
                     Rectangle {
@@ -202,9 +207,9 @@ AppDialog {
                         width: 32
                         height: 32
                         radius: 16
-                        color: cell.isEnd ? recordRed : (dayMouse.containsMouse && cell.allowed ? surfaceElevated : "transparent")
-                        border.width: !cell.isEnd && cell.date.getTime() === root.today.getTime() ? 1 : 0
-                        border.color: recordRed
+                        color: cell.isEnd ? recordRed : ((dayMouse.containsMouse || cell.activeFocus) && cell.allowed ? surfaceElevated : "transparent")
+                        border.width: cell.activeFocus ? 2 : !cell.isEnd && cell.date.getTime() === root.today.getTime() ? 1 : 0
+                        border.color: cell.activeFocus ? textPrimary : recordRed
 
                         Label {
                             anchors.centerIn: parent

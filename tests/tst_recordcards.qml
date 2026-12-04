@@ -6,7 +6,8 @@ TestCase {
     name: "RecordCards"
 
     function song(index) {
-        return { title: "Song " + index, artist: "Artist " + (index % 3), album: "Album " + index, genre: index % 2 ? "Jazz" : "Rock" }
+        return { title: "Song " + index, artist: "Artist " + (index % 3), album: "Album " + index, genre: index % 2 ? "Jazz" : "Rock",
+                 filePath: "C:/Music/" + index + ".flac" }
     }
 
     function year(withMonths) {
@@ -45,6 +46,16 @@ TestCase {
         const others = songs.filter((key, index) => index !== 2 && index !== 5 && index !== 8)
         compare(new Set(others.concat([top])).size, others.length + 1)
         compare(songs[8], top)
+    }
+
+    function test_a_top_song_heard_only_on_the_phone_leaves_its_cards_the_next_song() {
+        const record = year(true)
+        record.topSongs[0].track.filePath = ""
+        const cards = RecordCards.overview("", record)
+        compare(cards[2].body.name, "Song 0")
+        compare(cards[2].song.title, "Song 1")
+        compare(cards[8].song.title, "Song 1")
+        verify(cards.every(card => card.song.filePath))
     }
 
     function test_a_month_has_no_busiest_month_card() {

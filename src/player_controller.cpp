@@ -262,6 +262,10 @@ QVariantList PlayerController::audioOutputs() const {
     return outputs;
 }
 
+QAudioDevice PlayerController::outputDevice() const {
+    return m_pipeline->device();
+}
+
 QString PlayerController::audioDeviceId() const {
     return m_pipeline->device().id() == m_chosenDeviceId ? QString::fromLatin1(m_chosenDeviceId.toHex()) : QString();
 }
@@ -412,12 +416,13 @@ bool PlayerController::checkPlayback() {
     check.expect(player.audioLevel() == 0.0, "clears the level when the meter turns off");
     check.expect(player.error().isEmpty(), "plays without errors");
 
-    PreviewPlayer preview(nullptr);
+    PreviewPlayer preview(&player, nullptr);
     bool ready = false;
     connect(&preview, &PreviewPlayer::ready, [&] { ready = true; });
     preview.load(waveFile.fileName());
     check.expect(waitFor([&] { return ready; }), "loads a preview");
     check.expect(preview.m_player->position() > 2000, "starts a preview a third of the way in");
+    check.expect(preview.m_output->device() == player.outputDevice(), "plays a preview through the chosen output");
     preview.load({});
     check.expect(preview.path().isEmpty() && preview.m_player->source().isEmpty(), "stops a preview");
     return check.passed();
@@ -735,8 +740,9 @@ QUrl PlayerController::resolveMediaSource(const QVariantMap &track) const {
     return QUrl::fromLocalFile(filePath);
 }
 
-PreviewPlayer::PreviewPlayer(StreamingController *streaming, QObject *parent)
-    : QObject(parent), m_streaming(streaming), m_player(new QMediaPlayer(this)), m_output(new QAudioOutput(this)) {
+PreviewPlayer::PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent)
+    : QObject(parent), m_playback(player), m_streaming(streaming), m_player(new QMediaPlayer(this)),
+      m_output(new QAudioOutput(this)) {
     m_output->setVolume(0);
     m_player->setAudioOutput(m_output);
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
@@ -762,6 +768,7 @@ void PreviewPlayer::setVolume(float volume) {
 
 void PreviewPlayer::load(const QString &path) {
     m_player->stop();
+    m_output->setDevice(m_playback->outputDevice());
     QUrl source;
     if (StreamingController::isRemotePath(path)) {
         const qsizetype colon = path.indexOf(':');

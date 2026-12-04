@@ -44,6 +44,9 @@ Popup {
     property bool revealed: false
     property bool exporting: false
     property var pendingExport: null
+    // The card going out, as picked when Copy or Save was pressed, and how that went.
+    property var exportedCard: ({})
+    property string exportStatus: ""
     property bool resumeAfter: false
     property bool muted: appSettings.value("share/muted", false) === true || appSettings.value("share/muted", false) === "true"
 
@@ -176,14 +179,19 @@ Popup {
 
     // The picked card at full size, framed as it goes out: a little smaller, rounded and lifted by a soft shadow, over
     // its own ground. Waits for its pictures, so the image is never missing one.
-    function exportPicked(use) {
+    function exportCard(card, use) {
+        exportedCard = card
+        exportStatus = ""
         pendingExport = use
         exporting = true
+        exportPatience.restart()
         Qt.callLater(grabFrame)
     }
 
+    // An artist's photo that never answers, as offline, goes out with the cover in its place after a few seconds.
     function grabFrame() {
-        if (!pendingExport || exportCard.loading > 0) return
+        if (!pendingExport || (exportedFace.loading > 0 && exportPatience.running)) return
+        exportPatience.stop()
         frame.grabToImage(result => {
             const use = root.pendingExport
             root.pendingExport = null
@@ -192,22 +200,36 @@ Popup {
         })
     }
 
-    function saveCard(url) {
-        exportPicked(result => {
-            root.appWindow.playlistStatus = appSettings.saveImage(url, result.image)
+    function saveCard(card, url) {
+        exportCard(card, result => {
+            root.exportStatus = appSettings.saveImage(url, result.image)
                 ? qsTr("Image saved") : qsTr("Couldn't save the card. Check there's space and try again.")
         })
     }
 
-    function copyCard() {
-        exportPicked(result => {
+    function copyCard(card) {
+        exportCard(card, result => {
             appSettings.copyImageToClipboard(result.image)
-            root.appWindow.playlistStatus = qsTr("Image copied")
+            root.exportStatus = qsTr("Image copied")
         })
     }
 
-    onSettledChanged: if (settled && picturesLoading <= 0) revealed = true
-    onPicturesLoadingChanged: if (settled && picturesLoading <= 0) revealed = true
+    // Closing, or the page going away with the poster open, stops the cards' song and gives back what was playing.
+    function release() {
+        progressAnimation.stop()
+        exportPatience.stop()
+        pendingExport = null
+        exporting = false
+        exportStatus = ""
+        fadeOut.stop()
+        fadeIn.stop()
+        previewPlayer.load("")
+        if (resumeAfter) player.play()
+        resumeAfter = false
+    }
+
+    onSettledChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
+    onPicturesLoadingChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPatienceOverChanged: if (patienceOver && settled) revealed = true
     onRevealedChanged: runProgress()
     onHeldChanged: {
@@ -227,15 +249,8 @@ Popup {
         if (resumeAfter) player.pause()
         content.forceActiveFocus()
     }
-    onClosed: {
-        progressAnimation.stop()
-        pendingExport = null
-        exporting = false
-        fadeOut.stop()
-        fadeIn.stop()
-        previewPlayer.load("")
-        if (resumeAfter) player.play()
-    }
+    onClosed: release()
+    Component.onDestruction: release()
 
     parent: Overlay.overlay
     x: 0
@@ -256,6 +271,12 @@ Popup {
         id: patience
         interval: 4000
         onTriggered: root.patienceOver = true
+    }
+
+    Timer {
+        id: exportPatience
+        interval: 4000
+        onTriggered: root.grabFrame()
     }
 
     NumberAnimation {
@@ -2331,7 +2352,7 @@ Popup {
                 SettingButton {
                     text: qsTr("Copy image")
                     iconName: "copy"
-                    onClicked: root.copyCard()
+                    onClicked: root.copyCard(root.shownCards[root.picked])
                 }
 
                 SettingButton {
@@ -2340,11 +2361,23 @@ Popup {
                     primary: true
                     onClicked: {
                         const card = root.shownCards[root.picked]
+                        saveDialog.card = card
                         const name = root.shownCards.length > 1 ? card.label + " " + (root.picked + 1) : card.label
                         saveDialog.selectedFile = saveDialog.currentFolder + "/" + name.replace(/[\\/:*?"<>|]/g, "-") + ".png"
                         saveDialog.open()
                     }
                 }
+            }
+
+            Label {
+                visible: root.exportStatus !== ""
+                Layout.alignment: Qt.AlignHCenter
+                text: root.exportStatus
+                color: "white"
+                font.family: bodyFont
+                font.pixelSize: 13
+                Accessible.role: Accessible.AlertMessage
+                Accessible.name: text
             }
 
             SettingButton {
@@ -2370,9 +2403,9 @@ Popup {
 
             Ground {
                 anchors.fill: parent
-                panel: exportCard.panel
-                art: exportCard.lead
-                counter: exportCard
+                panel: exportedFace.panel
+                art: exportedFace.lead
+                counter: exportedFace
                 grooves: cardGrooves
             }
 
@@ -2392,11 +2425,11 @@ Popup {
             }
 
             RecordCard {
-                id: exportCard
+                id: exportedFace
                 anchors.centerIn: parent
                 scale: 0.82
                 counted: false
-                card: root.shownCards[root.picked] || ({})
+                card: root.exportedCard
                 onLoadingChanged: if (loading === 0) root.grabFrame()
                 layer.enabled: true
                 layer.effect: MultiEffect {
@@ -2416,6 +2449,7 @@ Popup {
         currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
         defaultSuffix: "png"
         nameFilters: [qsTr("PNG image (*.png)")]
-        onAccepted: root.saveCard(selectedFile)
+        property var card: ({})
+        onAccepted: root.saveCard(card, selectedFile)
     }
 }

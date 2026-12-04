@@ -99,6 +99,7 @@ ApplicationWindow {
         const latest = library.recentListens(1)
         if (latest.length > 0 && new Date(latest[0].at).getFullYear() === today.getFullYear()) {
             appSettings.setValue("rewind/offeredYear", today.getFullYear())
+            rewindReadyPopup.year = today.getFullYear()
             Qt.callLater(rewindReadyPopup.open)
         }
     }
@@ -5800,13 +5801,14 @@ ApplicationWindow {
     ConfirmPopup {
         id: rewindReadyPopup
         iconName: "rewind"
-        title: qsTr("Your %1 Rewind is ready").arg(new Date().getFullYear())
+        property int year: 0
+        title: qsTr("Your %1 Rewind is ready").arg(year)
         subtitle: ""
         message: qsTr("The year's top artists, songs and albums, a card at a time, with the music playing.")
         confirmText: qsTr("Open Rewind")
         cancelText: qsTr("Later")
         onConfirmed: {
-            window.rewindToOpen = new Date().getFullYear()
+            window.rewindToOpen = year
             window.page = "stats"
         }
     }

@@ -1862,6 +1862,14 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Couldn&apos;t make the image. Try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Couldn&apos;t copy the card. Try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Start Rewind</source>
         <translation type="unfinished"></translation>
     </message>

@@ -33,11 +33,8 @@ Item {
     Connections {
         target: services
         function onArtistImageLoaded(artist, imageUrl) {
-            // Names in other scripts have nothing left once reduced to Latin letters, so they're compared whole too.
-            const key = name => (name || "").toLowerCase().replace(/[^a-z0-9]/g, "")
-            const same = (artist || "").trim().toLowerCase() === root.artist.trim().toLowerCase()
             // Asked again, so a photo chosen, or none, comes before what the signal carries.
-            if (root.artist && (same || (key(artist).length > 0 && key(artist) === key(root.artist)))) {
+            if (root.artist && services.canonicalArtistName(artist) === services.canonicalArtistName(root.artist)) {
                 root.imageUrl = services.getArtistImage(root.artist)
                 root.waiting = false
             }

@@ -206,4 +206,5 @@ class PreviewPlayer final : public QObject {
     QAudioOutput *m_output;
     QString m_path;
     float m_volume = 0;
+    bool m_loading = false;
 };

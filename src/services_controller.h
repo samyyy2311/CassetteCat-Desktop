@@ -37,6 +37,8 @@ class ServicesController : public QObject {
     static bool selfCheck();
 
     Q_INVOKABLE QString getArtistImage(const QString &artist) const;
+    // The name an artist's photo is kept under, the same for every way it's written.
+    Q_INVOKABLE static QString canonicalArtistName(const QString &artist);
     Q_INVOKABLE QString localLyricsFor(const QString &filePath) const;
     Q_INVOKABLE QVariantMap chosenLyrics(const QString &title, const QString &artist, const QString &album) const;
     Q_INVOKABLE void cacheLyrics(const QString &title, const QString &artist, const QString &album,
@@ -128,7 +130,6 @@ class ServicesController : public QObject {
     void searchLyrics(const QString &title, const QString &artist,
                       std::function<void(LyricsLookup, const QString &)> done);
     void fetchNextLibraryLyrics();
-    static QString canonicalArtistName(const QString &artist);
     static QJsonArray deezerNamesakes(const QJsonArray &artists, const QString &key);
     static QJsonObject mostFollowed(const QJsonArray &namesakes);
     void pickDeezerArtist(const QString &artist, const QJsonArray &namesakes, const QStringList &songTitles);

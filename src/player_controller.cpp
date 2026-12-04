@@ -745,13 +745,17 @@ PreviewPlayer::PreviewPlayer(const PlayerController *player, StreamingController
       m_output(new QAudioOutput(this)) {
     m_output->setVolume(0);
     m_player->setAudioOutput(m_output);
+    // Stopping the song going out reports it loaded too, so only the one asked for counts.
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
-        if (status != QMediaPlayer::LoadedMedia)
+        if (status != QMediaPlayer::LoadedMedia || !m_loading)
             return;
+        m_loading = false;
         if (m_player->isSeekable())
             m_player->setPosition(m_player->duration() / 3);
         emit ready();
     });
+    connect(player, &PlayerController::audioDeviceChanged, this,
+            [this] { m_output->setDevice(m_playback->outputDevice()); });
 }
 
 float PreviewPlayer::volume() const {
@@ -767,6 +771,7 @@ void PreviewPlayer::setVolume(float volume) {
 }
 
 void PreviewPlayer::load(const QString &path) {
+    m_loading = false;
     m_player->stop();
     m_output->setDevice(m_playback->outputDevice());
     QUrl source;
@@ -776,6 +781,7 @@ void PreviewPlayer::load(const QString &path) {
     } else if (!path.isEmpty()) {
         source = QUrl::fromLocalFile(path);
     }
+    m_loading = !source.isEmpty();
     m_player->setSource(source);
     if (m_path != path) {
         m_path = path;

@@ -59,7 +59,9 @@ TestCase {
     }
 
     function test_a_month_has_no_busiest_month_card() {
-        const kinds = RecordCards.overview("", year(false)).map(card => card.body.kind)
+        const record = year(true)
+        record.month = 3
+        const kinds = RecordCards.overview("", record).map(card => card.body.kind)
         compare(kinds.filter(kind => kind === "meters").length, 1)
     }
 

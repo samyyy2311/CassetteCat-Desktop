@@ -68,7 +68,7 @@ Rectangle {
         anchors.right: parent.right
         anchors.margins: 1
         height: 1
-        color: "#73000000"
+        color: Qt.alpha(capBottom, 0.45)
     }
 
     Row {

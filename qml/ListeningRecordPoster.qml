@@ -141,10 +141,12 @@ Popup {
         progress = 0
         leaving = -1
         stage = "story"
+        paused = false
         runProgress()
     }
 
     function finish() {
+        progressAnimation.stop()
         picked = shownCards.length - 1
         stage = "end"
     }
@@ -192,12 +194,17 @@ Popup {
     function grabFrame() {
         if (!pendingExport || (exportedFace.loading > 0 && exportPatience.running)) return
         exportPatience.stop()
-        frame.grabToImage(result => {
-            const use = root.pendingExport
-            root.pendingExport = null
+        // Taken now, so a later grab can't start for this export or hand its image to the next one.
+        const use = pendingExport
+        pendingExport = null
+        const started = frame.grabToImage(result => {
             root.exporting = false
-            if (use) use(result)
+            use(result)
         })
+        if (!started) {
+            exporting = false
+            exportStatus = qsTr("Couldn't make the image. Try again.")
+        }
     }
 
     function saveCard(card, url) {
@@ -209,8 +216,8 @@ Popup {
 
     function copyCard(card) {
         exportCard(card, result => {
-            appSettings.copyImageToClipboard(result.image)
-            root.exportStatus = qsTr("Image copied")
+            root.exportStatus = appSettings.copyImageToClipboard(result.image)
+                ? qsTr("Image copied") : qsTr("Couldn't copy the card. Try again.")
         })
     }
 
@@ -223,6 +230,7 @@ Popup {
         exportStatus = ""
         fadeOut.stop()
         fadeIn.stop()
+        fade = 0
         previewPlayer.load("")
         if (resumeAfter) player.play()
         resumeAfter = false
@@ -289,6 +297,14 @@ Popup {
 
     // Each card's song from about a third of the way in, faded in and out between cards.
     property string cuedSong: ""
+    // The fade alone, so a volume change from elsewhere still reaches a song already playing.
+    property real fade: 0
+
+    Binding {
+        target: previewPlayer
+        property: "volume"
+        value: root.fade * player.volume
+    }
 
     function cueSong() {
         const song = muted ? null : playingSong
@@ -306,16 +322,16 @@ Popup {
 
     SequentialAnimation {
         id: fadeOut
-        NumberAnimation { target: previewPlayer; property: "volume"; to: 0; duration: 250 }
+        NumberAnimation { target: root; property: "fade"; to: 0; duration: 250 }
         ScriptAction { script: previewPlayer.load(root.cuedSong) }
     }
 
     NumberAnimation {
         id: fadeIn
-        target: previewPlayer
-        property: "volume"
+        target: root
+        property: "fade"
         from: 0
-        to: player.volume
+        to: 1
         duration: 700
     }
 

@@ -2349,8 +2349,28 @@ Item {
         visible: root.historyOpen
         color: surfaceDeep
         focus: visible
-        onVisibleChanged: count = visible ? 200 : 0
+        onVisibleChanged: {
+            if (!visible) historyRows.clear()
+            count = visible ? 200 : 0
+        }
         Keys.onEscapePressed: root.historyOpen = false
+        // Rows are only added, so the list keeps its place as each page arrives.
+        onListensChanged: {
+            if (listens.length < historyRows.count) historyRows.clear()
+            for (let row = historyRows.count; row < listens.length; ++row)
+                historyRows.append({ day: dayText(listens[row].at), row: row })
+        }
+
+        ListModel {
+            id: historyRows
+        }
+
+        // Keeps clicks and the wheel in its empty spaces from reaching the page underneath.
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            onWheel: wheel => wheel.accepted = true
+        }
 
         function dayText(at) {
             const date = new Date(at)
@@ -2400,7 +2420,7 @@ Item {
                 clip: true
                 spacing: 4
                 bottomMargin: 32
-                model: historyPage.listens.map(listen => Object.assign({ day: historyPage.dayText(listen.at) }, listen))
+                model: historyRows
                 section.property: "day"
                 section.delegate: OverlineLabel {
                     required property string section
@@ -2412,10 +2432,10 @@ Item {
                 onAtYEndChanged: if (atYEnd && historyPage.listens.length === historyPage.count) historyPage.count += 200
 
                 delegate: ListenRow {
-                    required property var modelData
+                    required property int row
                     width: historyList.width
-                    listen: modelData
-                    whenText: new Date(modelData.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
+                    listen: historyPage.listens[row]
+                    whenText: new Date(listen.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
                 }
             }
         }

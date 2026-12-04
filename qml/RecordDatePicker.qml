@@ -12,7 +12,8 @@ AppDialog {
     property var from: null
     property var to: null
     readonly property var end: to || from
-    readonly property date today: dayStart(new Date())
+    // Set again on opening, as the page that keeps the picker can outlast a day.
+    property date today: dayStart(new Date())
     // A first listen dated after today, as when the clock was put back, leaves only today to pick.
     readonly property date start: first > today ? today : dayStart(first)
     readonly property int firstMonth: monthIndex(start)
@@ -36,6 +37,7 @@ AppDialog {
 
     // Opens on the days picked before, or on the year being looked at, ending where it does, or today for this year.
     function openFor(days, year) {
+        today = dayStart(new Date())
         // A saved range keeps only its days still allowed.
         const last = days ? dayStart(new Date(days.to - 1)) : null
         const kept = last && last >= start && days.from <= today.getTime()
@@ -214,7 +216,7 @@ AppDialog {
                         Label {
                             anchors.centerIn: parent
                             text: cell.day
-                            color: cell.isEnd ? "#FFFFFF" : cell.allowed ? textPrimary : Qt.alpha(textSecondary, 0.35)
+                            color: cell.isEnd || cell.allowed ? textPrimary : Qt.alpha(textSecondary, 0.35)
                             font.family: bodyFont
                             font.pixelSize: 13
                         }

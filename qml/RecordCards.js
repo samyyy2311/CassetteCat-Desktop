@@ -279,7 +279,8 @@ function overview(cardLabel, record) {
     cards.push({ art: [], body: { kind: "facts", title: qsTr("The highlights"), facts: facts.slice(0, 4) }, song: nextSong() })
 
     const months = Array.from(record.months || [])
-    if (months.length === 12) {
+    // A month's recap carries its whole year's months too, which aren't its own to show.
+    if (months.length === 12 && !(record.month >= 0)) {
         const busiest = peakIndex(months)
         const top = busiest >= 0 ? Array.from(record.monthTopSongs || [])[busiest] : null
         const busiestSong = top && top.track ? top.track : null
@@ -300,7 +301,7 @@ function overview(cardLabel, record) {
                 repeatLabel: busiest >= 0 ? qsTr("On repeat in %1").arg(monthLong) : "",
                 repeat: busiestSong ? { title: busiestSong.title || "", detail: busiestSong.artist || "", art: { track: busiestSong } } : null
             },
-            song: busiestSong || nextSong()
+            song: busiestSong && playable(busiestSong) ? busiestSong : nextSong()
         })
     }
     cards.push({

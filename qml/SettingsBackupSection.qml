@@ -6,12 +6,14 @@ ColumnLayout {
     id: root
     property string backupStatus: ""
     property bool backupFailed: false
+    property var recordExport: ({})
     property bool logsVisible: false
     property string recentLogs: ""
 
     signal exportBackupRequested()
     signal importBackupRequested()
     signal clearListeningRecordRequested()
+    signal exportListeningRecordRequested(bool listenBrainz)
 
     Layout.fillWidth: true
     spacing: 16
@@ -91,6 +93,34 @@ ColumnLayout {
     SectionLabel { text: qsTr("Listening Record") }
 
     SettingCard {
+        SettingRow {
+            iconName: "file-spreadsheet"
+            title: qsTr("Export as CSV")
+            subtitle: root.recordExport.message && !root.recordExport.listenBrainz ? root.recordExport.message
+                      : qsTr("Every listen with its time, for spreadsheets")
+
+            SettingButton {
+                text: qsTr("Export")
+                onClicked: root.exportListeningRecordRequested(false)
+            }
+        }
+
+        SettingDivider {}
+
+        SettingRow {
+            iconName: "file-text"
+            title: qsTr("Export for ListenBrainz")
+            subtitle: root.recordExport.message && root.recordExport.listenBrainz ? root.recordExport.message
+                      : qsTr("Your plays in ListenBrainz's listen format")
+
+            SettingButton {
+                text: qsTr("Export")
+                onClicked: root.exportListeningRecordRequested(true)
+            }
+        }
+
+        SettingDivider {}
+
         SettingRow {
             iconName: "rotate-ccw"
             title: qsTr("Clear Listening Record")

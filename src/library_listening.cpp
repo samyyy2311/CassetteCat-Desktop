@@ -11,7 +11,9 @@
 #include <QLocale>
 #include <QMutex>
 #include <QPointer>
+#include <QSaveFile>
 #include <QSet>
+#include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimeZone>
 
@@ -518,6 +520,71 @@ QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QLis
     return listening_import::withoutImportedCopies(live, logged) + listening_import::withoutRepeats(imported, logged);
 }
 
+// A listen logged here is timed when it ended, an imported one when it began; an export gives the start, in seconds.
+qint64 startSeconds(const QJsonObject &entry) {
+    return (entry.value("imported").toBool() ? logAt(entry) : logAt(entry) - logMs(entry)) / 1000;
+}
+
+// The single listens, oldest first. A month's total from before they were kept has no time of its own, so neither
+// export format can hold it.
+QList<QJsonObject> listensByStart(const QList<QJsonObject> &entries) {
+    QList<QJsonObject> listens = entriesWhere(entries, [](const QJsonObject &entry) { return !isMonthTotal(entry); });
+    std::stable_sort(listens.begin(), listens.end(),
+                     [](const QJsonObject &a, const QJsonObject &b) { return startSeconds(a) < startSeconds(b); });
+    return listens;
+}
+
+// Text from a song's tags: a spreadsheet would run one starting like a formula, so it's kept as text.
+QString textCell(const QString &value) {
+    static const QString formulaStarts = QStringLiteral("=+-@\t\r");
+    return !value.isEmpty() && formulaStarts.contains(value.front()) ? '\'' + value : value;
+}
+
+QString csvCell(const QString &value) {
+    const bool quoted = value.contains(',') || value.contains('"') || value.contains('\n') || value.contains('\r');
+    return quoted ? '"' + QString(value).replace('"', "\"\"") + '"' : value;
+}
+
+// Every listen as a CSV row, for spreadsheets and other tools.
+QByteArray listensCsv(const QList<QJsonObject> &entries) {
+    QByteArray csv = "played_at,title,artist,album,duration_listened_ms,counted,imported\r\n";
+    for (const QJsonObject &listen : listensByStart(entries)) {
+        const QStringList cells{
+            QDateTime::fromSecsSinceEpoch(startSeconds(listen), QTimeZone::UTC).toString(Qt::ISODate),
+            textCell(listen.value("title").toString()),
+            textCell(listen.value("artist").toString()),
+            textCell(listen.value("album").toString()),
+            QString::number(logMs(listen)),
+            listen.value("counted").toBool(true) ? "true" : "false",
+            listen.value("imported").toBool() ? "true" : "false"};
+        QStringList row;
+        for (const QString &cell : cells)
+            row.append(csvCell(cell));
+        csv += row.join(',').toUtf8() + "\r\n";
+    }
+    return csv;
+}
+
+// The plays in ListenBrainz's format, one a line, which ListenBrainz and this app can import. Skips aren't plays, and a
+// play of a song with no artist is left out, as ListenBrainz takes none without one.
+QByteArray listensJsonl(const QList<QJsonObject> &entries) {
+    QByteArray jsonl;
+    for (const QJsonObject &listen : listensByStart(entries)) {
+        if (!listen.value("counted").toBool(true) || listen.value("artist").toString().trimmed().isEmpty())
+            continue;
+        QJsonObject metadata{{"artist_name", listen.value("artist").toString()},
+                             {"track_name", listen.value("title").toString()},
+                             {"additional_info", QJsonObject{{"duration_played_ms", logMs(listen)},
+                                                             {"submission_client", "CassetteCat"}}}};
+        if (!listen.value("album").toString().trimmed().isEmpty())
+            metadata.insert("release_name", listen.value("album").toString());
+        jsonl += QJsonDocument(QJsonObject{{"listened_at", startSeconds(listen)}, {"track_metadata", metadata}})
+                     .toJson(QJsonDocument::Compact) +
+                 '\n';
+    }
+    return jsonl;
+}
+
 // What the phone fetches: the listens made here after \p since, and with 0 also the plays imported here, which can be
 // older than anything it has. "imports" changes whenever plays are imported, so the phone knows to fetch them.
 QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
@@ -755,6 +822,56 @@ QVariantMap milestoneOf(const QVariantList &milestones, const QString &kind, qin
     return {};
 }
 
+bool checkExport() {
+    SelfCheck check("Listening record export");
+    const QJsonObject logged{
+        {"at", 1'700'000'200'000LL}, {"title", "Hey, \"You\""}, {"artist", "Someone"}, {"album", "A"}, {"ms", 200'000}};
+    const QJsonObject imported{
+        {"at", 1'600'000'000'000LL}, {"title", "Old"}, {"artist", "Someone"}, {"ms", 180'000}, {"imported", true}};
+    QJsonObject skip = logged;
+    skip.insert("at", 1'700'000'300'000LL);
+    skip.insert("ms", 5'000);
+    skip.insert("counted", false);
+    QJsonObject monthTotal = logged;
+    monthTotal.insert("plays", 4);
+    const QList<QJsonObject> all{logged, imported, skip, monthTotal};
+
+    const QList<QByteArray> csv = listensCsv(all).split('\n');
+    check.expect(csv.value(0) == "played_at,title,artist,album,duration_listened_ms,counted,imported\r",
+                 "starts the CSV with its header");
+    check.expect(csv.value(1) == "2020-09-13T12:26:40Z,Old,Someone,,180000,true,true\r",
+                 "gives an imported listen's start");
+    check.expect(csv.value(2) == "2023-11-14T22:13:20Z,\"Hey, \"\"You\"\"\",Someone,A,200000,true,false\r",
+                 "gives a listen's start and quotes a title with a comma and quotes");
+    check.expect(csv.value(3).endsWith(",5000,false,false\r") && csv.size() == 5,
+                 "keeps skips and leaves out monthly totals");
+    QJsonObject formula = logged;
+    formula.insert("title", "=1+1");
+    formula.insert("artist", "@me");
+    QJsonObject comma = logged;
+    comma.insert("title", "-ish, ok");
+    const QList<QByteArray> guarded = listensCsv({formula, comma}).split('\n');
+    check.expect(guarded.value(1).startsWith("2023-11-14T22:13:20Z,'=1+1,'@me,A,") &&
+                     guarded.value(2).startsWith("2023-11-14T22:13:20Z,\"'-ish, ok\",Someone,"),
+                 "keeps a title or artist that starts like a formula as text");
+
+    QJsonObject noArtist = logged;
+    noArtist.insert("artist", "");
+    check.expect(listensJsonl({noArtist}).isEmpty(), "leaves a play with no artist out of the ListenBrainz file");
+
+    QTemporaryDir dir;
+    QFile file(dir.filePath("listens.jsonl"));
+    check.expect(file.open(QIODevice::WriteOnly) && file.write(listensJsonl(all)) > 0, "writes the ListenBrainz file");
+    file.close();
+    const QList<QJsonObject> back =
+        listening_import::readFiles({file.fileName()}, [](const QString &, const QString &) { return QVariantMap(); });
+    check.expect(back.size() == 2 && logAt(back.value(0)) == 1'600'000'000'000LL &&
+                     logAt(back.value(1)) == 1'700'000'000'000LL && logMs(back.value(0)) == 180'000 &&
+                     logMs(back.value(1)) == 200'000,
+                 "reads its ListenBrainz plays back at the same times");
+    return check.passed();
+}
+
 bool checkInsights() {
     SelfCheck check("Listening record insights");
     bool sameTimes = true;
@@ -922,6 +1039,7 @@ bool LibraryController::checkRecap() {
                  "counts plays of each library file");
     check.expect(checkInsights(), "insights");
     check.expect(checkPhoneListens(), "sync");
+    check.expect(checkExport(), "export");
     return check.passed();
 }
 
@@ -1015,34 +1133,57 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         const QString key = matchKey({{"title", title}, {"artist", artist}});
         return byKey.contains(key) ? byKey.value(key) : single(byMainArtist.value(key));
     };
-    QThreadPool::globalInstance()->start([self = QPointer(this), paths, findSong,
-                                          generation = listeningLog().generation()] {
-        QList<QJsonObject> found = listening_import::readFiles(paths, findSong);
-        for (QJsonObject &listen : found)
-            listen.insert("imported", true);
-        bool readOk = false;
-        const QList<QJsonObject> logged = listeningLog().entries(&readOk);
-        const QList<QJsonObject> added =
-            readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
-        // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
-        // read fails the import rather than letting plays already in it in again.
-        const bool saved = readOk && listeningLog().append(added, generation);
-        const bool cleared = listeningLog().generation() != generation;
-        QMetaObject::invokeMethod(qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size())] {
-            if (self)
-                self->finishImport(cleared ? -2 : saved ? added : -1, found);
+    QThreadPool::globalInstance()->start(
+        [self = QPointer(this), paths, findSong, generation = listeningLog().generation()] {
+            QList<listening_import::ImportedPlaylist> playlists;
+            QList<QJsonObject> found = listening_import::readFiles(paths, findSong, &playlists);
+            // Each playlist holds only the songs in the library, of all those the service listed.
+            QVariantList offered;
+            int listed = 0;
+            for (const listening_import::ImportedPlaylist &playlist : std::as_const(playlists)) {
+                QStringList trackPaths;
+                for (const auto &[title, artist] : playlist.songs) {
+                    const QString path = findSong(title, artist).value("filePath").toString();
+                    if (!path.isEmpty())
+                        trackPaths.append(path);
+                }
+                listed += int(playlist.listed);
+                offered.append(QVariantMap{{"name", playlist.name}, {"trackPaths", trackPaths}});
+            }
+            for (QJsonObject &listen : found)
+                listen.insert("imported", true);
+            bool readOk = false;
+            const QList<QJsonObject> logged = listeningLog().entries(&readOk);
+            const QList<QJsonObject> added =
+                readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
+            // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
+            // read fails the import rather than letting plays already in it in again.
+            const bool saved = readOk && listeningLog().append(added, generation);
+            const bool cleared = listeningLog().generation() != generation;
+            QMetaObject::invokeMethod(
+                qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size()), offered, listed] {
+                    if (self)
+                        self->finishImport(cleared ? -2 : saved ? added : -1, found, offered, listed);
+                });
         });
-    });
 }
 
-void LibraryController::finishImport(int added, int found) {
+void LibraryController::finishImport(int added, int found, const QVariantList &playlists, int playlistSongs) {
     setImportingHistory(false);
     // Cleared while it ran: dropped on purpose, so there's nothing to report.
     if (added == -2)
         return;
     if (added > 0)
         emit listensChanged();
-    emit listeningHistoryImported(added, found);
+    emit listeningHistoryImported(added, found, playlists, playlistSongs);
+}
+
+bool LibraryController::exportListeningRecord(const QUrl &file, bool listenBrainz) const {
+    bool readOk = false;
+    const QList<QJsonObject> entries = listeningLog().entries(&readOk);
+    const QByteArray data = listenBrainz ? listensJsonl(entries) : listensCsv(entries);
+    QSaveFile output(file.toLocalFile());
+    return readOk && output.open(QIODevice::WriteOnly) && output.write(data) == data.size() && output.commit();
 }
 
 void LibraryController::setImportingHistory(bool importing) {

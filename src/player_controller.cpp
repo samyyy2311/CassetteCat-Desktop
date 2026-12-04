@@ -11,6 +11,7 @@
 #include <QAudioBufferOutput>
 #include <QAudioDevice>
 #include <QAudioFormat>
+#include <QAudioOutput>
 #include <QMediaDevices>
 #include <QBuffer>
 #include <QDataStream>
@@ -261,6 +262,10 @@ QVariantList PlayerController::audioOutputs() const {
     return outputs;
 }
 
+QAudioDevice PlayerController::outputDevice() const {
+    return m_pipeline->device();
+}
+
 QString PlayerController::audioDeviceId() const {
     return m_pipeline->device().id() == m_chosenDeviceId ? QString::fromLatin1(m_chosenDeviceId.toHex()) : QString();
 }
@@ -410,6 +415,16 @@ bool PlayerController::checkPlayback() {
     check.expect(waitFor([&] { return player.position() > position + 100; }), "keeps playing after a seek back");
     check.expect(player.audioLevel() == 0.0, "clears the level when the meter turns off");
     check.expect(player.error().isEmpty(), "plays without errors");
+
+    PreviewPlayer preview(&player, nullptr);
+    bool ready = false;
+    connect(&preview, &PreviewPlayer::ready, [&] { ready = true; });
+    preview.load(waveFile.fileName());
+    check.expect(waitFor([&] { return ready; }), "loads a preview");
+    check.expect(preview.m_player->position() > 2000, "starts a preview a third of the way in");
+    check.expect(preview.m_output->device() == player.outputDevice(), "plays a preview through the chosen output");
+    preview.load({});
+    check.expect(preview.path().isEmpty() && preview.m_player->source().isEmpty(), "stops a preview");
     return check.passed();
 }
 
@@ -458,15 +473,18 @@ float PlayerController::effectiveVolume() const {
         factor = std::pow(10.0f, m_currentReplayGainDb / 20.0f);
         factor = std::clamp(factor, 0.05f, 2.0f);
     }
+    return std::clamp(m_baseVolume * factor, 0.0f, 1.0f) * volumeLimit();
+}
+
+float PlayerController::volumeLimit() {
     // The volume limit scales everything down, so the slider keeps its full range and full volume plays at the limit.
     // It's squared because loudness follows the level in decibels: a straight 50% sounds only a little quieter,
     // while this turns 50% down by about 12 dB.
-    float limit = 1.0f;
-    if (SettingsController::globalValue("player/volumeLimitEnabled", false).toBool()) {
-        limit = std::clamp(SettingsController::globalValue("player/maxVolumePercent", 80).toInt(), 10, 100) / 100.0f;
-        limit *= limit;
-    }
-    return std::clamp(m_baseVolume * factor, 0.0f, 1.0f) * limit;
+    if (!SettingsController::globalValue("player/volumeLimitEnabled", false).toBool())
+        return 1.0f;
+    const float limit =
+        std::clamp(SettingsController::globalValue("player/maxVolumePercent", 80).toInt(), 10, 100) / 100.0f;
+    return limit * limit;
 }
 
 void PlayerController::finishCrossfade() {
@@ -720,6 +738,63 @@ QUrl PlayerController::resolveMediaSource(const QVariantMap &track) const {
         return url;
     }
     return QUrl::fromLocalFile(filePath);
+}
+
+PreviewPlayer::PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent)
+    : QObject(parent), m_playback(player), m_streaming(streaming), m_player(new QMediaPlayer(this)),
+      m_output(new QAudioOutput(this)) {
+    m_output->setVolume(0);
+    m_player->setAudioOutput(m_output);
+    // Stopping the song going out reports it loaded too, so only the one asked for counts.
+    connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
+        if (status != QMediaPlayer::LoadedMedia || !m_loading)
+            return;
+        m_loading = false;
+        if (m_player->isSeekable())
+            m_player->setPosition(m_player->duration() / 3);
+        emit ready();
+    });
+    connect(player, &PlayerController::audioDeviceChanged, this,
+            [this] { m_output->setDevice(m_playback->outputDevice()); });
+}
+
+float PreviewPlayer::volume() const {
+    return m_volume;
+}
+
+void PreviewPlayer::setVolume(float volume) {
+    if (qFuzzyCompare(m_volume, volume))
+        return;
+    m_volume = volume;
+    m_output->setVolume(volume * PlayerController::volumeLimit());
+    emit volumeChanged();
+}
+
+void PreviewPlayer::load(const QString &path) {
+    m_loading = false;
+    m_player->stop();
+    m_output->setDevice(m_playback->outputDevice());
+    QUrl source;
+    if (StreamingController::isRemotePath(path)) {
+        const qsizetype colon = path.indexOf(':');
+        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1));
+    } else if (!path.isEmpty()) {
+        source = QUrl::fromLocalFile(path);
+    }
+    m_loading = !source.isEmpty();
+    m_player->setSource(source);
+    if (m_path != path) {
+        m_path = path;
+        emit pathChanged();
+    }
+}
+
+void PreviewPlayer::play() {
+    m_player->play();
+}
+
+void PreviewPlayer::pause() {
+    m_player->pause();
 }
 
 void PlayerController::setAudioLevel(qreal level) {

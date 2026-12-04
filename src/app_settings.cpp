@@ -228,6 +228,15 @@ bool SettingsController::exportTextFile(const QUrl &url, const QString &text) {
     return output.commit();
 }
 
+// Written whole or not at all, so a failed save leaves no half-written file.
+bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
+    const QString path = url.toLocalFile();
+    if (path.isEmpty())
+        return false;
+    QSaveFile output(path);
+    return output.open(QIODevice::WriteOnly) && image.save(&output, "PNG") && output.commit();
+}
+
 QString SettingsController::readTextFile(const QUrl &url) const {
     const QString path = url.toLocalFile();
     if (path.isEmpty())
@@ -242,6 +251,14 @@ void SettingsController::copyToClipboard(const QString &text) {
     if (auto *cb = QGuiApplication::clipboard()) {
         cb->setText(text);
     }
+}
+
+bool SettingsController::copyImageToClipboard(const QImage &image) {
+    auto *cb = QGuiApplication::clipboard();
+    if (image.isNull() || !cb)
+        return false;
+    cb->setImage(image);
+    return true;
 }
 
 void SettingsController::showInFolder(const QString &filePath) {

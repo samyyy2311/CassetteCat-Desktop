@@ -231,7 +231,8 @@ Fonts loadBundledFonts() {
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_sans_semibold.ttf", nullptr},
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_sans_bold.ttf", nullptr},
                        {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_regular.ttf", &fonts.mono},
-                       {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_semibold.ttf", nullptr}};
+                       {":/qt/qml/CassetteCat/fonts/ibm_plex_mono_semibold.ttf", nullptr},
+                       {":/qt/qml/CassetteCat/fonts/silkscreen_regular.ttf", nullptr}};
 
     for (const auto &entry : fontEntries) {
         int id = QFontDatabase::addApplicationFont(entry.path);
@@ -612,6 +613,7 @@ int main(int argc, char *argv[]) {
     LibraryController library(&app);
     StreamingController streaming(settingsFilePath(), &app);
     PlayerController player(&app, &streaming);
+    PreviewPlayer previewPlayer(&player, &streaming, &app);
     ServicesController services(&app);
     QObject::connect(&services, &ServicesController::lyricsSaved, &library, &LibraryController::addLyrics);
     services.setArtistSongTitles([&library](const QString &artist) { return library.songTitlesBy(artist); });
@@ -655,6 +657,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("library", &library);
     engine.rootContext()->setContextProperty("streaming", &streaming);
     engine.rootContext()->setContextProperty("player", &player);
+    engine.rootContext()->setContextProperty("previewPlayer", &previewPlayer);
     engine.rootContext()->setContextProperty("services", &services);
     engine.rootContext()->setContextProperty("appSettings", &appSettings);
     engine.rootContext()->setContextProperty("installedFromStore", installedFromStore());

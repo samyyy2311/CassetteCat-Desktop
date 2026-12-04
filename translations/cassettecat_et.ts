@@ -1320,15 +1320,23 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top Tracks</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Top Artists</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Top Albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Today</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Yesterday</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Back</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1434,15 +1442,53 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top Songs by Month</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>All time</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Share as an image</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>&lt; 1 min</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation type="unfinished">%1 min</translation>
+    </message>
+    <message>
+        <source>Just now</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n minute(s) ago</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n hour(s) ago</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n day(s) ago</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Your %1,
+rewound.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind ’%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1465,6 +1511,22 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Songs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Albums</source>
+        <translation type="unfinished">Albumid</translation>
+    </message>
+    <message>
+        <source>Play your %1 Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Listening Record playlist saved</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1473,11 +1535,19 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Minutes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>%1 on repeat</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>every minute you listened</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Under a minute of listening</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
@@ -1617,27 +1687,27 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>No History Found</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>No History Recorded</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Playback history will appear here as you listen to music</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Your %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Since %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Share top songs by month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Recently played</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Show %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Pick dates</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1714,14 +1784,6 @@
         </translation>
     </message>
     <message>
-        <source>Your %1 on one card</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Minutes, top artists, songs and albums</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Compared with %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1777,10 +1839,6 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Rewind %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Your listening by hour in %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1788,82 +1846,75 @@
 <context>
     <name>ListeningRecordPoster</name>
     <message>
-        <source>Rewind</source>
+        <source>Image saved</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Share Milestone</source>
+        <source>Image copied</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Share %1</source>
+        <source>Cassette Rewind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Saved as an image you can post or send</source>
+        <source>Couldn&apos;t save the card. Check there&apos;s space and try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>minutes listened</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message numerus="yes">
-        <source>%n play(s)</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-        </translation>
-    </message>
-    <message>
-        <source>Top Artists</source>
+        <source>Couldn&apos;t make the image. Try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top Songs</source>
+        <source>Couldn&apos;t copy the card. Try again.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Top Albums</source>
+        <source>Start Rewind</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Listening time</source>
+        <source>Paused</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Songs played</source>
+        <source>Play the song</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>plays</source>
+        <source>Mute the song</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>songs played through</source>
+        <source>Close</source>
+        <translation type="unfinished">Sulge</translation>
+    </message>
+    <message>
+        <source>Pick a card to share</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Cancel</source>
-        <translation type="unfinished">Katkesta</translation>
+        <source>Plays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Minutes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Copy image</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Save image</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Save poster</source>
+        <source>Watch again</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>PNG image (*.png)</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Poster saved</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Couldn&apos;t save the poster</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -2490,6 +2541,18 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Later</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your %1 Rewind is ready</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The year&apos;s top artists, songs and albums, a card at a time, with the music playing.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Open Rewind</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3238,6 +3301,220 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Add Station</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecordCards</name>
+    <message numerus="yes">
+        <source>%n minute(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n play(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Cassette Rewind ’%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1%</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>minutes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>plays</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>of your listening</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>minutes of music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Under a minute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>of music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>That&apos;s %n full day(s), back to back</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The artist you kept coming back to</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>#1 of %1 artists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The song you couldn&apos;t skip</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>#1 of %1 songs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The album you lived in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>#1 of %1 albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your biggest day</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Longest streak</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n day(s)</source>
+        <translation type="unfinished">
+            <numerusform></numerusform>
+            <numerusform></numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>New artists found</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Artists you played</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>The highlights</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>your busiest month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 of music in it</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>On repeat in %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>is when you listen most</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>days with music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your genres, ranked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your hour</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Days with music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Artists</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Songs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Top Songs by Month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>This Week</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Listening time</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Songs played</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Reached on %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>RecordDatePicker</name>
+    <message>
+        <source>Pick dates</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Click the first day, then the last.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Previous month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Previous year</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next year</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation type="unfinished">Katkesta</translation>
+    </message>
+    <message>
+        <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
 </context>

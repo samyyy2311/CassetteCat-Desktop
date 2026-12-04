@@ -8,6 +8,8 @@
 #include <QVariantMap>
 
 class AudioPipeline;
+class QAudioDevice;
+class QAudioOutput;
 class QMediaDevices;
 class QQuickWindow;
 class QTimer;
@@ -40,6 +42,8 @@ class PlayerController final : public QObject {
     explicit PlayerController(QObject *parent = nullptr, StreamingController *streaming = nullptr);
     ~PlayerController() override;
     static bool selfCheck();
+    // How far the Volume Limit scales playback down, from 1 with no limit.
+    static float volumeLimit();
 
     QVariantMap currentTrack() const;
     QVariantMap audioFormat() const {
@@ -58,6 +62,7 @@ class PlayerController final : public QObject {
     float volume() const;
     QVariantList audioOutputs() const;
     QString audioDeviceId() const;
+    QAudioDevice outputDevice() const;
     QString error() const;
     QString replayGainMode() const;
     QVariantMap equalizer() const {
@@ -164,4 +169,42 @@ class PlayerController final : public QObject {
     bool m_crossfadeReady = false;
     float m_fadingGain = 1.0f;
     float m_fadeIn = 1.0f;
+};
+
+// Plays a song from a third of the way in for the Listening Record's cards, apart from the queue and the listening
+// log. Songs are given by path, as a server song's address carries the server's credentials and stays here.
+class PreviewPlayer final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(QString path READ path NOTIFY pathChanged)
+    Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
+
+  public:
+    // Plays through the output  player does, the one picked in Settings or the default while it's unplugged.
+    PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent = nullptr);
+
+    QString path() const {
+        return m_path;
+    }
+    float volume() const;
+    void setVolume(float volume);
+
+    // An empty path stops it; ready() follows once a song can play.
+    Q_INVOKABLE void load(const QString &path);
+    Q_INVOKABLE void play();
+    Q_INVOKABLE void pause();
+
+  signals:
+    void pathChanged();
+    void volumeChanged();
+    void ready();
+
+  private:
+    friend class PlayerController;
+    const PlayerController *m_playback;
+    StreamingController *m_streaming;
+    QMediaPlayer *m_player;
+    QAudioOutput *m_output;
+    QString m_path;
+    float m_volume = 0;
+    bool m_loading = false;
 };

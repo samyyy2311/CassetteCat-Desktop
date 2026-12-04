@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <iterator>
 #include <limits>
+#include <map>
 
 namespace {
 
@@ -338,17 +339,41 @@ QVariantList milestonesReached(const QList<QJsonObject> &entries) {
     return reached;
 }
 
+// The song listened to longest from one day to another, both included, among single listens.
+QVariantMap topTrackBetween(const QList<QJsonObject> &entries, QDate first, QDate last) {
+    QHash<QString, qint64> listened;
+    QString top;
+    QJsonObject topEntry;
+    for (const QJsonObject &entry : entries) {
+        const QDate day = localTime(logAt(entry)).date();
+        if (isMonthTotal(entry) || entry.value("title").toString().isEmpty() || day < first || day > last)
+            continue;
+        const QString key = LibraryController::matchKey(
+            {{"title", entry.value("title").toString()}, {"artist", entry.value("artist").toString()}});
+        const qint64 ms = listened[key] += logMs(entry);
+        if (top.isEmpty() || ms > listened.value(top)) {
+            top = key;
+            topEntry = entry;
+        }
+    }
+    return top.isEmpty() ? QVariantMap() : logTrack(topEntry);
+}
+
 // The rankings and totals of a period's listens, with what its single listens show besides: the hours they fall in,
-// the runs of days with music, and each artist's milestones.
+// the runs of days with music, the day with the most, and each artist's milestones.
 QVariantMap periodRecord(const QList<QJsonObject> &entries) {
     RecapTallies tallies;
     int plays = 0;
     qint64 listenedMs = 0;
     qint64 firstListen = 0;
     QList<qint64> hourly(24, 0);
+    std::map<QDate, qint64> dailyMs;
     int daysListened = 0;
     int run = 0;
     int longestRun = 0;
+    QDate runStart;
+    QDate longestFrom;
+    QDate longestTo;
     QDate lastDay;
     QHash<QString, int> artistPlays;
     QVariantList artistMilestones;
@@ -365,9 +390,16 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
         if (firstListen == 0)
             firstListen = logAt(entry);
         hourly[at.time().hour()] += logMs(entry);
+        dailyMs[at.date()] += logMs(entry);
         if (at.date() != lastDay) {
             run = lastDay.isValid() && lastDay.addDays(1) == at.date() ? run + 1 : 1;
-            longestRun = qMax(longestRun, run);
+            if (run == 1)
+                runStart = at.date();
+            if (run > longestRun) {
+                longestRun = run;
+                longestFrom = runStart;
+                longestTo = at.date();
+            }
             ++daysListened;
             lastDay = at.date();
         }
@@ -388,10 +420,24 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
         hourlyMs.append(ms);
     // A run of days goes on until a whole day passes without music.
     const bool running = lastDay.isValid() && lastDay >= QDate::currentDate().addDays(-1);
+    // The first of the days with the most listening, with the song played longest on it, and on the longest run.
+    const auto busiest = std::max_element(dailyMs.cbegin(), dailyMs.cend(),
+                                          [](const auto &a, const auto &b) { return a.second < b.second; });
+    const QVariantMap busiestDay =
+        busiest == dailyMs.cend() ? QVariantMap()
+                                  : QVariantMap{{"at", busiest->first.startOfDay().toMSecsSinceEpoch()},
+                                                {"ms", busiest->second},
+                                                {"track", topTrackBetween(entries, busiest->first, busiest->first)}};
+    const QVariantMap longestRunDays = longestRun == 0
+                                           ? QVariantMap()
+                                           : QVariantMap{{"from", longestFrom.startOfDay().toMSecsSinceEpoch()},
+                                                         {"to", longestTo.startOfDay().toMSecsSinceEpoch()},
+                                                         {"track", topTrackBetween(entries, longestFrom, longestTo)}};
     return {{"plays", plays},
             {"listenedMs", listenedMs},
             {"songCount", tallies.songs.playedCount()},
             {"artistCount", tallies.artists.playedCount()},
+            {"albumCount", tallies.albums.playedCount()},
             {"firstListen", firstListen},
             {"topSongs", tallies.songs.ranked(10)},
             {"topArtists", tallies.artists.ranked(10)},
@@ -400,6 +446,8 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries) {
             {"hourlyMs", hourlyMs},
             {"daysListened", daysListened},
             {"longestStreak", longestRun},
+            {"longestRun", longestRunDays},
+            {"busiestDay", busiestDay},
             {"currentStreak", running ? run : 0},
             {"artistMilestones", artistMilestones}};
 }
@@ -564,38 +612,18 @@ QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
     return {{"listens", listens}, {"imports", double(count * (qint64(1) << 31) + times)}};
 }
 
-// The whole record and one year of it, or one month of that year, from a log in time order.
-QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int month) {
-    QVariantMap totals = periodRecord(entries);
-    QVariantMap playsByPath;
-    QList<int> years;
-    for (const QJsonObject &entry : entries) {
-        if (!years.contains(logYear(entry)))
-            years.append(logYear(entry));
-        // A phone listen of a song this computer doesn't have counts without a file to list it under.
-        const QString path = entry.value("path").toString();
-        if (!path.isEmpty() && logPlays(entry) > 0)
-            playsByPath.insert(path, playsByPath.value(path).toInt() + logPlays(entry));
+// The latest single listens of a log in time order, newest first.
+QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
+    QVariantList recent;
+    for (auto entry = entries.crbegin(); entry != entries.crend() && recent.size() < count; ++entry) {
+        if (!isMonthTotal(*entry) && !entry->value("title").toString().isEmpty())
+            recent.append(QVariantMap{{"track", logTrack(*entry)}, {"at", logAt(*entry)}});
     }
-    std::sort(years.begin(), years.end(), std::greater<>());
-    QVariantList yearList;
-    for (const int listenedYear : years)
-        yearList.append(listenedYear);
-    const QVariantList milestones = milestonesReached(entries) + totals.value("artistMilestones").toList();
-    const QDate today = QDate::currentDate();
-    const qint64 weekStart =
-        today.addDays(-((today.dayOfWeek() - QLocale().firstDayOfWeek() + 7) % 7)).startOfDay().toMSecsSinceEpoch();
-    totals.insert("playsByPath", playsByPath);
-    totals.insert("milestones", milestones);
-    totals.insert("weekStart", weekStart);
-    totals.insert("thisWeek",
-                  periodRecord(entriesWhere(entries, [&](const QJsonObject &e) { return logAt(e) >= weekStart; }))
-                      .value("topSongs")
-                      .toList()
-                      .mid(0, 5));
+    return recent;
+}
 
-    const QList<QJsonObject> yearEntries =
-        entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
+// A year's listening time in each month, and the song played most in each, from that year's log.
+std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries) {
     QVariantList months(12, 0.0);
     Tallies monthSongs[12];
     for (const QJsonObject &entry : yearEntries) {
@@ -611,12 +639,93 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     QVariantList monthTopSongs;
     for (const Tallies &songs : monthSongs)
         monthTopSongs.append(songs.ranked(1).value(0));
+    return {months, monthTopSongs};
+}
+
+// The whole record and one year of it, one month of that year, or the single listens from \p from up to \p to, from a
+// log in time order.
+QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int month, qint64 from = 0, qint64 to = 0) {
+    QVariantMap totals = periodRecord(entries);
+    QHash<QString, int> plays;
+    QHash<QString, qint64> listened;
+    // A bit for each month of a year with listens.
+    std::map<int, int> listenedMonths;
+    for (const QJsonObject &entry : entries) {
+        listenedMonths[logYear(entry)] |= 1 << logMonth(entry);
+        // A phone listen of a song this computer doesn't have counts without a file to list it under.
+        const QString path = entry.value("path").toString();
+        if (path.isEmpty())
+            continue;
+        if (logPlays(entry) > 0)
+            plays[path] += logPlays(entry);
+        listened[path] += logMs(entry);
+    }
+    QVariantMap playsByPath;
+    QVariantMap msByPath;
+    for (auto it = plays.cbegin(); it != plays.cend(); ++it)
+        playsByPath.insert(it.key(), it.value());
+    for (auto it = listened.cbegin(); it != listened.cend(); ++it)
+        msByPath.insert(it.key(), it.value());
+    QVariantList yearList;
+    QVariantMap monthsByYear;
+    for (auto year = listenedMonths.crbegin(); year != listenedMonths.crend(); ++year) {
+        yearList.append(year->first);
+        QVariantList months;
+        for (int month = 0; month < 12; ++month) {
+            if (year->second & (1 << month))
+                months.append(month);
+        }
+        monthsByYear.insert(QString::number(year->first), months);
+    }
+    const QVariantList milestones = milestonesReached(entries) + totals.value("artistMilestones").toList();
+    const QDate today = QDate::currentDate();
+    const qint64 weekStart =
+        today.addDays(-((today.dayOfWeek() - QLocale().firstDayOfWeek() + 7) % 7)).startOfDay().toMSecsSinceEpoch();
+    totals.insert("playsByPath", playsByPath);
+    totals.insert("msByPath", msByPath);
+    // Each year's months with listens, so Rewind can offer them before working one out.
+    totals.insert("monthsByYear", monthsByYear);
+    totals.insert("recent", recentIn(entries, 5));
+    totals.insert("milestones", milestones);
+    totals.insert("weekStart", weekStart);
+    totals.insert("thisWeek",
+                  periodRecord(entriesWhere(entries, [&](const QJsonObject &e) { return logAt(e) >= weekStart; }))
+                      .value("topSongs")
+                      .toList()
+                      .mid(0, 5));
+    // The whole record's months are the latest year's, as on the phone.
+    if (!yearList.isEmpty()) {
+        const int latest = yearList.first().toInt();
+        const auto [months, monthTopSongs] =
+            monthsOf(entriesWhere(entries, [latest](const QJsonObject &e) { return logYear(e) == latest; }));
+        totals.insert("months", months);
+        totals.insert("monthsYear", latest);
+        totals.insert("monthTopSongs", monthTopSongs);
+    }
+
+    // Days can cross years, so they have no year's months, and a month's total has no day to fall on.
+    if (to > from) {
+        QVariantMap recap = periodRecord(entriesWhere(entries, [from, to](const QJsonObject &e) {
+            return !isMonthTotal(e) && logAt(e) >= from && logAt(e) < to;
+        }));
+        recap.insert("year", year);
+        recap.insert("month", -1);
+        recap.insert("from", from);
+        recap.insert("to", to);
+        return {{"totals", totals}, {"recap", recap}, {"years", yearList}};
+    }
+
+    const QList<QJsonObject> yearEntries =
+        entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
+    const auto [months, monthTopSongs] = monthsOf(yearEntries);
 
     QVariantMap recap = periodRecord(
         month < 0 ? yearEntries
                   : entriesWhere(yearEntries, [month](const QJsonObject &e) { return logMonth(e) == month; }));
     recap.insert("year", year);
     recap.insert("month", month);
+    recap.insert("from", 0);
+    recap.insert("to", 0);
     // The monthly totals always cover the whole year, so a month view can still offer the others.
     recap.insert("months", months);
     recap.insert("busiestMonth", busiestMonth(months));
@@ -803,6 +912,23 @@ bool checkInsights() {
     check.expect(year.value("lastYear").toMap().value("plays").toInt() == 97, "compares a year with the one before");
     check.expect(year.value("daysListened").toInt() == 5, "counts a year's days with music");
 
+    const auto listen = [](const QString &date, const QString &title, int minutes) {
+        return logLine({{"at", msAt(date)}, {"title", title}, {"artist", title}, {"ms", minutes * 60'000}});
+    };
+    const QVariantMap days =
+        totalsFromLog(listen("2026-04-01T09:00:00", "Early", 6) + listen("2026-04-02T09:00:00", "Long", 10) +
+                      listen("2026-04-02T10:00:00", "Early", 1) + listen("2026-04-03T09:00:00", "Early", 6) +
+                      listen("2026-04-09T09:00:00", "Late", 20));
+    const QVariantMap busiestDay = days.value("busiestDay").toMap();
+    check.expect(busiestDay.value("at").toLongLong() == msAt("2026-04-09T00:00:00") &&
+                     busiestDay.value("track").toMap().value("title") == "Late",
+                 "finds the biggest day and the song played longest on it");
+    const QVariantMap longestRun = days.value("longestRun").toMap();
+    check.expect(longestRun.value("from").toLongLong() == msAt("2026-04-01T00:00:00") &&
+                     longestRun.value("to").toLongLong() == msAt("2026-04-03T00:00:00") &&
+                     longestRun.value("track").toMap().value("title") == "Early",
+                 "finds the longest run's days and the song played longest over them");
+
     QByteArray artistLog;
     for (int i = 0; i < 100; ++i) {
         artistLog += logLine({{"at", msAt("2026-02-01T10:00:00") + i * 60'000LL},
@@ -851,6 +977,27 @@ bool LibraryController::checkRecap() {
     check.expect(march.value("plays").toInt() == 2, "counts a month's plays");
     check.expect(march.value("listenedMs").toLongLong() == 90000, "adds up a month's listening time");
     check.expect(march.value("months").toList().value(6).toDouble() == 200000, "keeps every month's time");
+    const auto at = [](const char *date) { return QDateTime::fromString(date, Qt::ISODate).toMSecsSinceEpoch(); };
+    QJsonObject monthTotal = phoneListen("Old");
+    monthTotal.insert("plays", 4);
+    monthTotal.insert("at", at("2026-03-01T00:00:00"));
+    const QVariantMap days = listeningRecord(readListeningLog(log + logLine(monthTotal)), 2026, -1,
+                                             at("2026-03-01T00:00:00"), at("2026-03-11T00:00:00"))
+                                 .value("recap")
+                                 .toMap();
+    check.expect(days.value("plays").toInt() == 1 && days.value("listenedMs").toLongLong() == 60000,
+                 "counts only the single listens on the days picked");
+    const QVariantMap logTotals = totalsFromLog(log);
+    check.expect(logTotals.value("msByPath").toMap().value("a.flac").toLongLong() == 90000,
+                 "adds up each library file's listening time");
+    check.expect(logTotals.value("monthsByYear").toMap().value("2026").toList() == QVariantList{2, 6},
+                 "lists each year's months with listens");
+    check.expect(logTotals.value("months").toList().value(6).toDouble() == 200000 &&
+                     logTotals.value("months").toList().value(11).toDouble() == 0,
+                 "gives the whole record the latest year's months");
+    const QVariantList recent = logTotals.value("recent").toList();
+    check.expect(recent.size() == 4 && recent.first().toMap().value("track").toMap().value("filePath") == "b.flac",
+                 "lists the latest listens first");
 
     const QVariantMap phoneOnly = recapFromLog(
         logLine(phoneListen("Gone")) + logLine(phoneListen("Gone")) + logLine(phoneListen("Here")), 2026, -1);
@@ -931,26 +1078,30 @@ QJsonObject LibraryController::listensForPhone(qint64 since) const {
     return phoneListens(listeningLog().entries(), since);
 }
 
-void LibraryController::loadListeningRecord(int year, int month) {
+void LibraryController::loadListeningRecord(int year, int month, qint64 from, qint64 to) {
     // A record holding years of imported history takes a while to read and rank, and listens arrive meanwhile. One is
     // worked out at a time, so they don't slow each other down, and of those asked for meanwhile only the last follows.
     if (m_loadingRecord) {
-        m_queuedRecord = {year, month};
+        m_queuedRecord = {year, month, from, to};
         return;
     }
     m_loadingRecord = true;
-    QThreadPool::globalInstance()->start([self = QPointer(this), year, month] {
-        const QVariantMap record = listeningRecord(listeningLog().entries(), year, month);
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, from, to] {
+        const QVariantMap record = listeningRecord(listeningLog().entries(), year, month, from, to);
         QMetaObject::invokeMethod(qApp, [self, record] {
             if (!self)
                 return;
             self->m_loadingRecord = false;
             if (const auto queued = std::exchange(self->m_queuedRecord, std::nullopt))
-                self->loadListeningRecord(queued->first, queued->second);
+                std::apply([&](auto... request) { self->loadListeningRecord(request...); }, *queued);
             else
                 emit self->listeningRecordLoaded(record);
         });
     });
+}
+
+QVariantList LibraryController::recentListens(int count) const {
+    return recentIn(listeningLog().entries(), count);
 }
 
 void LibraryController::importListeningHistory(const QStringList &paths) {

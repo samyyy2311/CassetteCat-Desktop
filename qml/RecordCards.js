@@ -74,11 +74,14 @@ function spoken(card) {
     const body = card.body || {}
     const number = counter => (counter.headline || count(counter.value || 0)) + " " + counter.unit
     const titles = section => [section.title].concat(Array.from(section.rows || []).slice(0, 3).map(row => row.title))
+    // A list can be ranked by plays or minutes, so its figures say which.
+    const ranked = section => [section.title].concat(Array.from(section.rows || []).slice(0, 3)
+        .map(row => row.value ? row.title + " " + row.value : row.title))
     const shows = {
         spotlight: () => [body.eyebrow + ": " + body.name],
         facts: () => [body.title].concat(Array.from(body.facts || []).map(fact => fact.label + " " + fact.value)),
         names: () => titles(body.section),
-        rows: () => titles(body.section),
+        rows: () => (body.counter ? [number(body.counter)] : []).concat(ranked(body.section)),
         summary: () => [number(body.counter)].concat([body.a, body.b].map(list => (Array.from(list.rows || [])[0] || {}).title).filter(Boolean))
     }[body.kind]
     return [card.label].concat(shows ? shows() : [number(body.counter)]).join(", ")
@@ -152,6 +155,10 @@ function overview(cardLabel, record) {
     const genres = Array.from(record.topGenres || []).filter(genre => genre.name.toLowerCase() !== "unknown")
     const totalMs = Math.max(1, record.listenedMs || 0)
     const minutes = Math.floor((record.listenedMs || 0) / 60000)
+    // A few seconds of listening reads as under a minute rather than none.
+    const minutesCounter = caption => record.listenedMs > 0 && minutes < 1
+        ? { headline: qsTr("Under a minute"), unit: qsTr("of music"), caption: caption }
+        : { value: minutes, unit: qsTr("minutes of music"), caption: caption }
     // A small share keeps a decimal, so a song played now and then doesn't read as none at all.
     const percentOf = ms => {
         const percent = ms * 100 / totalMs
@@ -190,11 +197,7 @@ function overview(cardLabel, record) {
         art: topArtist ? [artistArt(topArtist)] : topSong ? [{ track: topSong.track }] : [],
         body: {
             kind: "total",
-            counter: {
-                value: minutes,
-                unit: qsTr("minutes of music"),
-                caption: minutes >= 1440 ? qsTr("That's %n full day(s), back to back", "", Math.floor(minutes / 1440)) : ""
-            }
+            counter: minutesCounter(minutes >= 1440 ? qsTr("That's %n full day(s), back to back", "", Math.floor(minutes / 1440)) : "")
         },
         song: nextSong()
     })
@@ -284,7 +287,9 @@ function overview(cardLabel, record) {
         const busiest = peakIndex(months)
         const top = busiest >= 0 ? Array.from(record.monthTopSongs || [])[busiest] : null
         const busiestSong = top && top.track ? top.track : null
-        const monthLong = busiest >= 0 ? monthName(busiest, QtQml.Locale.LongFormat) : ""
+        // The whole record's months are its latest year's, so that card names the year too.
+        const monthLong = busiest < 0 ? "" : record.year === undefined && record.monthsYear
+            ? monthName(busiest, QtQml.Locale.LongFormat) + " " + record.monthsYear : monthName(busiest, QtQml.Locale.LongFormat)
         if (busiestSong) used.add(songKey(busiestSong))
         cards.push({
             art: [],
@@ -339,7 +344,7 @@ function overview(cardLabel, record) {
         art: albums.slice(0, 5).map(row => ({ track: row.track })),
         body: {
             kind: "summary",
-            counter: { value: minutes, unit: qsTr("minutes of music"), caption: "" },
+            counter: minutesCounter(""),
             a: { title: qsTr("Top Artists"), rows: artists.slice(0, 5).map(row => ({ title: row.name })), shown: 5 },
             b: { title: qsTr("Top Songs"), rows: songs.slice(0, 5).map(row => ({ title: row.track.title || row.track.fileName || "" })), shown: 5 },
             facts: summaryFacts
@@ -402,7 +407,7 @@ function months(cardLabel, record) {
             counter: { value: Math.floor((record.listenedMs || 0) / 60000), unit: qsTr("minutes of music"), caption: "" },
             section: { title: title, rows: rows, shown: 12, round: false }
         },
-        song: rows.length > 0 ? rows[0].art.track : null
+        song: (rows.find(row => row.art.track.filePath) || { art: {} }).art.track || null
     }
 }
 

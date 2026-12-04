@@ -3302,6 +3302,14 @@ Try the track title, or add custom lyrics</source>
         <source>minutes of music</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Under a minute</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>of music</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
         <source>That&apos;s %n full day(s), back to back</source>
         <translation type="unfinished">

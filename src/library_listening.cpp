@@ -632,6 +632,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         const auto [months, monthTopSongs] =
             monthsOf(entriesWhere(entries, [latest](const QJsonObject &e) { return logYear(e) == latest; }));
         totals.insert("months", months);
+        totals.insert("monthsYear", latest);
         totals.insert("monthTopSongs", monthTopSongs);
     }
 

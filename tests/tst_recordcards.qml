@@ -84,6 +84,28 @@ TestCase {
         compare(RecordCards.spoken(cards[7]), "Cassette Rewind ’26, Your genres, ranked, Rock, Jazz, Folk")
     }
 
+    function test_a_list_says_whether_it_is_ranked_by_plays_or_minutes() {
+        const rows = [{ name: "Artist 0", track: song(0), plays: 3, ms: 600000 }]
+        const byPlays = RecordCards.spoken(RecordCards.list("", "artists", rows, { plays: 3, listenedMs: 600000 }, false))
+        const byMinutes = RecordCards.spoken(RecordCards.list("", "artists", rows, { plays: 3, listenedMs: 600000 }, true))
+        verify(byPlays !== byMinutes)
+    }
+
+    function test_seconds_of_listening_read_as_under_a_minute() {
+        const record = year(false)
+        record.listenedMs = 30000
+        const cards = RecordCards.overview("", record)
+        compare(cards[0].body.counter.headline, "Under a minute")
+        compare(cards[cards.length - 1].body.counter.headline, "Under a minute")
+    }
+
+    function test_the_whole_records_busiest_month_names_its_year() {
+        const record = year(true)
+        record.monthsYear = 2025
+        compare(RecordCards.overview("", record)[5].body.counter.headline,
+                Qt.locale().standaloneMonthName(3, Locale.LongFormat) + " 2025")
+    }
+
     function test_a_blur_keeps_the_edges_and_softens_the_middle() {
         const pixels = new Array(4 * 9).fill(0)
         pixels[4 * 4] = 250

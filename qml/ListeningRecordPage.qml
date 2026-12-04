@@ -511,8 +511,14 @@ Item {
             Layout.fillWidth: true
             track: listenRow.listen.track
             showAlbum: true
+            // A listen from the phone of a song not on this computer has no file to play or like.
+            showHeart: !!listenRow.listen.track.filePath
             onFavoriteClicked: root.appWindow.toggleFavorite(listenRow.listen.track.filePath)
-            onClicked: root.appWindow.playTrack(listenRow.listen.track)
+            onClicked: {
+                const path = listenRow.listen.track.filePath
+                const track = path ? root.appWindow.tracksForPaths([path])[0] : undefined
+                if (track) root.appWindow.playTrack(track)
+            }
         }
 
         Label {

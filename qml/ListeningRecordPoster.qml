@@ -43,6 +43,8 @@ Popup {
     property bool patienceOver: false
     property bool revealed: false
     property bool exporting: false
+    // Moves on with each export and on closing, so a grab finishing late can't touch the export after it.
+    property int exportId: 0
     property var pendingExport: null
     // The card going out, as picked when Copy or Save was pressed, and how that went.
     property var exportedCard: ({})
@@ -182,6 +184,7 @@ Popup {
     // The picked card at full size, framed as it goes out: a little smaller, rounded and lifted by a soft shadow, over
     // its own ground. Waits for its pictures, so the image is never missing one.
     function exportCard(card, use) {
+        exportId++
         exportedCard = card
         exportStatus = ""
         pendingExport = use
@@ -196,8 +199,10 @@ Popup {
         exportPatience.stop()
         // Taken now, so a later grab can't start for this export or hand its image to the next one.
         const use = pendingExport
+        const id = exportId
         pendingExport = null
         const started = frame.grabToImage(result => {
+            if (id !== root.exportId) return
             root.exporting = false
             use(result)
         })
@@ -225,6 +230,7 @@ Popup {
     function release() {
         progressAnimation.stop()
         exportPatience.stop()
+        exportId++
         pendingExport = null
         exporting = false
         exportStatus = ""
@@ -309,7 +315,13 @@ Popup {
     function cueSong() {
         const song = muted ? null : playingSong
         cuedSong = song ? song.filePath || "" : ""
-        if (cuedSong !== previewPlayer.path) fadeOut.restart()
+        if (cuedSong !== previewPlayer.path) {
+            fadeOut.restart()
+        } else if (fadeOut.running) {
+            // Back to the song still playing before it was swapped: it fades back in instead.
+            fadeOut.stop()
+            fadeIn.restart()
+        }
     }
 
     Connections {
@@ -330,7 +342,6 @@ Popup {
         id: fadeIn
         target: root
         property: "fade"
-        from: 0
         to: 1
         duration: 700
     }

@@ -188,10 +188,10 @@ AppDialog {
                     Accessible.ignored: !inMonth
                     Accessible.onPressAction: if (allowed) root.pick(date)
                     activeFocusOnTab: allowed
-                    Keys.onReturnPressed: root.pick(date)
-                    Keys.onEnterPressed: root.pick(date)
+                    Keys.onReturnPressed: if (allowed) root.pick(date)
+                    Keys.onEnterPressed: if (allowed) root.pick(date)
                     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
-                    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.pick(date) }
+                    Keys.onSpacePressed: event => { if (allowed && !event.isAutoRepeat) root.pick(date) }
 
                     // The band runs between the ends, reaching only inward from each.
                     Rectangle {

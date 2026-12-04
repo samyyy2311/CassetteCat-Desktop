@@ -1546,6 +1546,10 @@ rewound.</source>
         <source>every minute you listened</source>
         <translation type="unfinished"></translation>
     </message>
+    <message>
+        <source>Under a minute of listening</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message numerus="yes">
         <source>%n qualified listen(s)</source>
         <translation>
@@ -3425,6 +3429,22 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Click the first day, then the last.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Previous month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next month</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Previous year</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Next year</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

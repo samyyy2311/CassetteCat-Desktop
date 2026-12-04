@@ -355,11 +355,11 @@ Item {
         const rows = rewind
             ? ({ songs: recapSongs, artists: recapArtists, albums: recapAlbums })[kind]
                 .map(row => ({ name: row.name, track: row.track, plays: row.plays, ms: row.listenedMs }))
-            : ({ songs: playedTracks, artists: allArtistRanks, albums: allAlbumRanks })[kind]
+            : ({ songs: heardTracks, artists: allArtistRanks, albums: allAlbumRanks })[kind]
                 .map(row => ({ name: row.name, track: row.track, plays: row.count, ms: row.ms }))
         const label = cardLabel(rewind)
         const totals = rewind ? recap : listenTotals
-        posterDialog.showCards([RecordCards.list(label, kind, RecordPeriods.rankedBy(rows, false), totals, false)], {
+        posterDialog.showCards([RecordCards.list(label, kind, rows.filter(row => row.plays > 0).sort((left, right) => right.plays - left.plays), totals, false)], {
             minuteCards: [RecordCards.list(label, kind, RecordPeriods.rankedBy(rows, true), totals, true)],
             byMinutes: rankByMinutes,
             title: rewind ? shownPeriod : qsTr("Listening Record")
@@ -1099,7 +1099,8 @@ Item {
                         StatCard {
                             label: qsTr("Listening Time")
                             value: root.formatDurationTotal(root.totalDurationSeconds)
-                            subtitle: qsTr("every minute you listened")
+                            subtitle: (listenTotals.listenedMs || 0) > 0 && listenTotals.listenedMs < 60000
+                                      ? qsTr("Under a minute of listening") : qsTr("every minute you listened")
                         }
 
                         StatCard {
@@ -1443,7 +1444,10 @@ Item {
                                 visible: root.mostPlayed.length > 5
                                 Layout.alignment: Qt.AlignVCenter
                                 count: root.mostPlayed.length
-                                onClicked: root.currentTab = "tracks"
+                                onClicked: {
+                                    root.rankByMinutes = false
+                                    root.currentTab = "tracks"
+                                }
                             }
                         }
 

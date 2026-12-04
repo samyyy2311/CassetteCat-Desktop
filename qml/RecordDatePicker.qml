@@ -13,7 +13,9 @@ AppDialog {
     property var to: null
     readonly property var end: to || from
     readonly property date today: dayStart(new Date())
-    readonly property int firstMonth: monthIndex(first)
+    // A first listen dated after today, as when the clock was put back, leaves only today to pick.
+    readonly property date start: first > today ? today : dayStart(first)
+    readonly property int firstMonth: monthIndex(start)
     readonly property int lastMonth: monthIndex(today)
 
     // The days picked, as the start of the first and of the day after the last, in ms.
@@ -34,8 +36,11 @@ AppDialog {
 
     // Opens on the days picked before, or on the year being looked at, ending where it does, or today for this year.
     function openFor(days, year) {
-        from = days ? new Date(days.from) : null
-        to = days ? dayStart(new Date(days.to - 1)) : null
+        // A saved range keeps only its days still allowed.
+        const last = days ? dayStart(new Date(days.to - 1)) : null
+        const kept = last && last >= start && days.from <= today.getTime()
+        from = kept ? new Date(Math.max(days.from, start.getTime())) : null
+        to = kept ? (last > today ? today : last) : null
         showMonth(monthIndex(from || (year < today.getFullYear() ? new Date(year, 11, 1) : today)))
         open()
     }
@@ -57,6 +62,8 @@ AppDialog {
     component Stepper : RowLayout {
         id: stepper
         property string label: ""
+        property string backLabel: ""
+        property string forwardLabel: ""
         property bool canGoBack: false
         property bool canGoOn: false
         signal back()
@@ -69,6 +76,7 @@ AppDialog {
             iconSize: 14
             iconName: "chevron-left"
             tint: textSecondary
+            tooltipText: stepper.backLabel
             enabled: stepper.canGoBack
             opacity: enabled ? 1 : 0.3
             onClicked: stepper.back()
@@ -89,6 +97,7 @@ AppDialog {
             iconSize: 14
             iconName: "chevron-right"
             tint: textSecondary
+            tooltipText: stepper.forwardLabel
             enabled: stepper.canGoOn
             opacity: enabled ? 1 : 0.3
             onClicked: stepper.forward()
@@ -109,6 +118,8 @@ AppDialog {
 
             Stepper {
                 label: Qt.locale().standaloneMonthName(root.shown.getMonth(), Locale.ShortFormat)
+                backLabel: qsTr("Previous month")
+                forwardLabel: qsTr("Next month")
                 canGoBack: root.monthIndex(root.shown) > root.firstMonth
                 canGoOn: root.monthIndex(root.shown) < root.lastMonth
                 onBack: root.showMonth(root.monthIndex(root.shown) - 1)
@@ -119,7 +130,9 @@ AppDialog {
 
             Stepper {
                 label: "" + root.shown.getFullYear()
-                canGoBack: root.shown.getFullYear() > root.first.getFullYear()
+                backLabel: qsTr("Previous year")
+                forwardLabel: qsTr("Next year")
+                canGoBack: root.shown.getFullYear() > root.start.getFullYear()
                 canGoOn: root.shown.getFullYear() < root.today.getFullYear()
                 onBack: root.showMonth(root.monthIndex(root.shown) - 12)
                 onForward: root.showMonth(root.monthIndex(root.shown) + 12)
@@ -161,13 +174,17 @@ AppDialog {
                     readonly property int day: index - calendar.offset + 1
                     readonly property bool inMonth: day >= 1 && day <= calendar.length
                     readonly property date date: new Date(root.shown.getFullYear(), root.shown.getMonth(), day)
-                    readonly property bool allowed: inMonth && date >= root.dayStart(root.first) && date <= root.today
+                    readonly property bool allowed: inMonth && date >= root.start && date <= root.today
                     readonly property bool isEnd: inMonth && root.from !== null
                         && (date.getTime() === root.from.getTime() || date.getTime() === root.end.getTime())
                     readonly property bool inRange: inMonth && root.from !== null && root.end.getTime() !== root.from.getTime()
                         && date >= root.from && date <= root.end
                     width: calendar.cellWidth
-                    height: 38
+                    height: 48
+                    Accessible.role: Accessible.Button
+                    Accessible.name: inMonth ? date.toLocaleDateString(Qt.locale(), Locale.LongFormat) : ""
+                    Accessible.ignored: !inMonth
+                    Accessible.onPressAction: if (allowed) root.pick(date)
 
                     // The band runs between the ends, reaching only inward from each.
                     Rectangle {

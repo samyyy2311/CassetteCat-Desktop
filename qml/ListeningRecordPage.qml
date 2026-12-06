@@ -42,6 +42,8 @@ Item {
     property var recapAlbums: []
     property var recapGenres: []
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
+    // A year or a month plays as a Rewind once it holds an hour of listening, as on the phone; days picked don't.
+    readonly property bool recapPlayable: recapHasPlays && !recap.to && (recap.listenedMs || 0) >= 60 * 60000
     // A year or month just picked is shown once worked out; until then its posters would mix the two periods.
     readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
         && recap.from === (recapDays ? recapDays.from : 0)
@@ -344,7 +346,10 @@ Item {
             wall: Array.from(record.topAlbums || []).slice(0, 24).map(row => row.track),
             heading: qsTr("Your %1,\nrewound.").arg(shownPeriod),
             title: !rewind ? qsTr("Listening Record")
-                 : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2)) : shownPeriod
+                 : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2))
+                 : recap.to ? shownPeriod
+                 : qsTr("Rewind \u00b7 %1 \u2019%2").arg(Qt.locale().standaloneMonthName(recap.month, Locale.ShortFormat))
+                      .arg(String(recap.year).slice(2))
         })
     }
 
@@ -787,12 +792,12 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
 
                 PressDepthIconButton {
-                    visible: root.currentTab === "recap" && root.shownIsYear && root.recapHasPlays
+                    visible: root.currentTab === "recap" && root.recapPlayable
                     boxSize: 34
                     iconSize: 16
                     iconName: "play"
                     tint: root.appWindow.recordRedHover
-                    tooltipText: qsTr("Play your %1 Rewind").arg(root.recap.year)
+                    tooltipText: qsTr("Play your %1 Rewind").arg(root.shownIsYear ? root.recap.year : root.monthName(root.recap.month))
                     onClicked: root.shareRecord(true, true)
                 }
 

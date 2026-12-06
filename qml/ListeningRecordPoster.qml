@@ -544,7 +544,8 @@ Popup {
         function read(key, url) {
             if (key in reading) return
             if (!url) {
-                root.artTones = Object.assign({}, root.artTones, { [key]: null })
+                // After the change that asked has finished, as the answer changes whether it's waiting.
+                Qt.callLater(() => root.artTones = Object.assign({}, root.artTones, { [key]: null }))
                 return
             }
             reading[key] = url

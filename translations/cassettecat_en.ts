@@ -1554,6 +1554,10 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>All time Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Play your whole record</source>
         <translation type="unfinished"></translation>
     </message>

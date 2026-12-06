@@ -770,17 +770,16 @@ Item {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
 
-                PressDepthIconButton {
+                // Named by what it plays, as on the phone; the whole record plays through as a show too, from the Overview.
+                SettingButton {
                     readonly property bool rewind: root.currentTab === "recap"
-                    // The whole record plays through as a show too, from the Overview.
+                    anchors.verticalCenter: parent.verticalCenter
                     visible: rewind ? root.recapPlayable
                                     : root.currentTab === "overview" && root.totalPlays > 0 && (root.listenTotals.listenedMs || 0) >= 60 * 60000
-                    boxSize: 34
-                    iconSize: 16
+                    text: rewind ? RecordCards.rewindTitle(root.recap, root.shownPeriod) : qsTr("All time Rewind")
                     iconName: "play"
-                    tint: root.appWindow.recordRedHover
-                    tooltipText: !rewind ? qsTr("Play your whole record")
-                               : qsTr("Play your %1 Rewind").arg(root.shownIsYear ? root.recap.year : root.monthName(root.recap.month))
+                    primary: true
+                    accessibleName: !rewind ? qsTr("Play your whole record") : qsTr("Play your %1 Rewind").arg(root.shownPeriod)
                     onClicked: root.shareRecord(rewind, true)
                 }
 

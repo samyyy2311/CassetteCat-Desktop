@@ -176,6 +176,23 @@ function sinceLine(minutes, firstListen, now) {
                         : qsTr("About %n minute(s) a day since %1", "", perDay).arg(since)
 }
 
+// A period's Rewind to play through: its cards, and what the show says around them. periodName is as "April 2026".
+function rewind(recap, periodName) {
+    const period = recap.to ? { days: periodName } : { year: recap.year, month: recap.month }
+    const year = String(recap.year).slice(2)
+    return {
+        cards: overview(label(period), recap, recap.to ? { days: true } : period),
+        options: {
+            show: true,
+            wall: Array.from(recap.topAlbums || []).slice(0, 24).map(row => row.track),
+            heading: qsTr("Your %1,\nrewound.").arg(periodName),
+            title: recap.to ? periodName
+                 : recap.month < 0 ? qsTr("Rewind ’%1").arg(year)
+                 : qsTr("Rewind · %1 ’%2").arg(monthName(recap.month, QtQml.Locale.ShortFormat)).arg(year)
+        }
+    }
+}
+
 function overview(cardLabel, record, period) {
     const songs = Array.from(record.topSongs || [])
     const artists = Array.from(record.topArtists || [])

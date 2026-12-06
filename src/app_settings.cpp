@@ -19,6 +19,10 @@
 #include <QTextStream>
 #include <QMutexLocker>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 namespace {
 
 QString dataFilePath(const QString &name) {
@@ -269,6 +273,16 @@ void SettingsController::showInFolder(const QString &filePath) {
     QProcess::startDetached("explorer.exe", {"/select,", native});
 #else
     QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(filePath).absolutePath()));
+#endif
+}
+
+// Off when Windows' "Show animations" is, which people turn off when motion bothers them.
+bool SettingsController::systemAnimations() const {
+#if defined(Q_OS_WIN)
+    BOOL on = TRUE;
+    return !SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &on, 0) || on;
+#else
+    return true;
 #endif
 }
 

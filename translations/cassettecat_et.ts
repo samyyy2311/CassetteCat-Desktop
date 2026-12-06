@@ -1518,21 +1518,8 @@
         </translation>
     </message>
     <message>
-        <source>Your %1,
-rewound.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <source>Your whole record,
 rewound.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Rewind ’%1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Rewind · %1 ’%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -3449,6 +3436,19 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>minutes of music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Your %1,
+rewound.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind ’%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind · %1 ’%2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

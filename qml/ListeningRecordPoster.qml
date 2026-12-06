@@ -34,6 +34,8 @@ Popup {
     property bool paused: false
     property bool holding: false
     readonly property bool held: paused || holding
+    // With the system's animations off, the cards are shown settled and fade into one another instead of moving.
+    property bool calm: false
     property int picturesLoading: 0
     // The cards are made and their pictures asked for; they show once every picture is in, or after a few seconds
     // without an answer for an artist's photo, and stay shown when ranked the other way.
@@ -78,6 +80,7 @@ Popup {
     // A set of cards; options are {show, heading, title, minuteCards, byMinutes, wall}, wall being tracks whose covers
     // the title page shows first.
     function showCards(list, options) {
+        calm = !appSettings.systemAnimations()
         cards = list
         wall = options.wall || []
         minuteCards = options.minuteCards || []
@@ -2054,7 +2057,7 @@ Popup {
             to: 1
             duration: 40000
             loops: Animation.Infinite
-            running: wall.visible && wall.covers.length > 0
+            running: wall.visible && wall.covers.length > 0 && !root.calm
         }
 
         Item {
@@ -2342,13 +2345,13 @@ Popup {
                     readonly property real away: index - (inStory ? root.position : root.pickPosition)
                     readonly property real depth: Math.min(1, Math.abs(away))
                     // A slow push in while the card is shown.
-                    readonly property real push: index === root.current ? root.progress : index === root.leaving ? root.leavingPush : 0
+                    readonly property real push: root.calm ? 0 : index === root.current ? root.progress : index === root.leaving ? root.leavingPush : 0
                     width: 1080
                     height: 1920
                     asynchronous: true
                     sourceComponent: RecordCard {
                         card: deckCard.modelData
-                        live: deckCard.inStory && (deckCard.index === root.current || deckCard.index === root.leaving)
+                        live: !root.calm && deckCard.inStory && (deckCard.index === root.current || deckCard.index === root.leaving)
                         time: (deckCard.index === root.current ? root.progress : root.leavingPush) * root.cardMs / 1000
                     }
                     Accessible.role: Accessible.Graphic
@@ -2358,12 +2361,15 @@ Popup {
                     // Every card is drawn once ahead and keeps its layer, so none flashes in as the show moves on;
                     // in the story the ones ahead wait off to the right.
                     visible: inStory ? away > -1 && away < 3 : root.stage === "intro" || Math.abs(away) < 3
-                    x: root.cardCentre.x - width / 2 + (inStory ? (away >= 0 ? away * deck.width : away * deck.width * 0.2)
-                                                                : away * (width * root.cardScale + 24))
+                    readonly property bool fading: inStory && root.calm
+                    x: root.cardCentre.x - width / 2 + (fading ? 0
+                                                        : inStory ? (away >= 0 ? away * deck.width : away * deck.width * 0.2)
+                                                        : away * (width * root.cardScale + 24))
                     y: root.cardCentre.y - height / 2
                     z: inStory ? index : -Math.abs(away)
-                    scale: root.cardScale * (inStory ? (away >= 0 ? 1 : 1 - 0.1 * depth) + 0.04 * push : 1 - 0.12 * depth)
-                    opacity: inStory ? (away >= 0 ? 1 : 1 - 0.6 * depth) : 1 - 0.4 * depth
+                    scale: root.cardScale * (fading ? 1 : inStory ? (away >= 0 ? 1 : 1 - 0.1 * depth) + 0.04 * push : 1 - 0.12 * depth)
+                    opacity: fading ? (away >= 0 ? 1 - depth : 1)
+                           : inStory ? (away >= 0 ? 1 : 1 - 0.6 * depth) : 1 - 0.4 * depth
                     layer.enabled: true
                     layer.smooth: true
                     layer.mipmap: true

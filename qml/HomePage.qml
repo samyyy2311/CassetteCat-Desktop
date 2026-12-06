@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Effects
+import "RecordCards.js" as RecordCards
 
 Item {
     id: root
@@ -192,8 +193,10 @@ Item {
                                             primary: true
                                             accessibleName: qsTr("Play your %1 Rewind").arg(rewindCard.name)
                                             onClicked: {
-                                                root.appWindow.rewindToOpen = { year: rewindCard.rewind.year, month: rewindCard.rewind.month }
-                                                root.appWindow.page = "stats"
+                                                const rewind = rewindCard.rewind
+                                                const shown = RecordCards.rewind(rewind, rewind.month < 0 ? "" + rewind.year
+                                                    : RecordCards.monthName(rewind.month, Locale.LongFormat) + " " + rewind.year)
+                                                rewindPoster.showCards(shown.cards, shown.options)
                                             }
                                         }
 
@@ -606,4 +609,9 @@ Item {
                             }
                 }
                         }
+
+    ListeningRecordPoster {
+        id: rewindPoster
+        appWindow: root.appWindow
+    }
                             }

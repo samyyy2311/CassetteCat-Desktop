@@ -166,14 +166,6 @@ Item {
             root.recapAlbums = root.toArray(root.recap.topAlbums)
             root.recapGenres = root.toArray(root.recap.topGenres)
             root.recordReady = true
-            root.playAskedRewind()
-        }
-    }
-
-    Connections {
-        target: root.appWindow
-        function onRewindToOpenChanged() {
-            root.playAskedRewind()
         }
     }
 
@@ -340,17 +332,16 @@ Item {
     // Every card of the period, as a show that plays them through or straight to picking one.
     function shareRecord(rewind, show) {
         if (rewind && !recapLoaded) return
-        const record = rewind ? recap : listenTotals
-        const period = !rewind ? { allTime: true } : recap.to ? { days: true } : { year: recap.year, month: recap.month }
-        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), record, period), {
+        if (rewind) {
+            const rewound = RecordCards.rewind(recap, shownPeriod)
+            posterDialog.showCards(rewound.cards, Object.assign(rewound.options, { show: show }))
+            return
+        }
+        posterDialog.showCards(RecordCards.overview(cardLabel(false), listenTotals, { allTime: true }), {
             show: show,
-            wall: Array.from(record.topAlbums || []).slice(0, 24).map(row => row.track),
-            heading: rewind ? qsTr("Your %1,\nrewound.").arg(shownPeriod) : qsTr("Your whole record,\nrewound."),
-            title: !rewind ? qsTr("Listening Record")
-                 : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2))
-                 : recap.to ? shownPeriod
-                 : qsTr("Rewind \u00b7 %1 \u2019%2").arg(Qt.locale().standaloneMonthName(recap.month, Locale.ShortFormat))
-                      .arg(String(recap.year).slice(2))
+            wall: Array.from(listenTotals.topAlbums || []).slice(0, 24).map(row => row.track),
+            heading: qsTr("Your whole record,\nrewound."),
+            title: qsTr("Listening Record")
         })
     }
 
@@ -380,20 +371,6 @@ Item {
         posterDialog.showCards([RecordCards.milestone(label, milestone, song)], { title: qsTr("Milestone") })
     }
 
-    // A Rewind asked for from Home plays once its year or month is worked out.
-    function playAskedRewind() {
-        const asked = appWindow.rewindToOpen
-        if (!asked || !recordReady) return
-        currentTab = "recap"
-        if (recapYear !== asked.year || recapMonth !== asked.month || recapDays) {
-            showYear(asked.year)
-            recapMonth = asked.month
-            return
-        }
-        if (!recapLoaded) return
-        appWindow.rewindToOpen = null
-        shareRecord(true, true)
-    }
 
     function formatCount(count) {
         return qsTr("%n play(s)", "", count)

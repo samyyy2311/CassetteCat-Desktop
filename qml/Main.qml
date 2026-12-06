@@ -89,8 +89,6 @@ ApplicationWindow {
     property int coversLoading: 0
     property bool appQuitting: false
     property string page: "home"
-    // A Rewind, {year, month}, that the Listening Record plays as soon as it opens.
-    property var rewindToOpen: null
     // The Rewind Home offers, as worked out by the library, while it's due, holds an hour of listening and isn't
     // dismissed.
     property var homeRewind: null

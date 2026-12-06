@@ -31,4 +31,13 @@ TestCase {
         days = RecordPeriods.pickDay(days.from, days.to, day(25))
         compare(days, { from: day(25), to: null })
     }
+
+    function test_a_year_is_due_from_its_last_day_through_january_and_a_month_on_the_next_ones_2nd_to_15th() {
+        compare(RecordPeriods.dueRewind(new Date(2026, 11, 31)), { year: 2026, month: -1 })
+        compare(RecordPeriods.dueRewind(new Date(2027, 0, 20)), { year: 2026, month: -1 })
+        compare(RecordPeriods.dueRewind(new Date(2026, 11, 2)), { year: 2026, month: 10 })
+        compare(RecordPeriods.dueRewind(new Date(2026, 1, 15)), { year: 2026, month: 0 })
+        compare(RecordPeriods.dueRewind(new Date(2026, 1, 1)), null)
+        compare(RecordPeriods.dueRewind(new Date(2026, 11, 16)), null)
+    }
 }

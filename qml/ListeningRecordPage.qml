@@ -379,17 +379,18 @@ Item {
         posterDialog.showCards([RecordCards.milestone(label, milestone, song)], { title: qsTr("Milestone") })
     }
 
-    // A year's Rewind asked for from elsewhere, as when one is over, plays once that year is worked out.
+    // A Rewind asked for from Home plays once its year or month is worked out.
     function playAskedRewind() {
-        const year = appWindow.rewindToOpen
-        if (!year || !recordReady) return
+        const asked = appWindow.rewindToOpen
+        if (!asked || !recordReady) return
         currentTab = "recap"
-        if (recapYear !== year || recapMonth >= 0 || recapDays) {
-            showYear(year)
+        if (recapYear !== asked.year || recapMonth !== asked.month || recapDays) {
+            showYear(asked.year)
+            recapMonth = asked.month
             return
         }
         if (!recapLoaded) return
-        appWindow.rewindToOpen = 0
+        appWindow.rewindToOpen = null
         shareRecord(true, true)
     }
 

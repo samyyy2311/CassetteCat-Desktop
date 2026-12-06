@@ -75,6 +75,9 @@ class LibraryController final : public QAbstractListModel {
     /// (0-11) of it, then emits listeningRecordLoaded with {totals, recap, years}. Only the latest request is answered.
     /// With \p to after \p from, the recap is instead of the single listens from \p from up to \p to (ms).
     Q_INVOKABLE void loadListeningRecord(int year, int month, qint64 from = 0, qint64 to = 0);
+    /// Works out, off the main thread, the record of \p year, or one \p month (0-11) of it, alone, then emits
+    /// rewindOfferLoaded with it and its year and month.
+    Q_INVOKABLE void loadRewindOffer(int year, int month);
     /// The latest \p count single listens, newest first, as {track, at}.
     Q_INVOKABLE QVariantList recentListens(int count) const;
     /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
@@ -125,6 +128,7 @@ class LibraryController final : public QAbstractListModel {
     void lyricsChanged();
     void listensChanged();
     void listeningRecordLoaded(const QVariantMap &record);
+    void rewindOfferLoaded(const QVariantMap &recap);
     void listeningHistoryImported(int added, int found, const QVariantList &playlists, int playlistSongs);
     void importingHistoryChanged();
 

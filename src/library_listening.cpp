@@ -1100,6 +1100,21 @@ void LibraryController::loadListeningRecord(int year, int month, qint64 from, qi
     });
 }
 
+// Apart from loadListeningRecord, whose single answer the record's page is waiting for.
+void LibraryController::loadRewindOffer(int year, int month) {
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month] {
+        QVariantMap recap = periodRecord(entriesWhere(listeningLog().entries(), [year, month](const QJsonObject &e) {
+            return logYear(e) == year && (month < 0 || logMonth(e) == month);
+        }));
+        recap.insert("year", year);
+        recap.insert("month", month);
+        QMetaObject::invokeMethod(qApp, [self, recap] {
+            if (self)
+                emit self->rewindOfferLoaded(recap);
+        });
+    });
+}
+
 QVariantList LibraryController::recentListens(int count) const {
     return recentIn(listeningLog().entries(), count);
 }

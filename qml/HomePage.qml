@@ -123,6 +123,72 @@ Item {
                             }
 
                             Rectangle {
+                                id: rewindCard
+                                readonly property var rewind: root.appWindow.homeRewind
+                                readonly property string name: !rewind ? ""
+                                    : rewind.month < 0 ? "" + rewind.year : Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)
+                                x: 32
+                                width: homeScrollView.availableWidth - 64
+                                height: rewindRow.implicitHeight + 24
+                                radius: 12
+                                color: surfaceCard
+                                border.width: 1
+                                border.color: borderSubtle
+                                visible: !!rewind
+
+                                RowLayout {
+                                    id: rewindRow
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 12
+                                    anchors.rightMargin: 12
+                                    spacing: 12
+
+                                    Cover {
+                                        Layout.preferredWidth: 48
+                                        Layout.preferredHeight: 48
+                                        radius: 8
+                                        track: rewindCard.rewind && rewindCard.rewind.topAlbums.length > 0
+                                               ? rewindCard.rewind.topAlbums[0].track : ({})
+                                    }
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        OverlineLabel {
+                                            text: qsTr("Your %1 Rewind").arg(rewindCard.name)
+                                        }
+                                        Label {
+                                            Layout.fillWidth: true
+                                            readonly property int minutes: rewindCard.rewind ? Math.floor(rewindCard.rewind.listenedMs / 60000) : 0
+                                            text: qsTr("%n minute(s) of music", "", minutes)
+                                            color: textPrimary
+                                            font.family: bodyFont
+                                            font.pixelSize: 13
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    SettingButton {
+                                        text: qsTr("Play Rewind")
+                                        iconName: "play"
+                                        primary: true
+                                        accessibleName: qsTr("Play your %1 Rewind").arg(rewindCard.name)
+                                        onClicked: {
+                                            root.appWindow.rewindToOpen = { year: rewindCard.rewind.year, month: rewindCard.rewind.month }
+                                            root.appWindow.page = "stats"
+                                        }
+                                    }
+
+                                    SettingButton {
+                                        iconName: "x"
+                                        accessibleName: qsTr("Dismiss")
+                                        onClicked: root.appWindow.dismissHomeRewind()
+                                    }
+                                }
+                            }
+
+                            Rectangle {
                                 id: heroCard
                                 readonly property var heroTrack: spotlightTrack || root.libraryModel.firstPlayableTrack()
                                 readonly property real cornerRadius: (typeof window !== "undefined" && window.albumArtRadius !== undefined) ? window.albumArtRadius : 12

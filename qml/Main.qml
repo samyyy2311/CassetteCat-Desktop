@@ -8,6 +8,7 @@ import "LyricsText.js" as LyricsText
 import "QueueOrder.js" as QueueOrder
 import "ImportedPlaylists.js" as ImportedPlaylists
 import "LibraryTidy.js" as LibraryTidy
+import "RecordPeriods.js" as RecordPeriods
 
 ApplicationWindow {
     id: window
@@ -88,24 +89,35 @@ ApplicationWindow {
     property int coversLoading: 0
     property bool appQuitting: false
     property string page: "home"
-    // A year whose Rewind the Listening Record plays as soon as it opens.
-    property int rewindToOpen: 0
+    // A Rewind, {year, month}, that the Listening Record plays as soon as it opens.
+    property var rewindToOpen: null
+    // The Rewind Home offers, as worked out by the library, while it's due, holds an hour of listening and isn't
+    // dismissed.
+    property var homeRewind: null
 
-    // On a year's last day its Rewind is offered once, if there was any listening in it. The app can be open since
-    // the day before, so it is asked again whenever the window comes back.
+    // The app can be open since the day before, so this is asked again whenever the window comes back.
     function offerRewind() {
-        const today = new Date()
-        if (today.getMonth() !== 11 || today.getDate() !== 31
-                || Number(appSettings.value("rewind/offeredYear", 0)) === today.getFullYear())
-            return
-        const latest = library.recentListens(1)
-        if (latest.length > 0 && new Date(latest[0].at).getFullYear() === today.getFullYear()) {
-            appSettings.setValue("rewind/offeredYear", today.getFullYear())
-            rewindReadyPopup.year = today.getFullYear()
-            Qt.callLater(rewindReadyPopup.open)
-        }
+        const due = RecordPeriods.dueRewind(new Date())
+        if (!due || appSettings.value("rewind/homeDismissed", "") === due.year + "-" + due.month)
+            homeRewind = null
+        else
+            library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) offerRewind()
+
+    function dismissHomeRewind() {
+        appSettings.setValue("rewind/homeDismissed", homeRewind.year + "-" + homeRewind.month)
+        homeRewind = null
+    }
+
+    Connections {
+        target: library
+        // A Rewind dismissed while it was being worked out stays dismissed.
+        function onRewindOfferLoaded(recap) {
+            const dismissed = appSettings.value("rewind/homeDismissed", "") === recap.year + "-" + recap.month
+            window.homeRewind = !dismissed && recap.plays > 0 && recap.listenedMs >= 60 * 60000 ? recap : null
+        }
+    }
 
     // The page on screen. It catches up with page once the new one is built and most of its covers have loaded, so a
     // page never appears half-built; the old one stays, with the loading bar over it, until then.
@@ -5853,21 +5865,6 @@ ApplicationWindow {
 
     WhatsNewSheet {
         id: whatsNewSheet
-    }
-
-    ConfirmPopup {
-        id: rewindReadyPopup
-        iconName: "rewind"
-        property int year: 0
-        title: qsTr("Your %1 Rewind is ready").arg(year)
-        subtitle: ""
-        message: qsTr("The year's top artists, songs and albums, a card at a time, with the music playing.")
-        confirmText: qsTr("Open Rewind")
-        cancelText: qsTr("Later")
-        onConfirmed: {
-            window.rewindToOpen = year
-            window.page = "stats"
-        }
     }
 
     // Only a first run opens it, so it isn't built otherwise; it lists every installed font.

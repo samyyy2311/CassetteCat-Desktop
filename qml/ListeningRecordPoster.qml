@@ -1939,7 +1939,7 @@ Popup {
             text: counter ? counter.number : ""
         }
 
-        Component { id: totalBody; TotalBody { look: face; body: face.body; numberHidden: face.live } }
+        Component { id: totalBody; TotalBody { look: face; body: face.body; numberHidden: face.live && face.banded } }
         Component { id: spotlightBody; SpotlightBody { look: face; body: face.body } }
         Component { id: factsBody; FactsBody { look: face; body: face.body; room: face.room } }
         Component { id: metersBody; MetersBody { look: face; body: face.body; room: face.room } }

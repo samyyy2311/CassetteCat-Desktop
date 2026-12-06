@@ -115,6 +115,19 @@ TestCase {
         const now = new Date(2026, 0, 10)
         compare(RecordCards.sinceLine(3000, new Date(2026, 0, 1, 20).getTime(), now),
                 qsTr("About %n hour(s) a day since %1", "", 5).arg(Qt.locale().standaloneMonthName(0, Locale.LongFormat) + " 2026"))
+        // Two calendar days, though where the clocks go forward they're 47 hours apart.
+        compare(RecordCards.sinceLine(120, new Date(2026, 2, 8).getTime(), new Date(2026, 2, 9)),
+                qsTr("About %n hour(s) a day since %1", "", 1).arg(Qt.locale().standaloneMonthName(2, Locale.LongFormat) + " 2026"))
+    }
+
+    function test_a_record_starts_at_its_first_month_of_totals_or_listens() {
+        compare(RecordCards.recordStart({ firstListen: 0, monthsByYear: { "2025": [3, 7], "2026": [0] } }),
+                new Date(2025, 3, 1).getTime())
+        const listen = new Date(2025, 1, 14).getTime()
+        compare(RecordCards.recordStart({ firstListen: listen, monthsByYear: { "2025": [1, 3] } }), listen)
+        compare(RecordCards.recordStart({ firstListen: listen, monthsByYear: { "2024": [11], "2025": [1] } }),
+                new Date(2024, 11, 1).getTime())
+        compare(RecordCards.recordStart({ firstListen: listen }), listen)
     }
 
     function test_seconds_of_listening_read_as_under_a_minute() {

@@ -128,7 +128,9 @@ Item {
                                 readonly property var rewind: root.appWindow.homeRewind
                                 readonly property string name: !rewind ? ""
                                     : rewind.month < 0 ? "" + rewind.year : Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)
-                                readonly property var songs: rewind ? Array.from(rewind.topSongs).filter(row => row.plays > 0).map(row => row.track) : []
+                                // Only those here to play; a play synced from the phone can be of a song only it has.
+                                readonly property var songs: rewind ? Array.from(rewind.topSongs).filter(row => row.plays > 0 && row.track.filePath)
+                                                                          .map(row => row.track) : []
                                 x: 32
                                 width: homeScrollView.availableWidth - 64
                                 spacing: 16
@@ -178,6 +180,7 @@ Item {
                                         SettingButton {
                                             text: qsTr("Save as Playlist")
                                             iconName: "list-music"
+                                            visible: rewindCard.songs.length > 0
                                             onClicked: {
                                                 const rewind = rewindCard.rewind
                                                 const name = rewind.month < 0 ? qsTr("Cassette Rewind %1").arg(rewind.year)
@@ -216,6 +219,7 @@ Item {
                                     orientation: ListView.Horizontal
                                     spacing: 16
                                     clip: false
+                                    visible: rewindCard.songs.length > 0
                                     model: rewindCard.songs
 
                                     delegate: SongCard {

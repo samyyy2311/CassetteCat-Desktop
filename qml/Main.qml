@@ -92,16 +92,28 @@ ApplicationWindow {
     // The Rewind Home offers, as worked out by the library, while it's due, holds an hour of listening and isn't
     // dismissed.
     property var homeRewind: null
+    // The Rewind last asked for, "year-month", so one worked out for a period no longer due, or before the record was
+    // cleared, is let go.
+    property string rewindAsked: ""
 
-    // The app can be open since the day before, so this is asked again whenever the window comes back.
+    // The app can be open since the day before, so this is asked again whenever the window comes back, and at midnight.
     function offerRewind() {
-        const due = RecordPeriods.dueRewind(new Date())
-        if (!due || appSettings.value("rewind/homeDismissed", "") === due.year + "-" + due.month)
+        const now = new Date()
+        rewindMidnight.interval = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now + 1000
+        rewindMidnight.restart()
+        const due = RecordPeriods.dueRewind(now)
+        rewindAsked = due ? due.year + "-" + due.month : ""
+        if (!due || appSettings.value("rewind/homeDismissed", "") === rewindAsked)
             homeRewind = null
         else
             library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) offerRewind()
+
+    Timer {
+        id: rewindMidnight
+        onTriggered: window.offerRewind()
+    }
 
     function dismissHomeRewind() {
         appSettings.setValue("rewind/homeDismissed", homeRewind.year + "-" + homeRewind.month)
@@ -112,7 +124,9 @@ ApplicationWindow {
         target: library
         // A Rewind dismissed while it was being worked out stays dismissed.
         function onRewindOfferLoaded(recap) {
-            const dismissed = appSettings.value("rewind/homeDismissed", "") === recap.year + "-" + recap.month
+            const key = recap.year + "-" + recap.month
+            if (key !== window.rewindAsked) return
+            const dismissed = appSettings.value("rewind/homeDismissed", "") === key
             window.homeRewind = !dismissed && recap.plays > 0 && recap.listenedMs >= 60 * 60000 ? recap : null
         }
     }
@@ -1086,7 +1100,12 @@ ApplicationWindow {
         playCounts = {}
         playbackHistory = []
         historyRecordedForTrack = false
-        if (!library.clearListeningLog()) playlistStatus = qsTr("Couldn't clear the listening record")
+        if (library.clearListeningLog()) {
+            rewindAsked = ""
+            homeRewind = null
+        } else {
+            playlistStatus = qsTr("Couldn't clear the listening record")
+        }
     }
 
     function isTrackSelected(path) {

@@ -164,11 +164,26 @@ function minutesLine(minutes) {
     return qsTr("%1% of a whole year, all music").arg(count(Math.floor(minutes * 100 / 525600)))
 }
 
-// The whole record's minutes as a pace: about how much a day since its first listen, at  firstListen (ms).
-function sinceLine(minutes, firstListen, now) {
-    const first = new Date(firstListen || now.getTime())
-    const days = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate())
-                             - new Date(first.getFullYear(), first.getMonth(), first.getDate())) / 86400000) + 1
+// When a record starts: its first listen, or the first month the phone's monthly totals cover if that's earlier, as on
+// the phone, so the minutes of those totals have their days to go with them.
+function recordStart(record) {
+    const monthsByYear = record.monthsByYear || {}
+    const years = Object.keys(monthsByYear).filter(year => monthsByYear[year].length > 0).map(Number)
+    if (years.length === 0) return record.firstListen || 0
+    const year = Math.min(...years)
+    const first = new Date(year, Math.min(...monthsByYear[year]), 1)
+    if (!record.firstListen) return first.getTime()
+    // The months count the first listen's own too, which starts the record no earlier than that listen.
+    const listen = new Date(record.firstListen)
+    return first < new Date(listen.getFullYear(), listen.getMonth(), 1) ? first.getTime() : record.firstListen
+}
+
+// The whole record's minutes as a pace: about how much a day since it started, at start (ms).
+function sinceLine(minutes, start, now) {
+    const first = new Date(start || now.getTime())
+    // In calendar days, which aren't all 24 hours where the clocks change.
+    const days = (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+                  - Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) / 86400000 + 1
     const perDay = Math.floor(minutes / Math.max(1, days))
     const since = monthName(first.getMonth(), QtQml.Locale.LongFormat) + " " + first.getFullYear()
     // Hours from an hour a day, to the nearest one; minutes under that.
@@ -256,7 +271,7 @@ function overview(cardLabel, record, period) {
             eyebrow: qsTr("You listened for"),
             counter: record.listenedMs > 0 && minutes < 1 ? minutesCounter("")
                 : { value: minutes, unit: span ? qsTr("minutes in %1").arg(span) : qsTr("minutes of music"),
-                    caption: period && period.allTime ? sinceLine(minutes, record.firstListen, new Date()) : minutesLine(minutes) },
+                    caption: period && period.allTime ? sinceLine(minutes, recordStart(record), new Date()) : minutesLine(minutes) },
             // What the minutes went to, running past in bands: the top albums' covers and the top artists' faces.
             covers: albums.filter(row => row.plays > 0).slice(0, 8).map(row => ({ track: row.track })),
             faces: artists.filter(row => row.plays > 0).slice(0, 8).map(artistArt)

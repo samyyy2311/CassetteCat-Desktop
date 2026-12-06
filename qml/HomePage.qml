@@ -122,68 +122,104 @@ Item {
                                 }
                             }
 
-                            Rectangle {
+                            Column {
                                 id: rewindCard
                                 readonly property var rewind: root.appWindow.homeRewind
                                 readonly property string name: !rewind ? ""
                                     : rewind.month < 0 ? "" + rewind.year : Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)
+                                readonly property var songs: rewind ? Array.from(rewind.topSongs).filter(row => row.plays > 0).map(row => row.track) : []
                                 x: 32
                                 width: homeScrollView.availableWidth - 64
-                                height: rewindRow.implicitHeight + 24
-                                radius: 12
-                                color: surfaceCard
-                                border.width: 1
-                                border.color: borderSubtle
+                                spacing: 16
                                 visible: !!rewind
 
-                                RowLayout {
-                                    id: rewindRow
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 12
-                                    anchors.rightMargin: 12
-                                    spacing: 12
+                                Rectangle {
+                                    width: parent.width
+                                    height: rewindRow.implicitHeight + 24
+                                    radius: 12
+                                    color: surfaceCard
+                                    border.width: 1
+                                    border.color: borderSubtle
 
-                                    Cover {
-                                        Layout.preferredWidth: 48
-                                        Layout.preferredHeight: 48
-                                        radius: 8
-                                        track: rewindCard.rewind && rewindCard.rewind.topAlbums.length > 0
-                                               ? rewindCard.rewind.topAlbums[0].track : ({})
-                                    }
+                                    RowLayout {
+                                        id: rewindRow
+                                        anchors.fill: parent
+                                        anchors.leftMargin: 12
+                                        anchors.rightMargin: 12
+                                        spacing: 12
 
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-
-                                        OverlineLabel {
-                                            text: qsTr("Your %1 Rewind").arg(rewindCard.name)
+                                        Cover {
+                                            Layout.preferredWidth: 48
+                                            Layout.preferredHeight: 48
+                                            radius: 8
+                                            track: rewindCard.rewind && rewindCard.rewind.topAlbums.length > 0
+                                                   ? rewindCard.rewind.topAlbums[0].track : ({})
                                         }
-                                        Label {
+
+                                        ColumnLayout {
                                             Layout.fillWidth: true
-                                            readonly property int minutes: rewindCard.rewind ? Math.floor(rewindCard.rewind.listenedMs / 60000) : 0
-                                            text: qsTr("%n minute(s) of music", "", minutes)
-                                            color: textPrimary
-                                            font.family: bodyFont
-                                            font.pixelSize: 13
-                                            elide: Text.ElideRight
+                                            spacing: 2
+
+                                            OverlineLabel {
+                                                text: qsTr("Your %1 Rewind").arg(rewindCard.name)
+                                            }
+                                            Label {
+                                                Layout.fillWidth: true
+                                                readonly property int minutes: rewindCard.rewind ? Math.floor(rewindCard.rewind.listenedMs / 60000) : 0
+                                                text: qsTr("%n minute(s) of music", "", minutes)
+                                                color: textPrimary
+                                                font.family: bodyFont
+                                                font.pixelSize: 13
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+
+                                        SettingButton {
+                                            text: qsTr("Save as Playlist")
+                                            iconName: "list-music"
+                                            onClicked: {
+                                                const rewind = rewindCard.rewind
+                                                const name = rewind.month < 0 ? qsTr("Cassette Rewind %1").arg(rewind.year)
+                                                    : qsTr("Listening Record: %1 %2").arg(Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)).arg(rewind.year)
+                                                root.appWindow.createPlaylist(name, rewindCard.songs)
+                                                root.appWindow.playlistStatus = qsTr("Rewind playlist saved")
+                                            }
+                                        }
+
+                                        SettingButton {
+                                            text: qsTr("Play Rewind")
+                                            iconName: "play"
+                                            primary: true
+                                            accessibleName: qsTr("Play your %1 Rewind").arg(rewindCard.name)
+                                            onClicked: {
+                                                root.appWindow.rewindToOpen = { year: rewindCard.rewind.year, month: rewindCard.rewind.month }
+                                                root.appWindow.page = "stats"
+                                            }
+                                        }
+
+                                        SettingButton {
+                                            iconName: "x"
+                                            accessibleName: qsTr("Dismiss")
+                                            onClicked: root.appWindow.dismissHomeRewind()
                                         }
                                     }
+                                }
 
-                                    SettingButton {
-                                        text: qsTr("Play Rewind")
-                                        iconName: "play"
-                                        primary: true
-                                        accessibleName: qsTr("Play your %1 Rewind").arg(rewindCard.name)
-                                        onClicked: {
-                                            root.appWindow.rewindToOpen = { year: rewindCard.rewind.year, month: rewindCard.rewind.month }
-                                            root.appWindow.page = "stats"
-                                        }
-                                    }
+                                AppListView {
+                                    activeFocusOnTab: true
+                                    onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
+                                    width: parent.width
+                                    height: 225
+                                    orientation: ListView.Horizontal
+                                    spacing: 16
+                                    clip: false
+                                    model: rewindCard.songs
 
-                                    SettingButton {
-                                        iconName: "x"
-                                        accessibleName: qsTr("Dismiss")
-                                        onClicked: root.appWindow.dismissHomeRewind()
+                                    delegate: SongCard {
+                                        cardWidth: 150
+                                        cardHeight: 225
+                                        track: modelData
+                                        onClicked: root.appWindow.startPlayback(rewindCard.songs, index, false)
                                     }
                                 }
                             }

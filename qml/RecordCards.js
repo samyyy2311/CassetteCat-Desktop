@@ -151,12 +151,14 @@ function artTone(pixels) {
 // What the minutes come to, in a measure that suits how many there are, as on the phone: 45-minute albums, two-hour
 // films, ten-hour flights, days, forty-hour weeks, weeks, 30-day months, and past those a share of the year.
 function minutesLine(minutes) {
-    const each = length => Math.max(1, Math.floor(minutes / length))
+    const each = length => Math.floor(minutes / length)
+    // Each measure starts once there's at least one whole of it.
+    if (minutes < 45) return ""
     if (minutes < 400) return qsTr("About %n album(s), start to finish", "", each(45))
     if (minutes < 1000) return qsTr("As long as %n film(s), back to back", "", each(120))
     if (minutes < 3000) return qsTr("Enough for %n ten-hour flight(s)", "", each(600))
     if (minutes < 5000) return qsTr("%n whole day(s) of music, no breaks", "", each(1440))
-    if (minutes < 10000) return qsTr("More than %n forty-hour week(s) of music", "", each(2400))
+    if (minutes < 10080) return qsTr("More than %n forty-hour week(s) of music", "", each(2400))
     if (minutes < 50000) return qsTr("%n full week(s) of music, day and night", "", each(10080))
     if (minutes < 100000) return qsTr("Over %n month(s) of music, day and night", "", each(43200))
     return qsTr("%1% of a whole year, all music").arg(count(Math.floor(minutes * 100 / 525600)))

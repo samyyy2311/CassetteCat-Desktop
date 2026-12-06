@@ -110,6 +110,8 @@ TestCase {
         compare(RecordCards.minutesLine(90), qsTr("About %n album(s), start to finish", "", 2))
         compare(RecordCards.minutesLine(2999), qsTr("Enough for %n ten-hour flight(s)", "", 4))
         compare(RecordCards.minutesLine(262800), qsTr("%1% of a whole year, all music").arg("50"))
+        compare(RecordCards.minutesLine(30), "")
+        compare(RecordCards.minutesLine(10000), qsTr("More than %n forty-hour week(s) of music", "", 4))
         const now = new Date(2026, 0, 10)
         compare(RecordCards.sinceLine(3000, new Date(2026, 0, 1, 20).getTime(), now),
                 qsTr("About %n hour(s) a day since %1", "", 5).arg(Qt.locale().standaloneMonthName(0, Locale.LongFormat) + " 2026"))

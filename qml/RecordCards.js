@@ -305,7 +305,8 @@ function overview(cardLabel, record, period) {
     const newArtists = Array.from(record.newArtists || [])
     facts.push(newArtists.length > 0
         ? { label: qsTr("New artists found"), value: count(newArtists.length), detail: "", art: artistArt(newArtists[0]) }
-        : { label: qsTr("Artists you played"), value: count(record.artistCount || artists.length), detail: "", art: null })
+        : { label: qsTr("Artists you played"), value: count(record.artistCount || artists.length), detail: "", art: null,
+            faces: artists.filter(row => row.plays > 0).slice(0, 4).map(artistArt) })
     if (genres.length > 0) {
         // Its top song other than the record's, which has a card of its own.
         const genreSong = songs.find(row => (row.track.genre || "").toLowerCase() === genres[0].name.toLowerCase()

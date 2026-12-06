@@ -798,7 +798,8 @@ Popup {
                 id: bar
                 required property int index
                 readonly property real value: bars.values[index]
-                readonly property real barHeight: value > 0 ? Math.max(bars.barWidth, value / bars.most * bars.barsHeight) : bars.barWidth / 2
+                readonly property real risen: bars.look.easeOut((bars.look.chartIn - index * 0.5 / bars.values.length) / 0.5)
+                readonly property real barHeight: (value > 0 ? Math.max(bars.barWidth, value / bars.most * bars.barsHeight) : bars.barWidth / 2) * risen
                 readonly property bool hot: index === bars.hot
                 readonly property real centre: x + bars.barWidth / 2
                 readonly property string label: bars.labels[index] || ""
@@ -826,7 +827,7 @@ Popup {
 
                 CardLine {
                     readonly property real half: bars.look.widthOf("bold", bars.peak, 34) / 2
-                    visible: bar.hot && bars.peak !== ""
+                    visible: bar.hot && bars.peak !== "" && bar.risen >= 1
                     x: Math.max(half, Math.min(bars.width - half, bar.centre)) - bar.x - width / 2
                     baselineAt: 70 + bars.barsHeight - bar.barHeight - 22
                     width: half * 2 + 4
@@ -854,6 +855,7 @@ Popup {
         readonly property real chartTop: 70
         readonly property real step: width / Math.max(1, values.length - 1)
         readonly property var points: values.map((value, index) => Qt.point(index * step, height - value / most * (height - chartTop)))
+        readonly property real reached: width * look.easeOut(look.chartIn)
         // Through the middle of each pair, so the curve passes near every hour without overshooting.
         readonly property string line: {
             if (points.length === 0) return ""
@@ -865,22 +867,29 @@ Popup {
             return path
         }
 
-        Shape {
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
+        Item {
+            width: curve.reached + 8
+            height: curve.height + 8
+            clip: true
 
-            ShapePath {
-                strokeColor: "transparent"
-                fillColor: curve.look.dim
-                PathSvg { path: curve.line + " L " + curve.width + " " + curve.height + " L 0 " + curve.height + " Z" }
-            }
+            Shape {
+                width: curve.width
+                height: curve.height
+                preferredRendererType: Shape.CurveRenderer
 
-            ShapePath {
-                strokeColor: curve.look.accent
-                strokeWidth: 6
-                fillColor: "transparent"
-                joinStyle: ShapePath.RoundJoin
-                PathSvg { path: curve.line }
+                ShapePath {
+                    strokeColor: "transparent"
+                    fillColor: curve.look.dim
+                    PathSvg { path: curve.line + " L " + curve.width + " " + curve.height + " L 0 " + curve.height + " Z" }
+                }
+
+                ShapePath {
+                    strokeColor: curve.look.accent
+                    strokeWidth: 6
+                    fillColor: "transparent"
+                    joinStyle: ShapePath.RoundJoin
+                    PathSvg { path: curve.line }
+                }
             }
         }
 
@@ -892,8 +901,8 @@ Popup {
         }
 
         Item {
-            visible: curve.hot >= 0
             readonly property point at: curve.points[curve.hot] || Qt.point(0, 0)
+            visible: curve.hot >= 0 && at.x <= curve.reached
             x: at.x
             y: at.y
 
@@ -1171,7 +1180,10 @@ Popup {
                 required property int index
                 readonly property real g: facts.grow
                 readonly property real thumb: 128 * g
-                readonly property real textLeft: modelData.art ? thumb + 32 : 0
+                readonly property var faces: modelData.faces || []
+                readonly property real face: 92 * g
+                readonly property real textLeft: modelData.art ? thumb + 32
+                                                : faces.length > 0 ? face + face * 0.62 * (faces.length - 1) + 32 : 0
                 readonly property real detailWidth: modelData.detail ? facts.look.widthOf("body", modelData.detail, 32) + 32 : 0
                 readonly property real valueRoom: width - textLeft - detailWidth
                 y: 80 + index * 172 * g
@@ -1195,6 +1207,37 @@ Popup {
                     counter: facts.look
                     tile: facts.look.line
                     mark: facts.look.dim
+                }
+
+                // Without a picture of its own, its artists' faces overlapping.
+                Repeater {
+                    model: fact.modelData.art ? [] : fact.faces
+
+                    Item {
+                        required property var modelData
+                        required property int index
+                        x: index * fact.face * 0.62
+                        y: 28 * fact.g + 8 + (fact.thumb - fact.face) / 2
+                        width: fact.face
+                        height: fact.face
+
+                        CardPicture {
+                            anchors.fill: parent
+                            radius: width / 2
+                            art: parent.modelData
+                            counter: facts.look
+                            tile: facts.look.line
+                            mark: facts.look.dim
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 6
+                            border.color: facts.look.panel
+                        }
+                    }
                 }
 
                 CardLine {
@@ -1598,6 +1641,12 @@ Popup {
         function rowIn(index) {
             return easeOut((time - 0.35 - index * 0.12) / 0.45)
         }
+        // How far the framed covers have opened or arrived, and how far a chart has grown, as the phone's.
+        readonly property real artSpread: live ? Math.max(0, Math.min(1, time / 1.1)) : 1
+        function coverIn(index) {
+            return easeOut((artSpread - index * 0.12) / 0.4)
+        }
+        readonly property real chartIn: live ? Math.max(0, Math.min(1, (time - 0.6) / 1.1)) : 1
         // The top and foot of each row of the words, for them to come in one after another.
         property var wordRows: []
         function rowsOf(item) {
@@ -1610,10 +1659,11 @@ Popup {
                 }
             }
             collect(item, 0)
-            const breaks = [0]
+            // The outer rows reach past the words' height, which lines hang over by their descent.
+            const breaks = [-60]
             for (const top of tops.filter(top => top > 0 && top < item.implicitHeight).sort((a, b) => a - b))
-                if (top - breaks[breaks.length - 1] >= 24) breaks.push(top)
-            breaks.push(item.implicitHeight)
+                if (top - Math.max(0, breaks[breaks.length - 1]) >= 24) breaks.push(top)
+            breaks.push(item.implicitHeight + 60)
             return breaks.slice(1).map((foot, index) => ({ top: breaks[index], foot: foot }))
         }
         onLiveChanged: wordRows = live && !banded && words.item ? rowsOf(words.item) : []
@@ -1724,7 +1774,7 @@ Popup {
                     transform: Rotation {
                         origin.x: fanCover.size / 2
                         origin.y: fanCover.size * 2.4 - frameArea.height * 0.08
-                        angle: fanCover.turn
+                        angle: fanCover.turn * face.easeOut(face.artSpread)
                     }
 
                     RectangularShadow {
@@ -1761,6 +1811,8 @@ Popup {
                     width: unit * span + 14 * (span - 1)
                     height: width
                     radius: 18
+                    opacity: face.coverIn(index)
+                    scale: 0.85 + 0.15 * opacity
                     art: modelData
                     counter: face
                     tile: face.line
@@ -1785,6 +1837,8 @@ Popup {
                     width: spot[2] * frameArea.width
                     height: width
                     rotation: spot[3]
+                    opacity: face.coverIn(index)
+                    scale: 0.85 + 0.15 * opacity
 
                     RectangularShadow {
                         anchors.fill: parent

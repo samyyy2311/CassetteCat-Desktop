@@ -148,7 +148,33 @@ function artTone(pixels) {
  * last. The record is a period's from the log: its totals, top lists, hours, days and, for a year, its months and new
  * artists.
  */
-function overview(cardLabel, record) {
+// What the minutes come to, in a measure that suits how many there are, as on the phone: 45-minute albums, two-hour
+// films, ten-hour flights, days, forty-hour weeks, weeks, 30-day months, and past those a share of the year.
+function minutesLine(minutes) {
+    const each = length => Math.max(1, Math.floor(minutes / length))
+    if (minutes < 400) return qsTr("About %n album(s), start to finish", "", each(45))
+    if (minutes < 1000) return qsTr("As long as %n film(s), back to back", "", each(120))
+    if (minutes < 3000) return qsTr("Enough for %n ten-hour flight(s)", "", each(600))
+    if (minutes < 5000) return qsTr("%n whole day(s) of music, no breaks", "", each(1440))
+    if (minutes < 10000) return qsTr("More than %n forty-hour week(s) of music", "", each(2400))
+    if (minutes < 50000) return qsTr("%n full week(s) of music, day and night", "", each(10080))
+    if (minutes < 100000) return qsTr("Over %n month(s) of music, day and night", "", each(43200))
+    return qsTr("%1% of a whole year, all music").arg(count(Math.floor(minutes * 100 / 525600)))
+}
+
+// The whole record's minutes as a pace: about how much a day since its first listen, at  firstListen (ms).
+function sinceLine(minutes, firstListen, now) {
+    const first = new Date(firstListen || now.getTime())
+    const days = Math.floor((new Date(now.getFullYear(), now.getMonth(), now.getDate())
+                             - new Date(first.getFullYear(), first.getMonth(), first.getDate())) / 86400000) + 1
+    const perDay = Math.floor(minutes / Math.max(1, days))
+    const since = monthName(first.getMonth(), QtQml.Locale.LongFormat) + " " + first.getFullYear()
+    // Hours from an hour a day, to the nearest one; minutes under that.
+    return perDay >= 60 ? qsTr("About %n hour(s) a day since %1", "", Math.floor((perDay + 30) / 60)).arg(since)
+                        : qsTr("About %n minute(s) a day since %1", "", perDay).arg(since)
+}
+
+function overview(cardLabel, record, period) {
     const songs = Array.from(record.topSongs || [])
     const artists = Array.from(record.topArtists || [])
     const albums = Array.from(record.topAlbums || [])
@@ -195,12 +221,21 @@ function overview(cardLabel, record) {
         return found || topPlayable
     }
 
+    // A year or a month is named, to say the minutes were in it.
+    const span = !period || period.days || period.allTime ? ""
+               : period.month >= 0 ? monthName(period.month, QtQml.Locale.LongFormat) : String(period.year)
     const cards = []
     cards.push({
-        art: topArtist ? [artistArt(topArtist)] : topSong ? [{ track: topSong.track }] : [],
+        art: [],
         body: {
             kind: "total",
-            counter: minutesCounter(minutes >= 1440 ? qsTr("That's %n full day(s), back to back", "", Math.floor(minutes / 1440)) : "")
+            eyebrow: qsTr("You listened for"),
+            counter: record.listenedMs > 0 && minutes < 1 ? minutesCounter("")
+                : { value: minutes, unit: span ? qsTr("minutes in %1").arg(span) : qsTr("minutes of music"),
+                    caption: period && period.allTime ? sinceLine(minutes, record.firstListen, new Date()) : minutesLine(minutes) },
+            // What the minutes went to, running past in bands: the top albums' covers and the top artists' faces.
+            covers: albums.filter(row => row.plays > 0).slice(0, 8).map(row => ({ track: row.track })),
+            faces: artists.filter(row => row.plays > 0).slice(0, 8).map(artistArt)
         },
         song: nextSong()
     })

@@ -98,6 +98,23 @@ TestCase {
         verify(byPlays !== byMinutes)
     }
 
+    function test_the_first_card_names_its_period_and_runs_its_covers_and_faces() {
+        const first = RecordCards.overview("", year(true), { year: 2026, month: -1 })[0]
+        compare(first.body.counter.unit, "minutes in 2026")
+        compare(first.body.covers.length, 8)
+        compare(first.body.faces.map(face => face.artist), ["Artist 0", "Artist 1", "Artist 2"])
+        compare(RecordCards.overview("", year(true), { days: true })[0].body.counter.unit, "minutes of music")
+    }
+
+    function test_the_minutes_line_picks_a_measure_that_suits_them() {
+        compare(RecordCards.minutesLine(90), qsTr("About %n album(s), start to finish", "", 2))
+        compare(RecordCards.minutesLine(2999), qsTr("Enough for %n ten-hour flight(s)", "", 4))
+        compare(RecordCards.minutesLine(262800), qsTr("%1% of a whole year, all music").arg("50"))
+        const now = new Date(2026, 0, 10)
+        compare(RecordCards.sinceLine(3000, new Date(2026, 0, 1, 20).getTime(), now),
+                qsTr("About %n hour(s) a day since %1", "", 5).arg(Qt.locale().standaloneMonthName(0, Locale.LongFormat) + " 2026"))
+    }
+
     function test_seconds_of_listening_read_as_under_a_minute() {
         const record = year(false)
         record.listenedMs = 30000

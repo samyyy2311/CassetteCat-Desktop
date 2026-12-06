@@ -341,10 +341,11 @@ Item {
     function shareRecord(rewind, show) {
         if (rewind && !recapLoaded) return
         const record = rewind ? recap : listenTotals
-        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), record), {
+        const period = !rewind ? { allTime: true } : recap.to ? { days: true } : { year: recap.year, month: recap.month }
+        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), record, period), {
             show: show,
             wall: Array.from(record.topAlbums || []).slice(0, 24).map(row => row.track),
-            heading: qsTr("Your %1,\nrewound.").arg(shownPeriod),
+            heading: rewind ? qsTr("Your %1,\nrewound.").arg(shownPeriod) : qsTr("Your whole record,\nrewound."),
             title: !rewind ? qsTr("Listening Record")
                  : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2))
                  : recap.to ? shownPeriod
@@ -793,13 +794,17 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
 
                 PressDepthIconButton {
-                    visible: root.currentTab === "recap" && root.recapPlayable
+                    readonly property bool rewind: root.currentTab === "recap"
+                    // The whole record plays through as a show too, from the Overview.
+                    visible: rewind ? root.recapPlayable
+                                    : root.currentTab === "overview" && root.totalPlays > 0 && (root.listenTotals.listenedMs || 0) >= 60 * 60000
                     boxSize: 34
                     iconSize: 16
                     iconName: "play"
                     tint: root.appWindow.recordRedHover
-                    tooltipText: qsTr("Play your %1 Rewind").arg(root.shownIsYear ? root.recap.year : root.monthName(root.recap.month))
-                    onClicked: root.shareRecord(true, true)
+                    tooltipText: !rewind ? qsTr("Play your whole record")
+                               : qsTr("Play your %1 Rewind").arg(root.shownIsYear ? root.recap.year : root.monthName(root.recap.month))
+                    onClicked: root.shareRecord(rewind, true)
                 }
 
                 PressDepthIconButton {

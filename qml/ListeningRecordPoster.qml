@@ -578,6 +578,7 @@ Popup {
         id: counterBlock
         property var look: null
         property var value: ({})
+        property bool numberHidden: false
         readonly property string number: value.headline || RecordCards.count(value.value || 0)
         // A word as the headline can be wider than a number, so it shrinks to fit.
         readonly property real size: look.fit("light", number, 210, 96, 6, width)
@@ -590,6 +591,7 @@ Popup {
         implicitHeight: (value.caption ? captionBaseline : unitBaseline) + 72
 
         CardLine {
+            opacity: counterBlock.numberHidden ? 0 : 1
             baselineAt: counterBlock.numberBaseline
             width: counterBlock.width
             style: "light"
@@ -946,16 +948,32 @@ Popup {
     }
 
     component TotalBody : Item {
+        id: total
         property var look: null
         property var body: ({})
+        property bool numberHidden: false
+        readonly property real counterTop: body.eyebrow ? 92 : 0
+        readonly property Item counter: totalCounter
 
-        implicitHeight: totalCounter.implicitHeight - 72
+        implicitHeight: counterTop + totalCounter.implicitHeight - 72
+
+        CardLine {
+            visible: !!total.body.eyebrow
+            baselineAt: 40
+            width: total.width
+            style: "label"
+            size: 38
+            color: total.look.muted
+            text: total.body.eyebrow || ""
+        }
 
         Counter {
             id: totalCounter
-            width: parent.width
-            look: parent.look
-            value: parent.body.counter
+            y: total.counterTop
+            width: total.width
+            look: total.look
+            value: total.body.counter
+            numberHidden: total.numberHidden
         }
     }
 
@@ -1486,6 +1504,10 @@ Popup {
         // Whether its pictures hold back the show; the copy that goes out doesn't.
         property bool counted: true
         property int loading: 0
+        // In the story, the seconds it has been shown, which its parts come in by, as on the phone. Anywhere else,
+        // and in the copy that goes out, it's drawn at rest.
+        property bool live: false
+        property real time: 0
 
         readonly property var body: card.body || ({})
         readonly property var art: card.art || []
@@ -1540,6 +1562,8 @@ Popup {
         readonly property real footerBottom: height - 280
         // The foot sits in the same place on every card; everything else is laid out above it.
         readonly property real wordsBottom: footerBottom - 156
+        // The opening card's minutes, under bands of the covers and faces they went to.
+        readonly property bool banded: body.kind === "total" && ((body.covers || []).length > 0 || (body.faces || []).length > 0)
         readonly property bool spotlight: body.kind === "spotlight"
         readonly property bool cluster: body.kind === "summary" && art.length > 1
         readonly property bool photo: art.length > 0 && !spotlight && !cluster
@@ -1557,9 +1581,42 @@ Popup {
         // The art a little above the middle of the space over the words.
         readonly property real frameTop: wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
         readonly property real wordsTop: photo ? Math.max(wordsBottom - wordsHeight, 560)
-                                       : framed ? wordsBottom - wordsHeight
+                                       : framed || banded ? wordsBottom - wordsHeight
                                        : wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - wordsHeight) / 2
         readonly property real photoBottom: wordsTop - 30
+        // Three or four bands, filling the space over the words.
+        readonly property real bandsRoom: wordsTop - 90 - wordsTopLimit
+        readonly property int bandRows: bandsRoom >= 4 * 230 + 3 * 28 ? 4 : 3
+        readonly property real bandSize: Math.max(140, Math.min(320, (bandsRoom - (bandRows - 1) * 28) / bandRows))
+
+        function easeOut(t) {
+            const left = 1 - Math.max(0, Math.min(1, t))
+            return 1 - left * left * left
+        }
+        // How far in a card's art is, and each row of its words, from 0 to 1.
+        readonly property real artIn: live && !banded ? easeOut(time / 0.6) : 1
+        function rowIn(index) {
+            return easeOut((time - 0.35 - index * 0.12) / 0.45)
+        }
+        // The top and foot of each row of the words, for them to come in one after another.
+        property var wordRows: []
+        function rowsOf(item) {
+            const tops = []
+            const collect = (parent, depth) => {
+                for (const child of parent.children) {
+                    if (!child.visible || child.height <= 0) continue
+                    tops.push(child.mapToItem(item, 0, 0).y)
+                    if (depth < 2) collect(child, depth + 1)
+                }
+            }
+            collect(item, 0)
+            const breaks = [0]
+            for (const top of tops.filter(top => top > 0 && top < item.implicitHeight).sort((a, b) => a - b))
+                if (top - breaks[breaks.length - 1] >= 24) breaks.push(top)
+            breaks.push(item.implicitHeight)
+            return breaks.slice(1).map((foot, index) => ({ top: breaks[index], foot: foot }))
+        }
+        onLiveChanged: wordRows = live && !banded && words.item ? rowsOf(words.item) : []
 
         width: 1080
         height: 1920
@@ -1579,6 +1636,8 @@ Popup {
             visible: face.photo
             width: face.width
             height: Math.max(1, face.photoBottom)
+            opacity: face.artIn
+            scale: 0.94 + 0.06 * face.artIn
             layer.enabled: visible
             layer.effect: MultiEffect {
                 maskEnabled: true
@@ -1634,6 +1693,8 @@ Popup {
             y: face.frameTop
             width: face.frameWidth
             height: face.frameHeight
+            opacity: face.artIn
+            scale: 0.94 + 0.06 * face.artIn
 
             CardPicture {
                 visible: face.framed && face.covers === ""
@@ -1745,18 +1806,82 @@ Popup {
             }
         }
 
+        Bands {
+            visible: face.banded
+            y: face.wordsTopLimit
+            width: face.width
+            rows: face.bandRows
+            size: face.bandSize
+            covers: face.body.covers || []
+            faces: face.body.faces || []
+            seconds: face.live ? face.time : 0
+            opacity: face.live ? Math.min(1, face.time / 0.6) : 1
+            ring: face.panel
+            tile: face.line
+            mark: face.dim
+            counter: face
+        }
+
         Loader {
             id: words
             x: 80
             y: face.wordsTop
             width: face.width - 160
+            opacity: face.live && face.banded ? Math.max(0, Math.min(1, (face.time - 3.2) / 0.8)) : 1
             sourceComponent: ({
                 total: totalBody, spotlight: spotlightBody, facts: factsBody, meters: metersBody,
                 names: namesBody, summary: summaryBody, rows: rowsBody, progress: progressBody
             })[face.body.kind] || null
         }
 
-        Component { id: totalBody; TotalBody { look: face; body: face.body } }
+        // A row at a time, each easing up into place.
+        Repeater {
+            model: face.wordRows
+
+            ShaderEffectSource {
+                required property var modelData
+                required property int index
+                readonly property real reveal: face.rowIn(index)
+                x: words.x
+                y: words.y + modelData.top + (1 - reveal) * 28
+                width: words.width
+                height: modelData.foot - modelData.top
+                opacity: reveal
+                sourceItem: words.item
+                hideSource: true
+                sourceRect: Qt.rect(0, modelData.top, width, height)
+            }
+        }
+
+        // The opening number: large over the bands, drifting, then settling into its place in the words.
+        CardLine {
+            id: openingNumber
+            readonly property Item counter: face.banded && words.item ? words.item.counter : null
+            readonly property real large: 2.2
+            readonly property real t: face.time
+            readonly property real settle: {
+                const k = Math.max(0, Math.min(1, (t - 2.4) / 1.4))
+                return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2
+            }
+            readonly property real startX: 20 - Math.min(t, 2.4) * 14
+            readonly property real startBaseline: face.wordsTopLimit + (face.bandRows * face.bandSize + (face.bandRows - 1) * 28) / 2
+                                                  + size * large * 0.36
+            readonly property real endBaseline: counter ? face.wordsTop + words.item.counterTop + counter.numberBaseline : 0
+            readonly property real grow: large + (1 - large) * settle
+            visible: face.live && !!counter
+            transformOrigin: Item.TopLeft
+            scale: grow
+            x: startX + (80 - startX) * settle
+            y: startBaseline + (endBaseline - startBaseline) * settle - baselineOffset * grow
+            width: face.width
+            elide: Text.ElideNone
+            style: "light"
+            size: counter ? counter.size : 0
+            color: face.text
+            text: counter ? counter.number : ""
+        }
+
+        Component { id: totalBody; TotalBody { look: face; body: face.body; numberHidden: face.live } }
         Component { id: spotlightBody; SpotlightBody { look: face; body: face.body } }
         Component { id: factsBody; FactsBody { look: face; body: face.body; room: face.room } }
         Component { id: metersBody; MetersBody { look: face; body: face.body; room: face.room } }
@@ -1785,6 +1910,73 @@ Popup {
             style: "pixel"
             color: face.accent
             text: face.card.label || ""
+        }
+    }
+
+    // The opening card's bands, as the phone's: covers and faces in turn, each running the other way to the one above,
+    // the faces overlapping in rings of the card's colour.
+    component Bands : Item {
+        id: bands
+        property var covers: []
+        property var faces: []
+        property int rows: 3
+        property real size: 200
+        property real seconds: 0
+        property color ring: "black"
+        property color tile: "#333333"
+        property color mark: "#555555"
+        property var counter: null
+
+        height: rows * size + (rows - 1) * 28
+
+        Repeater {
+            model: bands.rows
+
+            Item {
+                id: band
+                required property int index
+                readonly property bool round: index % 2 === 1
+                readonly property var art: round ? bands.faces : bands.covers
+                readonly property real step: round ? bands.size * 0.82 : bands.size + 28
+                readonly property real period: step * art.length
+                // A second band of a kind starts half its art along, so the same picture isn't above itself.
+                readonly property int from: Math.floor(index / 2) * Math.floor(art.length / 2)
+                readonly property real moved: bands.seconds * 26 * (round ? 1 : -1) + index * step / 2
+                readonly property real shift: period > 0 ? ((moved % period) + period) % period : 0
+                y: index * (bands.size + 28)
+                width: bands.width
+                height: bands.size
+
+                // A whole run repeats across the card and past both edges, so it wraps without a seam.
+                Repeater {
+                    model: band.art.length > 0 ? Math.ceil((bands.width + band.period) / band.step) + 1 : 0
+
+                    Item {
+                        required property int index
+                        x: band.shift - band.period + index * band.step
+                        width: bands.size
+                        height: bands.size
+
+                        CardPicture {
+                            anchors.fill: parent
+                            radius: band.round ? width / 2 : 22
+                            art: band.art[(index + band.from) % band.art.length]
+                            counter: bands.counter
+                            tile: bands.tile
+                            mark: bands.mark
+                        }
+
+                        Rectangle {
+                            visible: band.round
+                            anchors.fill: parent
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: 6
+                            border.color: bands.ring
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -2100,7 +2292,11 @@ Popup {
                     width: 1080
                     height: 1920
                     asynchronous: true
-                    sourceComponent: RecordCard { card: deckCard.modelData }
+                    sourceComponent: RecordCard {
+                        card: deckCard.modelData
+                        live: deckCard.inStory && (deckCard.index === root.current || deckCard.index === root.leaving)
+                        time: (deckCard.index === root.current ? root.progress : root.leavingPush) * root.cardMs / 1000
+                    }
                     Accessible.role: Accessible.Graphic
                     Accessible.name: RecordCards.spoken(modelData)
                     onLoaded: root.cardsBuilt++

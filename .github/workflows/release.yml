@@ -364,7 +364,7 @@ jobs:
             echo "::error::Release $TAG already exists"
             exit 1
           fi
-          args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes)
+          args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes --notes "Talk about this release on [Discord](https://discord.gg/5Ejyj72uUk).")
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
 

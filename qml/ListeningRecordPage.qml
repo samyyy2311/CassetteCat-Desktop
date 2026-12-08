@@ -1086,7 +1086,7 @@ Item {
                     spacing: 28
 
                     Label {
-                        visible: root.totalPlays > 0
+                        visible: root.totalPlays > 0 && root.listenTotals.firstListen > 0
                         readonly property var since: new Date(root.listenTotals.firstListen || 0)
                         text: qsTr("Since %1").arg(since.toLocaleDateString(Qt.locale(),
                             since.getFullYear() === new Date().getFullYear() ? "d MMMM" : "d MMMM yyyy"))

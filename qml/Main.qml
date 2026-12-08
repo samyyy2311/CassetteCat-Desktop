@@ -701,7 +701,7 @@ ApplicationWindow {
             updateUrl = releaseUrl
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                if (!manual && !discordInvite.opened && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
+                if (!manual && !discordInvite.visible && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
                     updatePrompt.version = latestVersion
                     updatePrompt.open()
                 }

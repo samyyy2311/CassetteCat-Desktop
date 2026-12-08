@@ -11,7 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * Play any year or month back as a Rewind: pick it on the Rewind tab of the Listening Record and press its button. The Overview plays your whole history.
 * It opens on your minutes, with your top album covers and artists running past, then brings each card in with your top songs, artists, albums, highlights, busiest month and genres, with a song from your record playing behind.
 * Share any card, save it as a picture or copy it to the clipboard.
-* Home offers last month's Rewind from the 2nd to the 15th, and the year's from 31 December through January, once there's an hour of listening. Play it right there, or save its top songs as a playlist.
+* Home offers the year's Rewind from 31 December through January, and last month's from the 2nd to the 15th of the other months, once there's an hour of listening. Play it right there, or save its top songs as a playlist.
 * With Windows' "Show animations" turned off, the cards fade instead of moving.
 
 ### Listening Record
@@ -21,7 +21,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * Your totals and top lists match the phone's. Top songs and albums count only songs in your library; artists, genres and minutes count every listen.
 * Rank songs, artists and albums by plays or by minutes listened.
 * New facts: your busiest day, longest run and album count.
-* Export every listen as a CSV file, or in ListenBrainz's format, in Settings > Backup & Diagnostics.
+* Export every listen as a CSV file, or your plays in ListenBrainz's format, in Settings > Backup & Diagnostics.
 * Importing from Apple Music or Spotify can bring their playlists over too. Only the songs in your library are added.
 * A large record loads in a few seconds.
 

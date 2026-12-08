@@ -489,7 +489,7 @@ Popup {
             height: Math.ceil(rows / Screen.devicePixelRatio)
             x: (ground.width - width) / 2
             y: (ground.height - height) / 2
-            scale: ground.width / width
+            scale: Math.max(ground.width / width, ground.height / height)
             smooth: true
 
             onUrlChanged: if (url) {

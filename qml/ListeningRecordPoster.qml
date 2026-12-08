@@ -1631,6 +1631,7 @@ Popup {
 
         // A story's buttons cover its top and bottom, as do a phone's, so words keep clear of them; art can run behind.
         readonly property real wordsTopLimit: 250
+        readonly property real artTopLimit: 130
         readonly property real footerBottom: height - 280
         // The foot sits in the same place on every card; everything else is laid out above it.
         readonly property real wordsBottom: footerBottom - 156
@@ -1643,15 +1644,15 @@ Popup {
         readonly property real wordsHeight: words.item ? words.item.implicitHeight : 0
         // Where the words leave too little room for the summary's covers, the covers give way to them; a spotlight's
         // picture is the point of its card, so it keeps at least its smallest size.
-        readonly property bool framed: spotlight || (cluster && wordsBottom - wordsTopLimit - 60 - wordsHeight >= 300)
+        readonly property bool framed: spotlight || (cluster && wordsBottom - artTopLimit - 60 - wordsHeight >= 300)
         readonly property string covers: spotlight && art.length > 1 ? body.covers : cluster ? "cluster" : ""
         // Each arrangement's height for its width.
         readonly property real shape: covers === "fan" ? 0.72 : covers === "cluster" ? 0.9 : 1
-        readonly property real frameHeight: Math.max(300, Math.min(wordsBottom - wordsTopLimit - 60 - wordsHeight,
+        readonly property real frameHeight: Math.max(300, Math.min(wordsBottom - artTopLimit - 60 - wordsHeight,
                                                                    Math.min(spotlight ? 920 : 828, (covers === "fan" ? 1080 : 920) * shape)))
         readonly property real frameWidth: frameHeight / shape
         // The art a little above the middle of the space over the words.
-        readonly property real frameTop: wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
+        readonly property real frameTop: artTopLimit + Math.max(0, wordsBottom - artTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
         readonly property real wordsTop: photo ? Math.max(wordsBottom - wordsHeight, 560)
                                        : framed || banded ? wordsBottom - wordsHeight
                                        : wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - wordsHeight) / 2

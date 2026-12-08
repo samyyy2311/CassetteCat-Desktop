@@ -23,18 +23,21 @@ Item {
     QueueModel {
         id: queueModel
         entries: root.appWindow.queueEntries
-        onRebuilt: if (root.visible) Qt.callLater(root.scrollToCurrentTrack)
+        // While its rows are built ahead of opening, it scrolls as an open would, so the rows kept are the ones
+        // around the current song.
+        onRebuilt: if (root.visible || !root.appWindow.queueRowsPrimed) Qt.callLater(root.scrollToCurrentTrack)
     }
 
     function scrollToCurrentTrack() {
-        const entries = appWindow.queueEntries
-        if (!entries || !entries.length) return
-        for (let i = 0; i < entries.length; ++i) {
-            if (entries[i].type === "current") {
-                queueListView.currentIndex = i
-                queueListView.positionViewAtIndex(i, ListView.Center)
-                return
-            }
+        const current = appWindow.queueEntries.findIndex(entry => entry.type === "current")
+        if (current >= 0) {
+            queueListView.currentIndex = current
+            queueListView.positionViewAtIndex(current, ListView.Center)
+        }
+        if (!root.visible) {
+            // Hidden, the rows would wait for a layout that never comes before the entries are let go.
+            queueListView.forceLayout()
+            appWindow.queueRowsPrimed = true
         }
     }
 

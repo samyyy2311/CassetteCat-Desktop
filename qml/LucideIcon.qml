@@ -16,7 +16,9 @@ Item {
         source: root.icon ? "qrc:/qt/qml/CassetteCat/qml/icons/" + root.icon + ".svg" : ""
         sourceSize.width: Math.max(1, root.width * 2)
         sourceSize.height: Math.max(1, root.height * 2)
-        fillMode: Image.PreserveAspectFit
+        // The icons are all square. Any other fill mode makes MultiEffect draw each icon into a texture of its own
+        // first, which doubles the cost of every list row with an icon.
+        fillMode: Image.Stretch
         // With QSG_TRANSIENT_IMAGES a cached icon keeps no pixels once the main window has uploaded it, so the
         // same icon in another window, such as the mini player, would draw blank. Those load their own copy.
         cache: !Window.window || Window.window === window

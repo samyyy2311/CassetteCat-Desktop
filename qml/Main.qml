@@ -553,7 +553,11 @@ ApplicationWindow {
         }
     }
 
-    readonly property bool queueEntriesNeeded: (nowPlayingOpen && nowPlayingMode === "queue")
+    // Now Playing's queue rows are built once while it's still closed and kept for reuse, so opening it doesn't
+    // build them in the frame it opens.
+    property bool queueRowsPrimed: false
+    readonly property bool queueEntriesNeeded: (nowPlayingMode === "queue"
+            && (nowPlayingOpen || (!queueRowsPrimed && nowPlayingLoader.status === Loader.Ready)))
         || (miniPlayerWindow && miniPlayerWindow.visible && miniPlayerWindow.mode === "queue")
     readonly property var queueEntries: queueEntriesNeeded ? buildQueueEntries() : []
 
@@ -2432,6 +2436,9 @@ ApplicationWindow {
         if (nowPlayingOpen) {
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
+        } else {
+            // Any queue rows it showed were built while open and are kept for the next one.
+            queueRowsPrimed = true
         }
     }
 
@@ -5047,6 +5054,7 @@ ApplicationWindow {
         // Built in the background once the first page is up, so opening it later doesn't stall a frame.
         asynchronous: true
         active: (shownPage !== "" || nowPlayingOpen) && !inTray
+        onLoaded: window.queueRowsPrimed = false
         sourceComponent: Component {
             Rectangle {
                 id: nowPlayingOverlay

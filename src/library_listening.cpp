@@ -220,9 +220,7 @@ QString genreKey(const QString &genre) {
 // that order.
 class Tallies {
   public:
-    // The item is made only for a key not seen before; making one for every listen was most of a record's work. An
-    // item made from a listen with no file here, as one from the phone or an import, is made again from the first
-    // listen that has one, so it plays that file and shows its cover.
+    // The item is made only for a key not seen before; making one for every listen was most of a record's work.
     template <typename MakeItem>
     void add(const QString &key, MakeItem makeItem, qint64 ms, int plays, bool hasFile = false) {
         auto found = m_tallies.find(key);
@@ -275,8 +273,7 @@ class Tallies {
 
 struct RecapTallies {
     Tallies songs, artists, albums, genres;
-    // The library's songs by match key. As on the phone, songs and albums count only those; artists and genres count
-    // every listen. None counts every listen as a song too.
+    // As on the phone, songs and albums count only the library's songs; artists and genres count every listen.
     const QSet<QString> *library = nullptr;
     // A genre spelled several ways is named the way it was played most.
     QHash<QString, QHash<QString, int>> genreSpellings;
@@ -357,7 +354,6 @@ QVariantList milestonesReached(const QList<QJsonObject> &entries) {
 // The song listened to longest from one day to another, both included, among single listens.
 QVariantMap topTrackBetween(const QList<QJsonObject> &entries, QDate first, QDate last) {
     QHash<QString, qint64> listened;
-    // A listen of each song with a file here, to play and show rather than one from the phone or an import.
     QHash<QString, QJsonObject> withFile;
     QString top;
     QJsonObject topEntry;
@@ -781,7 +777,7 @@ QSet<QString> librarySongs(const QVariantList &library) {
 }
 
 // A song first played on the phone is logged without a path, and keeps that first listen's track; once the library
-// has the song, the recap's rows and highlights play the library's file and show its cover.
+// has the song, its rows and highlights play the library's file.
 QVariantMap withLibraryTracks(QVariantMap recap, const QVariantList &library) {
     static const QStringList lists{"topSongs", "topArtists", "topAlbums"};
     static const QStringList highlights{"busiestDay", "longestRun"};

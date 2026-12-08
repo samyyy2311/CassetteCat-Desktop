@@ -383,7 +383,6 @@ Item {
         return qsTr("%1m").arg(Math.max(1, mins))
     }
 
-    // Time listened as a tape counter, which flips between minutes and hours, beside the months of a year.
     component ListeningReadout : RowLayout {
         id: readout
         property real listenedMs: 0
@@ -1096,7 +1095,6 @@ Item {
                         font.pixelSize: 13
                     }
 
-                    // The chart is the latest year's, and a month picked opens in Rewind, as on the phone.
                     ListeningReadout {
                         visible: root.totalPlays > 0
                         Layout.fillWidth: true

@@ -248,7 +248,7 @@ Popup {
     onSettledChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPicturesLoadingChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPatienceOverChanged: if (patienceOver && settled) revealed = true
-    // Fades in, but hides again at once, or the last set would show as the next opens.
+    // Hides at once, or the last set would flash as the next opens.
     onRevealedChanged: {
         if (revealed) {
             revealAnimation.start()
@@ -279,8 +279,7 @@ Popup {
     Component.onDestruction: release()
 
     parent: Overlay.overlay
-    // While the cards are made and their pictures load, the page stays in view with its loading bar. Not quite
-    // transparent, as the scene graph skips drawing anything fully so, and each card has to be drawn once ahead.
+    // Not fully transparent: the scene graph skips such items, and each card must be drawn once ahead.
     opacity: 0.01
     Overlay.modal: Item {}
     x: 0
@@ -293,7 +292,6 @@ Popup {
     closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
-        // A deeper shade of the card's colour, so the card keeps its edge against it.
         color: root.stage === "intro" ? "#000000"
              : Qt.darker(root.panelOf(root.shownCards[root.stage === "story" ? root.current : root.picked]), 2.2)
         Behavior on color { ColorAnimation { duration: 450 } }
@@ -486,8 +484,7 @@ Popup {
             readonly property string url: wash.artSettled ? wash.artUrl : ""
             readonly property int rows: Math.max(4, Math.round(24 * ground.height / Math.max(1, ground.width)))
             visible: !!ground.art && url !== ""
-            // Whole points, or at scalings such as 200% the canvas loses its last part row and the ground's edge
-            // shows unwashed; the wash is stretched to fill it.
+            // Whole pixels, or at fractional scaling the canvas drops its last row.
             width: Math.ceil(24 / Screen.devicePixelRatio)
             height: Math.ceil(rows / Screen.devicePixelRatio)
             x: (ground.width - width) / 2
@@ -2085,7 +2082,6 @@ Popup {
             running: wall.visible && wall.covers.length > 0 && !root.calm
         }
 
-        // The covers themselves fade out, so the page's ground shows through at the foot, as on the phone.
         Item {
             anchors.fill: parent
             layer.enabled: true
@@ -2156,7 +2152,6 @@ Popup {
         const covers = []
         const seen = new Set()
         const add = art => {
-            // Songs only heard on the phone have no file here, so no cover; the wall leaves them out.
             if (!art || art.artist || !art.track || (!art.track.filePath && !art.track.artworkUrl)) return
             const key = (art.track.album || "") + "\u001f" + (art.track.artist || "")
             if (seen.has(key)) return
@@ -2427,7 +2422,7 @@ Popup {
             MouseArea {
                 anchors.fill: parent
                 enabled: root.stage !== "intro" && root.revealed
-                // Takes the hover too, so nothing under the cards shows its tooltip through them.
+                // Takes the hover so tooltips under the cards don't show through.
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 pressAndHoldInterval: 250

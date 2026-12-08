@@ -701,7 +701,6 @@ ApplicationWindow {
             updateUrl = releaseUrl
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                // Left for the next check when the Discord invite is up, so the two don't stack.
                 if (!manual && !discordInvite.opened && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
                     updatePrompt.version = latestVersion
                     updatePrompt.open()
@@ -900,8 +899,7 @@ ApplicationWindow {
             }
             appSettings.setValue("ui/lastSeenVersion", Qt.application.version)
         }
-        // Asked once, a few days after the first run, and never on top of setup or What's New. Saved as it opens, so
-        // it doesn't come back even if the app is closed first.
+        // Saved as it opens, so closing the app before answering doesn't bring it back.
         const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
         appSettings.setValue("ui/firstRunAt", firstRunAt)
         if (!launchSheet && !appSettings.value("ui/discordInviteOffered", false) && Date.now() - firstRunAt > discordInviteDelayMs) {

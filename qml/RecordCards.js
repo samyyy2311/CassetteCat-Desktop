@@ -366,7 +366,6 @@ function overview(cardLabel, record, period) {
         const top = busiest >= 0 ? Array.from(record.monthTopSongs || [])[busiest] : null
         const busiestSong = top && top.track ? top.track : null
         const monthLong = busiest < 0 ? "" : monthName(busiest, QtQml.Locale.LongFormat)
-        // The whole record's months are its latest year's, so the year is named, as on the phone.
         const monthsYear = record.year === undefined ? record.monthsYear : record.year
         if (busiestSong) used.add(songKey(busiestSong))
         cards.push({

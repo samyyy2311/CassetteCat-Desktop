@@ -67,12 +67,13 @@ Column {
 
                     SongRow {
                         required property var modelData
+                        required property int index
                         Layout.fillWidth: true
                         track: modelData
                         showAlbum: true
                         omitArtist: root.title
                         showFormatBadge: false
-                        onClicked: root.appWindow.playTrack(modelData)
+                        onClicked: root.appWindow.startPlayback(root.tracks, index, player.shuffleEnabled)
                         onFavoriteClicked: if (root.appWindow) root.appWindow.toggleFavorite(modelData.filePath)
                     }
                 }

@@ -18,6 +18,9 @@ Rectangle {
     Accessible.onPressAction: root.clicked()
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
+    // As a button: Space reached with Tab presses the card, but one focused by a click leaves it to play/pause.
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !root.mouseFocused
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat && !root.mouseFocused) root.clicked() }
 
     // Declared first so buttons inside a card stay above it.
     MouseArea {

@@ -23,3 +23,15 @@ function pickDay(from, to, date) {
     if (date < from) return { from: date, to: null }
     return { from: from, to: date }
 }
+
+// The Rewind Home offers on \a date, as {year, month} with months from 0 and -1 for the year, or null. As on the phone:
+// a year's from its last day through January, and the month before's from the 2nd to the 15th.
+function dueRewind(date) {
+    const year = date.getFullYear()
+    const month = date.getMonth()
+    const day = date.getDate()
+    if (month === 11 && day === 31) return { year: year, month: -1 }
+    if (month === 0) return { year: year - 1, month: -1 }
+    if (day >= 2 && day <= 15) return { year: year, month: month - 1 }
+    return null
+}

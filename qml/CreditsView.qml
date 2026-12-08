@@ -86,6 +86,7 @@ ColumnLayout {
             model: [
                 { title: "CassetteCat " + Qt.application.version, subtitle: qsTr("Made by CaffeineLabs (cassettecat.caffeinelabs.in)"), icon: "info", url: "https://cassettecat.caffeinelabs.in" },
                 { title: qsTr("What's New"), subtitle: qsTr("Changes in this version"), icon: "list" },
+                { title: "Discord", subtitle: qsTr("Get help, report bugs and share ideas (discord.gg/5Ejyj72uUk)"), icon: "discord", preserveColor: true, url: "https://discord.gg/5Ejyj72uUk" },
                 { title: qsTr("Privacy Policy"), subtitle: qsTr("What stays on your computer and what each online service receives"), icon: "shield", url: "https://cassettecat.caffeinelabs.in/privacy.html" }
             ]
 

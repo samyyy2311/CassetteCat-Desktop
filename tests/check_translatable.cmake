@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.24)
 
 # Names of products and services stay the same in every language.
 set(BRANDS "CassetteCat" "Jellyfin" "Subsonic" "JELLYFIN" "SUBSONIC" "MusicBrainz" "ListenBrainz" "Last.fm" "Libre.fm"
-    "LRCLIB" "GitHub" "Deezer" "TheAudioDB" "TagLib" "AutoEq" "Radio Browser" "Cover Art Archive" "Wikipedia" "Qt"
+    "LRCLIB" "GitHub" "Discord" "Deezer" "TheAudioDB" "TagLib" "AutoEq" "Radio Browser" "Cover Art Archive" "Wikipedia" "Qt"
     "MP3" "FLAC" "AAC")
 set(PROPERTIES "text|title|subtitle|tooltipText|placeholder|placeholderText|label|accessibleName|Accessible\\.name|titleText|message|confirmText|cancelText|subtitleText|actionLabel")
 

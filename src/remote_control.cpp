@@ -1295,8 +1295,8 @@ bool RemoteControlServer::checkPhone() {
     remote.sendToPhone("seek:9000");
     const qint64 beforeResume = QDateTime::currentMSecsSinceEpoch();
     checkIn(R"({"title":"Song","artist":"Ann","isPlaying":true,"positionMs":1000,"durationMs":200000})");
-    check.expect(shown("positionMs") == 9000 &&
-                     remote.phonePlayback().value("updatedAt").toLongLong() >= beforeResume,
+    const qint64 resumedAt = remote.phonePlayback().value("updatedAt").toLongLong();
+    check.expect(shown("positionMs") == 9000 && resumedAt >= beforeResume,
                  "counts a seek made while paused from when the phone plays again");
     checkIn(playing);
     for (int i = 0; i < 8; ++i)

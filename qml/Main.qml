@@ -108,7 +108,10 @@ ApplicationWindow {
         else
             library.loadRewindOffer(due.year, due.month)
     }
-    onActiveChanged: if (active) offerRewind()
+    onActiveChanged: if (active) {
+        offerRewind()
+        offerDiscordInvite()
+    }
 
     Timer {
         id: rewindMidnight
@@ -701,9 +704,10 @@ ApplicationWindow {
             updateUrl = releaseUrl
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                if (!manual && !discordInvite.visible && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
+                if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
                     updatePrompt.version = latestVersion
-                    updatePrompt.open()
+                    if (!discordInvite.visible)
+                        updatePrompt.open()
                 }
             } else {
                 updateStatusText = qsTr("CassetteCat is up to date (v%1)").arg(Qt.application.version)
@@ -902,10 +906,9 @@ ApplicationWindow {
         // Saved as it opens, so closing the app before answering doesn't bring it back.
         const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
         appSettings.setValue("ui/firstRunAt", firstRunAt)
-        if (!launchSheet && !appSettings.value("ui/discordInviteOffered", false) && Date.now() - firstRunAt > discordInviteDelayMs) {
-            appSettings.setValue("ui/discordInviteOffered", true)
-            Qt.callLater(discordInvite.open)
-        }
+        discordInviteDue = !launchSheet && !appSettings.value("ui/discordInviteOffered", false)
+            && Date.now() - firstRunAt > discordInviteDelayMs
+        offerDiscordInvite()
         offerRewind()
 
         songSortMetric = appSettings.value("sort/songMetric", "title")
@@ -5894,6 +5897,16 @@ ApplicationWindow {
     }
 
     readonly property real discordInviteDelayMs: 3 * 24 * 60 * 60 * 1000
+    property bool discordInviteDue: false
+
+    // Waits for the window, as an app started in the tray can be quit without ever showing it.
+    function offerDiscordInvite() {
+        if (!discordInviteDue || !window.active || updatePrompt.visible)
+            return
+        discordInviteDue = false
+        appSettings.setValue("ui/discordInviteOffered", true)
+        discordInvite.open()
+    }
 
     ConfirmPopup {
         id: discordInvite
@@ -5904,6 +5917,8 @@ ApplicationWindow {
         confirmText: qsTr("Join the server")
         cancelText: qsTr("Later")
         onConfirmed: Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
+        onClosed: if (updatePrompt.version && appSettings.value("updates/promptedVersion", "") !== updatePrompt.version)
+            updatePrompt.open()
     }
 
     // Built the first time it opens; building it with the window added about 300 ms to startup.

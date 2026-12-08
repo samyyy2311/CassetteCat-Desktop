@@ -85,6 +85,14 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
   <img src="assets/screenshots/framed/listening-record.png" width="48%" alt="Listening Record" />
   <img src="assets/screenshots/framed/radio.png" width="48%" alt="Internet radio" />
 </p>
+<p align="center">
+  <img src="assets/screenshots/framed/rewind.png" width="48%" alt="Rewind" />
+  <img src="assets/screenshots/framed/rewind-card.png" width="48%" alt="A Rewind card" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/framed/rewind-share.png" width="48%" alt="Sharing a Rewind card" />
+  <img src="assets/screenshots/framed/listening-record-rewind.png" width="48%" alt="A year in the Listening Record" />
+</p>
 
 ---
 

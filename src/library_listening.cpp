@@ -739,11 +739,10 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
     const auto [months, monthTopSongs] = monthsOf(yearEntries);
 
-    QVariantMap recap =
-        periodRecord(month < 0 ? yearEntries
-                               : entriesWhere(
-                                     yearEntries, [month](const QJsonObject &e) { return logMonth(e) == month; }),
-                     library);
+    const QList<QJsonObject> periodEntries =
+        month < 0 ? yearEntries
+                  : entriesWhere(yearEntries, [month](const QJsonObject &e) { return logMonth(e) == month; });
+    QVariantMap recap = periodRecord(periodEntries, library);
     recap.insert("year", year);
     recap.insert("month", month);
     recap.insert("from", 0);

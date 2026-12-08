@@ -10,6 +10,9 @@ Item {
     // Built with the other library tabs, but each list below reads the whole library, and again after every play,
     // so they're only worked out while this tab is open.
     readonly property bool shown: StackLayout.isCurrentItem
+    // Closing the tab empties the lists, so each keeps its place here to come back to.
+    property real gridY: 0
+    property real listY: 0
 
     // availableTracks() is a plain function, so libraryRevision makes these refresh after a rescan.
     readonly property var favoritesTracks: {
@@ -82,6 +85,8 @@ Item {
 
     AppGridView {
         id: playlistGrid
+        onContentYChanged: if (root.shown && count > 0) root.gridY = contentY
+        onCountChanged: if (root.shown && count > 0) contentY = root.gridY
         visible: root.appWindow.libraryViewMode === "grid"
         anchors.fill: parent
         anchors.leftMargin: 24
@@ -129,6 +134,8 @@ Item {
 
     AppListView {
         id: playlistList
+        onContentYChanged: if (root.shown && count > 0) root.listY = contentY
+        onCountChanged: if (root.shown && count > 0) contentY = root.listY
         visible: root.appWindow.libraryViewMode !== "grid"
         anchors.fill: parent
         anchors.leftMargin: 24

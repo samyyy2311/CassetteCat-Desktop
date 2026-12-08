@@ -96,11 +96,13 @@ Any year or month of your listening played back as a show of cards, each one rea
 
 <p align="center">
   <img src="assets/screenshots/framed/rewind.png" width="48%" alt="Rewind" />
-  <img src="assets/screenshots/framed/rewind-card.png" width="48%" alt="A Rewind card" />
+  <img src="assets/screenshots/framed/rewind-share.png" width="48%" alt="Sharing a Rewind card" />
 </p>
 <p align="center">
-  <img src="assets/screenshots/framed/rewind-share.png" width="48%" alt="Sharing a Rewind card" />
-  <img src="assets/screenshots/framed/listening-record-rewind.png" width="48%" alt="A year in the Listening Record" />
+  <img src="assets/screenshots/rewind-cards/top-artist.png" width="23%" alt="Rewind's top artist card" />
+  <img src="assets/screenshots/rewind-cards/busiest-month.png" width="23%" alt="Rewind's busiest month card" />
+  <img src="assets/screenshots/rewind-cards/listening-hour.png" width="23%" alt="Rewind's listening hour card" />
+  <img src="assets/screenshots/rewind-cards/highlights.png" width="23%" alt="Rewind's highlights card" />
 </p>
 
 ---

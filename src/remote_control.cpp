@@ -1084,6 +1084,7 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"volumePercent", int(std::lround(m_player->volume() * 100))},
         {"shuffleEnabled", m_player->shuffleEnabled()},
         {"repeatMode", m_repeatMode},
+        {"queueRevision", m_queueRevision},
         {"artworkKey", artworkKey(track)},
         {"deviceName", computerName()},
         {"handoffRequested", std::exchange(m_handoffToPhone, false)},
@@ -1138,6 +1139,9 @@ bool RemoteControlServer::checkRequests() {
     check.expect(std::all_of(statusFields.begin(), statusFields.end(),
                              [&](const QString &field) { return payload.contains(field); }),
                  "reports every status field");
+    remote.setProperty("queueRevision", 3);
+    check.expect(jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan).body).value("queueRevision") == 3,
+                 "tells the phone when the queue changed");
     check.expect(remote.respond("POST", "/api/playback", auth, R"({"action":"next"})", lan).status == 200,
                  "accepts next");
     check.expect(nextCount == 1, "routes next");

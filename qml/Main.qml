@@ -399,6 +399,12 @@ ApplicationWindow {
 
     Binding {
         target: phoneRemote
+        property: "queueRevision"
+        value: queueRevision
+    }
+
+    Binding {
+        target: phoneRemote
         property: "enabled"
         value: settingsInitialized && svcPhoneRemote && !offlineBlackout
     }

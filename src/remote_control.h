@@ -38,6 +38,8 @@ class RemoteControlServer final : public QObject {
     /// volumePercent, artwork, filePath}; empty when none is. filePath is the same song in this library, if any.
     Q_PROPERTY(QVariantMap phonePlayback READ phonePlayback NOTIFY phonePlaybackChanged)
     Q_PROPERTY(int repeatMode MEMBER m_repeatMode)
+    /// Changes whenever the queue does, so a controlling phone knows to fetch upNext again.
+    Q_PROPERTY(int queueRevision MEMBER m_queueRevision)
     /// The next few queued tracks as {index, title, artist, durationMs, filePath, artworkUrl}; QML sets it on
     /// upNextNeeded.
     Q_PROPERTY(QVariantList upNext MEMBER m_upNext)
@@ -156,6 +158,7 @@ class RemoteControlServer final : public QObject {
     QVariantList m_pairedPhones;
     bool m_enabled = false;
     int m_repeatMode = 0;
+    int m_queueRevision = 0;
     QVariantList m_upNext;
     int m_failedAttempts = 0;
     QElapsedTimer m_lockedSince;

@@ -13,6 +13,12 @@ Item {
     // Closing the tab empties the lists, so each keeps its place here to come back to.
     property real gridY: 0
     property real listY: 0
+    // Only coming back to the tab returns to the saved place; new search results start at the top.
+    property bool reopening: false
+    onShownChanged: {
+        if (!shown) reopening = true
+        else Qt.callLater(() => reopening = false)
+    }
 
     // availableTracks() is a plain function, so libraryRevision makes these refresh after a rescan.
     readonly property var favoritesTracks: {
@@ -86,7 +92,7 @@ Item {
     AppGridView {
         id: playlistGrid
         onContentYChanged: if (root.shown && count > 0) root.gridY = contentY
-        onCountChanged: if (root.shown && count > 0) contentY = root.gridY
+        onCountChanged: if (root.shown && root.reopening && count > 0) contentY = root.gridY
         visible: root.appWindow.libraryViewMode === "grid"
         anchors.fill: parent
         anchors.leftMargin: 24
@@ -135,7 +141,7 @@ Item {
     AppListView {
         id: playlistList
         onContentYChanged: if (root.shown && count > 0) root.listY = contentY
-        onCountChanged: if (root.shown && count > 0) contentY = root.listY
+        onCountChanged: if (root.shown && root.reopening && count > 0) contentY = root.listY
         visible: root.appWindow.libraryViewMode !== "grid"
         anchors.fill: parent
         anchors.leftMargin: 24

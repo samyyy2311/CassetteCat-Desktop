@@ -2743,7 +2743,9 @@ ApplicationWindow {
         if (!source || source.length === 0) return false
         player.setShuffleEnabled(!!shuffle)
         const requested = source[Math.max(0, Math.min(startIndex, source.length - 1))]
-        const queue = uniqueTracks(source)
+        // Of copies of the same song, the one picked is the one played, such as a server's over a local file.
+        const requestedIdentity = trackIdentity(requested)
+        const queue = uniqueTracks(source.map(track => trackIdentity(track) === requestedIdentity ? requested : track))
         if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
         originalPlaybackQueue = queue.slice()

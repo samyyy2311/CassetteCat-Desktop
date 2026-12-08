@@ -930,17 +930,21 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     QStringList commands = std::exchange(m_phoneCommands, {});
     // This check-in was taken before the phone runs the commands it collects, so what they were shown to do stays;
     // anything else the phone reports, such as a pause made on it, is taken.
-    if (!playback.isEmpty() && playback.value("title") == m_phonePlayback.value("title") &&
-        playback.value("artist") == m_phonePlayback.value("artist")) {
+    // A volume holds across songs; play, pause and a seek only for the song they were pressed on.
+    if (!playback.isEmpty()) {
+        const bool sameSong = playback.value("title") == m_phonePlayback.value("title") &&
+                              playback.value("artist") == m_phonePlayback.value("artist");
         for (const QString &command : std::as_const(commands)) {
             const QString kind = settledKind(command);
             QStringList kept;
-            if (kind == "play")
-                kept = {"isPlaying", "positionMs", "updatedAt"};
-            else if (kind == "seek")
-                kept = {"positionMs", "updatedAt"};
-            else if (kind == "volume")
+            if (kind == "volume")
                 kept = {"volumePercent"};
+            else if (sameSong && kind == "play")
+                kept = {"isPlaying", "positionMs", "updatedAt"};
+            // A seek made while paused starts counting from this check-in, should the phone be playing again.
+            else if (sameSong && kind == "seek")
+                kept = m_phonePlayback.value("isPlaying").toBool() ? QStringList{"positionMs", "updatedAt"}
+                                                                   : QStringList{"positionMs"};
             for (const QString &key : std::as_const(kept))
                 playback[key] = m_phonePlayback.value(key);
         }
@@ -1283,6 +1287,17 @@ bool RemoteControlServer::checkPhone() {
                      !remote.phonePlayback().value("isPlaying").toBool() && shown("positionMs") == 3000 &&
                      shown("volumePercent") == 40,
                  "keeps only what a waiting command changes through a check-in");
+    checkIn(playing);
+    remote.sendToPhone("volume:35");
+    checkIn(R"({"title":"Other","artist":"Ann","isPlaying":true,"volumePercent":50})");
+    check.expect(shown("volumePercent") == 35, "keeps a waiting volume when the phone moves to the next song");
+    checkIn(R"({"title":"Song","artist":"Ann","isPlaying":false,"positionMs":1000,"durationMs":200000})");
+    remote.sendToPhone("seek:9000");
+    const qint64 beforeResume = QDateTime::currentMSecsSinceEpoch();
+    checkIn(R"({"title":"Song","artist":"Ann","isPlaying":true,"positionMs":1000,"durationMs":200000})");
+    check.expect(shown("positionMs") == 9000 &&
+                     remote.phonePlayback().value("updatedAt").toLongLong() >= beforeResume,
+                 "counts a seek made while paused from when the phone plays again");
     checkIn(playing);
     for (int i = 0; i < 8; ++i)
         remote.sendToPhone("next");

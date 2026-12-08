@@ -639,17 +639,17 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
 }
 
 // A year's listening time in each month, and the song played most in each, from that year's log.
-std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries) {
+std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries, const QSet<QString> *library) {
     QVariantList months(12, 0.0);
     Tallies monthSongs[12];
     for (const QJsonObject &entry : yearEntries) {
         const int entryMonth = logMonth(entry);
         months[entryMonth] = months[entryMonth].toDouble() + logMs(entry);
-        if (!entry.value("title").toString().isEmpty()) {
-            const QVariantMap track = logTrack(entry);
+        const QVariantMap track = logTrack(entry);
+        const QString key = LibraryController::matchKey(track);
+        if (!entry.value("title").toString().isEmpty() && (!library || library->contains(key))) {
             monthSongs[entryMonth].add(
-                LibraryController::matchKey(track), [&] { return QVariantMap{{"track", track}}; }, logMs(entry),
-                logPlays(entry));
+                key, [&] { return QVariantMap{{"track", track}}; }, logMs(entry), logPlays(entry));
         }
     }
     QVariantList monthTopSongs;
@@ -715,7 +715,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     if (!yearList.isEmpty()) {
         const int latest = yearList.first().toInt();
         const auto [months, monthTopSongs] =
-            monthsOf(entriesWhere(entries, [latest](const QJsonObject &e) { return logYear(e) == latest; }));
+            monthsOf(entriesWhere(entries, [latest](const QJsonObject &e) { return logYear(e) == latest; }), library);
         totals.insert("months", months);
         totals.insert("monthsYear", latest);
         totals.insert("monthTopSongs", monthTopSongs);
@@ -737,7 +737,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
 
     const QList<QJsonObject> yearEntries =
         entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year; });
-    const auto [months, monthTopSongs] = monthsOf(yearEntries);
+    const auto [months, monthTopSongs] = monthsOf(yearEntries, library);
 
     const QList<QJsonObject> periodEntries =
         month < 0 ? yearEntries

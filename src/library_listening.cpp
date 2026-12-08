@@ -750,6 +750,38 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     return {{"totals", totals}, {"recap", recap}, {"years", yearList}};
 }
 
+// A song first played on the phone is logged without a path, and keeps that first listen's track; once the library
+// has the song, its top songs play the library's file.
+QVariantMap withLibraryTracks(QVariantMap recap, const QVariantList &library) {
+    QVariantList songs = recap.value("topSongs").toList();
+    QSet<QString> wanted;
+    for (const QVariant &row : std::as_const(songs)) {
+        const QVariantMap track = row.toMap().value("track").toMap();
+        if (track.value("filePath").toString().isEmpty())
+            wanted.insert(LibraryController::matchKey(track));
+    }
+    if (wanted.isEmpty())
+        return recap;
+    QHash<QString, QVariantMap> found;
+    for (const QVariant &value : library) {
+        const QVariantMap track = value.toMap();
+        const QString key = LibraryController::matchKey(track);
+        if (wanted.contains(key) && !found.contains(key))
+            found.insert(key, track);
+    }
+    for (QVariant &row : songs) {
+        QVariantMap song = row.toMap();
+        const QVariantMap track = song.value("track").toMap();
+        const QString key = LibraryController::matchKey(track);
+        if (track.value("filePath").toString().isEmpty() && found.contains(key)) {
+            song.insert("track", found.value(key));
+            row = song;
+        }
+    }
+    recap.insert("topSongs", songs);
+    return recap;
+}
+
 } // namespace
 
 namespace {
@@ -1003,6 +1035,12 @@ bool LibraryController::checkRecap() {
         logLine(phoneListen("Gone")) + logLine(phoneListen("Gone")) + logLine(phoneListen("Here")), 2026, -1);
     check.expect(phoneOnly.value("plays").toInt() == 3, "counts phone plays of songs not in the library");
     check.expect(phoneOnly.value("songCount").toInt() == 2, "counts phone songs not in the library");
+    const QVariantMap added = withLibraryTracks(
+        phoneOnly, {QVariantMap{{"filePath", "here.flac"}, {"title", "Here"}, {"artist", "Dee"}}});
+    QStringList addedPaths;
+    for (const QVariant &row : added.value("topSongs").toList())
+        addedPaths.append(row.toMap().value("track").toMap().value("filePath").toString());
+    check.expect(addedPaths == QStringList{"", "here.flac"}, "plays a phone song from the library once it's added");
 
     QJsonObject skip = phoneListen("Skipped");
     skip.insert("counted", false);
@@ -1103,8 +1141,9 @@ void LibraryController::loadListeningRecord(int year, int month, qint64 from, qi
 // Apart from loadListeningRecord, whose single answer the record's page is waiting for, but the same recap, so Home
 // plays the same Rewind.
 void LibraryController::loadRewindOffer(int year, int month) {
-    QThreadPool::globalInstance()->start([self = QPointer(this), year, month] {
-        const QVariantMap recap = listeningRecord(listeningLog().entries(), year, month, 0, 0).value("recap").toMap();
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks] {
+        const QVariantMap recap = withLibraryTracks(
+            listeningRecord(listeningLog().entries(), year, month, 0, 0).value("recap").toMap(), library);
         QMetaObject::invokeMethod(qApp, [self, recap] {
             if (self)
                 emit self->rewindOfferLoaded(recap);

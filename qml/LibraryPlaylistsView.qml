@@ -7,25 +7,33 @@ Item {
 
     required property var appWindow
 
+    // Built with the other library tabs, but each list below reads the whole library, and again after every play,
+    // so they're only worked out while this tab is open.
+    readonly property bool shown: StackLayout.isCurrentItem
+
     // availableTracks() is a plain function, so libraryRevision makes these refresh after a rescan.
     readonly property var favoritesTracks: {
+        if (!root.shown) return []
         root.appWindow.libraryRevision
         root.appWindow.favoriteTracks
         return root.appWindow.playlistTracks("Favorites")
     }
     readonly property var mostPlayedTracks: {
+        if (!root.shown) return []
         root.appWindow.libraryRevision
         root.appWindow.playCounts
         return root.appWindow.playlistTracks("Most Played")
     }
     readonly property var recentlyAddedTracks: root.appWindow.recentlyAdded || []
     readonly property var neverPlayedTracks: {
+        if (!root.shown) return []
         root.appWindow.libraryRevision
         root.appWindow.playCounts
         return root.appWindow.playlistTracks("Never Played")
     }
 
     readonly property var allPlaylists: {
+        if (!root.shown) return []
         root.appWindow.libraryRevision
         root.appWindow.favoriteTracks
         root.appWindow.seenAt

@@ -177,7 +177,6 @@ ApplicationWindow {
     property var catalogDetailHeroTrack: ({})
     property var catalogDetailHistory: []
     property string nowPlayingMode: "controls" // "controls", "lyrics", "queue"
-    property bool nowPlayingLoaded: false
     // Hidden in the tray, no page is on screen, so pages and Now Playing are dropped and rebuilt on return.
     readonly property bool inTray: !window.visible
     property bool sidebarCollapsed: false
@@ -2431,7 +2430,6 @@ ApplicationWindow {
 
     onNowPlayingOpenChanged: {
         if (nowPlayingOpen) {
-            nowPlayingLoaded = true
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
         }
@@ -5046,7 +5044,9 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: windowFrame.maximizedMargin
         z: 500
-        active: (nowPlayingLoaded || nowPlayingOpen) && !inTray
+        // Built in the background once the first page is up, so opening it later doesn't stall a frame.
+        asynchronous: true
+        active: (shownPage !== "" || nowPlayingOpen) && !inTray
         sourceComponent: Component {
             Rectangle {
                 id: nowPlayingOverlay

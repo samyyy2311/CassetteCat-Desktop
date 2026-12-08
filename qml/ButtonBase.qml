@@ -34,11 +34,19 @@ Item {
             root.forceActiveFocus()
         }
         onClicked: root.clicked()
+        onContainsMouseChanged: if (containsMouse) tooltipLoader.active = true
     }
 
-    AppToolTip {
-        targetItem: mouseArea
-        text: root.tooltipText
-        visibleTarget: mouseArea.containsMouse && root.tooltipText.length > 0
+    // Made on first hover: a tooltip in every button adds a popup to each row a list builds while scrolling.
+    Loader {
+        id: tooltipLoader
+        active: false
+        sourceComponent: AppToolTip {
+            targetItem: mouseArea
+            text: root.tooltipText
+            // Shown only once loaded, so the first hover still waits for the delay.
+            visibleTarget: tooltipLoader.status === Loader.Ready && mouseArea.containsMouse
+                && root.tooltipText.length > 0
+        }
     }
 }

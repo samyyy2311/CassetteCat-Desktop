@@ -31,6 +31,17 @@ TestCase {
         compare(model.entryByKey["next:c#0"].queueIndex, 1)
     }
 
+    function test_an_unchanged_queue_keeps_its_entries() {
+        model.entries = [{ type: "current", filePath: "now", track: { filePath: "now", title: "Now" } }, next("a", 1)]
+        const lookup = model.entryByKey
+        model.entries = [{ type: "current", filePath: "now", track: { filePath: "now", title: "Now" } }, next("a", 1)]
+        verify(model.entryByKey === lookup)
+
+        model.entries = [{ type: "current", filePath: "now", track: { filePath: "now", title: "Renamed" } }, next("a", 1)]
+        compare(model.entryByKey["current#0"].track.title, "Renamed")
+        verify(model.entryByKey["next:a#0"] === lookup["next:a#0"])
+    }
+
     function test_insert_remove_and_duplicates() {
         model.entries = [next("a", 0), next("a", 1), next("b", 2)]
         compare(keys(), "next:a#0,next:a#1,next:b#0")

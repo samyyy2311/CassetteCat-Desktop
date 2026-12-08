@@ -21,15 +21,33 @@ ListModel {
     // Mirrors the row order, so lookups avoid reading rows back out of the model.
     property var rowKeys: []
 
+    // Entries are rebuilt as new objects each time; one whose fields, and its track's, are all the same is the same.
+    function sameEntry(a, b) {
+        const fields = Object.keys(b)
+        if (fields.length !== Object.keys(a).length) return false
+        return fields.every(field => {
+            const x = a[field], y = b[field]
+            if (x === y) return true
+            if (field !== "track" || !x || !y) return false
+            const props = Object.keys(y)
+            return props.length === Object.keys(x).length && props.every(p => x[p] === y[p])
+        })
+    }
+
     function sync() {
         const seen = {}
         const lookup = {}
+        let changed = false
         const keys = entries.map(entry => {
             const key = keyFor(entry, seen)
-            lookup[key] = entry
+            const previous = entryByKey[key]
+            const same = previous !== undefined && sameEntry(previous, entry)
+            lookup[key] = same ? previous : entry
+            changed = changed || !same
             return key
         })
-        entryByKey = lookup
+        // Rows read their entry from here, so an unchanged queue leaves every row's bindings alone.
+        if (changed || keys.length !== rowKeys.length) entryByKey = lookup
 
         // Plan the edits on a copy first; a reorder that needs many steps (a shuffle) is cheaper as a reset.
         const wanted = new Set(keys)

@@ -205,7 +205,6 @@ ApplicationWindow {
     property var catalogDetailHeroTrack: ({})
     property var catalogDetailHistory: []
     property string nowPlayingMode: "controls" // "controls", "lyrics", "queue"
-    property bool nowPlayingLoaded: false
     // Hidden in the tray, no page is on screen, so pages and Now Playing are dropped and rebuilt on return.
     readonly property bool inTray: !window.visible
     property bool sidebarCollapsed: false
@@ -427,6 +426,12 @@ ApplicationWindow {
 
     Binding {
         target: phoneRemote
+        property: "queueRevision"
+        value: queueRevision
+    }
+
+    Binding {
+        target: phoneRemote
         property: "enabled"
         value: settingsInitialized && svcPhoneRemote && !offlineBlackout
     }
@@ -576,7 +581,11 @@ ApplicationWindow {
         }
     }
 
-    readonly property bool queueEntriesNeeded: (nowPlayingOpen && nowPlayingMode === "queue")
+    // Now Playing's queue rows are built once while it's still closed and kept for reuse, so opening it doesn't
+    // build them in the frame it opens.
+    property bool queueRowsPrimed: false
+    readonly property bool queueEntriesNeeded: (nowPlayingMode === "queue"
+            && (nowPlayingOpen || (!queueRowsPrimed && nowPlayingLoader.status === Loader.Ready)))
         || (miniPlayerWindow && miniPlayerWindow.visible && miniPlayerWindow.mode === "queue")
     readonly property var queueEntries: queueEntriesNeeded ? buildQueueEntries() : []
 
@@ -2458,9 +2467,11 @@ ApplicationWindow {
 
     onNowPlayingOpenChanged: {
         if (nowPlayingOpen) {
-            nowPlayingLoaded = true
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
+        } else {
+            // Any queue rows it showed were built while open and are kept for the next one.
+            queueRowsPrimed = true
         }
     }
 
@@ -2732,7 +2743,9 @@ ApplicationWindow {
         if (!source || source.length === 0) return false
         player.setShuffleEnabled(!!shuffle)
         const requested = source[Math.max(0, Math.min(startIndex, source.length - 1))]
-        const queue = uniqueTracks(source)
+        // Of copies of the same song, the one picked is the one played, such as a server's over a local file.
+        const requestedIdentity = trackIdentity(requested)
+        const queue = uniqueTracks(source.map(track => trackIdentity(track) === requestedIdentity ? requested : track))
         if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
         originalPlaybackQueue = queue.slice()
@@ -5073,7 +5086,10 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: windowFrame.maximizedMargin
         z: 500
-        active: (nowPlayingLoaded || nowPlayingOpen) && !inTray
+        // Built in the background once the first page is up, so opening it later doesn't stall a frame.
+        asynchronous: true
+        active: (shownPage !== "" || nowPlayingOpen) && !inTray
+        onLoaded: window.queueRowsPrimed = false
         sourceComponent: Component {
             Rectangle {
                 id: nowPlayingOverlay

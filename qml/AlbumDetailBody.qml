@@ -32,7 +32,7 @@ AppListView {
             omitArtist: root.albumArtist
             showAlbum: !root.albumArtist
             showFormatBadge: root.showFormatBadge && (typeof window === "undefined" || window.showFormatBadges !== false)
-            onClicked: root.appWindow.playTrack(modelData)
+            onClicked: root.appWindow.startPlayback(root.tracks, index, player.shuffleEnabled)
             onFavoriteClicked: if (root.appWindow) root.appWindow.toggleFavorite(modelData.filePath)
         }
     }

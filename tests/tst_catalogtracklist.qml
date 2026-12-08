@@ -23,6 +23,48 @@ TestCase {
         }
     }
 
+    QtObject {
+        id: player
+        property bool shuffleEnabled: false
+    }
+
+    QtObject {
+        id: appWindow
+        property var played: null
+        function startPlayback(source, startIndex, shuffle) {
+            played = { source: source, startIndex: startIndex, shuffle: shuffle }
+        }
+        function toggleFavorite() {}
+    }
+
+    AlbumDetailBody {
+        id: album
+        y: 0
+        width: 600
+        height: 300
+        appWindow: appWindow
+        albumArtist: "Ann"
+    }
+
+    function test_songPlaysItsAlbum() {
+        const tracks = [{ filePath: "1.flac", title: "One" }, { filePath: "2.flac", title: "Two" },
+                        { filePath: "3.flac", title: "Three" }]
+        album.tracks = tracks
+        tryVerify(() => album.itemAtIndex(1) !== null)
+        // The row itself needs the app's theme to lay out, so its click is sent directly.
+        album.itemAtIndex(1).children[0].clicked(0)
+        verify(appWindow.played !== null, "Clicking a song must start playback")
+        compare(appWindow.played.source, tracks)
+        compare(appWindow.played.startIndex, 1)
+        compare(appWindow.played.shuffle, false)
+        player.shuffleEnabled = true
+        album.itemAtIndex(2).children[0].clicked(0)
+        compare(appWindow.played.startIndex, 2)
+        compare(appWindow.played.shuffle, true)
+        player.shuffleEnabled = false
+        album.tracks = []
+    }
+
     function test_largeFolder() {
         const tracks = []
         for (let i = 0; i < 608; ++i)

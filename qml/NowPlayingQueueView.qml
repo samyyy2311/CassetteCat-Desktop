@@ -22,14 +22,23 @@ Item {
 
     QueueModel {
         id: queueModel
-        entries: root.appWindow.queueEntries
         // While its rows are built ahead of opening, it scrolls as an open would, so the rows kept are the ones
         // around the current song.
         onRebuilt: if (root.visible || !root.appWindow.queueRowsPrimed) Qt.callLater(root.scrollToCurrentTrack)
     }
 
+    // Closed, the queue isn't worked out, but the rows stay as they were. Opening again then only moves the rows
+    // that changed, instead of building the list from the top and scrolling it back to the current song.
+    Binding {
+        target: queueModel
+        property: "entries"
+        value: root.appWindow.queueEntries
+        when: root.appWindow.queueEntriesNeeded
+        restoreMode: Binding.RestoreNone
+    }
+
     function scrollToCurrentTrack() {
-        const current = appWindow.queueEntries.findIndex(entry => entry.type === "current")
+        const current = queueModel.entries.findIndex(entry => entry.type === "current")
         if (current >= 0) {
             queueListView.currentIndex = current
             queueListView.positionViewAtIndex(current, ListView.Center)

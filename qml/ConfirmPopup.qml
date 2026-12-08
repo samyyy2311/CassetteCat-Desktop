@@ -8,6 +8,7 @@ AppDialog {
     property string subtitle: qsTr("This cannot be undone")
     property string message: ""
     property string iconName: ""
+    property url imageSource
     property bool destructive: false
     property string confirmText: ""
     property bool confirmEnabled: true
@@ -22,6 +23,7 @@ AppDialog {
 
         DialogHeader {
             iconName: root.iconName
+            imageSource: root.imageSource
             title: root.title
             subtitle: root.subtitle
         }

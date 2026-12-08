@@ -701,7 +701,8 @@ ApplicationWindow {
             updateUrl = releaseUrl
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
+                // Left for the next check when the Discord invite is up, so the two don't stack.
+                if (!manual && !discordInvite.opened && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
                     updatePrompt.version = latestVersion
                     updatePrompt.open()
                 }
@@ -887,12 +888,25 @@ ApplicationWindow {
         }
         if (sidebarHidden.includes(page))
             page = "library"
-        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0)
+        let launchSheet = false
+        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0) {
             Qt.callLater(setupSheet.open)
+            launchSheet = true
+        }
         if (appSettings.value("ui/lastSeenVersion", "") !== Qt.application.version) {
-            if (library.folders.length > 0 && whatsNewSheet.notes.length > 0)
+            if (library.folders.length > 0 && whatsNewSheet.notes.length > 0) {
                 Qt.callLater(whatsNewSheet.open)
+                launchSheet = true
+            }
             appSettings.setValue("ui/lastSeenVersion", Qt.application.version)
+        }
+        // Asked once, a few days after the first run, and never on top of setup or What's New. Saved as it opens, so
+        // it doesn't come back even if the app is closed first.
+        const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
+        appSettings.setValue("ui/firstRunAt", firstRunAt)
+        if (!launchSheet && !appSettings.value("ui/discordInviteOffered", false) && Date.now() - firstRunAt > discordInviteDelayMs) {
+            appSettings.setValue("ui/discordInviteOffered", true)
+            Qt.callLater(discordInvite.open)
         }
         offerRewind()
 
@@ -5879,6 +5893,19 @@ ApplicationWindow {
         cancelText: qsTr("Later")
         onConfirmed: downloadUpdate()
         onClosed: appSettings.setValue("updates/promptedVersion", version)
+    }
+
+    readonly property real discordInviteDelayMs: 3 * 24 * 60 * 60 * 1000
+
+    ConfirmPopup {
+        id: discordInvite
+        title: qsTr("Join us on Discord")
+        subtitle: ""
+        message: qsTr("Get help, report bugs, share ideas and show off your setup with other CassetteCat listeners.")
+        imageSource: "qrc:/qt/qml/CassetteCat/qml/icons/discord.svg"
+        confirmText: qsTr("Join the server")
+        cancelText: qsTr("Later")
+        onConfirmed: Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
     }
 
     // Built the first time it opens; building it with the window added about 300 ms to startup.

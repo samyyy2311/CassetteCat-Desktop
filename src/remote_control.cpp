@@ -96,6 +96,14 @@ bool isLocalPeer(const QHostAddress &peer) {
     return checked.isLoopback() || checked.isPrivateUse() || checked.isLinkLocal();
 }
 
+// Commands to the phone where only the latest of a kind matters: a dragged slider sends many values, and play and
+// pause undo each other. Others, such as next, all count.
+QString settledKind(const QString &command) {
+    if (command == "play" || command == "pause")
+        return "play";
+    return command.contains(':') ? command.section(':', 0, 0) : QString();
+}
+
 QString localIpv4() {
     // The adapter holding the default route is the one on the home network; a hotspot or VM adapter can also have a
     // 192.168 address. Connecting a UDP socket only picks the route and sends nothing.
@@ -311,12 +319,29 @@ void RemoteControlServer::requestSync() {
 void RemoteControlServer::sendToPhone(const QString &command) {
     if (m_phonePlayback.isEmpty())
         return;
-    // Dragging a slider sends many values; only the last one matters.
-    const QString kind = command.section(':', 0, 0) + ':';
-    if (command.contains(':'))
-        m_phoneCommands.removeIf([&](const QString &queued) { return queued.startsWith(kind); });
+    const QString kind = settledKind(command);
+    if (!kind.isEmpty())
+        m_phoneCommands.removeIf([&](const QString &queued) { return settledKind(queued) == kind; });
     if (m_phoneCommands.size() < 8)
         m_phoneCommands.append(command);
+    if (kind.isEmpty())
+        return;
+    // The phone hears the command only at its next check-in, seconds away, so the controls show its effect now
+    // instead of springing back, and a second press of play or pause acts on what was pressed first.
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    if (m_phonePlayback.value("isPlaying").toBool()) {
+        const double elapsed = now - m_phonePlayback.value("updatedAt").toLongLong();
+        m_phonePlayback["positionMs"] = qMin(m_phonePlayback.value("positionMs").toDouble() + elapsed,
+                                             m_phonePlayback.value("durationMs").toDouble());
+    }
+    m_phonePlayback["updatedAt"] = now;
+    if (kind == "play")
+        m_phonePlayback["isPlaying"] = command == "play";
+    else if (kind == "seek")
+        m_phonePlayback["positionMs"] = command.section(':', 1).toDouble();
+    else if (kind == "volume")
+        m_phonePlayback["volumePercent"] = command.section(':', 1).toInt();
+    emit phonePlaybackChanged();
 }
 
 QString RemoteControlServer::pairingRequest() const {
@@ -901,6 +926,14 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                     {"filePath", filePath}};
     }
     QStringList commands = std::exchange(m_phoneCommands, {});
+    // This check-in was taken before the phone runs the commands it collects, so what they were shown to do stays.
+    const bool settles = std::any_of(commands.cbegin(), commands.cend(),
+                                     [](const QString &command) { return !settledKind(command).isEmpty(); });
+    if (settles && !playback.isEmpty() && playback.value("title") == m_phonePlayback.value("title") &&
+        playback.value("artist") == m_phonePlayback.value("artist")) {
+        for (const char *key : {"isPlaying", "positionMs", "updatedAt", "volumePercent"})
+            playback[key] = m_phonePlayback.value(key);
+    }
     if (takeDisconnectRequest(deviceName)) {
         playback.clear();
         commands = {"disconnect"};
@@ -1205,6 +1238,28 @@ bool RemoteControlServer::checkPhone() {
                  "relays a command to the phone");
     check.expect(remote.phonePlayback().value("name") == phone, "shows the phone's playback");
     check.expect(checkIn(R"({"title":"Song"})").value("commands").toArray().isEmpty(), "relays a command once");
+
+    const QByteArray playing =
+        R"({"title":"Song","artist":"Ann","isPlaying":true,"positionMs":1000,"durationMs":200000,"volumePercent":50})";
+    checkIn(playing);
+    remote.sendToPhone("pause");
+    check.expect(!remote.phonePlayback().value("isPlaying").toBool(), "shows a pause before the phone hears it");
+    remote.sendToPhone("play");
+    remote.sendToPhone("seek:9000");
+    remote.sendToPhone("volume:20");
+    remote.sendToPhone("volume:30");
+    remote.sendToPhone("next");
+    remote.sendToPhone("next");
+    const auto shown = [&](const char *key) { return remote.phonePlayback().value(key).toInt(); };
+    check.expect(remote.phonePlayback().value("isPlaying").toBool() && shown("positionMs") == 9000 &&
+                     shown("volumePercent") == 30,
+                 "shows commands before the phone hears them");
+    check.expect(checkIn(playing).value("commands") == QJsonArray{"play", "seek:9000", "volume:30", "next", "next"},
+                 "sends only the last play or pause and slider value, and every skip");
+    check.expect(shown("positionMs") == 9000 && shown("volumePercent") == 30,
+                 "keeps what commands do through the check-in that collects them");
+    checkIn(playing);
+    check.expect(shown("positionMs") == 1000 && shown("volumePercent") == 50, "follows the phone again afterwards");
     check.expect(checkIn(R"({"title":"Cover","artist":"Ann"})").value("needsArtwork").toBool(),
                  "asks for the phone's cover");
     check.expect(!checkIn(R"({"title":"Cover","artist":"Ann","artwork":"/9j/AA=="})").value("needsArtwork").toBool(),

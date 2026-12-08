@@ -2067,8 +2067,6 @@ Popup {
     component CoverWall : Item {
         id: wall
         property var covers: []
-        // The page's colour, which the covers fade into at the foot.
-        property color fade: "black"
         property real shift: 0
         readonly property real coverSize: 128
         readonly property real gap: 10
@@ -2086,8 +2084,16 @@ Popup {
             running: wall.visible && wall.covers.length > 0 && !root.calm
         }
 
+        // The covers themselves fade out, so the page's ground shows through at the foot, as on the phone.
         Item {
             anchors.fill: parent
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: wallFade
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
 
             // A loop wide, so each row's second turn of covers is always on the wall as its first slides off.
             Column {
@@ -2126,10 +2132,13 @@ Popup {
         }
 
         Rectangle {
+            id: wallFade
             anchors.fill: parent
+            visible: false
+            layer.enabled: true
             gradient: Gradient {
-                GradientStop { position: 0.55; color: Qt.alpha(wall.fade, 0) }
-                GradientStop { position: 1.0; color: wall.fade }
+                GradientStop { position: 0.55; color: "white" }
+                GradientStop { position: 1.0; color: "transparent" }
             }
         }
     }
@@ -2224,7 +2233,6 @@ Popup {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     covers: root.introCovers
-                    fade: root.panelOf(root.cards[0])
                 }
 
                 Label {

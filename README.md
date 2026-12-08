@@ -77,6 +77,10 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
 
 ## Screenshots
 
+### Library and playback
+
+Home, your album library, the Listening Record and internet radio.
+
 <p align="center">
   <img src="assets/screenshots/framed/home.png" width="48%" alt="Home" />
   <img src="assets/screenshots/framed/library-albums.png" width="48%" alt="Album library" />
@@ -85,6 +89,11 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
   <img src="assets/screenshots/framed/listening-record.png" width="48%" alt="Listening Record" />
   <img src="assets/screenshots/framed/radio.png" width="48%" alt="Internet radio" />
 </p>
+
+### Rewind
+
+Any year or month of your listening played back as a show of cards, each one ready to share.
+
 <p align="center">
   <img src="assets/screenshots/framed/rewind.png" width="48%" alt="Rewind" />
   <img src="assets/screenshots/framed/rewind-card.png" width="48%" alt="A Rewind card" />
@@ -179,6 +188,18 @@ privately, as described in [SECURITY.md](.github/SECURITY.md).
 
 The desktop app is English only for now. Making it translatable, so it can join the Android app on
 [Weblate](https://hosted.weblate.org/engage/cassettecat/), is tracked in [#56](https://github.com/samyyy2311/CassetteCat-Desktop/issues/56).
+
+---
+
+## Contributors
+
+<table>
+  <tr>
+    <td align="center" width="140"><a href="https://github.com/samyyy2311"><img src="https://github.com/samyyy2311.png?size=128" width="64" height="64" alt="" /><br /><sub><b>Samarth Lad</b></sub></a><br /><sub>Creator</sub></td>
+  </tr>
+</table>
+
+Translated on Weblate by [Priit Jõerüüt](https://hosted.weblate.org/user/jrthwlate/).
 
 ---
 

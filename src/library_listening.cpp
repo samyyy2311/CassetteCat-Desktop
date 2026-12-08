@@ -705,11 +705,12 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     totals.insert("recent", recentIn(entries, 5));
     totals.insert("milestones", milestones);
     totals.insert("weekStart", weekStart);
-    totals.insert("thisWeek",
-                  periodRecord(entriesWhere(entries, [&](const QJsonObject &e) { return logAt(e) >= weekStart; }), library)
-                      .value("topSongs")
-                      .toList()
-                      .mid(0, 5));
+    totals.insert(
+        "thisWeek",
+        periodRecord(entriesWhere(entries, [&](const QJsonObject &e) { return logAt(e) >= weekStart; }), library)
+            .value("topSongs")
+            .toList()
+            .mid(0, 5));
     // The whole record's months are the latest year's, as on the phone.
     if (!yearList.isEmpty()) {
         const int latest = yearList.first().toInt();
@@ -722,9 +723,11 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
 
     // Days can cross years, so they have no year's months, and a month's total has no day to fall on.
     if (to > from) {
-        QVariantMap recap = periodRecord(entriesWhere(entries, [from, to](const QJsonObject &e) {
-            return !isMonthTotal(e) && logAt(e) >= from && logAt(e) < to;
-        }), library);
+        QVariantMap recap = periodRecord(entriesWhere(entries,
+                                                      [from, to](const QJsonObject &e) {
+                                                          return !isMonthTotal(e) && logAt(e) >= from && logAt(e) < to;
+                                                      }),
+                                         library);
         recap.insert("year", year);
         recap.insert("month", -1);
         recap.insert("from", from);
@@ -760,8 +763,8 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         // Each year counts again from zero, so it has milestones of its own.
         recap.insert("milestones", milestonesReached(yearEntries) + recap.value("artistMilestones").toList());
         recap.insert("newArtists", newArtistsIn(entries, year));
-        const QVariantMap lastYear =
-            periodRecord(entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year - 1; }), library);
+        const QVariantMap lastYear = periodRecord(
+            entriesWhere(entries, [year](const QJsonObject &e) { return logYear(e) == year - 1; }), library);
         if (lastYear.value("listenedMs").toLongLong() > 0)
             recap.insert("lastYear", lastYear);
     }
@@ -1095,20 +1098,20 @@ bool LibraryController::checkRecap() {
                         &songsHere)
             .value("recap")
             .toMap();
-    check.expect(counted.value("songCount").toInt() == 1 && counted.value("artistCount").toInt() == 1
-                     && counted.value("plays").toInt() == 2,
+    check.expect(counted.value("songCount").toInt() == 1 && counted.value("artistCount").toInt() == 1 &&
+                     counted.value("plays").toInt() == 2,
                  "ranks only the library's songs, as the phone does, but every listen's artist and time");
     const QVariantMap hereOnly = withLibraryTracks(recapFromLog(logLine(phoneListen("Here")), 2026, -1), library);
     const auto pathOf = [](const QVariant &row) { return row.toMap().value("track").toMap().value("filePath"); };
-    check.expect(pathOf(hereOnly.value("topArtists").toList().value(0)) == "here.flac"
-                     && pathOf(hereOnly.value("busiestDay")) == "here.flac",
+    check.expect(pathOf(hereOnly.value("topArtists").toList().value(0)) == "here.flac" &&
+                     pathOf(hereOnly.value("busiestDay")) == "here.flac",
                  "shows a phone song's library cover on artist rows and highlights");
     QJsonObject hereOnDesktop = phoneListen("Here");
     hereOnDesktop.remove("device");
     hereOnDesktop.insert("path", "here.flac");
     const QVariantMap bothDevices = recapFromLog(logLine(phoneListen("Here")) + logLine(hereOnDesktop), 2026, -1);
-    check.expect(pathOf(bothDevices.value("topSongs").toList().value(0)) == "here.flac"
-                     && pathOf(bothDevices.value("topArtists").toList().value(0)) == "here.flac",
+    check.expect(pathOf(bothDevices.value("topSongs").toList().value(0)) == "here.flac" &&
+                     pathOf(bothDevices.value("topArtists").toList().value(0)) == "here.flac",
                  "shows the cover of a song first heard on the phone once it's played from a file here");
 
     QJsonObject skip = phoneListen("Skipped");

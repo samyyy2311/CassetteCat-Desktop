@@ -202,5 +202,7 @@ class LibraryController final : public QAbstractListModel {
     quint64 m_activeScanGeneration = 0;
     bool m_loadingRecord = false;
     std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
+    // Only the latest Rewind offer asked for is answered, so an older one finishing last can't replace it.
+    int m_rewindOfferRequest = 0;
     bool m_importingHistory = false;
 };

@@ -1141,11 +1141,12 @@ void LibraryController::loadListeningRecord(int year, int month, qint64 from, qi
 // Apart from loadListeningRecord, whose single answer the record's page is waiting for, but the same recap, so Home
 // plays the same Rewind.
 void LibraryController::loadRewindOffer(int year, int month) {
-    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks] {
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks,
+                                          request = ++m_rewindOfferRequest] {
         const QVariantMap recap = withLibraryTracks(
             listeningRecord(listeningLog().entries(), year, month, 0, 0).value("recap").toMap(), library);
-        QMetaObject::invokeMethod(qApp, [self, recap] {
-            if (self)
+        QMetaObject::invokeMethod(qApp, [self, recap, request] {
+            if (self && request == self->m_rewindOfferRequest)
                 emit self->rewindOfferLoaded(recap);
         });
     });

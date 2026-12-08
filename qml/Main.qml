@@ -129,6 +129,10 @@ ApplicationWindow {
             const dismissed = appSettings.value("rewind/homeDismissed", "") === key
             window.homeRewind = !dismissed && recap.plays > 0 && recap.listenedMs >= 60 * 60000 ? recap : null
         }
+        // Listens synced from the phone can make the period's Rewind due.
+        function onListensChanged() {
+            if (!window.homeRewind) window.offerRewind()
+        }
     }
 
     // The page on screen. It catches up with page once the new one is built and most of its covers have loaded, so a

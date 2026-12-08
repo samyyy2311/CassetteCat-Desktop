@@ -365,9 +365,8 @@ function overview(cardLabel, record, period) {
         const busiest = peakIndex(months)
         const top = busiest >= 0 ? Array.from(record.monthTopSongs || [])[busiest] : null
         const busiestSong = top && top.track ? top.track : null
-        // The whole record's months are its latest year's, so that card names the year too.
-        const monthLong = busiest < 0 ? "" : record.year === undefined && record.monthsYear
-            ? monthName(busiest, QtQml.Locale.LongFormat) + " " + record.monthsYear : monthName(busiest, QtQml.Locale.LongFormat)
+        const monthLong = busiest < 0 ? "" : monthName(busiest, QtQml.Locale.LongFormat)
+        const monthsYear = record.year === undefined ? record.monthsYear : record.year
         if (busiestSong) used.add(songKey(busiestSong))
         cards.push({
             art: [],
@@ -375,7 +374,7 @@ function overview(cardLabel, record, period) {
                 kind: "meters",
                 // The month leads; with none busier than another, the minutes do.
                 counter: busiest >= 0
-                    ? { value: Math.floor(months[busiest] / 60000), unit: qsTr("your busiest month"),
+                    ? { value: Math.floor(months[busiest] / 60000), unit: qsTr("your busiest month of %1").arg(monthsYear),
                         caption: qsTr("%1 of music in it").arg(minutesText(months[busiest])), headline: monthLong }
                     : { value: minutes, unit: qsTr("minutes of music"), caption: "" },
                 values: months,
@@ -408,7 +407,8 @@ function overview(cardLabel, record, period) {
             kind: "names",
             section: {
                 title: qsTr("Your genres, ranked"),
-                rows: genres.slice(0, 10).map(genre => ({ title: genre.name, value: minutesText(genre.listenedMs) })),
+                rows: genres.slice(0, 10).sort((a, b) => b.listenedMs - a.listenedMs)
+                    .map(genre => ({ title: genre.name, value: minutesText(genre.listenedMs) })),
                 shown: 10
             }
         },

@@ -248,7 +248,16 @@ Popup {
     onSettledChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPicturesLoadingChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPatienceOverChanged: if (patienceOver && settled) revealed = true
-    onRevealedChanged: runProgress()
+    // Hides at once, or the last set would flash as the next opens.
+    onRevealedChanged: {
+        if (revealed) {
+            revealAnimation.start()
+        } else {
+            revealAnimation.stop()
+            opacity = 0.01
+        }
+        runProgress()
+    }
     onHeldChanged: {
         runProgress()
         if (held) previewPlayer.pause()
@@ -270,6 +279,9 @@ Popup {
     Component.onDestruction: release()
 
     parent: Overlay.overlay
+    // Not fully transparent: the scene graph skips such items, and each card must be drawn once ahead.
+    opacity: 0.01
+    Overlay.modal: Item {}
     x: 0
     y: 0
     width: parent ? parent.width : 1200
@@ -280,7 +292,8 @@ Popup {
     closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
-        color: root.stage === "intro" ? "#000000" : root.panelOf(root.shownCards[root.stage === "story" ? root.current : root.picked])
+        color: root.stage === "intro" ? "#000000"
+             : Qt.darker(root.panelOf(root.shownCards[root.stage === "story" ? root.current : root.picked]), 2.2)
         Behavior on color { ColorAnimation { duration: 450 } }
     }
 
@@ -294,6 +307,14 @@ Popup {
         id: exportPatience
         interval: 4000
         onTriggered: root.grabFrame()
+    }
+
+    NumberAnimation {
+        id: revealAnimation
+        target: root
+        property: "opacity"
+        to: 1
+        duration: 250
     }
 
     NumberAnimation {
@@ -463,11 +484,12 @@ Popup {
             readonly property string url: wash.artSettled ? wash.artUrl : ""
             readonly property int rows: Math.max(4, Math.round(24 * ground.height / Math.max(1, ground.width)))
             visible: !!ground.art && url !== ""
-            width: 24 / Screen.devicePixelRatio
-            height: rows / Screen.devicePixelRatio
+            // Whole pixels, or at fractional scaling the canvas drops its last row.
+            width: Math.ceil(24 / Screen.devicePixelRatio)
+            height: Math.ceil(rows / Screen.devicePixelRatio)
             x: (ground.width - width) / 2
             y: (ground.height - height) / 2
-            scale: ground.width / width
+            scale: Math.max(ground.width / width, ground.height / height)
             smooth: true
 
             onUrlChanged: if (url) {
@@ -1606,6 +1628,7 @@ Popup {
 
         // A story's buttons cover its top and bottom, as do a phone's, so words keep clear of them; art can run behind.
         readonly property real wordsTopLimit: 250
+        readonly property real artTopLimit: 130
         readonly property real footerBottom: height - 280
         // The foot sits in the same place on every card; everything else is laid out above it.
         readonly property real wordsBottom: footerBottom - 156
@@ -1618,15 +1641,15 @@ Popup {
         readonly property real wordsHeight: words.item ? words.item.implicitHeight : 0
         // Where the words leave too little room for the summary's covers, the covers give way to them; a spotlight's
         // picture is the point of its card, so it keeps at least its smallest size.
-        readonly property bool framed: spotlight || (cluster && wordsBottom - wordsTopLimit - 60 - wordsHeight >= 300)
+        readonly property bool framed: spotlight || (cluster && wordsBottom - artTopLimit - 60 - wordsHeight >= 300)
         readonly property string covers: spotlight && art.length > 1 ? body.covers : cluster ? "cluster" : ""
         // Each arrangement's height for its width.
         readonly property real shape: covers === "fan" ? 0.72 : covers === "cluster" ? 0.9 : 1
-        readonly property real frameHeight: Math.max(300, Math.min(wordsBottom - wordsTopLimit - 60 - wordsHeight,
+        readonly property real frameHeight: Math.max(300, Math.min(wordsBottom - artTopLimit - 60 - wordsHeight,
                                                                    Math.min(spotlight ? 920 : 828, (covers === "fan" ? 1080 : 920) * shape)))
         readonly property real frameWidth: frameHeight / shape
         // The art a little above the middle of the space over the words.
-        readonly property real frameTop: wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
+        readonly property real frameTop: artTopLimit + Math.max(0, wordsBottom - artTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
         readonly property real wordsTop: photo ? Math.max(wordsBottom - wordsHeight, 560)
                                        : framed || banded ? wordsBottom - wordsHeight
                                        : wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - wordsHeight) / 2
@@ -2042,8 +2065,6 @@ Popup {
     component CoverWall : Item {
         id: wall
         property var covers: []
-        // The page's colour, which the covers fade into at the foot.
-        property color fade: "black"
         property real shift: 0
         readonly property real coverSize: 128
         readonly property real gap: 10
@@ -2063,6 +2084,13 @@ Popup {
 
         Item {
             anchors.fill: parent
+            layer.enabled: true
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: wallFade
+                maskThresholdMin: 0.5
+                maskSpreadAtMin: 1.0
+            }
 
             // A loop wide, so each row's second turn of covers is always on the wall as its first slides off.
             Column {
@@ -2101,10 +2129,13 @@ Popup {
         }
 
         Rectangle {
+            id: wallFade
             anchors.fill: parent
+            visible: false
+            layer.enabled: true
             gradient: Gradient {
-                GradientStop { position: 0.55; color: Qt.alpha(wall.fade, 0) }
-                GradientStop { position: 1.0; color: wall.fade }
+                GradientStop { position: 0.55; color: "white" }
+                GradientStop { position: 1.0; color: "transparent" }
             }
         }
     }
@@ -2121,7 +2152,7 @@ Popup {
         const covers = []
         const seen = new Set()
         const add = art => {
-            if (!art || art.artist || !art.track) return
+            if (!art || art.artist || !art.track || (!art.track.filePath && !art.track.artworkUrl)) return
             const key = (art.track.album || "") + "\u001f" + (art.track.artist || "")
             if (seen.has(key)) return
             seen.add(key)
@@ -2198,7 +2229,6 @@ Popup {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     covers: root.introCovers
-                    fade: root.panelOf(root.cards[0])
                 }
 
                 Label {
@@ -2392,6 +2422,8 @@ Popup {
             MouseArea {
                 anchors.fill: parent
                 enabled: root.stage !== "intro" && root.revealed
+                // Takes the hover so tooltips under the cards don't show through.
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 pressAndHoldInterval: 250
                 onPressAndHold: if (root.stage === "story") root.holding = true
@@ -2405,20 +2437,6 @@ Popup {
                         root.step(Math.round((mouse.x - root.cardCentre.x) / width))
                     }
                 }
-            }
-        }
-
-        // Over everything while the cards are made and their pictures load, which draws each card once ahead.
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            opacity: root.revealed ? 0 : 1
-            visible: opacity > 0
-
-            Behavior on opacity { NumberAnimation { duration: 250 } }
-
-            LoadingBar {
-                anchors.fill: parent
             }
         }
 

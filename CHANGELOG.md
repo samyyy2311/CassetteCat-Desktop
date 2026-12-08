@@ -4,6 +4,42 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.1.0] - 2026-12-08
+
+### Rewind
+
+* Play any year or month back as a Rewind: pick it on the Rewind tab of the Listening Record and press its button. The Overview plays your whole history.
+* It opens on your minutes, with your top album covers and artists running past, then brings each card in with your top songs, artists, albums, highlights, busiest month and genres, with a song from your record playing behind.
+* Share any card, save it as a picture or copy it to the clipboard.
+* Home offers the year's Rewind from 31 December through January, and last month's from the 2nd to the 15th of the other months, once there's an hour of listening. Play it right there, or save its top songs as a playlist.
+* With Windows' "Show animations" turned off, the cards fade instead of moving.
+
+### Listening Record
+
+* Laid out like the phone's, with five tabs. Step through years and months on the Rewind tab, or use Pick dates for any range of days.
+* The Overview opens on your minutes listened and a chart of your latest year. Click a month to open it on the Rewind tab.
+* Your totals and top lists match the phone's. Top songs and albums count only songs in your library; artists, genres and minutes count every listen.
+* Rank songs, artists and albums by plays or by minutes listened.
+* New facts: your busiest day, longest run and album count.
+* Export every listen as a CSV file, or your plays in ListenBrainz's format, in Settings > Backup & Diagnostics.
+* Importing from Apple Music or Spotify can bring their playlists over too. Only the songs in your library are added.
+* A large record loads in a few seconds.
+
+### Phone remote
+
+* Play, pause, seek and volume show on the dock as soon as you press them, and pressing play twice no longer repeats the first press.
+* Your phone's Up Next follows the queue here as it changes, so tapping a song there plays that song. This needs CassetteCat for Android 1.11.0.
+
+### Speed
+
+* Now Playing opens without a pause, even the first time.
+* Lists and grids scroll more smoothly, and the Library does less work while a song plays.
+
+### Other
+
+* A song clicked on an album or artist page plays that album's or artist's songs, not your whole library.
+* About in Settings links to the new CassetteCat Discord server.
+
 ## [1.0.4] - 2026-12-01
 
 ### Listening Record

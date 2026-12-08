@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import QtQuick.Effects
 import QtQuick.Window
 import "RecordCards.js" as RecordCards
 import "RecordPeriods.js" as RecordPeriods
@@ -205,7 +204,6 @@ Item {
     readonly property var recentListens: toArray(listenTotals.recent)
     readonly property int totalPlays: listenTotals.plays || 0
     readonly property int uniquePlayed: listenTotals.songCount || 0
-    readonly property int totalDurationSeconds: Math.round((listenTotals.listenedMs || 0) / 1000)
 
     readonly property int libraryExploredPct: {
         const totalLib = (tracks || []).length
@@ -216,7 +214,6 @@ Item {
         return uniquePlayed > 0 ? (totalPlays / uniquePlayed).toFixed(1) : "0.0"
     }
 
-    readonly property var spotlightTrack: mostPlayed.length > 0 ? mostPlayed[0] : null
 
     readonly property var allArtistRanks: {
         const counts = {}
@@ -384,6 +381,165 @@ Item {
             return qsTr("%1h %2m").arg(hrs).arg(String(mins).padStart(2, "0"))
         }
         return qsTr("%1m").arg(Math.max(1, mins))
+    }
+
+    component ListeningReadout : RowLayout {
+        id: readout
+        property real listenedMs: 0
+        property int plays: 0
+        property int songCount: 0
+        property int artistCount: 0
+        property var months: []
+        property int selectedMonth: -1
+        signal monthClicked(int month)
+
+        spacing: 40
+
+        ColumnLayout {
+            Layout.alignment: Qt.AlignBottom
+            spacing: 2
+
+            Item {
+                id: bigCounter
+                readonly property int minutes: Math.floor(readout.listenedMs / 60000)
+                implicitWidth: counterRow.implicitWidth
+                implicitHeight: counterRow.implicitHeight
+
+                Accessible.role: Accessible.Button
+                Accessible.name: root.formatDurationTotal(minutes * 60)
+                Accessible.description: root.counterInMinutes ? qsTr("Show in hours") : qsTr("Show in minutes")
+                Accessible.onPressAction: root.counterInMinutes = !root.counterInMinutes
+
+                Row {
+                    id: counterRow
+                    spacing: 6
+
+                    TapeCounter {
+                        value: root.counterInMinutes ? bigCounter.minutes : Math.floor(bigCounter.minutes / 60)
+                        large: true
+                        entry: root.entry
+                    }
+
+                    Label {
+                        anchors.bottom: parent.bottom
+                        text: root.counterInMinutes ? qsTr("MIN") : qsTr("H")
+                        color: root.appWindow.textSecondary
+                        font.family: root.appWindow.monoFont
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+
+                    TapeCounter {
+                        visible: !root.counterInMinutes
+                        value: bigCounter.minutes % 60
+                        large: true
+                        entry: root.entry
+                    }
+
+                    Label {
+                        visible: !root.counterInMinutes
+                        anchors.bottom: parent.bottom
+                        text: qsTr("M")
+                        color: root.appWindow.textSecondary
+                        font.family: root.appWindow.monoFont
+                        font.pixelSize: 15
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.counterInMinutes = !root.counterInMinutes
+                }
+            }
+
+            Label {
+                text: qsTr("of listening")
+                color: root.appWindow.textSecondary
+                font.family: root.appWindow.bodyFont
+                font.pixelSize: 15
+            }
+
+            Label {
+                Layout.topMargin: 10
+                text: root.formatCount(readout.plays) + "  \u2022  "
+                      + qsTr("%n song(s)", "", readout.songCount) + "  \u2022  "
+                      + qsTr("%n artist(s)", "", readout.artistCount)
+                color: root.appWindow.silverDim
+                font.family: root.appWindow.bodyFont
+                font.pixelSize: 13
+            }
+        }
+
+        Item {
+            id: monthChart
+            visible: readout.months.length > 0
+            readonly property real peak: Math.max(1, ...readout.months)
+            Layout.fillWidth: true
+            Layout.preferredHeight: 150
+            Layout.alignment: Qt.AlignBottom
+
+            Row {
+                anchors.fill: parent
+                spacing: 6
+
+                Repeater {
+                    model: 12
+
+                    Item {
+                        id: monthBar
+                        required property int index
+                        readonly property real value: readout.months[index] || 0
+                        readonly property bool selected: readout.selectedMonth === index
+                        width: (monthChart.width - 11 * 6) / 12
+                        height: monthChart.height
+
+                        Accessible.role: Accessible.Button
+                        Accessible.name: root.monthName(index)
+                        Accessible.onPressAction: barMouse.clicked(null)
+
+                        Rectangle {
+                            anchors.bottom: monthLabel.top
+                            anchors.bottomMargin: 8
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: Math.min(parent.width, 28)
+                            height: Math.max(3, (parent.height - 28) * monthBar.value / monthChart.peak
+                                                * root.rise(monthBar.index, 12))
+                            radius: 4
+                            color: monthBar.selected ? root.appWindow.recordRed
+                                 : (barMouse.containsMouse && monthBar.value > 0 ? root.appWindow.recordRedHover
+                                 : (monthBar.value > 0 ? root.appWindow.borderVariant : root.appWindow.borderSubtle))
+
+                            Behavior on height {
+                                enabled: root.growth >= 1
+                                NumberAnimation { duration: UiConstants.durationStd; easing.type: UiConstants.easingStd }
+                            }
+                        }
+
+                        Label {
+                            id: monthLabel
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Qt.locale().standaloneMonthName(monthBar.index, Locale.ShortFormat)
+                            color: monthBar.selected ? root.appWindow.textPrimary : root.appWindow.silverDim
+                            font.family: root.appWindow.bodyFont
+                            font.pixelSize: 12
+                            font.weight: monthBar.selected ? Font.Bold : Font.Normal
+                        }
+
+                        MouseArea {
+                            id: barMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: monthBar.value > 0
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: readout.monthClicked(monthBar.index)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     component StatCard : Item {
@@ -735,7 +891,7 @@ Item {
 
     LoadingBar {
         anchors.fill: parent
-        visible: library.importingHistory
+        visible: library.importingHistory || (posterDialog.opened && !posterDialog.revealed)
     }
 
     RecordLoading {
@@ -929,178 +1085,35 @@ Item {
                     width: Math.max(100, overviewScroll.availableWidth - 56)
                     spacing: 28
 
-                    Rectangle {
-                        id: heroCard
+                    Label {
+                        visible: root.totalPlays > 0 && root.listenTotals.firstListen > 0
+                        readonly property var since: new Date(root.listenTotals.firstListen || 0)
+                        text: qsTr("Since %1").arg(since.toLocaleDateString(Qt.locale(),
+                            since.getFullYear() === new Date().getFullYear() ? "d MMMM" : "d MMMM yyyy"))
+                        color: root.appWindow.textSecondary
+                        font.family: root.appWindow.bodyFont
+                        font.pixelSize: 13
+                    }
+
+                    ListeningReadout {
+                        visible: root.totalPlays > 0
                         Layout.fillWidth: true
-                        height: 155
-                        radius: 12
-                        color: root.appWindow.surfaceCard
-                        border.width: 1
-                        border.color: heroCardMouse.containsMouse ? root.appWindow.borderVariant : root.appWindow.borderSubtle
-                        visible: root.spotlightTrack !== null
-                        layer.enabled: true
-                        layer.effect: MultiEffect {
-                            maskEnabled: true
-                            maskSource: heroMask
-                        }
-
-                        Item {
-                            id: heroMask
-                            anchors.fill: parent
-                            layer.enabled: true
-                            visible: false
-                            Rectangle {
-                                anchors.fill: parent
-                                radius: root.appWindow.albumArtRadius
-                                color: "white"
-                            }
-                        }
-
-                        Cover {
-                            anchors.fill: parent
-                            track: root.spotlightTrack ? root.spotlightTrack.track : ({})
-                            radius: root.appWindow.albumArtRadius
-                        }
-
-                        Rectangle {
-                            anchors.fill: parent
-                            radius: root.appWindow.albumArtRadius
-                            gradient: Gradient {
-                                GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.31) }
-                                GradientStop { position: 0.4; color: Qt.alpha(surfaceBase, 0.72) }
-                                GradientStop { position: 1.0; color: Qt.alpha(surfaceBase, 0.95) }
-                            }
-                        }
-
-                        Item {
-                            anchors.fill: parent
-                            anchors.margins: 16
-                            z: 2
-
-                            RowLayout {
-                                anchors.fill: parent
-                                spacing: 16
-
-                                Cover {
-                                    Layout.preferredWidth: 120
-                                    Layout.preferredHeight: 120
-                                    track: root.spotlightTrack ? root.spotlightTrack.track : ({})
-                                    radius: root.appWindow.albumArtRadius === 0 ? 0 : (root.appWindow.albumArtRadius <= 8 ? 6 : 10)
-                                }
-
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 3
-
-                                    Label {
-                                        text: qsTr("ALL-TIME #1 TRACK")
-                                        color: root.appWindow.recordRed
-                                        font.family: root.appWindow.monoFont
-                                        font.pixelSize: 10
-                                        font.weight: Font.Bold
-                                        font.letterSpacing: 0.8
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: root.spotlightTrack && root.spotlightTrack.track ? (root.spotlightTrack.track.title || root.spotlightTrack.track.fileName || qsTr("Untitled Track")) : ""
-                                        color: root.appWindow.textPrimary
-                                        font.family: root.appWindow.displayFont
-                                        font.pixelSize: 20
-                                        font.weight: Font.Bold
-                                        font.letterSpacing: -0.3
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: {
-                                            if (!root.spotlightTrack || !root.spotlightTrack.track) return ""
-                                            const art = root.spotlightTrack.track.artist || "Unknown Artist"
-                                            const alb = root.spotlightTrack.track.album || ""
-                                            return alb.length > 0 ? (art + " • " + alb) : art
-                                        }
-                                        color: root.appWindow.textSecondary
-                                        font.family: root.appWindow.bodyFont
-                                        font.pixelSize: 12
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        Layout.topMargin: 2
-                                        text: {
-                                            if (!root.spotlightTrack || !root.spotlightTrack.track) return ""
-                                            const sec = (root.spotlightTrack.track.durationSeconds || 180) * root.spotlightTrack.count
-                                            return root.formatCount(root.spotlightTrack.count) + " • " + qsTr("%1 on repeat").arg(root.formatDurationTotal(sec))
-                                        }
-                                        color: root.appWindow.silverDim
-                                        font.family: root.appWindow.monoFont
-                                        font.pixelSize: 11
-                                    }
-                                }
-
-                                RowLayout {
-                                    spacing: 10
-                                    Layout.alignment: Qt.AlignVCenter
-
-                                    TransportButton {
-                                        buttonSize: 42
-                                        iconName: "play"
-                                        accented: true
-                                        iconColor: root.appWindow.recordRed
-                                        tooltipText: qsTr("Play #1 Track")
-                                        onClicked: {
-                                            if (root.spotlightTrack && root.spotlightTrack.track) {
-                                                root.appWindow.playTrack(root.spotlightTrack.track)
-                                            }
-                                        }
-                                    }
-
-                                    TransportButton {
-                                        buttonSize: 42
-                                        iconName: "shuffle"
-                                        iconColor: root.appWindow.textPrimary
-                                        tooltipText: qsTr("Shuffle Heavy Rotation")
-                                        onClicked: {
-                                            if (root.mostPlayed.length > 0) {
-                                                root.appWindow.shufflePlayback(root.mostPlayed.map(r => r.track))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: heroCardMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            z: 1
-                            onClicked: {
-                                if (root.spotlightTrack && root.spotlightTrack.track) {
-                                    root.appWindow.playTrack(root.spotlightTrack.track)
-                                }
-                            }
+                        listenedMs: root.listenTotals.listenedMs || 0
+                        plays: root.totalPlays
+                        songCount: root.uniquePlayed
+                        artistCount: root.listenTotals.artistCount || 0
+                        months: root.toArray(root.listenTotals.months)
+                        onMonthClicked: month => {
+                            root.showYear(root.listenTotals.monthsYear)
+                            root.recapMonth = month
+                            root.currentTab = "recap"
                         }
                     }
 
                     RowLayout {
+                        visible: root.totalPlays > 0
                         Layout.fillWidth: true
                         spacing: 24
-
-                        StatCard {
-                            label: qsTr("Listening Time")
-                            value: root.formatDurationTotal(root.totalDurationSeconds)
-                            subtitle: (listenTotals.listenedMs || 0) > 0 && listenTotals.listenedMs < 60000
-                                      ? qsTr("Under a minute of listening") : qsTr("every minute you listened")
-                        }
-
-                        StatCard {
-                            label: qsTr("Total Plays")
-                            value: "" + root.totalPlays
-                            subtitle: qsTr("%n qualified listen(s)", "", root.totalPlays)
-                        }
 
                         StatCard {
                             label: qsTr("Library Explored")
@@ -1777,158 +1790,17 @@ Item {
                         subtitle: qsTr("Songs you play most of the way through are counted here, with the date you played them")
                     }
 
-                    RowLayout {
+                    // Days picked can cross years, so they have no year's chart of their own.
+                    ListeningReadout {
                         visible: root.recapHasPlays
                         Layout.fillWidth: true
-                        spacing: 40
-
-                        ColumnLayout {
-                            Layout.alignment: Qt.AlignBottom
-                            spacing: 2
-
-                            Item {
-                                id: bigCounter
-                                readonly property int minutes: Math.floor((root.recap.listenedMs || 0) / 60000)
-                                implicitWidth: counterRow.implicitWidth
-                                implicitHeight: counterRow.implicitHeight
-
-                                Accessible.role: Accessible.Button
-                                Accessible.name: root.formatDurationTotal(minutes * 60)
-                                Accessible.description: root.counterInMinutes ? qsTr("Show in hours") : qsTr("Show in minutes")
-                                Accessible.onPressAction: root.counterInMinutes = !root.counterInMinutes
-
-                                Row {
-                                    id: counterRow
-                                    spacing: 6
-
-                                    TapeCounter {
-                                        value: root.counterInMinutes ? bigCounter.minutes : Math.floor(bigCounter.minutes / 60)
-                                        large: true
-                                        entry: root.entry
-                                    }
-
-                                    Label {
-                                        anchors.bottom: parent.bottom
-                                        text: root.counterInMinutes ? qsTr("MIN") : qsTr("H")
-                                        color: root.appWindow.textSecondary
-                                        font.family: root.appWindow.monoFont
-                                        font.pixelSize: 15
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    TapeCounter {
-                                        visible: !root.counterInMinutes
-                                        value: bigCounter.minutes % 60
-                                        large: true
-                                        entry: root.entry
-                                    }
-
-                                    Label {
-                                        visible: !root.counterInMinutes
-                                        anchors.bottom: parent.bottom
-                                        text: qsTr("M")
-                                        color: root.appWindow.textSecondary
-                                        font.family: root.appWindow.monoFont
-                                        font.pixelSize: 15
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.counterInMinutes = !root.counterInMinutes
-                                }
-                            }
-
-                            Label {
-                                text: qsTr("of listening")
-                                color: root.appWindow.textSecondary
-                                font.family: root.appWindow.bodyFont
-                                font.pixelSize: 15
-                            }
-
-                            Label {
-                                Layout.topMargin: 10
-                                text: root.formatCount(root.recap.plays || 0) + "  \u2022  "
-                                      + qsTr("%n song(s)", "", root.recap.songCount || 0) + "  \u2022  "
-                                      + qsTr("%n artist(s)", "", root.recap.artistCount || 0)
-                                color: root.appWindow.silverDim
-                                font.family: root.appWindow.bodyFont
-                                font.pixelSize: 13
-                            }
-                        }
-
-                        // Days picked can cross years, so they have no year's chart of their own.
-                        Item {
-                            id: monthChart
-                            visible: !root.recap.to
-                            readonly property var months: root.toArray(root.recap.months)
-                            readonly property real peak: Math.max(1, ...months)
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 150
-                            Layout.alignment: Qt.AlignBottom
-
-                            Row {
-                                anchors.fill: parent
-                                spacing: 6
-
-                                Repeater {
-                                    model: 12
-
-                                    Item {
-                                        id: monthBar
-                                        required property int index
-                                        readonly property real value: monthChart.months[index] || 0
-                                        readonly property bool selected: root.recapMonth === index
-                                        width: (monthChart.width - 11 * 6) / 12
-                                        height: monthChart.height
-
-                                        Accessible.role: Accessible.Button
-                                        Accessible.name: root.monthName(index)
-                                        Accessible.onPressAction: barMouse.clicked(null)
-
-                                        Rectangle {
-                                            anchors.bottom: monthLabel.top
-                                            anchors.bottomMargin: 8
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            width: Math.min(parent.width, 28)
-                                            height: Math.max(3, (parent.height - 28) * monthBar.value / monthChart.peak
-                                                                * root.rise(monthBar.index, 12))
-                                            radius: 4
-                                            color: monthBar.selected ? root.appWindow.recordRed
-                                                 : (barMouse.containsMouse && monthBar.value > 0 ? root.appWindow.recordRedHover
-                                                 : (monthBar.value > 0 ? root.appWindow.borderVariant : root.appWindow.borderSubtle))
-
-                                            Behavior on height {
-                                                enabled: root.growth >= 1
-                                                NumberAnimation { duration: UiConstants.durationStd; easing.type: UiConstants.easingStd }
-                                            }
-                                        }
-
-                                        Label {
-                                            id: monthLabel
-                                            anchors.bottom: parent.bottom
-                                            anchors.horizontalCenter: parent.horizontalCenter
-                                            text: Qt.locale().standaloneMonthName(monthBar.index, Locale.ShortFormat)
-                                            color: monthBar.selected ? root.appWindow.textPrimary : root.appWindow.silverDim
-                                            font.family: root.appWindow.bodyFont
-                                            font.pixelSize: 12
-                                            font.weight: monthBar.selected ? Font.Bold : Font.Normal
-                                        }
-
-                                        MouseArea {
-                                            id: barMouse
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            enabled: monthBar.value > 0
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.recapMonth = monthBar.selected ? -1 : monthBar.index
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        listenedMs: root.recap.listenedMs || 0
+                        plays: root.recap.plays || 0
+                        songCount: root.recap.songCount || 0
+                        artistCount: root.recap.artistCount || 0
+                        months: root.recap.to ? [] : root.toArray(root.recap.months)
+                        selectedMonth: root.recapMonth
+                        onMonthClicked: month => root.recapMonth = root.recapMonth === month ? -1 : month
                     }
 
                     RowLayout {

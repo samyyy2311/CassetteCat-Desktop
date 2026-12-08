@@ -364,9 +364,35 @@ jobs:
             echo "::error::Release $TAG already exists"
             exit 1
           fi
-          args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes)
+          args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes --notes "Talk about this release on [Discord](https://discord.gg/5Ejyj72uUk).")
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
+
+  announce-discord:
+    needs: publish-release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Announce on Discord
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          TAG: ${{ env.RELEASE_TAG }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ env.RELEASE_TAG }}
+        run: |
+          [[ "$TAG" == *-* ]] && exit 0
+          # Embeds don't show headings, so they go as bold lines.
+          notes=$(awk -v ver="${TAG#v}" '/^## \[/ { if (found) exit; if (index($0, "[" ver "]")) { found=1; next } } found' CHANGELOG.md |
+            sed 's/^### \(.*\)/**\1**/')
+          jq -n --arg title "CassetteCat $TAG for desktop" --arg url "$URL" --arg notes "$notes" \
+            '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
+            curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
 
   publish-winget:
     needs: publish-release

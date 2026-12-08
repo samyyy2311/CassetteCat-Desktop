@@ -77,6 +77,10 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
 
 ## Screenshots
 
+### Library and playback
+
+Home, your album library, the Listening Record and internet radio.
+
 <p align="center">
   <img src="assets/screenshots/framed/home.png" width="48%" alt="Home" />
   <img src="assets/screenshots/framed/library-albums.png" width="48%" alt="Album library" />
@@ -84,6 +88,19 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
 <p align="center">
   <img src="assets/screenshots/framed/listening-record.png" width="48%" alt="Listening Record" />
   <img src="assets/screenshots/framed/radio.png" width="48%" alt="Internet radio" />
+</p>
+
+### Rewind
+
+Any year or month of your listening played back as a show of cards, each one ready to share.
+
+<p align="center">
+  <img src="assets/screenshots/framed/rewind.png" width="48%" alt="Rewind" />
+  <img src="assets/screenshots/framed/rewind-card.png" width="48%" alt="A Rewind card" />
+</p>
+<p align="center">
+  <img src="assets/screenshots/framed/rewind-share.png" width="48%" alt="Sharing a Rewind card" />
+  <img src="assets/screenshots/framed/listening-record-rewind.png" width="48%" alt="A year in the Listening Record" />
 </p>
 
 ---
@@ -117,7 +134,7 @@ A macOS app is in development. It isn't ready to use yet, so releases don't incl
 - **Small windows**: in a narrow window, page tabs fold into a menu and the player bar keeps the song title.
 - **Keyboard shortcuts** for playback, volume, seeking, search and the mini player, all changeable.
 - **Close to the system tray**, start minimized, and notifications when the song changes.
-- **Listening Record**: top songs, artists and albums, your full history, and monthly and yearly Rewind.
+- **Listening Record**: top songs, artists and albums by plays or minutes, your full history, and any year or month played back as a Rewind with cards to share. Export every listen as CSV, or your plays for ListenBrainz.
 - **Scrobbling** to Last.fm, [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm), and an optional Discord status. Liking a song loves it on those accounts, and Sync Likes in Settings > Scrobbling marks the songs you liked before too.
 
 ### With your phone
@@ -171,6 +188,18 @@ privately, as described in [SECURITY.md](.github/SECURITY.md).
 
 The desktop app is English only for now. Making it translatable, so it can join the Android app on
 [Weblate](https://hosted.weblate.org/engage/cassettecat/), is tracked in [#56](https://github.com/samyyy2311/CassetteCat-Desktop/issues/56).
+
+---
+
+## Contributors
+
+<table>
+  <tr>
+    <td align="center" width="140"><a href="https://github.com/samyyy2311"><img src="https://github.com/samyyy2311.png?size=128" width="64" height="64" alt="" /><br /><sub><b>Samarth Lad</b></sub></a><br /><sub>Creator</sub></td>
+  </tr>
+</table>
+
+Translated on Weblate by [Priit Jõerüüt](https://hosted.weblate.org/user/jrthwlate/).
 
 ---
 

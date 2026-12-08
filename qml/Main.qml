@@ -108,7 +108,10 @@ ApplicationWindow {
         else
             library.loadRewindOffer(due.year, due.month)
     }
-    onActiveChanged: if (active) offerRewind()
+    onActiveChanged: if (active) {
+        offerRewind()
+        offerDiscordInvite()
+    }
 
     Timer {
         id: rewindMidnight
@@ -703,7 +706,8 @@ ApplicationWindow {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
                 if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
                     updatePrompt.version = latestVersion
-                    updatePrompt.open()
+                    if (!discordInvite.visible)
+                        updatePrompt.open()
                 }
             } else {
                 updateStatusText = qsTr("CassetteCat is up to date (v%1)").arg(Qt.application.version)
@@ -887,13 +891,24 @@ ApplicationWindow {
         }
         if (sidebarHidden.includes(page))
             page = "library"
-        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0)
+        let launchSheet = false
+        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0) {
             Qt.callLater(setupSheet.open)
+            launchSheet = true
+        }
         if (appSettings.value("ui/lastSeenVersion", "") !== Qt.application.version) {
-            if (library.folders.length > 0 && whatsNewSheet.notes.length > 0)
+            if (library.folders.length > 0 && whatsNewSheet.notes.length > 0) {
                 Qt.callLater(whatsNewSheet.open)
+                launchSheet = true
+            }
             appSettings.setValue("ui/lastSeenVersion", Qt.application.version)
         }
+        // Saved as it opens, so closing the app before answering doesn't bring it back.
+        const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
+        appSettings.setValue("ui/firstRunAt", firstRunAt)
+        discordInviteDue = !launchSheet && !appSettings.value("ui/discordInviteOffered", false)
+            && Date.now() - firstRunAt > discordInviteDelayMs
+        offerDiscordInvite()
         offerRewind()
 
         songSortMetric = appSettings.value("sort/songMetric", "title")
@@ -5879,6 +5894,31 @@ ApplicationWindow {
         cancelText: qsTr("Later")
         onConfirmed: downloadUpdate()
         onClosed: appSettings.setValue("updates/promptedVersion", version)
+    }
+
+    readonly property real discordInviteDelayMs: 3 * 24 * 60 * 60 * 1000
+    property bool discordInviteDue: false
+
+    // Waits for the window, as an app started in the tray can be quit without ever showing it.
+    function offerDiscordInvite() {
+        if (!discordInviteDue || !window.active || updatePrompt.visible)
+            return
+        discordInviteDue = false
+        appSettings.setValue("ui/discordInviteOffered", true)
+        discordInvite.open()
+    }
+
+    ConfirmPopup {
+        id: discordInvite
+        title: qsTr("Join us on Discord")
+        subtitle: ""
+        message: qsTr("Get help, report bugs, share ideas and show off your setup with other CassetteCat listeners.")
+        imageSource: "qrc:/qt/qml/CassetteCat/qml/icons/discord.svg"
+        confirmText: qsTr("Join the server")
+        cancelText: qsTr("Later")
+        onConfirmed: Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
+        onClosed: if (updatePrompt.version && appSettings.value("updates/promptedVersion", "") !== updatePrompt.version)
+            updatePrompt.open()
     }
 
     // Built the first time it opens; building it with the window added about 300 ms to startup.

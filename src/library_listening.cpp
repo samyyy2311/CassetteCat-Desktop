@@ -1035,8 +1035,8 @@ bool LibraryController::checkRecap() {
         logLine(phoneListen("Gone")) + logLine(phoneListen("Gone")) + logLine(phoneListen("Here")), 2026, -1);
     check.expect(phoneOnly.value("plays").toInt() == 3, "counts phone plays of songs not in the library");
     check.expect(phoneOnly.value("songCount").toInt() == 2, "counts phone songs not in the library");
-    const QVariantMap added = withLibraryTracks(
-        phoneOnly, {QVariantMap{{"filePath", "here.flac"}, {"title", "Here"}, {"artist", "Dee"}}});
+    const QVariantList library{QVariantMap{{"filePath", "here.flac"}, {"title", "Here"}, {"artist", "Dee"}}};
+    const QVariantMap added = withLibraryTracks(phoneOnly, library);
     QStringList addedPaths;
     for (const QVariant &row : added.value("topSongs").toList())
         addedPaths.append(row.toMap().value("track").toMap().value("filePath").toString());
@@ -1141,10 +1141,10 @@ void LibraryController::loadListeningRecord(int year, int month, qint64 from, qi
 // Apart from loadListeningRecord, whose single answer the record's page is waiting for, but the same recap, so Home
 // plays the same Rewind.
 void LibraryController::loadRewindOffer(int year, int month) {
-    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks,
-                                          request = ++m_rewindOfferRequest] {
-        const QVariantMap recap = withLibraryTracks(
-            listeningRecord(listeningLog().entries(), year, month, 0, 0).value("recap").toMap(), library);
+    const int request = ++m_rewindOfferRequest;
+    QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks, request] {
+        const QVariantMap record = listeningRecord(listeningLog().entries(), year, month, 0, 0);
+        const QVariantMap recap = withLibraryTracks(record.value("recap").toMap(), library);
         QMetaObject::invokeMethod(qApp, [self, recap, request] {
             if (self && request == self->m_rewindOfferRequest)
                 emit self->rewindOfferLoaded(recap);

@@ -38,6 +38,7 @@ class SettingsController final : public QObject {
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE bool copyImageToClipboard(const QImage &image);
     Q_INVOKABLE void showInFolder(const QString &filePath);
+    Q_INVOKABLE bool systemAnimations() const;
     Q_INVOKABLE QString getLogFilePath() const;
     Q_INVOKABLE QString readRecentLogs(int maxLines = 150) const;
     Q_INVOKABLE void clearLogs();

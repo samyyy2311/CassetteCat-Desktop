@@ -657,6 +657,41 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Your %1 Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n minute(s) of music</source>
+        <translation>
+            <numerusform>%n minute of music</numerusform>
+            <numerusform>%n minutes of music</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Save as Playlist</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Cassette Rewind %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Listening Record: %1 %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind playlist saved</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play your %1 Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Shuffle</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1483,12 +1518,8 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Your %1,
+        <source>Your whole record,
 rewound.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Rewind ’%1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -1520,6 +1551,14 @@ rewound.</source>
     </message>
     <message>
         <source>Albums</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>All time Rewind</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Play your whole record</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -2543,18 +2582,6 @@ Try the track title, or add custom lyrics</source>
         <source>Later</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <source>Your %1 Rewind is ready</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>The year&apos;s top artists, songs and albums, a card at a time, with the music playing.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <source>Open Rewind</source>
-        <translation type="unfinished"></translation>
-    </message>
 </context>
 <context>
     <name>Milestones</name>
@@ -3328,6 +3355,73 @@ Try the track title, or add custom lyrics</source>
         <source>All time</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>About %n album(s), start to finish</source>
+        <translation>
+            <numerusform>About %n album, start to finish</numerusform>
+            <numerusform>About %n albums, start to finish</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>As long as %n film(s), back to back</source>
+        <translation>
+            <numerusform>As long as %n film, back to back</numerusform>
+            <numerusform>As long as %n films, back to back</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Enough for %n ten-hour flight(s)</source>
+        <translation>
+            <numerusform>Enough for %n ten-hour flight</numerusform>
+            <numerusform>Enough for %n ten-hour flights</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n whole day(s) of music, no breaks</source>
+        <translation>
+            <numerusform>%n whole day of music, no breaks</numerusform>
+            <numerusform>%n whole days of music, no breaks</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>More than %n forty-hour week(s) of music</source>
+        <translation>
+            <numerusform>More than %n forty-hour week of music</numerusform>
+            <numerusform>More than %n forty-hour weeks of music</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n full week(s) of music, day and night</source>
+        <translation>
+            <numerusform>%n full week of music, day and night</numerusform>
+            <numerusform>%n full weeks of music, day and night</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Over %n month(s) of music, day and night</source>
+        <translation>
+            <numerusform>Over %n month of music, day and night</numerusform>
+            <numerusform>Over %n months of music, day and night</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1% of a whole year, all music</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>About %n hour(s) a day since %1</source>
+        <translation>
+            <numerusform>About %n hour a day since %1</numerusform>
+            <numerusform>About %n hours a day since %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>About %n minute(s) a day since %1</source>
+        <translation>
+            <numerusform>About %n minute a day since %1</numerusform>
+            <numerusform>About %n minutes a day since %1</numerusform>
+        </translation>
+    </message>
     <message>
         <source>%1%</source>
         <translation type="unfinished"></translation>
@@ -3349,6 +3443,19 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>Your %1,
+rewound.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind ’%1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Rewind · %1 ’%2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Under a minute</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3356,12 +3463,13 @@ Try the track title, or add custom lyrics</source>
         <source>of music</source>
         <translation type="unfinished"></translation>
     </message>
-    <message numerus="yes">
-        <source>That&apos;s %n full day(s), back to back</source>
-        <translation>
-            <numerusform>That&apos;s %n full day, back to back</numerusform>
-            <numerusform>That&apos;s %n full days, back to back</numerusform>
-        </translation>
+    <message>
+        <source>You listened for</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>minutes in %1</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>The artist you kept coming back to</source>

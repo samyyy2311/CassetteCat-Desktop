@@ -148,7 +148,72 @@ function artTone(pixels) {
  * last. The record is a period's from the log: its totals, top lists, hours, days and, for a year, its months and new
  * artists.
  */
-function overview(cardLabel, record) {
+// What the minutes come to, in a measure that suits how many there are, as on the phone: 45-minute albums, two-hour
+// films, ten-hour flights, days, forty-hour weeks, weeks, 30-day months, and past those a share of the year.
+function minutesLine(minutes) {
+    const each = length => Math.floor(minutes / length)
+    // Each measure starts once there's at least one whole of it.
+    if (minutes < 45) return ""
+    if (minutes < 400) return qsTr("About %n album(s), start to finish", "", each(45))
+    if (minutes < 1000) return qsTr("As long as %n film(s), back to back", "", each(120))
+    if (minutes < 3000) return qsTr("Enough for %n ten-hour flight(s)", "", each(600))
+    if (minutes < 5000) return qsTr("%n whole day(s) of music, no breaks", "", each(1440))
+    if (minutes < 10080) return qsTr("More than %n forty-hour week(s) of music", "", each(2400))
+    if (minutes < 50000) return qsTr("%n full week(s) of music, day and night", "", each(10080))
+    if (minutes < 100000) return qsTr("Over %n month(s) of music, day and night", "", each(43200))
+    return qsTr("%1% of a whole year, all music").arg(count(Math.floor(minutes * 100 / 525600)))
+}
+
+// When a record starts: its first listen, or the first month the phone's monthly totals cover if that's earlier, as on
+// the phone, so the minutes of those totals have their days to go with them.
+function recordStart(record) {
+    const monthsByYear = record.monthsByYear || {}
+    const years = Object.keys(monthsByYear).filter(year => monthsByYear[year].length > 0).map(Number)
+    if (years.length === 0) return record.firstListen || 0
+    const year = Math.min(...years)
+    const first = new Date(year, Math.min(...monthsByYear[year]), 1)
+    if (!record.firstListen) return first.getTime()
+    // The months count the first listen's own too, which starts the record no earlier than that listen.
+    const listen = new Date(record.firstListen)
+    return first < new Date(listen.getFullYear(), listen.getMonth(), 1) ? first.getTime() : record.firstListen
+}
+
+// The whole record's minutes as a pace: about how much a day since it started, at start (ms).
+function sinceLine(minutes, start, now) {
+    const first = new Date(start || now.getTime())
+    // In calendar days, which aren't all 24 hours where the clocks change.
+    const days = (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+                  - Date.UTC(first.getFullYear(), first.getMonth(), first.getDate())) / 86400000 + 1
+    const perDay = Math.floor(minutes / Math.max(1, days))
+    const since = monthName(first.getMonth(), QtQml.Locale.LongFormat) + " " + first.getFullYear()
+    // Hours from an hour a day, to the nearest one; minutes under that.
+    return perDay >= 60 ? qsTr("About %n hour(s) a day since %1", "", Math.floor((perDay + 30) / 60)).arg(since)
+                        : qsTr("About %n minute(s) a day since %1", "", perDay).arg(since)
+}
+
+// A Rewind's short name, as "Rewind ’26" or "Rewind · Nov ’26"; picked days go by periodName, as on the phone.
+function rewindTitle(recap, periodName) {
+    const year = String(recap.year).slice(2)
+    return recap.to ? periodName
+         : recap.month < 0 ? qsTr("Rewind ’%1").arg(year)
+         : qsTr("Rewind · %1 ’%2").arg(monthName(recap.month, QtQml.Locale.ShortFormat)).arg(year)
+}
+
+// A period's Rewind to play through: its cards, and what the show says around them. periodName is as "April 2026".
+function rewind(recap, periodName) {
+    const period = recap.to ? { days: periodName } : { year: recap.year, month: recap.month }
+    return {
+        cards: overview(label(period), recap, recap.to ? { days: true } : period),
+        options: {
+            show: true,
+            wall: Array.from(recap.topAlbums || []).slice(0, 24).map(row => row.track),
+            heading: qsTr("Your %1,\nrewound.").arg(periodName),
+            title: rewindTitle(recap, periodName)
+        }
+    }
+}
+
+function overview(cardLabel, record, period) {
     const songs = Array.from(record.topSongs || [])
     const artists = Array.from(record.topArtists || [])
     const albums = Array.from(record.topAlbums || [])
@@ -195,12 +260,21 @@ function overview(cardLabel, record) {
         return found || topPlayable
     }
 
+    // A year or a month is named, to say the minutes were in it.
+    const span = !period || period.days || period.allTime ? ""
+               : period.month >= 0 ? monthName(period.month, QtQml.Locale.LongFormat) : String(period.year)
     const cards = []
     cards.push({
-        art: topArtist ? [artistArt(topArtist)] : topSong ? [{ track: topSong.track }] : [],
+        art: [],
         body: {
             kind: "total",
-            counter: minutesCounter(minutes >= 1440 ? qsTr("That's %n full day(s), back to back", "", Math.floor(minutes / 1440)) : "")
+            eyebrow: qsTr("You listened for"),
+            counter: record.listenedMs > 0 && minutes < 1 ? minutesCounter("")
+                : { value: minutes, unit: span ? qsTr("minutes in %1").arg(span) : qsTr("minutes of music"),
+                    caption: period && period.allTime ? sinceLine(minutes, recordStart(record), new Date()) : minutesLine(minutes) },
+            // What the minutes went to, running past in bands: the top albums' covers and the top artists' faces.
+            covers: albums.filter(row => row.plays > 0).slice(0, 8).map(row => ({ track: row.track })),
+            faces: artists.filter(row => row.plays > 0).slice(0, 8).map(artistArt)
         },
         song: nextSong()
     })
@@ -270,7 +344,8 @@ function overview(cardLabel, record) {
     const newArtists = Array.from(record.newArtists || [])
     facts.push(newArtists.length > 0
         ? { label: qsTr("New artists found"), value: count(newArtists.length), detail: "", art: artistArt(newArtists[0]) }
-        : { label: qsTr("Artists you played"), value: count(record.artistCount || artists.length), detail: "", art: null })
+        : { label: qsTr("Artists you played"), value: count(record.artistCount || artists.length), detail: "", art: null,
+            faces: artists.filter(row => row.plays > 0).slice(0, 4).map(artistArt) })
     if (genres.length > 0) {
         // Its top song other than the record's, which has a card of its own.
         const genreSong = songs.find(row => (row.track.genre || "").toLowerCase() === genres[0].name.toLowerCase()

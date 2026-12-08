@@ -42,6 +42,8 @@ Item {
     property var recapAlbums: []
     property var recapGenres: []
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
+    // A year or a month plays as a Rewind once it holds an hour of listening, as on the phone; days picked don't.
+    readonly property bool recapPlayable: recapHasPlays && !recap.to && (recap.listenedMs || 0) >= 60 * 60000
     // A year or month just picked is shown once worked out; until then its posters would mix the two periods.
     readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
         && recap.from === (recapDays ? recapDays.from : 0)
@@ -164,14 +166,6 @@ Item {
             root.recapAlbums = root.toArray(root.recap.topAlbums)
             root.recapGenres = root.toArray(root.recap.topGenres)
             root.recordReady = true
-            root.playAskedRewind()
-        }
-    }
-
-    Connections {
-        target: root.appWindow
-        function onRewindToOpenChanged() {
-            root.playAskedRewind()
         }
     }
 
@@ -338,13 +332,16 @@ Item {
     // Every card of the period, as a show that plays them through or straight to picking one.
     function shareRecord(rewind, show) {
         if (rewind && !recapLoaded) return
-        const record = rewind ? recap : listenTotals
-        posterDialog.showCards(RecordCards.overview(cardLabel(rewind), record), {
+        if (rewind) {
+            const rewound = RecordCards.rewind(recap, shownPeriod)
+            posterDialog.showCards(rewound.cards, Object.assign(rewound.options, { show: show }))
+            return
+        }
+        posterDialog.showCards(RecordCards.overview(cardLabel(false), listenTotals, { allTime: true }), {
             show: show,
-            wall: Array.from(record.topAlbums || []).slice(0, 24).map(row => row.track),
-            heading: qsTr("Your %1,\nrewound.").arg(shownPeriod),
-            title: !rewind ? qsTr("Listening Record")
-                 : shownIsYear ? qsTr("Rewind \u2019%1").arg(String(recap.year).slice(2)) : shownPeriod
+            wall: Array.from(listenTotals.topAlbums || []).slice(0, 24).map(row => row.track),
+            heading: qsTr("Your whole record,\nrewound."),
+            title: qsTr("Listening Record")
         })
     }
 
@@ -374,19 +371,6 @@ Item {
         posterDialog.showCards([RecordCards.milestone(label, milestone, song)], { title: qsTr("Milestone") })
     }
 
-    // A year's Rewind asked for from elsewhere, as when one is over, plays once that year is worked out.
-    function playAskedRewind() {
-        const year = appWindow.rewindToOpen
-        if (!year || !recordReady) return
-        currentTab = "recap"
-        if (recapYear !== year || recapMonth >= 0 || recapDays) {
-            showYear(year)
-            return
-        }
-        if (!recapLoaded) return
-        appWindow.rewindToOpen = 0
-        shareRecord(true, true)
-    }
 
     function formatCount(count) {
         return qsTr("%n play(s)", "", count)
@@ -786,14 +770,17 @@ Item {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
 
-                PressDepthIconButton {
-                    visible: root.currentTab === "recap" && root.shownIsYear && root.recapHasPlays
-                    boxSize: 34
-                    iconSize: 16
+                // Named by what it plays, as on the phone; the whole record plays through as a show too, from the Overview.
+                SettingButton {
+                    readonly property bool rewind: root.currentTab === "recap"
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: rewind ? root.recapPlayable
+                                    : root.currentTab === "overview" && root.totalPlays > 0 && (root.listenTotals.listenedMs || 0) >= 60 * 60000
+                    text: rewind ? RecordCards.rewindTitle(root.recap, root.shownPeriod) : qsTr("All time Rewind")
                     iconName: "play"
-                    tint: root.appWindow.recordRedHover
-                    tooltipText: qsTr("Play your %1 Rewind").arg(root.recap.year)
-                    onClicked: root.shareRecord(true, true)
+                    primary: true
+                    accessibleName: !rewind ? qsTr("Play your whole record") : qsTr("Play your %1 Rewind").arg(root.shownPeriod)
+                    onClicked: root.shareRecord(rewind, true)
                 }
 
                 PressDepthIconButton {

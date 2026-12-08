@@ -248,7 +248,16 @@ Popup {
     onSettledChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPicturesLoadingChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPatienceOverChanged: if (patienceOver && settled) revealed = true
-    onRevealedChanged: runProgress()
+    // Fades in, but hides again at once, or the last set would show as the next opens.
+    onRevealedChanged: {
+        if (revealed) {
+            revealAnimation.start()
+        } else {
+            revealAnimation.stop()
+            opacity = 0.01
+        }
+        runProgress()
+    }
     onHeldChanged: {
         runProgress()
         if (held) previewPlayer.pause()
@@ -270,6 +279,10 @@ Popup {
     Component.onDestruction: release()
 
     parent: Overlay.overlay
+    // While the cards are made and their pictures load, the page stays in view with its loading bar. Not quite
+    // transparent, as the scene graph skips drawing anything fully so, and each card has to be drawn once ahead.
+    opacity: 0.01
+    Overlay.modal: Item {}
     x: 0
     y: 0
     width: parent ? parent.width : 1200
@@ -280,7 +293,9 @@ Popup {
     closePolicy: Popup.CloseOnEscape
 
     background: Rectangle {
-        color: root.stage === "intro" ? "#000000" : root.panelOf(root.shownCards[root.stage === "story" ? root.current : root.picked])
+        // A deeper shade of the card's colour, so the card keeps its edge against it.
+        color: root.stage === "intro" ? "#000000"
+             : Qt.darker(root.panelOf(root.shownCards[root.stage === "story" ? root.current : root.picked]), 2.2)
         Behavior on color { ColorAnimation { duration: 450 } }
     }
 
@@ -294,6 +309,14 @@ Popup {
         id: exportPatience
         interval: 4000
         onTriggered: root.grabFrame()
+    }
+
+    NumberAnimation {
+        id: revealAnimation
+        target: root
+        property: "opacity"
+        to: 1
+        duration: 250
     }
 
     NumberAnimation {
@@ -463,8 +486,10 @@ Popup {
             readonly property string url: wash.artSettled ? wash.artUrl : ""
             readonly property int rows: Math.max(4, Math.round(24 * ground.height / Math.max(1, ground.width)))
             visible: !!ground.art && url !== ""
-            width: 24 / Screen.devicePixelRatio
-            height: rows / Screen.devicePixelRatio
+            // Whole points, or at scalings such as 200% the canvas loses its last part row and the ground's edge
+            // shows unwashed; the wash is stretched to fill it.
+            width: Math.ceil(24 / Screen.devicePixelRatio)
+            height: Math.ceil(rows / Screen.devicePixelRatio)
             x: (ground.width - width) / 2
             y: (ground.height - height) / 2
             scale: ground.width / width
@@ -2121,7 +2146,8 @@ Popup {
         const covers = []
         const seen = new Set()
         const add = art => {
-            if (!art || art.artist || !art.track) return
+            // Songs only heard on the phone have no file here, so no cover; the wall leaves them out.
+            if (!art || art.artist || !art.track || (!art.track.filePath && !art.track.artworkUrl)) return
             const key = (art.track.album || "") + "\u001f" + (art.track.artist || "")
             if (seen.has(key)) return
             seen.add(key)
@@ -2392,6 +2418,8 @@ Popup {
             MouseArea {
                 anchors.fill: parent
                 enabled: root.stage !== "intro" && root.revealed
+                // Takes the hover too, so nothing under the cards shows its tooltip through them.
+                hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 pressAndHoldInterval: 250
                 onPressAndHold: if (root.stage === "story") root.holding = true
@@ -2405,20 +2433,6 @@ Popup {
                         root.step(Math.round((mouse.x - root.cardCentre.x) / width))
                     }
                 }
-            }
-        }
-
-        // Over everything while the cards are made and their pictures load, which draws each card once ahead.
-        Rectangle {
-            anchors.fill: parent
-            color: "black"
-            opacity: root.revealed ? 0 : 1
-            visible: opacity > 0
-
-            Behavior on opacity { NumberAnimation { duration: 250 } }
-
-            LoadingBar {
-                anchors.fill: parent
             }
         }
 

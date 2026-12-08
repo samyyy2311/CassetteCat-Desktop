@@ -91,6 +91,14 @@ TestCase {
         compare(RecordCards.spoken(cards[7]), "Cassette Rewind ’26, Your genres, ranked, Rock, Jazz, Folk")
     }
 
+    function test_genres_are_ranked_by_the_minutes_they_show() {
+        const record = year(true)
+        record.topGenres = [{ name: "Rock", plays: 9, listenedMs: 1000000 }, { name: "Jazz", plays: 5, listenedMs: 50000000 },
+                            { name: "Folk", plays: 3, listenedMs: 40000000 }]
+        compare(RecordCards.spoken(RecordCards.overview("Cassette Rewind ’26", record)[7]),
+                "Cassette Rewind ’26, Your genres, ranked, Jazz, Folk, Rock")
+    }
+
     function test_a_list_says_whether_it_is_ranked_by_plays_or_minutes() {
         const rows = [{ name: "Artist 0", track: song(0), plays: 3, ms: 600000 }]
         const byPlays = RecordCards.spoken(RecordCards.list("", "artists", rows, { plays: 3, listenedMs: 600000 }, false))
@@ -141,8 +149,9 @@ TestCase {
     function test_the_whole_records_busiest_month_names_its_year() {
         const record = year(true)
         record.monthsYear = 2025
-        compare(RecordCards.overview("", record)[5].body.counter.headline,
-                Qt.locale().standaloneMonthName(3, Locale.LongFormat) + " 2025")
+        const counter = RecordCards.overview("", record)[5].body.counter
+        compare(counter.headline, Qt.locale().standaloneMonthName(3, Locale.LongFormat))
+        compare(counter.unit, "your busiest month of 2025")
     }
 
     function test_a_blur_keeps_the_edges_and_softens_the_middle() {

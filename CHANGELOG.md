@@ -17,6 +17,8 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 ### Listening Record
 
 * Laid out like the phone's, with five tabs. Step through years and months on the Rewind tab, or use Pick dates for any range of days.
+* The Overview opens on your minutes listened and a chart of your latest year. Click a month to open it on the Rewind tab.
+* Your totals and top lists match the phone's. Top songs and albums count only songs in your library; artists, genres and minutes count every listen.
 * Rank songs, artists and albums by plays or by minutes listened.
 * New facts: your busiest day, longest run and album count.
 * Export every listen as a CSV file, or in ListenBrainz's format, in Settings > Backup & Diagnostics.

@@ -3336,15 +3336,15 @@ Try the track title, or add custom lyrics</source>
     <message numerus="yes">
         <source>%n minute(s)</source>
         <translation>
-            <numerusform>%n minute</numerusform>
-            <numerusform>%n minutes</numerusform>
+            <numerusform>%Ln minute</numerusform>
+            <numerusform>%Ln minutes</numerusform>
         </translation>
     </message>
     <message numerus="yes">
         <source>%n play(s)</source>
         <translation>
-            <numerusform>%n play</numerusform>
-            <numerusform>%n plays</numerusform>
+            <numerusform>%Ln play</numerusform>
+            <numerusform>%Ln plays</numerusform>
         </translation>
     </message>
     <message>

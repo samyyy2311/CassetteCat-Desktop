@@ -4743,14 +4743,14 @@ ApplicationWindow {
                 maskSource: dockMask
             }
 
-            // Thick glass bends light at its edge: a thin rim shows the page from a little beyond the bar, squeezed in, so
-            // it moves against the middle while the page scrolls.
+            // Thick glass bends light at its edge: towards the rim the page is drawn from further beyond the bar, squeezed
+            // in, so it moves against the middle while the page scrolls. The soft mask blends it into the middle.
             ShaderEffectSource {
                 id: dockRimSource
                 anchors.fill: parent
                 visible: false
                 sourceItem: dockBackdrop.sourceItem
-                sourceRect: Qt.rect(miniPlayerDock.x - 16, miniPlayerDock.y - 16, miniPlayerDock.width + 32, miniPlayerDock.height + 32)
+                sourceRect: Qt.rect(miniPlayerDock.x - 4, miniPlayerDock.y - 4, miniPlayerDock.width + 8, miniPlayerDock.height + 8)
             }
 
             Item {
@@ -4758,11 +4758,17 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: false
                 layer.enabled: true
+                layer.effect: MultiEffect {
+                    blurEnabled: true
+                    blur: 1
+                    blurMax: 16
+                    autoPaddingEnabled: false
+                }
                 Rectangle {
                     anchors.fill: parent
                     radius: miniPlayerDock.radius
                     color: "transparent"
-                    border.width: 7
+                    border.width: 10
                     border.color: "white"
                 }
             }
@@ -4776,10 +4782,10 @@ ApplicationWindow {
                 blur: 1
                 blurMax: miniPlayerDock.glassLevel.blur / 2
                 saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
-                brightness: 0.06
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockRimMask
+                maskSpreadAtMin: 1
             }
 
             // Lit from above and shaded below, so the bar reads as a raised piece of glass rather than a flat cutout.
@@ -4788,9 +4794,9 @@ ApplicationWindow {
                 visible: miniPlayerDock.glass
                 radius: miniPlayerDock.radius
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.08) }
-                    GradientStop { position: 0.45; color: "transparent" }
-                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.16) }
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.12) }
+                    GradientStop { position: 0.4; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.24) }
                 }
             }
 

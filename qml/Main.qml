@@ -4683,10 +4683,10 @@ ApplicationWindow {
             anchors.rightMargin: floatingPlayerBar ? sideGap : 0
             anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
             height: floatingPlayerBar ? 80 : 88
-            radius: floatingPlayerBar ? 28 : 0
-            color: glass ? Qt.alpha(surfaceDock, 0.6) : surfaceDock
+            radius: floatingPlayerBar ? height / 2 : 0
+            color: glass ? Qt.alpha(surfaceDock, 0.4) : surfaceDock
             border.width: floatingPlayerBar ? 1 : 0
-            border.color: borderVariant
+            border.color: glass ? Qt.alpha(textPrimary, 0.14) : borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
 
             // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
@@ -4718,7 +4718,9 @@ ApplicationWindow {
                 source: dockBackdrop
                 blurEnabled: true
                 blur: 1
-                blurMax: 48
+                blurMax: 40
+                saturation: 0.4
+                autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask
             }

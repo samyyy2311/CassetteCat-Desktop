@@ -35,8 +35,19 @@ Rectangle {
         return list
     }
     readonly property bool uniformFormat: tracks.every(track => track.format === tracks[0].format)
+    readonly property bool filterable: albumDetail || (artistDetail && tracks.length > 5)
     readonly property bool headingScrolledAway: scrollView.contentY - scrollView.originY > 200
     property bool bioExpanded: false
+    property string trackFilter: ""
+    property string trackSort: "album"
+    readonly property var shownTracks: {
+        const needle = trackFilter.trim().toLowerCase()
+        const found = needle ? tracks.filter(track => [track.title, track.artist].some(text => (text || "").toLowerCase().includes(needle)))
+                             : tracks.slice()
+        if (trackSort === "title") found.sort((a, b) => root.appWindow.compareSortKey(a.title || "", b.title || ""))
+        else if (trackSort === "length") found.sort((a, b) => (a.durationSeconds || 0) - (b.durationSeconds || 0))
+        return found
+    }
 
     signal backRequested()
     signal albumRequested(string name, var track)
@@ -73,6 +84,8 @@ Rectangle {
     }
     onTitleChanged: {
         bioExpanded = false
+        trackFilter = ""
+        trackSort = "album"
         scrollView.positionViewAtBeginning()
         loadDetailProfile()
     }
@@ -103,7 +116,8 @@ Rectangle {
         id: scrollView
         anchors.fill: parent
         bottomMargin: root.appWindow.pageBottomInset
-        tracks: (root.artistDetail && root.tracks.length <= 5) ? [] : root.tracks
+        tracks: root.filterable ? root.shownTracks : root.artistDetail ? [] : root.tracks
+        albumTracks: root.tracks
         appWindow: root.appWindow
         albumArtist: root.albumDetail ? (root.heroTrack.artist || "") : ""
         showFormatBadge: !(root.albumDetail && root.uniformFormat)
@@ -115,7 +129,7 @@ Rectangle {
 
             Item {
                 width: parent.width
-                height: Math.max(root.albumDetail ? 300 : (root.artistDetail ? 282 : 250), heroInfo.implicitHeight + 60)
+                height: Math.max(root.albumDetail ? 340 : (root.artistDetail ? 282 : 250), heroInfo.implicitHeight + 60)
 
                 Rectangle {
                     anchors.fill: parent
@@ -126,29 +140,10 @@ Rectangle {
                     }
                 }
 
-                Image {
-                    anchors.fill: parent
-                    source: root.artistDetail ? root.artistImageUrl : ""
-                    sourceSize.width: 480
-                    sourceSize.height: 280
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    opacity: root.artistDetail ? 0.2 : 0
-                    visible: root.artistDetail && status === Image.Ready
-                }
-
-                Cover {
-                    anchors.fill: parent
-                    track: root.heroTrack
-                    radius: 0
-                    opacity: root.albumDetail ? 0.24 : 0
-                    visible: root.albumDetail
-                }
-
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, root.albumDetail ? 0.16 : 0.38) }
+                        GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.38) }
                         GradientStop { position: 0.75; color: Qt.alpha(surfaceDeep, 0.82) }
                         GradientStop { position: 1.0; color: surfaceDeep }
                     }
@@ -172,7 +167,7 @@ Rectangle {
 
                     Item {
                         id: heroPortraitItem
-                        Layout.preferredWidth: root.albumDetail ? 232 : (root.artistDetail ? 164 : 160)
+                        Layout.preferredWidth: root.albumDetail ? 280 : (root.artistDetail ? 220 : 160)
                         Layout.preferredHeight: width
                         Layout.alignment: Qt.AlignVCenter
 
@@ -208,8 +203,8 @@ Rectangle {
                                 visible: root.artistDetail && status === Image.Ready && source !== ""
                                 anchors.fill: parent
                                 source: root.artistImageUrl
-                                sourceSize.width: Math.ceil(140 * Screen.devicePixelRatio)
-                                sourceSize.height: Math.ceil(140 * Screen.devicePixelRatio)
+                                sourceSize.width: Math.ceil(220 * Screen.devicePixelRatio)
+                                sourceSize.height: Math.ceil(220 * Screen.devicePixelRatio)
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                                 layer.enabled: visible
@@ -270,13 +265,13 @@ Rectangle {
                             text: root.title
                             color: "#FFFFFF"
                             font.family: root.appWindow.displayFont
-                            font.pixelSize: root.albumDetail ? 46 : (root.featuredDetail ? 40 : 36)
+                            font.pixelSize: root.featuredDetail ? 46 : 36
                             font.weight: Font.Bold
                             font.letterSpacing: -0.8
                             lineHeight: 0.95
-                            wrapMode: root.albumDetail ? Text.Wrap : Text.NoWrap
+                            wrapMode: root.featuredDetail ? Text.Wrap : Text.NoWrap
                             elide: Text.ElideRight
-                            maximumLineCount: root.albumDetail ? 2 : 1
+                            maximumLineCount: root.featuredDetail ? 2 : 1
                         }
 
                         Label {
@@ -413,8 +408,38 @@ Rectangle {
                 onAlbumRequested: (name, track) => root.albumRequested(name, track)
             }
 
+            RowLayout {
+                visible: root.filterable
+                width: scrollView.width
+                spacing: 8
+
+                // In line with the song rows' contents, which sit inside each row's own padding.
+                Item { Layout.preferredWidth: 42 }
+
+                ExpandableSearchBar {
+                    Layout.topMargin: 12
+                    Layout.bottomMargin: 8
+                    expandedWidth: 220
+                    placeholder: qsTr("Filter songs...")
+                    text: root.trackFilter
+                    onTextChanged: root.trackFilter = text
+                    onCleared: root.trackFilter = ""
+                }
+
+                Item { Layout.fillWidth: true }
+
+                SettingButton {
+                    Layout.rightMargin: 52
+                    text: root.trackSort === "title" ? qsTr("Title") : root.trackSort === "length" ? qsTr("Length")
+                        : root.albumDetail ? qsTr("Album Order") : qsTr("Default Order")
+                    iconName: "arrow-up-down"
+                    accessibleName: qsTr("Sort songs, now by %1").arg(text)
+                    onClicked: sortMenu.popup()
+                }
+            }
+
             Label {
-                visible: !root.artistDetail || root.tracks.length > 5
+                visible: !root.featuredDetail
                 topPadding: root.artistDetail ? 20 : 16
                 leftPadding: 36
                 rightPadding: 36
@@ -425,6 +450,25 @@ Rectangle {
                 font.pixelSize: 19
                 font.weight: Font.Bold
                 font.letterSpacing: -0.3
+            }
+        }
+    }
+
+    Menu {
+        id: sortMenu
+        implicitWidth: 170
+        padding: 6
+        background: MenuSurface {}
+
+        Repeater {
+            model: [{ value: "album", label: root.albumDetail ? qsTr("Album Order") : qsTr("Default Order") },
+                    { value: "title", label: qsTr("Title") }, { value: "length", label: qsTr("Length") }]
+
+            AppMenuItem {
+                required property var modelData
+                text: modelData.label
+                checked: root.trackSort === modelData.value
+                onTriggered: root.trackSort = modelData.value
             }
         }
     }

@@ -69,7 +69,7 @@ ApplicationWindow {
                     menuTop: "#232120", menuBottom: "#161412" },
             light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
                      elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
-                     silver: "#3F3A34", silverDim: "#655D54", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#4D463F",
+                     silver: "#3F3A34", silverDim: "#4F4841", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#3B352F",
                      line: "#000000", capTop: "#FFFFFF", capBottom: "#E0D6C8", capBorder: "#C9BEAF", capBorderHover: "#958A7D",
                      menuTop: "#FFFFFF", menuBottom: "#F6F1EA" }
         }
@@ -5473,9 +5473,16 @@ ApplicationWindow {
                 }
             }
 
+            // Light text needs only the bottom darkened, but dark text needs the whole cover evenly lighter.
             Rectangle {
                 anchors.fill: parent
-                opacity: artTint
+                visible: lightTheme
+                color: Qt.alpha(surfaceDeep, 0.5)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !lightTheme
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
                     GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }

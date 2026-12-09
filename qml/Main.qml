@@ -374,9 +374,9 @@ ApplicationWindow {
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
     // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
-    // An artist photo runs up behind the title bar, which stays clear over it until the page scrolls.
-    readonly property real catalogTopInset: catalogDetailLoader.item && catalogDetailLoader.item.photoHeader ? customTitleBar.height : 0
-    readonly property bool titleBarOverPhoto: catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
+    // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
+    readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
+    readonly property bool titleBarClear: catalogDetailOpen && catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
     property string sleepTimerMode: "off"
@@ -3710,7 +3710,7 @@ ApplicationWindow {
         anchors.leftMargin: windowFrame.maximizedMargin
         anchors.rightMargin: windowFrame.maximizedMargin
         height: 60
-        color: titleBarOverPhoto ? "transparent" : surfaceSidebar
+        color: titleBarClear ? "transparent" : surfaceSidebar
         z: 200
         Behavior on color { ColorAnimation { duration: UiConstants.durationFast } }
 
@@ -3720,7 +3720,7 @@ ApplicationWindow {
             anchors.right: parent.right
             height: 1
             color: borderSubtle
-            visible: !titleBarOverPhoto
+            visible: !titleBarClear
         }
 
         MouseArea {

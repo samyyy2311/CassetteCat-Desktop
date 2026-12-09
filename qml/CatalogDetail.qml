@@ -36,7 +36,6 @@ Rectangle {
     readonly property bool filterable: featuredDetail
     readonly property bool headingScrolledAway: scrollView.contentY - scrollView.originY > 200
     property bool bioExpanded: false
-    property bool photoHeader: false
     property string trackFilter: ""
     property string trackSort: "album"
     readonly property var shownTracks: {
@@ -184,7 +183,7 @@ Rectangle {
 
             Item {
                 width: parent.width
-                height: Math.max(root.albumDetail ? 340 : (root.artistDetail ? (artistPhoto.visible ? Math.min(520, Math.max(380, width * 0.36)) + root.appWindow.catalogTopInset : 260) : 250), heroInfo.implicitHeight + 60)
+                height: root.appWindow.catalogTopInset + Math.max(root.albumDetail ? 340 : (root.artistDetail ? (artistPhoto.visible ? Math.min(520, Math.max(380, width * 0.36)) : 260) : 250), heroInfo.implicitHeight + 60)
                 clip: true
 
                 Rectangle {
@@ -209,8 +208,6 @@ Rectangle {
                     asynchronous: true
                 }
 
-                Binding { target: root; property: "photoHeader"; value: artistPhoto.visible }
-
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
@@ -234,7 +231,7 @@ Rectangle {
                     anchors.fill: parent
                     anchors.leftMargin: 36
                     anchors.rightMargin: 36
-                    anchors.topMargin: root.featuredDetail ? 26 : 20
+                    anchors.topMargin: root.appWindow.catalogTopInset + (root.featuredDetail ? 26 : 20)
                     anchors.bottomMargin: root.featuredDetail ? 24 : 20
                     spacing: root.featuredDetail ? 32 : 24
 

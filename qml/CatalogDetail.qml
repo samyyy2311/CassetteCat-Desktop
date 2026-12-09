@@ -413,8 +413,7 @@ Rectangle {
                 width: scrollView.width
                 spacing: 8
 
-                // In line with the song rows' contents, which sit inside each row's own padding.
-                Item { Layout.preferredWidth: 42 }
+                Item { Layout.fillWidth: true }
 
                 ExpandableSearchBar {
                     Layout.topMargin: 12
@@ -426,8 +425,7 @@ Rectangle {
                     onCleared: root.trackFilter = ""
                 }
 
-                Item { Layout.fillWidth: true }
-
+                // In line with the song lengths, which sit inside each row's own padding.
                 SettingButton {
                     Layout.rightMargin: 52
                     text: root.trackSort === "title" ? qsTr("Title") : root.trackSort === "length" ? qsTr("Length")

@@ -605,7 +605,6 @@ Item {
                     MouseArea {
                         anchors.fill: homeScrollView
                         acceptedButtons: Qt.MiddleButton
-                        cursorShape: Qt.ArrowCursor
                         z: 9998
                         onPressed: mouse => {
                             if (mouse.button === Qt.MiddleButton) {

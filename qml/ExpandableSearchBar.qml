@@ -70,7 +70,7 @@ Item {
         LucideIcon {
             anchors.fill: parent
             icon: "search"
-            color: (root.expanded && inputField.activeFocus) ? root.activeColor : (collapsedMouseArea.containsMouse ? "#FFFFFF" : root.textColor)
+            color: (root.expanded && inputField.activeFocus) ? root.activeColor : (collapsedMouseArea.containsMouse ? textStrong : root.textColor)
             Behavior on color { ColorAnimation { duration: 120 } }
         }
 

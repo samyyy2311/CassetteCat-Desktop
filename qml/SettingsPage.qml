@@ -333,7 +333,7 @@ Item {
                     anchors.left: navigation.right
                     anchors.leftMargin: 20
                     width: 1
-                    color: Qt.rgba(255, 255, 255, 0.05)
+                    color: borderSubtle
                 }
 
                 AppFlickable {

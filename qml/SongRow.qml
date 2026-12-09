@@ -157,9 +157,9 @@ Rectangle {
             Layout.preferredHeight: 20
             Layout.preferredWidth: srcText.implicitWidth + 10
             radius: 4
-            color: "#18FFFFFF"
+            color: Qt.alpha(textStrong, 0.09)
             border.width: 1
-            border.color: "#30FFFFFF"
+            border.color: Qt.alpha(textStrong, 0.19)
 
             Label {
                 id: srcText
@@ -183,9 +183,9 @@ Rectangle {
             Layout.preferredHeight: 20
             Layout.preferredWidth: fmtText.implicitWidth + 10
             radius: 4
-            color: "#18FFFFFF"
+            color: Qt.alpha(textStrong, 0.09)
             border.width: 1
-            border.color: "#30FFFFFF"
+            border.color: Qt.alpha(textStrong, 0.19)
 
             Label {
                 id: fmtText

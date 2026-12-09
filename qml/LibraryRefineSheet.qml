@@ -137,7 +137,7 @@ BottomSheet {
                             radius: 18
                             color: "transparent"
                             border.width: isSelected ? 1.5 : 1
-                            border.color: isSelected ? recordRed : (fMouse.containsMouse ? "#45FFFFFF" : root.appWindow.borderSubtle)
+                            border.color: isSelected ? recordRed : (fMouse.containsMouse ? Qt.alpha(textStrong, 0.27) : root.appWindow.borderSubtle)
 
                             Behavior on border.color { ColorAnimation { duration: 120 } }
 
@@ -223,7 +223,7 @@ BottomSheet {
                             radius: 18
                             color: "transparent"
                             border.width: isSelected ? 1.5 : 1
-                            border.color: isSelected ? recordRed : (tagMouse.containsMouse ? "#45FFFFFF" : root.appWindow.borderSubtle)
+                            border.color: isSelected ? recordRed : (tagMouse.containsMouse ? Qt.alpha(textStrong, 0.27) : root.appWindow.borderSubtle)
 
                             Label {
                                 id: tagLabel
@@ -315,7 +315,7 @@ BottomSheet {
                             radius: 12
                             color: "transparent"
                             border.width: isSelected ? 1.5 : 1
-                            border.color: isSelected ? recordRed : (sMouse.containsMouse ? "#45FFFFFF" : root.appWindow.borderSubtle)
+                            border.color: isSelected ? recordRed : (sMouse.containsMouse ? Qt.alpha(textStrong, 0.27) : root.appWindow.borderSubtle)
 
                             Behavior on border.color { ColorAnimation { duration: 120 } }
 

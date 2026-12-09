@@ -81,7 +81,7 @@ CardBase {
                 radius: width / 2
                 color: surfaceCard
                 border.width: root.highlighted ? 1.5 : 1
-                border.color: root.highlighted ? recordRed : "#30FFFFFF"
+                border.color: root.highlighted ? recordRed : Qt.alpha(textStrong, 0.19)
                 clip: true
                 z: 2
 
@@ -135,7 +135,7 @@ CardBase {
                     radius: parent.radius
                     color: "transparent"
                     border.width: 1
-                    border.color: "#18FFFFFF"
+                    border.color: Qt.alpha(textStrong, 0.09)
                     z: 10
                 }
             }

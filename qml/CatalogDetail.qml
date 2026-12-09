@@ -49,7 +49,7 @@ Rectangle {
 
     component BioToggle: Label {
         text: root.bioExpanded ? qsTr("Less") : qsTr("More")
-        color: bioToggleMouse.containsMouse || activeFocus ? "#FFFFFF" : root.appWindow.textPrimary
+        color: bioToggleMouse.containsMouse || activeFocus ? root.appWindow.textStrong : root.appWindow.textPrimary
         font.family: root.appWindow.bodyFont
         font.pixelSize: 13
         font.weight: Font.DemiBold
@@ -154,7 +154,7 @@ Rectangle {
                 visible: root.artistDetail && root.artistBio.length > 0
                 x: 36
                 text: qsTr("About")
-                color: "#FFFFFF"
+                color: root.appWindow.textStrong
                 font.family: root.appWindow.displayFont
                 font.pixelSize: 21
                 font.weight: Font.Bold
@@ -439,7 +439,7 @@ Rectangle {
                     Layout.topMargin: 12
                     visible: root.artistDetail
                     text: qsTr("All Songs")
-                    color: "#FFFFFF"
+                    color: root.appWindow.textStrong
                     font.family: root.appWindow.displayFont
                     font.pixelSize: 21
                     font.weight: Font.Bold
@@ -476,7 +476,7 @@ Rectangle {
                 rightPadding: 36
                 bottomPadding: 12
                 text: qsTr("Tracklist (%1)").arg(root.tracks.length)
-                color: "#FFFFFF"
+                color: root.appWindow.textStrong
                 font.family: root.appWindow.displayFont
                 font.pixelSize: 19
                 font.weight: Font.Bold

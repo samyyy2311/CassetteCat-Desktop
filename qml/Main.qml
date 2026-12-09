@@ -59,6 +59,7 @@ ApplicationWindow {
     readonly property color silver: "#C4C4C0"
     readonly property color silverDim: "#918E88"
     readonly property color textPrimary: "#F5F0EC"
+    readonly property color textStrong: "#FFFFFF"
     readonly property color textSecondary: "#A8A49E"
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"

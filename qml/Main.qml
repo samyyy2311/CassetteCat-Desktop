@@ -1856,6 +1856,9 @@ ApplicationWindow {
 
     // Windows brings a frameless window back from the taskbar as Windowed, even when it was minimized while maximized.
     property bool restoringFromMinimized: false
+    // Leaving full screen for maximized passes through Windowed at the maximized size and place, past the screen's
+    // edges, which isn't the window's own.
+    property bool leavingFullScreen: false
 
     onVisibilityChanged: {
         if (window.visibility === Window.Hidden || window.visibility === Window.Minimized)
@@ -1863,6 +1866,11 @@ ApplicationWindow {
         if (window.visibility === Window.Minimized) {
             restoringFromMinimized = true
             return
+        }
+        if (leavingFullScreen && window.visibility === Window.Windowed) {
+            if (window.x < 0 && window.y < 0)
+                return
+            leavingFullScreen = false
         }
         if (restoringFromMinimized) {
             restoringFromMinimized = false
@@ -2042,9 +2050,14 @@ ApplicationWindow {
     }
 
     function toggleFullScreen() {
-        if (visibility !== Window.FullScreen) showFullScreen()
-        else if (wasMaximized) showMaximized()
-        else showNormal()
+        if (visibility !== Window.FullScreen) {
+            showFullScreen()
+        } else if (wasMaximized) {
+            leavingFullScreen = true
+            showMaximized()
+        } else {
+            showNormal()
+        }
     }
 
     Shortcut {

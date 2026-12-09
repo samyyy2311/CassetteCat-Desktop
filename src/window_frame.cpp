@@ -164,6 +164,13 @@ bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
             return false;
         *result = 0;
         return true;
+    // Windows still paints its own title bar for these while the frame changes, as on leaving full screen.
+    case WM_NCPAINT:
+        *result = 0;
+        return true;
+    case WM_NCACTIVATE:
+        *result = DefWindowProc(msg->hwnd, msg->message, msg->wParam, -1);
+        return true;
     // Windows places a maximized sizable window past the screen edges by its frame, whatever Qt asks for.
     case WM_SIZE: {
         int overhang = 0;

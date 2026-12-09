@@ -4743,6 +4743,57 @@ ApplicationWindow {
                 maskSource: dockMask
             }
 
+            // Thick glass bends light at its edge: a thin rim shows the page from a little beyond the bar, squeezed in, so
+            // it moves against the middle while the page scrolls.
+            ShaderEffectSource {
+                id: dockRimSource
+                anchors.fill: parent
+                visible: false
+                sourceItem: dockBackdrop.sourceItem
+                sourceRect: Qt.rect(miniPlayerDock.x - 16, miniPlayerDock.y - 16, miniPlayerDock.width + 32, miniPlayerDock.height + 32)
+            }
+
+            Item {
+                id: dockRimMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                Rectangle {
+                    anchors.fill: parent
+                    radius: miniPlayerDock.radius
+                    color: "transparent"
+                    border.width: 7
+                    border.color: "white"
+                }
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                z: -1
+                visible: miniPlayerDock.glass
+                source: dockRimSource
+                blurEnabled: miniPlayerDock.glassLevel.blur > 0
+                blur: 1
+                blurMax: miniPlayerDock.glassLevel.blur / 2
+                saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                brightness: 0.06
+                autoPaddingEnabled: false
+                maskEnabled: true
+                maskSource: dockRimMask
+            }
+
+            // Lit from above and shaded below, so the bar reads as a raised piece of glass rather than a flat cutout.
+            Rectangle {
+                anchors.fill: parent
+                visible: miniPlayerDock.glass
+                radius: miniPlayerDock.radius
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.08) }
+                    GradientStop { position: 0.45; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.16) }
+                }
+            }
+
             DropArea {
                 id: queueDropArea
                 anchors.fill: parent

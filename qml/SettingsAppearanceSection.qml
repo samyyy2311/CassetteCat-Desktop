@@ -8,6 +8,7 @@ ColumnLayout {
     property string customAccentColor
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
+    property string seekBarStyle: "line"
     property bool showRemainingTime: true
     property string appFont
     property var fontFamilies: []
@@ -28,6 +29,7 @@ ColumnLayout {
     signal customAccentSelected(string hexColor)
     signal albumArtRadiusSelected(int value)
     signal nowPlayingBackdropSelected(string value)
+    signal seekBarStyleSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal appFontSelected(string value)
     signal trackDensitySelected(string value)
@@ -131,6 +133,25 @@ ColumnLayout {
                 ]
                 selectedValue: root.nowPlayingBackdrop
                 onOptionSelected: val => root.nowPlayingBackdropSelected(val)
+            }
+        }
+
+        SettingDivider {}
+
+        SettingRow {
+            iconName: "audio-lines"
+            title: qsTr("Seek Bar")
+            subtitle: qsTr("Waveform shows the song's loud and quiet parts, for songs on this computer; others show a line")
+
+            SettingSegmentedControl {
+                options: [
+                    { value: "line", label: qsTr("Line") },
+                    { value: "fader", label: qsTr("Fader") },
+                    { value: "wavy", label: qsTr("Wavy") },
+                    { value: "waveform", label: qsTr("Waveform") }
+                ]
+                selectedValue: root.seekBarStyle
+                onOptionSelected: val => root.seekBarStyleSelected(val)
             }
         }
     }

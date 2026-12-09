@@ -1,12 +1,16 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 
 Item {
     id: root
     property int position: 0
     property int duration: 0
     property bool showRemainingTime: true
+    property bool playing: false
+    property string style: window.seekBarStyle
+    property var waveform: []
     signal seekRequested(int positionMs)
     signal remainingToggled(bool value)
 
@@ -55,6 +59,14 @@ Item {
 
     readonly property int currentPosMs: isDragging ? dragPositionMs : (pendingSeek ? pendingSeekPos : root.position)
     readonly property real progressFraction: (root.duration > 0) ? Math.min(1.0, Math.max(0.0, currentPosMs / root.duration)) : 0.0
+    property real shownFraction: progressFraction
+    Behavior on shownFraction {
+        enabled: !root.isDragging && !root.pendingSeek
+        NumberAnimation { duration: 250; easing.type: Easing.Linear }
+    }
+    readonly property bool active: trackMouse.containsMouse || root.isDragging
+    // A song not read yet, or one from a server, shows as a line.
+    readonly property string shownStyle: style === "waveform" && waveform.length === 0 ? "line" : style
 
     // The font is monospaced, so slots sized to this track's length hug the bar without shifting it as time runs.
     TextMetrics {
@@ -78,7 +90,7 @@ Item {
             Layout.preferredWidth: Math.ceil(durationMetrics.advanceWidth)
             Layout.alignment: Qt.AlignVCenter
             text: root.formatTime(root.currentPosMs)
-            color: (trackMouse.containsMouse || root.isDragging) ? textPrimary : silverDim
+            color: root.active ? textPrimary : silverDim
             font.family: root.monoFont
             font.pixelSize: 11
             font.weight: Font.Medium
@@ -93,10 +105,11 @@ Item {
 
             Rectangle {
                 id: groove
+                visible: root.shownStyle === "line"
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: (trackMouse.containsMouse || root.isDragging) ? 5 : 3
+                height: root.active ? 5 : 3
                 radius: height / 2
                 color: Qt.alpha(textPrimary, 0.16)
                 border.width: 1
@@ -107,36 +120,170 @@ Item {
                 }
 
                 Rectangle {
-                    id: fillTrack
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: Math.round(groove.width * root.progressFraction)
+                    width: Math.round(groove.width * root.shownFraction)
                     radius: height / 2
                     color: root.recordRed
+                }
+            }
 
-                    Behavior on width {
-                        enabled: !root.isDragging && !root.pendingSeek
-                        NumberAnimation { duration: 250; easing.type: Easing.Linear }
+            Item {
+                id: fader
+                visible: root.shownStyle === "fader"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                height: 4
+
+                Canvas {
+                    anchors.fill: parent
+                    onWidthChanged: requestPaint()
+                    onPaint: {
+                        const ctx = getContext("2d")
+                        ctx.reset()
+                        ctx.fillStyle = Qt.alpha(textPrimary, 0.08)
+                        ctx.fillRect(0, 0, width, height)
+                        ctx.fillStyle = Qt.alpha(textPrimary, 0.2)
+                        for (let x = 0; x < width; x += 6)
+                            ctx.fillRect(x, 0, 1, height)
                     }
                 }
 
                 Rectangle {
-                    id: thumb
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: Math.max(0, Math.min(groove.width - width, Math.round(groove.width * root.progressFraction) - width / 2))
-                    width: (trackMouse.containsMouse || root.isDragging) ? 10 : 0
-                    height: (trackMouse.containsMouse || root.isDragging) ? 18 : 0
-                    radius: 5
-                    color: "#FFFFFF"
-                    border.width: 1.5
-                    border.color: root.recordRed
-                    opacity: (trackMouse.containsMouse || root.isDragging) ? 1.0 : 0.0
-
-                    Behavior on opacity { NumberAnimation { duration: 100 } }
-                    Behavior on width { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
-                    Behavior on height { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
+                    width: Math.round(fader.width * root.shownFraction)
+                    height: parent.height
+                    radius: 2
+                    color: root.active ? root.recordRedHover : root.recordRed
                 }
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Math.round(fader.width * root.shownFraction) - width / 2
+                    width: root.active ? 12 : 10
+                    height: root.active ? 24 : 20
+                    radius: 3
+                    border.width: root.active ? 1.5 : 1
+                    border.color: root.active ? root.recordRed : capBorder
+                    gradient: Gradient {
+                        GradientStop { position: 0; color: capTop }
+                        GradientStop { position: 1; color: capBottom }
+                    }
+
+                    Behavior on width { NumberAnimation { duration: 80 } }
+                    Behavior on height { NumberAnimation { duration: 80 } }
+                }
+            }
+
+            Item {
+                id: wavy
+                visible: root.shownStyle === "wavy"
+                anchors.fill: parent
+                readonly property real at: width * root.shownFraction
+                readonly property real wavelength: 32
+                readonly property real gap: 6
+                property real amplitude: root.playing && !root.isDragging ? 3 : 0
+
+                Behavior on amplitude { NumberAnimation { duration: 400 } }
+
+                Item {
+                    width: Math.max(0, wavy.at - wavy.gap)
+                    height: parent.height
+                    clip: true
+
+                    Shape {
+                        id: wave
+                        width: wavy.width + wavy.wavelength
+                        height: wavy.height
+                        preferredRendererType: Shape.CurveRenderer
+
+                        // The wave slides along rather than being redrawn, and only moves while it shows.
+                        NumberAnimation on x {
+                            from: 0
+                            to: -wavy.wavelength
+                            duration: 1600
+                            loops: Animation.Infinite
+                            running: wavy.visible && root.playing && !root.isDragging
+                        }
+
+                        ShapePath {
+                            strokeColor: root.recordRed
+                            strokeWidth: 4
+                            capStyle: ShapePath.RoundCap
+                            fillColor: "transparent"
+
+                            PathPolyline {
+                                path: {
+                                    const points = []
+                                    const mid = wave.height / 2
+                                    for (let x = 0; x <= wave.width; x += 2)
+                                        points.push(Qt.point(x, mid + wavy.amplitude * Math.sin(x / wavy.wavelength * 2 * Math.PI)))
+                                    return points
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    x: wavy.at + wavy.gap
+                    width: Math.max(0, wavy.width - x)
+                    height: 4
+                    radius: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Qt.alpha(textPrimary, 0.16)
+                }
+
+                Rectangle {
+                    x: wavy.at - width / 2
+                    width: 4
+                    height: 20
+                    radius: 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: root.recordRed
+                }
+            }
+
+            Item {
+                id: bars
+                visible: root.shownStyle === "waveform"
+                anchors.fill: parent
+                readonly property real slot: width / Math.max(1, root.waveform.length)
+
+                Repeater {
+                    model: bars.visible ? root.waveform : []
+
+                    Rectangle {
+                        required property int index
+                        required property real modelData
+                        width: bars.slot * 0.6
+                        height: Math.max(width, bars.height * modelData)
+                        x: index * bars.slot + (bars.slot - width) / 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        radius: width / 2
+                        color: (index + 0.5) / root.waveform.length <= root.shownFraction
+                            ? root.recordRed : Qt.alpha(textPrimary, 0.25)
+                    }
+                }
+            }
+
+            Rectangle {
+                id: thumb
+                visible: root.shownStyle === "line" || root.shownStyle === "waveform"
+                anchors.verticalCenter: parent.verticalCenter
+                x: Math.max(0, Math.min(trackContainer.width - width, Math.round(trackContainer.width * root.shownFraction) - width / 2))
+                width: root.active ? 10 : 0
+                height: root.active ? 18 : 0
+                radius: 5
+                color: "#FFFFFF"
+                border.width: 1.5
+                border.color: root.recordRed
+                opacity: root.active ? 1.0 : 0.0
+
+                Behavior on opacity { NumberAnimation { duration: 100 } }
+                Behavior on width { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
+                Behavior on height { NumberAnimation { duration: 100; easing.type: Easing.OutQuad } }
             }
 
             Rectangle {
@@ -217,7 +364,7 @@ Item {
             text: root.showRemainingTime
                 ? root.formatRemaining(root.currentPosMs, root.duration)
                 : root.formatTime(root.duration)
-            color: (trackMouse.containsMouse || root.isDragging || timeMouse.containsMouse) ? textPrimary : silverDim
+            color: (root.active || timeMouse.containsMouse) ? textPrimary : silverDim
             font.family: root.monoFont
             font.pixelSize: 11
             font.weight: Font.Medium

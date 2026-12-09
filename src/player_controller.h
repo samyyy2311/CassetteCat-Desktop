@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QCache>
 #include <QElapsedTimer>
 #include <QMediaPlayer>
 #include <QObject>
@@ -8,6 +9,7 @@
 #include <QVariantMap>
 
 class AudioPipeline;
+class QAudioDecoder;
 class QAudioDevice;
 class QAudioOutput;
 class QMediaDevices;
@@ -30,6 +32,9 @@ class PlayerController final : public QObject {
     Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled WRITE setShuffleEnabled NOTIFY shuffleEnabledChanged)
     Q_PROPERTY(qreal audioLevel READ audioLevel NOTIFY audioLevelChanged)
     Q_PROPERTY(bool audioMeterEnabled READ audioMeterEnabled WRITE setAudioMeterEnabled NOTIFY audioMeterEnabledChanged)
+    /// How loud the current local song is at evenly spaced points, from 0 to 1; empty until read or for a stream.
+    Q_PROPERTY(QVariantList waveform READ waveform NOTIFY waveformChanged)
+    Q_PROPERTY(bool waveformEnabled READ waveformEnabled WRITE setWaveformEnabled NOTIFY waveformEnabledChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString currentLyrics READ currentLyrics NOTIFY currentLyricsChanged)
     Q_PROPERTY(QString replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
@@ -55,6 +60,13 @@ class PlayerController final : public QObject {
     qreal audioLevel() const;
     bool audioMeterEnabled() const;
     void setAudioMeterEnabled(bool enabled);
+    QVariantList waveform() const {
+        return m_waveform;
+    }
+    bool waveformEnabled() const {
+        return m_waveformEnabled;
+    }
+    void setWaveformEnabled(bool enabled);
     qint64 position() const;
     qint64 duration() const;
     QString formattedPosition() const;
@@ -105,6 +117,8 @@ class PlayerController final : public QObject {
     void shuffleEnabledChanged();
     void audioLevelChanged();
     void audioMeterEnabledChanged();
+    void waveformChanged();
+    void waveformEnabledChanged();
     void errorChanged();
     void replayGainModeChanged();
     void equalizerChanged();
@@ -115,6 +129,7 @@ class PlayerController final : public QObject {
     static bool checkSettings();
     static bool checkRestore();
     static bool checkPlayback();
+    static QVariantList waveformBars(const QList<std::pair<qint64, float>> &meanSquares, qint64 lengthUs);
 
     // Local files resolve to file URLs; remote tracks resolve to an
     // authenticated stream URL built in C++ so secrets never reach QML.
@@ -135,6 +150,8 @@ class PlayerController final : public QObject {
     void onPlayerError(const QString &message);
     void onPlayerPosition(qint64 pos);
     void finishCrossfade();
+    void loadWaveform();
+    void setWaveform(const QVariantList &waveform);
 
     AudioPipeline *m_pipeline = nullptr;
     QMediaDevices *m_mediaDevices = nullptr;
@@ -169,6 +186,13 @@ class PlayerController final : public QObject {
     bool m_crossfadeReady = false;
     float m_fadingGain = 1.0f;
     float m_fadeIn = 1.0f;
+    bool m_waveformEnabled = false;
+    QString m_waveformPath;
+    QVariantList m_waveform;
+    QAudioDecoder *m_waveformDecoder = nullptr;
+    // Each decoded buffer's end time and mean square.
+    QList<std::pair<qint64, float>> m_waveformLoudness;
+    QCache<QString, QVariantList> m_waveforms{48};
 };
 
 // Plays a song from a third of the way in for the Listening Record's cards, apart from the queue and the listening

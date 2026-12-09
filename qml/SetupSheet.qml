@@ -146,6 +146,7 @@ AppDialog {
                 customAccentColor: root.appWindow.customAccentColor
                 albumArtRadius: root.appWindow.albumArtRadius
                 nowPlayingBackdrop: root.appWindow.nowPlayingBackdrop
+                seekBarStyle: root.appWindow.seekBarStyle
                 showRemainingTime: root.appWindow.showRemainingTime
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
@@ -157,6 +158,7 @@ AppDialog {
                 }
                 onAlbumArtRadiusSelected: value => root.appWindow.albumArtRadius = value
                 onNowPlayingBackdropSelected: value => root.appWindow.nowPlayingBackdrop = value
+                onSeekBarStyleSelected: value => root.appWindow.seekBarStyle = value
                 onShowRemainingTimeSelected: value => root.appWindow.showRemainingTime = value
             }
         }

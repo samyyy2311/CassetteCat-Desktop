@@ -20,7 +20,10 @@ Column {
     readonly property var releaseSections: {
         const isSingle = group => /\b(single|ep)\b/i.test(group.name)
             || (group.count === 1 && (group.track.title || "").toLowerCase() === group.name.toLowerCase())
-        const isAppearance = group => appWindow.splitArtists(group.track.artist || "")[0].trim().toLowerCase() !== title.trim().toLowerCase()
+        // The full name is checked first, as a name like AC/DC splits into parts.
+        const name = title.trim().toLowerCase()
+        const isAppearance = group => (group.track.artist || "").trim().toLowerCase() !== name
+            && appWindow.splitArtists(group.track.artist || "")[0].trim().toLowerCase() !== name
         const own = albumGroups.filter(group => !isAppearance(group))
         return [{ title: qsTr("Albums"), releases: own.filter(group => !isSingle(group)) },
                 { title: qsTr("Singles & EPs"), releases: own.filter(isSingle) },

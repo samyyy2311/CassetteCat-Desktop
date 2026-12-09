@@ -201,6 +201,7 @@ ColumnLayout {
             subtitle: qsTr("How much of the page shows through the bar")
 
             SettingSegmentedControl {
+                Accessible.name: qsTr("Blur Strength")
                 options: [
                     { value: "clear", label: qsTr("Clear") },
                     { value: "light", label: qsTr("Light") },

@@ -9,7 +9,6 @@ Menu {
     readonly property PlaylistPickerMenu playlistMenu: PlaylistPickerMenu {
         parent: root.parent
         appWindow: root.appWindow
-        track: root.track
     }
 
     implicitWidth: 190
@@ -40,7 +39,11 @@ Menu {
         text: qsTr("Add to Playlist…")
         icon.name: "plus"
         visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
-        onTriggered: root.playlistMenu.popup()
+        // Set when opened, so a song that ends meanwhile doesn't change which one is added.
+        onTriggered: {
+            root.playlistMenu.track = root.track
+            root.playlistMenu.popup()
+        }
     }
 
     AppMenuItem {

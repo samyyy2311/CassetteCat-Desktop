@@ -34,7 +34,12 @@ BottomSheet {
         Layout.fillWidth: true
         Layout.preferredHeight: subtitleText.length > 0 ? 50 : 40
         radius: 8
-        color: itemMouse.containsMouse ? root.appWindow.surfaceCardHover : "transparent"
+        color: itemMouse.containsMouse || activeFocus ? root.appWindow.surfaceCardHover : "transparent"
+        activeFocusOnTab: true
+        Keys.onReturnPressed: clicked()
+        Keys.onEnterPressed: clicked()
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onSpacePressed: clicked()
         Accessible.role: Accessible.Button
         Accessible.name: titleText
         Accessible.onPressAction: clicked()

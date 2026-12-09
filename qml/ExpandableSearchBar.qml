@@ -4,6 +4,14 @@ import QtQuick.Layouts
 
 Item {
     id: root
+    // Collapsed, the box is a button that opens the field, so it can be reached and opened from the keyboard.
+    activeFocusOnTab: !expanded
+    Accessible.role: expanded ? Accessible.EditableText : Accessible.Button
+    Accessible.name: placeholder
+    Keys.onReturnPressed: expand()
+    Keys.onEnterPressed: expand()
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !expanded
+    Keys.onSpacePressed: expand()
 
     property alias text: inputField.text
     property alias input: inputField
@@ -40,7 +48,7 @@ Item {
         id: bgRect
         anchors.fill: parent
         flat: root.expanded
-        hovered: collapsedMouseArea.containsMouse
+        hovered: collapsedMouseArea.containsMouse || (root.activeFocus && !root.expanded)
         accented: root.expanded && inputField.activeFocus
         accentColor: root.activeColor
         color: surfaceCard

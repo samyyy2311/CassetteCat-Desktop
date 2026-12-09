@@ -4714,7 +4714,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: false
                 sourceItem: !miniPlayerDock.glass ? null : catalogDetailLoader.item ? catalogDetailLoader : mainBodyArea
-                sourceRect: Qt.rect(miniPlayerDock.x, miniPlayerDock.y, miniPlayerDock.width, miniPlayerDock.height)
+                // In the captured page's own coordinates; a detail page sits higher, up behind the title bar.
+                sourceRect: Qt.rect(miniPlayerDock.x - (sourceItem ? sourceItem.x : 0), miniPlayerDock.y - (sourceItem ? sourceItem.y : 0),
+                                    miniPlayerDock.width, miniPlayerDock.height)
             }
 
             Item {
@@ -4750,7 +4752,7 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: false
                 sourceItem: dockBackdrop.sourceItem
-                sourceRect: Qt.rect(miniPlayerDock.x - 4, miniPlayerDock.y - 4, miniPlayerDock.width + 8, miniPlayerDock.height + 8)
+                sourceRect: Qt.rect(dockBackdrop.sourceRect.x - 4, dockBackdrop.sourceRect.y - 4, miniPlayerDock.width + 8, miniPlayerDock.height + 8)
             }
 
             Item {

@@ -49,11 +49,16 @@ Rectangle {
 
     component BioToggle: Label {
         text: root.bioExpanded ? qsTr("Less") : qsTr("More")
-        color: bioToggleMouse.containsMouse ? "#FFFFFF" : root.appWindow.textPrimary
+        color: bioToggleMouse.containsMouse || activeFocus ? "#FFFFFF" : root.appWindow.textPrimary
         font.family: root.appWindow.bodyFont
         font.pixelSize: 13
         font.weight: Font.DemiBold
-        font.underline: bioToggleMouse.containsMouse
+        font.underline: bioToggleMouse.containsMouse || activeFocus
+        activeFocusOnTab: true
+        Keys.onReturnPressed: root.bioExpanded = !root.bioExpanded
+        Keys.onEnterPressed: root.bioExpanded = !root.bioExpanded
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onSpacePressed: root.bioExpanded = !root.bioExpanded
         Accessible.role: Accessible.Button
         Accessible.name: root.bioExpanded ? qsTr("Show less") : qsTr("Show more")
         Accessible.onPressAction: root.bioExpanded = !root.bioExpanded

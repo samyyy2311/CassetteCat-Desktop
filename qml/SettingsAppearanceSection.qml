@@ -11,6 +11,7 @@ ColumnLayout {
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
+    property string playerBarBlur: "medium"
     property bool showRemainingTime: true
     property string appFont
     property var fontFamilies: []
@@ -34,6 +35,7 @@ ColumnLayout {
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
     signal playerBarGlassSelected(bool value)
+    signal playerBarBlurSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal appFontSelected(string value)
     signal trackDensitySelected(string value)
@@ -185,6 +187,28 @@ ColumnLayout {
             SettingSwitch {
                 checked: root.playerBarGlass
                 onToggled: val => root.playerBarGlassSelected(val)
+            }
+        }
+
+        SettingDivider {
+            visible: root.floatingPlayerBar && root.playerBarGlass
+        }
+
+        SettingRow {
+            visible: root.floatingPlayerBar && root.playerBarGlass
+            iconName: "eye"
+            title: qsTr("Blur Strength")
+            subtitle: qsTr("How much of the page shows through the bar")
+
+            SettingSegmentedControl {
+                options: [
+                    { value: "clear", label: qsTr("Clear") },
+                    { value: "light", label: qsTr("Light") },
+                    { value: "medium", label: qsTr("Medium") },
+                    { value: "strong", label: qsTr("Strong") }
+                ]
+                selectedValue: root.playerBarBlur
+                onOptionSelected: val => root.playerBarBlurSelected(val)
             }
         }
     }

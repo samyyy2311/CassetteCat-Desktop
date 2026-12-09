@@ -149,6 +149,7 @@ AppDialog {
                 seekBarStyle: root.appWindow.seekBarStyle
                 floatingPlayerBar: root.appWindow.floatingPlayerBar
                 playerBarGlass: root.appWindow.playerBarGlass
+                playerBarBlur: root.appWindow.playerBarBlur
                 showRemainingTime: root.appWindow.showRemainingTime
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
@@ -163,6 +164,7 @@ AppDialog {
                 onSeekBarStyleSelected: value => root.appWindow.seekBarStyle = value
                 onFloatingPlayerBarSelected: value => root.appWindow.floatingPlayerBar = value
                 onPlayerBarGlassSelected: value => root.appWindow.playerBarGlass = value
+                onPlayerBarBlurSelected: value => root.appWindow.playerBarBlur = value
                 onShowRemainingTimeSelected: value => root.appWindow.showRemainingTime = value
             }
         }

@@ -299,6 +299,8 @@ ApplicationWindow {
         readonly property real volume: Math.max(0, phonePlayback.volumePercent) / 100
         readonly property bool shuffleEnabled: false
         readonly property var audioFormat: ({})
+        readonly property bool isPlaying: !!phonePlayback.isPlaying
+        readonly property var waveform: []
         function seek(positionMs) { phoneRemote.sendToPhone("seek:" + Math.round(positionMs)) }
         function togglePlay() { phoneRemote.sendToPhone(phonePlayback.isPlaying ? "pause" : "play") }
         function setVolume(value) { phoneRemote.sendToPhone("volume:" + Math.round(value * 100)) }
@@ -368,6 +370,7 @@ ApplicationWindow {
     property bool showFormatBadges: true
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
+    property string seekBarStyle: "line"
     property bool showRemainingTime: true
     property string sleepTimerMode: "off"
     property string sleepTimerStatus: qsTr("Off")
@@ -444,6 +447,12 @@ ApplicationWindow {
         property: "audioMeterEnabled"
         value: (nowPlayingLoader.item !== null && nowPlayingLoader.item.audioMeterVisible)
             || (miniPlayerWindow !== null && miniPlayerWindow.audioMeterVisible)
+    }
+
+    Binding {
+        target: player
+        property: "waveformEnabled"
+        value: settingsInitialized && seekBarStyle === "waveform"
     }
 
     Connections {
@@ -829,6 +838,7 @@ ApplicationWindow {
         customAccentColor = appSettings.value("ui/customAccentColor", accentPresets[0].base)
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
+        seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1663,6 +1673,7 @@ ApplicationWindow {
     onCustomAccentColorChanged: saveSetting("ui/customAccentColor", customAccentColor)
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
+    onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1952,6 +1963,7 @@ ApplicationWindow {
             "lyrics/fetchLibrary": libraryLyricsEnabled,
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
+            "player/seekBarStyle": seekBarStyle,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3206,6 +3218,7 @@ ApplicationWindow {
                 customAccentColor: window.customAccentColor,
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
+                seekBarStyle: window.seekBarStyle,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3276,6 +3289,7 @@ ApplicationWindow {
                     if (data.customAccentColor) { window.customAccentColor = data.customAccentColor; appSettings.setValue("ui/customAccentColor", data.customAccentColor) }
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
+                    if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -4417,6 +4431,7 @@ ApplicationWindow {
                                 customAccentColor: window.customAccentColor
                                 albumArtRadius: window.albumArtRadius
                                 nowPlayingBackdrop: window.nowPlayingBackdrop
+                                seekBarStyle: window.seekBarStyle
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4482,6 +4497,7 @@ ApplicationWindow {
                                 }
                                 onAlbumArtRadiusSelected: value => window.albumArtRadius = value
                                 onNowPlayingBackdropSelected: value => window.nowPlayingBackdrop = value
+                                onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -4904,6 +4920,8 @@ ApplicationWindow {
                         Layout.alignment: Qt.AlignHCenter
                         position: shownPlayer.position
                         duration: shownPlayer.duration
+                        playing: shownPlayer.isPlaying
+                        waveform: shownPlayer.waveform
                         showRemainingTime: window.showRemainingTime
                         onSeekRequested: posMs => shownPlayer.seek(posMs)
                         onRemainingToggled: val => { window.showRemainingTime = val; appSettings.setValue("player/showRemainingTime", val) }
@@ -5370,6 +5388,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             position: shownPlayer.position
                             duration: shownPlayer.duration
+                            playing: shownPlayer.isPlaying
+                            waveform: shownPlayer.waveform
                             showRemainingTime: window.showRemainingTime
                             onSeekRequested: posMs => shownPlayer.seek(posMs)
                             onRemainingToggled: val => { window.showRemainingTime = val; appSettings.setValue("player/showRemainingTime", val) }

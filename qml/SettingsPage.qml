@@ -17,6 +17,7 @@ Item {
     property string customAccentColor
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
+    property string seekBarStyle: "line"
     property bool showRemainingTime: true
     property bool resumeQueueOnLaunch: true
     property bool globalShortcutsEnabled: false
@@ -104,6 +105,7 @@ Item {
     signal customAccentSelected(string value)
     signal albumArtRadiusSelected(int value)
     signal nowPlayingBackdropSelected(string value)
+    signal seekBarStyleSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal resumeQueueOnLaunchSelected(bool value)
     signal autoplaySelected(bool value)
@@ -416,6 +418,7 @@ Item {
                                         customAccentColor: root.customAccentColor
                                         albumArtRadius: root.albumArtRadius
                                         nowPlayingBackdrop: root.nowPlayingBackdrop
+                                        seekBarStyle: root.seekBarStyle
                                         showRemainingTime: root.showRemainingTime
                                         appFont: root.appWindow.appFont
                                         fontFamilies: root.appWindow.fontFamilies
@@ -430,6 +433,7 @@ Item {
                                         onCustomAccentSelected: value => root.customAccentSelected(value)
                                         onAlbumArtRadiusSelected: value => root.albumArtRadiusSelected(value)
                                         onNowPlayingBackdropSelected: value => root.nowPlayingBackdropSelected(value)
+                                        onSeekBarStyleSelected: value => root.seekBarStyleSelected(value)
                                         onShowRemainingTimeSelected: value => root.showRemainingTimeSelected(value)
                                     }
                                 }

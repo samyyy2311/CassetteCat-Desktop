@@ -12,6 +12,8 @@ ColumnLayout {
         visible: root.showSeeker
         position: root.miniPlayer.playerController.position
         duration: root.miniPlayer.playerController.duration
+        playing: root.miniPlayer.playerController.isPlaying
+        waveform: root.miniPlayer.playerController.waveform
         showRemainingTime: root.miniPlayer.showRemainingTime
         onSeekRequested: positionMs => root.miniPlayer.playerController.seek(positionMs)
         onRemainingToggled: value => root.miniPlayer.showRemainingTime = value

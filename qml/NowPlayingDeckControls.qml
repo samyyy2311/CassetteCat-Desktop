@@ -112,6 +112,8 @@ Item {
         height: 28
         position: root.playerController.position
         duration: root.playerController.duration
+        playing: root.playerController.isPlaying
+        waveform: root.playerController.waveform
         showRemainingTime: root.appWindow.showRemainingTime
         onSeekRequested: positionMs => root.playerController.seek(positionMs)
         onRemainingToggled: value => root.remainingTimeToggled(value)

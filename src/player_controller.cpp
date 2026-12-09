@@ -8,6 +8,7 @@
 #include "self_check.h"
 
 #include <QAudioBuffer>
+#include <QAudioDecoder>
 #include <QAudioBufferOutput>
 #include <QAudioDevice>
 #include <QAudioFormat>
@@ -29,6 +30,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <utility>
 
@@ -75,6 +77,7 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
         if (progress >= 1.0f)
             finishCrossfade();
     });
+    connect(this, &PlayerController::currentTrackChanged, this, &PlayerController::loadWaveform);
 }
 
 void PlayerController::connectPlayer(QMediaPlayer *player) {
@@ -297,6 +300,88 @@ void PlayerController::setAudioMeterEnabled(bool enabled) {
     emit audioMeterEnabledChanged();
 }
 
+void PlayerController::setWaveformEnabled(bool enabled) {
+    if (enabled == m_waveformEnabled)
+        return;
+    m_waveformEnabled = enabled;
+    emit waveformEnabledChanged();
+    loadWaveform();
+}
+
+void PlayerController::setWaveform(const QVariantList &waveform) {
+    if (waveform == m_waveform)
+        return;
+    m_waveform = waveform;
+    emit waveformChanged();
+}
+
+// Only files on this computer are read: a server song would have to be downloaded to read it.
+void PlayerController::loadWaveform() {
+    const QString path = m_waveformEnabled ? m_currentTrack.value("filePath").toString() : QString();
+    if (path == m_waveformPath)
+        return;
+    m_waveformPath = path;
+    if (m_waveformDecoder) {
+        m_waveformDecoder->disconnect(this);
+        m_waveformDecoder->deleteLater();
+        m_waveformDecoder = nullptr;
+    }
+    m_waveformPeaks.clear();
+    const QVariantList *cached = m_waveforms.object(path);
+    setWaveform(cached ? *cached : QVariantList());
+    if (cached || path.isEmpty() || StreamingController::isRemotePath(path) || isNetworkStream(QUrl(path)))
+        return;
+
+    // A low mono rate is plenty to tell loud from quiet, and keeps a long song quick to read.
+    QAudioFormat format;
+    format.setSampleFormat(QAudioFormat::Float);
+    format.setChannelCount(1);
+    format.setSampleRate(8000);
+    auto *decoder = new QAudioDecoder(this);
+    m_waveformDecoder = decoder;
+    decoder->setAudioFormat(format);
+    connect(decoder, &QAudioDecoder::bufferReady, this, [this, decoder] {
+        const QAudioBuffer buffer = decoder->read();
+        const auto *samples = buffer.constData<float>();
+        float peak = 0.0f;
+        for (qsizetype i = 0; i < buffer.sampleCount(); ++i)
+            peak = std::max(peak, std::abs(samples[i]));
+        m_waveformPeaks.append({buffer.startTime() + buffer.duration(), peak});
+    });
+    connect(decoder, &QAudioDecoder::finished, this, [this] {
+        const qint64 lengthUs = m_waveformPeaks.isEmpty() ? 0 : m_waveformPeaks.constLast().first;
+        const QVariantList bars = waveformBars(m_waveformPeaks, lengthUs);
+        m_waveformPeaks.clear();
+        if (bars.isEmpty())
+            return;
+        m_waveforms.insert(m_waveformPath, new QVariantList(bars));
+        setWaveform(bars);
+    });
+    decoder->setSource(QUrl::fromLocalFile(path));
+    decoder->start();
+}
+
+// Buffers are filed by where they end, and each bar keeps its loudest, scaled to the loudest in the song so quiet
+// masters still fill the bar.
+QVariantList PlayerController::waveformBars(const QList<std::pair<qint64, float>> &peaks, qint64 lengthUs) {
+    constexpr int kBars = 64;
+    if (lengthUs <= 0)
+        return {};
+    std::array<float, kBars> bars{};
+    for (const auto &[endUs, peak] : peaks) {
+        const int bar = std::clamp(int((endUs - 1) * kBars / lengthUs), 0, kBars - 1);
+        bars[bar] = std::max(bars[bar], peak);
+    }
+    const float loudest = *std::max_element(bars.begin(), bars.end());
+    if (loudest <= 0.0f)
+        return {};
+    QVariantList levels;
+    levels.reserve(kBars);
+    for (float level : bars)
+        levels.append(std::min(1.0f, level / loudest));
+    return levels;
+}
+
 bool PlayerController::selfCheck() {
     SelfCheck check("Player");
     check.expect(checkSettings(), "settings and meter");
@@ -332,6 +417,10 @@ bool PlayerController::checkSettings() {
         check.expect(player.replayGainMode() == mode, "sets the ReplayGain mode");
     }
     check.expect(extractReplayGain(QString()) == 0.0f, "reads no gain from an empty tag");
+    const QVariantList bars = waveformBars({{500000, 0.25f}, {1000000, 0.5f}}, 1000000);
+    check.expect(bars.size() == 64 && bars[31] == 0.5f && bars[63] == 1.0f && bars[0] == 0.0f,
+                 "files waveform peaks by time and scales them to the loudest");
+    check.expect(waveformBars({{1000000, 0.0f}}, 1000000).isEmpty(), "draws no waveform for silence");
     return check.passed();
 }
 
@@ -415,6 +504,16 @@ bool PlayerController::checkPlayback() {
     check.expect(waitFor([&] { return player.position() > position + 100; }), "keeps playing after a seek back");
     check.expect(player.audioLevel() == 0.0, "clears the level when the meter turns off");
     check.expect(player.error().isEmpty(), "plays without errors");
+
+    PlayerController reader;
+    reader.restoreTrack({{"filePath", waveFile.fileName()}, {"durationSeconds", 8}});
+    check.expect(reader.waveform().isEmpty(), "reads no waveform while the style is off");
+    reader.setWaveformEnabled(true);
+    check.expect(waitFor([&] { return reader.waveform().size() == 64; }), "reads a song's waveform");
+    reader.setWaveformEnabled(false);
+    check.expect(reader.waveform().isEmpty(), "clears the waveform when the style is off");
+    reader.setWaveformEnabled(true);
+    check.expect(reader.waveform().size() == 64, "keeps a read waveform");
 
     PreviewPlayer preview(&player, nullptr);
     bool ready = false;

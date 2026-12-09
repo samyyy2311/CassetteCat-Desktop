@@ -12,6 +12,7 @@ ColumnLayout {
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
+    property string appTheme: "black"
     property bool showRemainingTime: true
     property string appFont
     property var fontFamilies: []
@@ -36,6 +37,7 @@ ColumnLayout {
     signal floatingPlayerBarSelected(bool value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
+    signal appThemeSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal appFontSelected(string value)
     signal trackDensitySelected(string value)
@@ -70,6 +72,25 @@ ColumnLayout {
     SectionLabel { text: qsTr("Color Scheme") }
 
     SettingCard {
+        SettingRow {
+            iconName: "moon"
+            title: qsTr("Theme")
+            subtitle: qsTr("Pure Black for dark rooms and OLED screens, Dark with warm grey cards, or Light")
+
+            SettingSegmentedControl {
+                Accessible.name: qsTr("Theme")
+                options: [
+                    { value: "black", label: qsTr("Pure Black") },
+                    { value: "dark", label: qsTr("Dark") },
+                    { value: "light", label: qsTr("Light") }
+                ]
+                selectedValue: root.appTheme
+                onOptionSelected: val => root.appThemeSelected(val)
+            }
+        }
+
+        SettingDivider {}
+
         SettingRow {
             iconName: "palette"
             title: qsTr("Accent Colour")

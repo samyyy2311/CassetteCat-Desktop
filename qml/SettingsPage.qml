@@ -21,6 +21,7 @@ Item {
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
+    property string appTheme: "black"
     property bool showRemainingTime: true
     property bool resumeQueueOnLaunch: true
     property bool globalShortcutsEnabled: false
@@ -112,6 +113,7 @@ Item {
     signal floatingPlayerBarSelected(bool value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
+    signal appThemeSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal resumeQueueOnLaunchSelected(bool value)
     signal autoplaySelected(bool value)
@@ -430,6 +432,7 @@ Item {
                                         floatingPlayerBar: root.floatingPlayerBar
                                         playerBarGlass: root.playerBarGlass
                                         playerBarBlur: root.playerBarBlur
+                                        appTheme: root.appTheme
                                         showRemainingTime: root.showRemainingTime
                                         appFont: root.appWindow.appFont
                                         fontFamilies: root.appWindow.fontFamilies
@@ -448,6 +451,7 @@ Item {
                                         onFloatingPlayerBarSelected: value => root.floatingPlayerBarSelected(value)
                                         onPlayerBarGlassSelected: value => root.playerBarGlassSelected(value)
                                         onPlayerBarBlurSelected: value => root.playerBarBlurSelected(value)
+                                        onAppThemeSelected: value => root.appThemeSelected(value)
                                         onShowRemainingTimeSelected: value => root.showRemainingTimeSelected(value)
                                     }
                                 }

@@ -365,7 +365,7 @@ Item {
             spacing: 4
             leftMargin: 28
             rightMargin: 28
-            bottomMargin: 24
+            bottomMargin: 24 + root.appWindow.pageBottomInset
             reuseItems: true
             ScrollBar.vertical: AutoHideScrollBar {}
 
@@ -526,6 +526,7 @@ Item {
 
         AppFlickable {
             id: idleScrollView
+            bottomMargin: root.appWindow.pageBottomInset
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: !root.filtering

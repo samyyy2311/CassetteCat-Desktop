@@ -371,6 +371,9 @@ ApplicationWindow {
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
+    property bool floatingPlayerBar: false
+    // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
+    readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
     property string sleepTimerMode: "off"
     property string sleepTimerStatus: qsTr("Off")
@@ -839,6 +842,7 @@ ApplicationWindow {
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
+        floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1674,6 +1678,7 @@ ApplicationWindow {
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
+    onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1972,6 +1977,7 @@ ApplicationWindow {
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
             "player/seekBarStyle": seekBarStyle,
+            "ui/floatingPlayerBar": floatingPlayerBar,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3232,6 +3238,7 @@ ApplicationWindow {
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
                 seekBarStyle: window.seekBarStyle,
+                floatingPlayerBar: window.floatingPlayerBar,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3303,6 +3310,7 @@ ApplicationWindow {
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
+                    if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -4124,7 +4132,7 @@ ApplicationWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: miniPlayerDock.top
+            anchors.bottom: floatingPlayerBar ? parent.bottom : miniPlayerDock.top
 
             Rectangle {
                 id: sidebarPanel
@@ -4445,6 +4453,7 @@ ApplicationWindow {
                                 albumArtRadius: window.albumArtRadius
                                 nowPlayingBackdrop: window.nowPlayingBackdrop
                                 seekBarStyle: window.seekBarStyle
+                                floatingPlayerBar: window.floatingPlayerBar
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4511,6 +4520,7 @@ ApplicationWindow {
                                 onAlbumArtRadiusSelected: value => window.albumArtRadius = value
                                 onNowPlayingBackdropSelected: value => window.nowPlayingBackdrop = value
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
+                                onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -4591,7 +4601,7 @@ ApplicationWindow {
             anchors.top: parent.top
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.bottom: miniPlayerDock.top
+            anchors.bottom: floatingPlayerBar ? parent.bottom : miniPlayerDock.top
             z: 350
             active: (catalogDetailOpen || detailExit.running) && !inTray
             transform: Translate { id: detailShift }
@@ -4644,11 +4654,20 @@ ApplicationWindow {
 
         Rectangle {
             id: miniPlayerDock
+            readonly property real floatMargin: 12
+            // Above the album and artist pages it floats over, below Now Playing.
+            z: 400
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
+            anchors.leftMargin: floatingPlayerBar ? sidebarPanel.width + floatMargin : 0
+            anchors.rightMargin: floatingPlayerBar ? floatMargin : 0
+            anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
             height: 88
+            radius: floatingPlayerBar ? 16 : 0
             color: surfaceDock
+            border.width: floatingPlayerBar ? 1 : 0
+            border.color: borderVariant
 
             DropArea {
                 id: queueDropArea
@@ -4663,6 +4682,7 @@ ApplicationWindow {
                 Rectangle {
                     anchors.fill: parent
                     visible: queueDropArea.containsDrag
+                    radius: miniPlayerDock.radius
                     color: "transparent"
                     border.width: 1
                     border.color: recordRed
@@ -4679,6 +4699,7 @@ ApplicationWindow {
             }
 
             Rectangle {
+                visible: !floatingPlayerBar
                 anchors.top: parent.top
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -5087,7 +5108,7 @@ ApplicationWindow {
         z: 600
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: miniPlayerDock.height + 16
+        anchors.bottomMargin: miniPlayerDock.height + miniPlayerDock.anchors.bottomMargin + 16
         width: statusRow.implicitWidth + 36
         height: 44
         radius: height / 2

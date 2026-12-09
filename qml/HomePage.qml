@@ -26,6 +26,7 @@ Item {
     signal scrollPositionChanged(real position)
     AppFlickable {
         id: homeScrollView
+        bottomMargin: root.appWindow.pageBottomInset
         anchors.fill: parent
         clip: true
         readonly property real availableWidth: width

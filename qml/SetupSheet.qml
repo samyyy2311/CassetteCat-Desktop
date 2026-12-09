@@ -147,6 +147,7 @@ AppDialog {
                 albumArtRadius: root.appWindow.albumArtRadius
                 nowPlayingBackdrop: root.appWindow.nowPlayingBackdrop
                 seekBarStyle: root.appWindow.seekBarStyle
+                floatingPlayerBar: root.appWindow.floatingPlayerBar
                 showRemainingTime: root.appWindow.showRemainingTime
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
@@ -159,6 +160,7 @@ AppDialog {
                 onAlbumArtRadiusSelected: value => root.appWindow.albumArtRadius = value
                 onNowPlayingBackdropSelected: value => root.appWindow.nowPlayingBackdrop = value
                 onSeekBarStyleSelected: value => root.appWindow.seekBarStyle = value
+                onFloatingPlayerBarSelected: value => root.appWindow.floatingPlayerBar = value
                 onShowRemainingTimeSelected: value => root.appWindow.showRemainingTime = value
             }
         }

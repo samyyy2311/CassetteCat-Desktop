@@ -97,7 +97,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 24
         anchors.rightMargin: 8
-        bottomMargin: 32
+        bottomMargin: 32 + root.appWindow.pageBottomInset
         clip: true
         model: root.allPlaylists
         readonly property int cols: Math.max(2, Math.floor((width - 8) / 195))
@@ -146,7 +146,7 @@ Item {
         anchors.fill: parent
         anchors.leftMargin: 24
         anchors.rightMargin: 24
-        bottomMargin: 32
+        bottomMargin: 32 + root.appWindow.pageBottomInset
         clip: true
         model: root.allPlaylists
         spacing: 6

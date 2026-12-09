@@ -1071,6 +1071,7 @@ Item {
 
             AppFlickable {
                 id: overviewScroll
+                bottomMargin: root.appWindow.pageBottomInset
                 readonly property real availableWidth: width
                 clip: true
                 flickableDirection: Flickable.VerticalFlick
@@ -1552,6 +1553,7 @@ Item {
             Item {
                 AppListView {
                     id: topTracksListView
+                    bottomMargin: root.appWindow.pageBottomInset
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 24
@@ -1589,7 +1591,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: root.filteredArtists
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 190))
@@ -1635,7 +1637,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: root.filteredAlbums
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 195))
@@ -1679,6 +1681,7 @@ Item {
 
             AppFlickable {
                 id: recapScroll
+                bottomMargin: root.appWindow.pageBottomInset
                 clip: true
                 flickableDirection: Flickable.VerticalFlick
                 ScrollBar.vertical: AutoHideScrollBar {}
@@ -2284,7 +2287,7 @@ Item {
                 Layout.rightMargin: 24
                 clip: true
                 spacing: 4
-                bottomMargin: 32
+                bottomMargin: 32 + root.appWindow.pageBottomInset
                 model: historyRows
                 section.property: "day"
                 section.delegate: OverlineLabel {

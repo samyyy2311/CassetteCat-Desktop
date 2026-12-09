@@ -102,6 +102,7 @@ Rectangle {
     AlbumDetailBody {
         id: scrollView
         anchors.fill: parent
+        bottomMargin: root.appWindow.pageBottomInset
         tracks: (root.artistDetail && root.tracks.length <= 5) ? [] : root.tracks
         appWindow: root.appWindow
         albumArtist: root.albumDetail ? (root.heroTrack.artist || "") : ""

@@ -166,6 +166,7 @@ Rectangle {
 
         AppFlickable {
             id: scroll
+            bottomMargin: window.pageBottomInset
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true

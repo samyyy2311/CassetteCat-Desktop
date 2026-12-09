@@ -224,7 +224,7 @@ Item {
                 anchors.fill: parent
                 anchors.leftMargin: 24
                 anchors.rightMargin: 8
-                bottomMargin: 32
+                bottomMargin: 32 + root.appWindow.pageBottomInset
                 clip: true
                 model: root.displayedStations
                 reuseItems: true
@@ -359,7 +359,7 @@ Item {
                 anchors.fill: parent
                 anchors.leftMargin: 24
                 anchors.rightMargin: 24
-                bottomMargin: 32
+                bottomMargin: 32 + root.appWindow.pageBottomInset
                 clip: true
                 model: root.displayedStations
                 spacing: 4

@@ -278,7 +278,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: songRail.visible ? songRail.width + songRail.anchors.rightMargin : 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: library
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 180))
@@ -305,6 +305,7 @@ Item {
 
                 AppListView {
                     id: songsListView
+                    bottomMargin: root.appWindow.pageBottomInset
                     activeFocusOnTab: true
                     onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
                     visible: root.appWindow.libraryViewMode === "list"
@@ -344,7 +345,7 @@ Item {
                                                     : songsGridView.indexAt(songsGridView.width - 30, songsGridView.contentY + 1)
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 32
+                    anchors.bottomMargin: 32 + root.appWindow.pageBottomInset
                     rows: library.letterRows()
                     onJump: index => {
                         if (songsListView.visible) songsListView.positionViewAtIndex(index, ListView.Beginning)
@@ -401,7 +402,7 @@ Item {
                     position: artistGrid.indexAt(artistGrid.width - 30, artistGrid.contentY + 1)
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 32
+                    anchors.bottomMargin: 32 + root.appWindow.pageBottomInset
                     rows: root.appWindow.artistSortMetric === "name" ? root.letterRows(parent.curArtists, artist => artist.name) : ({})
                     onJump: index => artistGrid.positionViewAtIndex(index, GridView.Beginning)
                 }
@@ -413,7 +414,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: artistRail.visible ? artistRail.width + artistRail.anchors.rightMargin : 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: parent.curArtists
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 190))
@@ -482,7 +483,7 @@ Item {
                     position: albumGrid.indexAt(albumGrid.width - 30, albumGrid.contentY + 1)
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 32
+                    anchors.bottomMargin: 32 + root.appWindow.pageBottomInset
                     rows: root.appWindow.albumSortMetric === "album" ? root.letterRows(parent.curAlbums, album => album.name)
                         : root.appWindow.albumSortMetric === "artist" ? root.letterRows(parent.curAlbums, album => album.track ? album.track.artist : "")
                         : ({})
@@ -496,7 +497,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: albumRail.visible ? albumRail.width + albumRail.anchors.rightMargin : 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: parent.curAlbums
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 195))
@@ -561,7 +562,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: parent.curGenres
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 210))
@@ -625,7 +626,7 @@ Item {
                     anchors.fill: parent
                     anchors.leftMargin: 24
                     anchors.rightMargin: 8
-                    bottomMargin: 32
+                    bottomMargin: 32 + root.appWindow.pageBottomInset
                     clip: true
                     model: parent.curFolders
                     readonly property int cols: Math.max(2, Math.floor((width - 8) / 210))

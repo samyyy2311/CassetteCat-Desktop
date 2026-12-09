@@ -494,7 +494,7 @@ Item {
                 anchors.fill: parent
                 anchors.leftMargin: 24
                 anchors.rightMargin: 8
-                bottomMargin: 32
+                bottomMargin: 32 + root.appWindow.pageBottomInset
                 clip: true
                 model: root.activeTab === "songs" && root.formatFilter === "ALL"
                     && root.searchQuery.length === 0 && root.songSortMetric === "title" && root.songSortAscending
@@ -529,6 +529,7 @@ Item {
 
             AppListView {
                 id: trackList
+                bottomMargin: root.appWindow.pageBottomInset
                 visible: root.viewMode === "list" && root.activeTab === "songs"
                 anchors.fill: parent
                 clip: true

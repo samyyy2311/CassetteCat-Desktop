@@ -4703,7 +4703,7 @@ ApplicationWindow {
             border.color: glass ? Qt.alpha(textPrimary, 0.14) : borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
             // Stronger glass blurs further and tints more, so less of the page shows through.
-            readonly property var glassLevel: ({ clear: { blur: 16, tint: 0.2 }, light: { blur: 28, tint: 0.3 },
+            readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },
                                                  medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
                                               || { blur: 40, tint: 0.4 }
 
@@ -4734,10 +4734,10 @@ ApplicationWindow {
                 z: -1
                 visible: miniPlayerDock.glass
                 source: dockBackdrop
-                blurEnabled: true
+                blurEnabled: miniPlayerDock.glassLevel.blur > 0
                 blur: 1
                 blurMax: miniPlayerDock.glassLevel.blur
-                saturation: 0.4
+                saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask

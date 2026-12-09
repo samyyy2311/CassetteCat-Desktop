@@ -50,6 +50,10 @@ ApplicationWindow {
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     property string appTheme: "black"
     readonly property bool lightTheme: appTheme === "light"
+    // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
+    // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
+    readonly property real artTint: lightTheme ? 0.7 : 1
+    readonly property real artShade: lightTheme ? -0.4 : 1
     readonly property var themeColors: {
         const themes = {
             black: { base: "#000000", sidebar: "#121212", dock: "#141414", card: "#171717", cardHover: "#212121",
@@ -63,11 +67,11 @@ ApplicationWindow {
                     silver: "#C4C4C0", silverDim: "#918C85", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A29A",
                     line: "#FFFFFF", capTop: "#2B2826", capBottom: "#0A0908", capBorder: "#3A3835", capBorderHover: "#6E6C68",
                     menuTop: "#232120", menuBottom: "#161412" },
-            light: { base: "#F6F1EA", sidebar: "#EEE7DE", dock: "#FBF7F2", card: "#FFFBF6", cardHover: "#F1EAE1",
-                     elevated: "#FFFFFF", input: "#FFFCF8", tag: "#EBE4DA", selected: "#E6DED3",
-                     silver: "#4F4A44", silverDim: "#736C63", text: "#211D19", textStrong: "#0D0A08", textSecondary: "#5C564E",
-                     line: "#000000", capTop: "#FFFFFF", capBottom: "#EFE8DF", capBorder: "#D5CCC0", capBorderHover: "#A1978B",
-                     menuTop: "#FFFFFF", menuBottom: "#F8F3ED" }
+            light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
+                     elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
+                     silver: "#3F3A34", silverDim: "#655D54", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#4D463F",
+                     line: "#000000", capTop: "#FFFFFF", capBottom: "#E0D6C8", capBorder: "#C9BEAF", capBorderHover: "#958A7D",
+                     menuTop: "#FFFFFF", menuBottom: "#F6F1EA" }
         }
         return themes[appTheme] || themes.black
     }
@@ -89,10 +93,10 @@ ApplicationWindow {
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"
     readonly property color windowCloseHover: "#E53935"
-    readonly property color overlayButton: Qt.alpha(surfaceBase, lightTheme ? 0.55 : 0.3)
-    readonly property color overlayButtonHover: Qt.alpha(surfaceBase, lightTheme ? 0.8 : 0.5)
-    readonly property color borderSubtle: Qt.alpha(themeColors.line, lightTheme ? 0.08 : 0.05)
-    readonly property color borderVariant: Qt.alpha(themeColors.line, lightTheme ? 0.13 : 0.09)
+    readonly property color overlayButton: Qt.alpha(surfaceBase, 0.3)
+    readonly property color overlayButtonHover: Qt.alpha(surfaceBase, 0.5)
+    readonly property color borderSubtle: Qt.alpha(themeColors.line, lightTheme ? 0.1 : 0.05)
+    readonly property color borderVariant: Qt.alpha(themeColors.line, lightTheme ? 0.16 : 0.09)
     readonly property color borderCard: borderVariant
     readonly property color capTop: themeColors.capTop
     readonly property color capBottom: themeColors.capBottom
@@ -4733,8 +4737,7 @@ ApplicationWindow {
             anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
             height: floatingPlayerBar ? 80 : 88
             radius: floatingPlayerBar ? height / 2 : 0
-            // Dark text on a light bar is lost over dark covers, so a light bar keeps more of its own colour.
-            color: glass ? Qt.alpha(surfaceDock, lightTheme ? 0.5 + glassLevel.tint / 2 : glassLevel.tint) : surfaceDock
+            color: glass ? Qt.alpha(surfaceDock, glassLevel.tint) : surfaceDock
             border.width: floatingPlayerBar && !glass ? 1 : 0
             border.color: borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
@@ -5422,8 +5425,7 @@ ApplicationWindow {
                     blur: 0.85
                     blurMax: 32
                     saturation: 0.25
-                    // Toward the page colour, so the cover only tints it and the theme's text reads on top.
-                    brightness: lightTheme ? 0.25 : -0.25
+                    brightness: -0.25 * artShade
                 }
             }
 
@@ -5447,7 +5449,7 @@ ApplicationWindow {
                         blur: 1.0
                         blurMax: 32
                         saturation: 1.0
-                        brightness: lightTheme ? 0.2 : -0.2
+                        brightness: -0.2 * artShade
                     }
 
                     Cover {
@@ -5475,6 +5477,7 @@ ApplicationWindow {
 
             Rectangle {
                 anchors.fill: parent
+                opacity: artTint
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
                     GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }

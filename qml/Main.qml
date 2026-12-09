@@ -52,8 +52,8 @@ ApplicationWindow {
     readonly property bool lightTheme: appTheme === "light"
     // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
     // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
-    readonly property real artTint: lightTheme ? 0.7 : 1
-    readonly property real artShade: lightTheme ? -0.4 : 1
+    readonly property real artTint: lightTheme ? 0.4 : 1
+    readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
             black: { base: "#000000", sidebar: "#121212", dock: "#141414", card: "#171717", cardHover: "#212121",
@@ -93,8 +93,6 @@ ApplicationWindow {
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"
     readonly property color windowCloseHover: "#E53935"
-    readonly property color overlayButton: Qt.alpha(surfaceBase, 0.3)
-    readonly property color overlayButtonHover: Qt.alpha(surfaceBase, 0.5)
     readonly property color borderSubtle: Qt.alpha(themeColors.line, lightTheme ? 0.1 : 0.05)
     readonly property color borderVariant: Qt.alpha(themeColors.line, lightTheme ? 0.16 : 0.09)
     readonly property color borderCard: borderVariant

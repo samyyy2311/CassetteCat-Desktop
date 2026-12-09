@@ -11,6 +11,13 @@ AppListView {
     property var appWindow
     property string albumArtist: ""
     property bool showFormatBadge: true
+    property real topY: 0
+
+    // The header grows as its sections fill in; a list left at the top stays there instead of being pushed down.
+    onOriginYChanged: {
+        if (contentY <= topY + 1) positionViewAtBeginning()
+        topY = originY
+    }
 
     clip: true
     spacing: 4

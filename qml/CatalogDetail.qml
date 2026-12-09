@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
-import QtQuick.Effects
 
 Rectangle {
     id: root
@@ -17,7 +16,6 @@ Rectangle {
     readonly property bool artistDetail: mode === "artist"
     readonly property bool albumDetail: mode === "album"
     readonly property bool featuredDetail: artistDetail || albumDetail
-    readonly property string detailBio: artistDetail ? artistBio : albumBio
     readonly property int totalSeconds: tracks.reduce((total, track) => total + (track.durationSeconds || 0), 0)
     readonly property string durationText: totalSeconds > 3600
         ? qsTr("%1h %2m").arg(Math.floor(totalSeconds / 3600)).arg(Math.floor((totalSeconds % 3600) / 60))
@@ -35,9 +33,10 @@ Rectangle {
         return list
     }
     readonly property bool uniformFormat: tracks.every(track => track.format === tracks[0].format)
-    readonly property bool filterable: albumDetail || (artistDetail && tracks.length > 5)
+    readonly property bool filterable: featuredDetail
     readonly property bool headingScrolledAway: scrollView.contentY - scrollView.originY > 200
     property bool bioExpanded: false
+    property bool photoHeader: false
     property string trackFilter: ""
     property string trackSort: "album"
     readonly property var shownTracks: {
@@ -47,6 +46,26 @@ Rectangle {
         if (trackSort === "title") found.sort((a, b) => root.appWindow.compareSortKey(a.title || "", b.title || ""))
         else if (trackSort === "length") found.sort((a, b) => (a.durationSeconds || 0) - (b.durationSeconds || 0))
         return found
+    }
+
+    component BioToggle: Label {
+        text: root.bioExpanded ? qsTr("Less") : qsTr("More")
+        color: bioToggleMouse.containsMouse ? "#FFFFFF" : root.appWindow.textPrimary
+        font.family: root.appWindow.bodyFont
+        font.pixelSize: 13
+        font.weight: Font.DemiBold
+        font.underline: bioToggleMouse.containsMouse
+        Accessible.role: Accessible.Button
+        Accessible.name: root.bioExpanded ? qsTr("Show less") : qsTr("Show more")
+        Accessible.onPressAction: root.bioExpanded = !root.bioExpanded
+
+        MouseArea {
+            id: bioToggleMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.bioExpanded = !root.bioExpanded
+        }
     }
 
     signal backRequested()
@@ -116,12 +135,48 @@ Rectangle {
         id: scrollView
         anchors.fill: parent
         bottomMargin: root.appWindow.pageBottomInset
-        tracks: root.filterable ? root.shownTracks : root.artistDetail ? [] : root.tracks
+        tracks: root.filterable ? root.shownTracks : root.tracks
         albumTracks: root.tracks
         appWindow: root.appWindow
         albumArtist: root.albumDetail ? (root.heroTrack.artist || "") : ""
         showFormatBadge: !(root.albumDetail && root.uniformFormat)
-        footer: Item { width: 1; height: 100 }
+        footer: Column {
+            width: scrollView.width
+            topPadding: 28
+            bottomPadding: 100
+            spacing: 8
+
+            Label {
+                visible: root.artistDetail && root.artistBio.length > 0
+                x: 36
+                text: qsTr("About")
+                color: "#FFFFFF"
+                font.family: root.appWindow.displayFont
+                font.pixelSize: 21
+                font.weight: Font.Bold
+                font.letterSpacing: -0.35
+            }
+
+            Text {
+                id: artistBioText
+                visible: root.artistDetail && root.artistBio.length > 0
+                x: 36
+                width: Math.min(parent.width - 72, 760)
+                text: root.artistBio
+                color: root.appWindow.textSecondary
+                font.family: root.appWindow.bodyFont
+                font.pixelSize: 14
+                lineHeight: 1.15
+                wrapMode: Text.Wrap
+                maximumLineCount: root.bioExpanded ? 40 : 4
+                elide: Text.ElideRight
+            }
+
+            BioToggle {
+                x: 36
+                visible: artistBioText.visible && (artistBioText.truncated || root.bioExpanded)
+            }
+        }
 
         header: Column {
             width: scrollView.width
@@ -129,7 +184,8 @@ Rectangle {
 
             Item {
                 width: parent.width
-                height: Math.max(root.albumDetail ? 340 : (root.artistDetail ? 282 : 250), heroInfo.implicitHeight + 60)
+                height: Math.max(root.albumDetail ? 340 : (root.artistDetail ? (artistPhoto.visible ? Math.min(520, Math.max(380, width * 0.36)) + root.appWindow.catalogTopInset : 260) : 250), heroInfo.implicitHeight + 60)
+                clip: true
 
                 Rectangle {
                     anchors.fill: parent
@@ -140,10 +196,27 @@ Rectangle {
                     }
                 }
 
+                // Wider than tall, so the photo is cropped; framing near its top keeps the face in view.
+                Image {
+                    id: artistPhoto
+                    visible: root.artistDetail && status === Image.Ready && root.artistImageUrl !== ""
+                    width: parent.width
+                    height: Math.max(parent.height, implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0)
+                    y: -(height - parent.height) * 0.08
+                    source: root.artistDetail ? root.artistImageUrl : ""
+                    sourceSize.width: 1600
+                    fillMode: Image.PreserveAspectCrop
+                    asynchronous: true
+                }
+
+                Binding { target: root; property: "photoHeader"; value: artistPhoto.visible }
+
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.38) }
+                        // Darker at the very top on an artist photo, so the title bar's buttons read over it.
+                        GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, root.artistDetail ? 0.5 : 0.38) }
+                        GradientStop { position: 0.25; color: Qt.alpha(surfaceDeep, root.artistDetail ? 0.1 : 0.52) }
                         GradientStop { position: 0.75; color: Qt.alpha(surfaceDeep, 0.82) }
                         GradientStop { position: 1.0; color: surfaceDeep }
                     }
@@ -167,53 +240,24 @@ Rectangle {
 
                     Item {
                         id: heroPortraitItem
-                        Layout.preferredWidth: root.albumDetail ? 280 : (root.artistDetail ? 220 : 160)
+                        visible: !root.artistDetail
+                        Layout.preferredWidth: root.albumDetail ? 280 : 160
                         Layout.preferredHeight: width
                         Layout.alignment: Qt.AlignVCenter
 
                         Rectangle {
-                            id: heroMask
-                            width: heroPortraitItem.width
-                            height: heroPortraitItem.height
-                            radius: root.artistDetail ? width / 2 : ((typeof window !== "undefined" && window.albumArtRadius !== undefined) ? window.albumArtRadius : 16)
-                            color: "#FFFFFF"
-                            visible: false
-                            layer.enabled: true
-                            layer.smooth: true
-                        }
-
-                        Rectangle {
                             anchors.fill: parent
-                            radius: root.artistDetail ? width / 2 : ((typeof window !== "undefined" && window.albumArtRadius !== undefined) ? window.albumArtRadius : 16)
+                            radius: (typeof window !== "undefined" && window.albumArtRadius !== undefined) ? window.albumArtRadius : 16
                             color: surfaceCard
                             clip: true
                             border.width: root.featuredDetail ? 2 : 1.5
-                            border.color: root.artistDetail && heroArtistImg.status === Image.Ready ? "#B8FFFFFF" : "#30FFFFFF"
+                            border.color: "#30FFFFFF"
 
                             Cover {
                                 anchors.fill: parent
-                                track: root.artistDetail ? (root.tracks.length > 0 ? root.tracks[0] : root.heroTrack) : root.heroTrack
+                                track: root.heroTrack
                                 radius: parent.radius
                                 fillMode: Image.PreserveAspectCrop
-                                visible: !root.artistDetail || heroArtistImg.status !== Image.Ready || root.artistImageUrl === ""
-                            }
-
-                            Image {
-                                id: heroArtistImg
-                                visible: root.artistDetail && status === Image.Ready && source !== ""
-                                anchors.fill: parent
-                                source: root.artistImageUrl
-                                sourceSize.width: Math.ceil(220 * Screen.devicePixelRatio)
-                                sourceSize.height: Math.ceil(220 * Screen.devicePixelRatio)
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                layer.enabled: visible
-                                layer.effect: MultiEffect {
-                                    maskEnabled: true
-                                    maskSource: heroMask
-                                    maskThresholdMin: 0.5
-                                    maskSpreadAtMin: 1.0
-                                }
                             }
                         }
 
@@ -234,26 +278,12 @@ Rectangle {
                             onClicked: root.appWindow.openCoverSearch(root.title, root.heroTrack.artist || "", root.heroTrack.filePath || "")
                         }
 
-                        PressDepthIconButton {
-                            visible: root.artistDetail && (heroCoverHover.hovered || artistPhotoMenu.visible)
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.rightMargin: 8
-                            anchors.bottomMargin: 8
-                            z: 2
-                            boxSize: 32
-                            iconSize: 15
-                            iconName: "image"
-                            tint: root.appWindow.textPrimary
-                            tooltipText: qsTr("Change artist photo")
-                            onClicked: artistPhotoMenu.popup()
-                        }
                     }
 
                     ColumnLayout {
                         id: heroInfo
                         Layout.fillWidth: true
-                        Layout.alignment: Qt.AlignVCenter
+                        Layout.alignment: root.artistDetail ? Qt.AlignBottom : Qt.AlignVCenter
                         spacing: 6
 
                         OverlineLabel {
@@ -322,15 +352,15 @@ Rectangle {
 
                         OverlineLabel {
                             Layout.fillWidth: true
-                            visible: root.featuredDetail && root.detailBio.length > 0
-                            text: root.artistDetail ? qsTr("About this artist") : qsTr("About this album")
+                            visible: root.albumDetail && root.albumBio.length > 0
+                            text: qsTr("About this album")
                         }
 
                         Text {
                             id: bioText
                             Layout.fillWidth: true
-                            visible: root.featuredDetail && root.detailBio.length > 0
-                            text: root.detailBio
+                            visible: root.albumDetail && root.albumBio.length > 0
+                            text: root.albumBio
                             color: root.appWindow.textSecondary
                             font.family: root.appWindow.bodyFont
                             font.pixelSize: 13
@@ -339,25 +369,8 @@ Rectangle {
                             elide: Text.ElideRight
                         }
 
-                        Label {
+                        BioToggle {
                             visible: bioText.visible && (bioText.truncated || root.bioExpanded)
-                            text: root.bioExpanded ? qsTr("Less") : qsTr("More")
-                            color: bioToggleMouse.containsMouse ? "#FFFFFF" : root.appWindow.textPrimary
-                            font.family: root.appWindow.bodyFont
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            font.underline: bioToggleMouse.containsMouse
-                            Accessible.role: Accessible.Button
-                            Accessible.name: root.bioExpanded ? qsTr("Show less") : qsTr("Show more")
-                            Accessible.onPressAction: root.bioExpanded = !root.bioExpanded
-
-                            MouseArea {
-                                id: bioToggleMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.bioExpanded = !root.bioExpanded
-                            }
                         }
 
                         Item { Layout.preferredHeight: 4 }
@@ -385,6 +398,13 @@ Rectangle {
                             }
 
                             SettingButton {
+                                visible: root.artistDetail
+                                iconName: "image"
+                                accessibleName: qsTr("Change artist photo")
+                                onClicked: artistPhotoMenu.popup()
+                            }
+
+                            SettingButton {
                                 visible: root.albumDetail && root.tracks.length > 0
                                 iconName: "more-vertical"
                                 accessibleName: qsTr("More for this album")
@@ -401,7 +421,6 @@ Rectangle {
                 visible: root.artistDetail
                 tracks: root.tracks
                 title: root.title
-                artistBio: root.artistBio
                 albumGroups: root.albumGroups
                 contentWidth: scrollView.width
                 appWindow: root.appWindow
@@ -412,6 +431,18 @@ Rectangle {
                 visible: root.filterable
                 width: scrollView.width
                 spacing: 8
+
+                Label {
+                    Layout.leftMargin: 36
+                    Layout.topMargin: 12
+                    visible: root.artistDetail
+                    text: qsTr("All Songs")
+                    color: "#FFFFFF"
+                    font.family: root.appWindow.displayFont
+                    font.pixelSize: 21
+                    font.weight: Font.Bold
+                    font.letterSpacing: -0.35
+                }
 
                 Item { Layout.fillWidth: true }
 
@@ -438,11 +469,11 @@ Rectangle {
 
             Label {
                 visible: !root.featuredDetail
-                topPadding: root.artistDetail ? 20 : 16
+                topPadding: 16
                 leftPadding: 36
                 rightPadding: 36
                 bottomPadding: 12
-                text: root.artistDetail ? qsTr("All Songs (%1)").arg(root.tracks.length) : qsTr("Tracklist (%1)").arg(root.tracks.length)
+                text: qsTr("Tracklist (%1)").arg(root.tracks.length)
                 color: "#FFFFFF"
                 font.family: root.appWindow.displayFont
                 font.pixelSize: 19

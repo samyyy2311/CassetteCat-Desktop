@@ -4773,19 +4773,30 @@ ApplicationWindow {
                 }
             }
 
-            MultiEffect {
+            // The softened edge spills past the rounded ends, so the whole layer is clipped back to the pill.
+            Item {
                 anchors.fill: parent
                 z: -1
                 visible: miniPlayerDock.glass
-                source: dockRimSource
-                blurEnabled: miniPlayerDock.glassLevel.blur > 0
-                blur: 1
-                blurMax: miniPlayerDock.glassLevel.blur / 2
-                saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
-                autoPaddingEnabled: false
-                maskEnabled: true
-                maskSource: dockRimMask
-                maskSpreadAtMin: 1
+                layer.enabled: visible
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: dockMask
+                    autoPaddingEnabled: false
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: dockRimSource
+                    blurEnabled: miniPlayerDock.glassLevel.blur > 0
+                    blur: 1
+                    blurMax: miniPlayerDock.glassLevel.blur / 2
+                    saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                    autoPaddingEnabled: false
+                    maskEnabled: true
+                    maskSource: dockRimMask
+                    maskSpreadAtMin: 1
+                }
             }
 
             // Lit from above and shaded below, so the bar reads as a raised piece of glass rather than a flat cutout.

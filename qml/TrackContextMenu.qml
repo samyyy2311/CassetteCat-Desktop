@@ -5,6 +5,7 @@ Menu {
     id: root
     property var appWindow: (typeof window !== "undefined") ? window : null
     property var track: ({})
+    readonly property var artists: track && track.artist ? library.artistNames(track.artist) : []
     // A property rather than a child, which a Menu would turn into a submenu; it opens once this menu has closed.
     readonly property PlaylistPickerMenu playlistMenu: PlaylistPickerMenu {
         parent: root.parent
@@ -53,15 +54,29 @@ Menu {
         onTriggered: if (root.appWindow && root.track) root.appWindow.toggleFavorite(root.track.filePath)
     }
 
-    AppMenuItem {
-        readonly property string mainArtist: root.track && root.track.artist ? (library.artistNames(root.track.artist)[0] || root.track.artist) : ""
-        text: qsTr("Go to Artist")
-        icon.name: "mic"
-        visible: mainArtist.length > 0
-        onTriggered: root.appWindow.openCatalogDetail("artist", mainArtist, root.track)
+    // One entry per artist, so every artist on a collaboration can be reached; inserted above Go to Album.
+    Instantiator {
+        model: root.artists
+        delegate: AppMenuItem {
+            required property string modelData
+            text: root.artists.length > 1 ? qsTr("Go to %1").arg(modelData) : qsTr("Go to Artist")
+            icon.name: "mic"
+            onTriggered: root.appWindow.openCatalogDetail("artist", modelData, root.track)
+        }
+        onObjectAdded: (index, object) => root.insertItem(root.indexOfItem(albumItem), object)
+        onObjectRemoved: (index, object) => root.takeItem(root.indexOfItem(object))
+    }
+
+    function indexOfItem(item) {
+        for (let i = 0; i < count; ++i) {
+            if (itemAt(i) === item)
+                return i
+        }
+        return -1
     }
 
     AppMenuItem {
+        id: albumItem
         text: qsTr("Go to Album")
         icon.name: "disc"
         visible: !!(root.track && root.track.album)

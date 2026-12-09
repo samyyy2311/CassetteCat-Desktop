@@ -198,16 +198,19 @@ BottomSheet {
 
             SettingDivider { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6 }
 
-            ActionItem {
-                iconName: "mic"
-                titleText: qsTr("Go to Artist")
-                readonly property string mainArtist: root.track && root.track.artist
-                    ? (library.artistNames(root.track.artist)[0] || root.track.artist) : ""
-                subtitleText: mainArtist
-                visible: mainArtist.length > 0
-                onClicked: {
-                    root.close()
-                    root.appWindow.openCatalogDetail("artist", mainArtist, root.track)
+            Repeater {
+                id: artistItems
+                model: root.track && root.track.artist ? library.artistNames(root.track.artist) : []
+
+                ActionItem {
+                    required property string modelData
+                    iconName: "mic"
+                    titleText: artistItems.count > 1 ? qsTr("Go to %1").arg(modelData) : qsTr("Go to Artist")
+                    subtitleText: artistItems.count > 1 ? "" : modelData
+                    onClicked: {
+                        root.close()
+                        root.appWindow.openCatalogDetail("artist", modelData, root.track)
+                    }
                 }
             }
 

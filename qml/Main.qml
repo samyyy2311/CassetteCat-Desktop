@@ -4926,6 +4926,17 @@ ApplicationWindow {
                         tooltipText: isFavorite(likePath) ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
                         onClicked: toggleFavorite(likePath)
                     }
+
+                    PressDepthIconButton {
+                        Layout.alignment: Qt.AlignVCenter
+                        boxSize: 32
+                        iconSize: 16
+                        iconName: "more-vertical"
+                        visible: !phoneInDock && !!player.currentTrack.filePath
+                        tint: silverDim
+                        tooltipText: qsTr("Track options")
+                        onClicked: openTrackActionSheet(player.currentTrack)
+                    }
                 }
 
                 ColumnLayout {

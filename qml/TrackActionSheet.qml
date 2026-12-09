@@ -171,6 +171,44 @@ BottomSheet {
             }
 
             ActionItem {
+                id: addToPlaylistItem
+                // Smart playlists fill themselves from their rules, so only standard ones take songs.
+                readonly property var standardPlaylists: (root.appWindow.playlists || []).filter(playlist => !!playlist.trackPaths)
+                iconName: "plus"
+                titleText: qsTr("Add to Playlist")
+                visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
+                onClicked: playlistMenu.popup()
+
+                Menu {
+                    id: playlistMenu
+                    implicitWidth: 220
+                    padding: 6
+                    background: MenuSurface {}
+
+                    Repeater {
+                        model: addToPlaylistItem.standardPlaylists
+
+                        AppMenuItem {
+                            required property var modelData
+                            text: modelData.name
+                            onTriggered: {
+                                if (!root.appWindow.addTrackToPlaylist(modelData.id, root.track))
+                                    root.appWindow.playlistStatus = qsTr("Already in that playlist")
+                                root.close()
+                            }
+                        }
+                    }
+
+                    AppMenuItem {
+                        visible: addToPlaylistItem.standardPlaylists.length === 0
+                        height: visible ? implicitHeight : 0
+                        enabled: false
+                        text: qsTr("No playlists yet")
+                    }
+                }
+            }
+
+            ActionItem {
                 iconName: "heart"
                 iconColor: root.isTrackFavorite ? root.appWindow.recordRed : root.appWindow.textSecondary
                 titleText: root.isTrackFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")

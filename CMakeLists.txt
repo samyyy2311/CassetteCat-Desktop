@@ -114,6 +114,7 @@ qt_add_qml_module(CassetteCat
         qml/QueueTrackRow.qml
         qml/QueueModel.qml
         qml/TrackContextMenu.qml
+        qml/PlaylistPickerMenu.qml
         qml/TrackMetadataDialog.qml
         qml/ExpandableSearchBar.qml
         qml/LucideIcon.qml

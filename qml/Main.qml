@@ -373,6 +373,7 @@ ApplicationWindow {
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
+    property string playerBarBlur: "medium"
     // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
     // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
     readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
@@ -848,6 +849,7 @@ ApplicationWindow {
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
+        playerBarBlur = appSettings.value("ui/playerBarBlur", "medium")
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1685,6 +1687,7 @@ ApplicationWindow {
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
+    onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1985,6 +1988,7 @@ ApplicationWindow {
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
+            "ui/playerBarBlur": playerBarBlur,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3247,6 +3251,7 @@ ApplicationWindow {
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
+                playerBarBlur: window.playerBarBlur,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3320,6 +3325,7 @@ ApplicationWindow {
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
+                    if (data.playerBarBlur) { window.playerBarBlur = data.playerBarBlur; appSettings.setValue("ui/playerBarBlur", data.playerBarBlur) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -4466,6 +4472,7 @@ ApplicationWindow {
                                 seekBarStyle: window.seekBarStyle
                                 floatingPlayerBar: window.floatingPlayerBar
                                 playerBarGlass: window.playerBarGlass
+                                playerBarBlur: window.playerBarBlur
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4534,6 +4541,7 @@ ApplicationWindow {
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
                                 onPlayerBarGlassSelected: value => window.playerBarGlass = value
+                                onPlayerBarBlurSelected: value => window.playerBarBlur = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -4690,10 +4698,14 @@ ApplicationWindow {
             anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
             height: floatingPlayerBar ? 80 : 88
             radius: floatingPlayerBar ? height / 2 : 0
-            color: glass ? Qt.alpha(surfaceDock, 0.4) : surfaceDock
+            color: glass ? Qt.alpha(surfaceDock, glassLevel.tint) : surfaceDock
             border.width: floatingPlayerBar ? 1 : 0
             border.color: glass ? Qt.alpha(textPrimary, 0.14) : borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
+            // Stronger glass blurs further and tints more, so less of the page shows through.
+            readonly property var glassLevel: ({ clear: { blur: 16, tint: 0.2 }, light: { blur: 28, tint: 0.3 },
+                                                 medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
+                                              || { blur: 40, tint: 0.4 }
 
             // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
             // page's place too.
@@ -4724,7 +4736,7 @@ ApplicationWindow {
                 source: dockBackdrop
                 blurEnabled: true
                 blur: 1
-                blurMax: 40
+                blurMax: miniPlayerDock.glassLevel.blur
                 saturation: 0.4
                 autoPaddingEnabled: false
                 maskEnabled: true
@@ -4928,6 +4940,7 @@ ApplicationWindow {
                     }
 
                     PressDepthIconButton {
+                        id: dockTrackMenuButton
                         Layout.alignment: Qt.AlignVCenter
                         boxSize: 32
                         iconSize: 16
@@ -4935,7 +4948,13 @@ ApplicationWindow {
                         visible: !phoneInDock && !!player.currentTrack.filePath
                         tint: silverDim
                         tooltipText: qsTr("Track options")
-                        onClicked: openTrackActionSheet(player.currentTrack)
+                        onClicked: {
+                            dockTrackMenu.parent = dockTrackMenuButton
+                            dockTrackMenu.x = 0
+                            // Bound rather than set: the menu only settles its height after opening, and should stay above the button.
+                            dockTrackMenu.y = Qt.binding(() => -dockTrackMenu.height - 8)
+                            dockTrackMenu.open()
+                        }
                     }
                 }
 

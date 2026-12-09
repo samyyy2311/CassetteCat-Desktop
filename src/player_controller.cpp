@@ -326,7 +326,7 @@ void PlayerController::loadWaveform() {
         m_waveformDecoder->deleteLater();
         m_waveformDecoder = nullptr;
     }
-    m_waveformPeaks.clear();
+    m_waveformLoudness.clear();
     const QVariantList *cached = m_waveforms.object(path);
     setWaveform(cached ? *cached : QVariantList());
     if (cached || path.isEmpty() || StreamingController::isRemotePath(path) || isNetworkStream(QUrl(path)))
@@ -343,15 +343,16 @@ void PlayerController::loadWaveform() {
     connect(decoder, &QAudioDecoder::bufferReady, this, [this, decoder] {
         const QAudioBuffer buffer = decoder->read();
         const auto *samples = buffer.constData<float>();
-        float peak = 0.0f;
+        float sumSquares = 0.0f;
         for (qsizetype i = 0; i < buffer.sampleCount(); ++i)
-            peak = std::max(peak, std::abs(samples[i]));
-        m_waveformPeaks.append({buffer.startTime() + buffer.duration(), peak});
+            sumSquares += samples[i] * samples[i];
+        if (buffer.sampleCount() > 0)
+            m_waveformLoudness.append({buffer.startTime() + buffer.duration(), sumSquares / buffer.sampleCount()});
     });
     connect(decoder, &QAudioDecoder::finished, this, [this] {
-        const qint64 lengthUs = m_waveformPeaks.isEmpty() ? 0 : m_waveformPeaks.constLast().first;
-        const QVariantList bars = waveformBars(m_waveformPeaks, lengthUs);
-        m_waveformPeaks.clear();
+        const qint64 lengthUs = m_waveformLoudness.isEmpty() ? 0 : m_waveformLoudness.constLast().first;
+        const QVariantList bars = waveformBars(m_waveformLoudness, lengthUs);
+        m_waveformLoudness.clear();
         if (bars.isEmpty())
             return;
         m_waveforms.insert(m_waveformPath, new QVariantList(bars));
@@ -361,24 +362,30 @@ void PlayerController::loadWaveform() {
     decoder->start();
 }
 
-// Buffers are filed by where they end, and each bar keeps its loudest, scaled to the loudest in the song so quiet
-// masters still fill the bar.
-QVariantList PlayerController::waveformBars(const QList<std::pair<qint64, float>> &peaks, qint64 lengthUs) {
+// Buffers are filed by where they end, and each bar shows its average loudness in decibels below the loudest bar,
+// as loud masters peak near full scale throughout and only their average shows the song's shape.
+QVariantList PlayerController::waveformBars(const QList<std::pair<qint64, float>> &meanSquares, qint64 lengthUs) {
     constexpr int kBars = 64;
+    constexpr double kRangeDb = 12.0;
     if (lengthUs <= 0)
         return {};
-    std::array<float, kBars> bars{};
-    for (const auto &[endUs, peak] : peaks) {
+    std::array<double, kBars> sums{};
+    std::array<int, kBars> counts{};
+    for (const auto &[endUs, meanSquare] : meanSquares) {
         const int bar = std::clamp(int((endUs - 1) * kBars / lengthUs), 0, kBars - 1);
-        bars[bar] = std::max(bars[bar], peak);
+        sums[bar] += meanSquare;
+        ++counts[bar];
     }
-    const float loudest = *std::max_element(bars.begin(), bars.end());
-    if (loudest <= 0.0f)
+    std::array<double, kBars> power{};
+    for (int bar = 0; bar < kBars; ++bar)
+        power[bar] = counts[bar] ? sums[bar] / counts[bar] : 0.0;
+    const double loudest = *std::max_element(power.begin(), power.end());
+    if (loudest <= 0.0)
         return {};
     QVariantList levels;
     levels.reserve(kBars);
-    for (float level : bars)
-        levels.append(std::min(1.0f, level / loudest));
+    for (double bar : power)
+        levels.append(bar > 0.0 ? std::clamp(1.0 + 10.0 * std::log10(bar / loudest) / kRangeDb, 0.0, 1.0) : 0.0);
     return levels;
 }
 
@@ -417,9 +424,10 @@ bool PlayerController::checkSettings() {
         check.expect(player.replayGainMode() == mode, "sets the ReplayGain mode");
     }
     check.expect(extractReplayGain(QString()) == 0.0f, "reads no gain from an empty tag");
-    const QVariantList bars = waveformBars({{500000, 0.25f}, {1000000, 0.5f}}, 1000000);
-    check.expect(bars.size() == 64 && bars[31] == 0.5f && bars[63] == 1.0f && bars[0] == 0.0f,
-                 "files waveform peaks by time and scales them to the loudest");
+    const QVariantList bars = waveformBars({{500000, 0.5f}, {1000000, 1.0f}}, 1000000);
+    check.expect(bars.size() == 64 && qAbs(bars[31].toDouble() - 0.749) < 0.01 && bars[63].toDouble() == 1.0 &&
+                     bars[0].toDouble() == 0.0,
+                 "files loudness by time in decibels below the loudest");
     check.expect(waveformBars({{1000000, 0.0f}}, 1000000).isEmpty(), "draws no waveform for silence");
     return check.passed();
 }

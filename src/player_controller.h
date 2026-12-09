@@ -129,7 +129,7 @@ class PlayerController final : public QObject {
     static bool checkSettings();
     static bool checkRestore();
     static bool checkPlayback();
-    static QVariantList waveformBars(const QList<std::pair<qint64, float>> &peaks, qint64 lengthUs);
+    static QVariantList waveformBars(const QList<std::pair<qint64, float>> &meanSquares, qint64 lengthUs);
 
     // Local files resolve to file URLs; remote tracks resolve to an
     // authenticated stream URL built in C++ so secrets never reach QML.
@@ -190,8 +190,8 @@ class PlayerController final : public QObject {
     QString m_waveformPath;
     QVariantList m_waveform;
     QAudioDecoder *m_waveformDecoder = nullptr;
-    // Each decoded buffer's start time and loudest sample.
-    QList<std::pair<qint64, float>> m_waveformPeaks;
+    // Each decoded buffer's end time and mean square.
+    QList<std::pair<qint64, float>> m_waveformLoudness;
     QCache<QString, QVariantList> m_waveforms{48};
 };
 

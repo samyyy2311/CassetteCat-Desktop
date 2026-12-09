@@ -172,7 +172,7 @@ Rectangle {
 
                     Item {
                         id: heroPortraitItem
-                        Layout.preferredWidth: root.albumDetail ? 208 : (root.artistDetail ? 164 : 160)
+                        Layout.preferredWidth: root.albumDetail ? 232 : (root.artistDetail ? 164 : 160)
                         Layout.preferredHeight: width
                         Layout.alignment: Qt.AlignVCenter
 
@@ -270,34 +270,13 @@ Rectangle {
                             text: root.title
                             color: "#FFFFFF"
                             font.family: root.appWindow.displayFont
-                            font.pixelSize: root.featuredDetail ? 40 : 36
+                            font.pixelSize: root.albumDetail ? 46 : (root.featuredDetail ? 40 : 36)
                             font.weight: Font.Bold
                             font.letterSpacing: -0.8
+                            lineHeight: 0.95
+                            wrapMode: root.albumDetail ? Text.Wrap : Text.NoWrap
                             elide: Text.ElideRight
-                            maximumLineCount: 1
-                        }
-
-                        Label {
-                            Layout.fillWidth: true
-                            text: {
-                                if (root.artistDetail) {
-                                    return qsTr("%n song(s)", "", root.tracks.length) + " • " + qsTr("%n album(s)", "", root.albumGroups.length) + " • " + root.durationText
-                                }
-                                if (root.mode === "genre" || root.mode === "folder") {
-                                    return qsTr("%n song(s)", "", root.tracks.length) + " • " + root.durationText
-                                }
-                                if (root.mode === "playlist") {
-                                    return qsTr("%n track(s)", "", root.tracks.length) + " • " + root.durationText
-                                }
-                                return [root.albumGroups.length ? root.albumGroups[0].year : 0, root.heroTrack.format, root.heroTrack.label]
-                                    .filter(part => part)
-                                    .concat([qsTr("%n track(s)", "", root.tracks.length), root.durationText])
-                                    .join(" • ")
-                            }
-                            color: root.appWindow.textSecondary
-                            font.family: root.appWindow.bodyFont
-                            font.pixelSize: 13
-                            font.weight: Font.Medium
+                            maximumLineCount: root.albumDetail ? 2 : 1
                         }
 
                         Label {
@@ -321,6 +300,29 @@ Rectangle {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: root.appWindow.openCatalogDetail("artist", root.heroTrack.artist, root.heroTrack)
                             }
+                        }
+
+                        Label {
+                            Layout.fillWidth: true
+                            text: {
+                                if (root.artistDetail) {
+                                    return qsTr("%n song(s)", "", root.tracks.length) + " • " + qsTr("%n album(s)", "", root.albumGroups.length) + " • " + root.durationText
+                                }
+                                if (root.mode === "genre" || root.mode === "folder") {
+                                    return qsTr("%n song(s)", "", root.tracks.length) + " • " + root.durationText
+                                }
+                                if (root.mode === "playlist") {
+                                    return qsTr("%n track(s)", "", root.tracks.length) + " • " + root.durationText
+                                }
+                                return [root.albumGroups.length ? root.albumGroups[0].year : 0, root.heroTrack.genre, root.heroTrack.format, root.heroTrack.label]
+                                    .filter(part => part)
+                                    .concat([qsTr("%n track(s)", "", root.tracks.length), root.durationText])
+                                    .join(" • ")
+                            }
+                            color: root.appWindow.textSecondary
+                            font.family: root.appWindow.bodyFont
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
                         }
 
                         OverlineLabel {
@@ -366,49 +368,32 @@ Rectangle {
                         Item { Layout.preferredHeight: 4 }
 
                         RowLayout {
-                            spacing: 12
+                            readonly property bool playingHere: player.isPlaying && root.tracks.some(t => t.filePath === player.currentTrack.filePath)
+                            spacing: 8
 
-                            TransportButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                buttonSize: 42
-                                iconName: (player.isPlaying && root.tracks.some(t => t.filePath === player.currentTrack.filePath)) ? "pause" : "play"
-                                accented: true
-                                tooltipText: qsTr("Play All")
+                            SettingButton {
+                                text: parent.playingHere ? qsTr("Pause") : qsTr("Play")
+                                iconName: parent.playingHere ? "pause" : "play"
+                                primary: true
+                                enabled: root.tracks.length > 0
                                 onClicked: {
-                                    if (root.tracks.length && root.appWindow) {
-                                        if (player.isPlaying && root.tracks.some(t => t.filePath === player.currentTrack.filePath)) {
-                                            player.togglePlay()
-                                        } else {
-                                            root.appWindow.startPlayback(root.tracks, 0, player.shuffleEnabled)
-                                        }
-                                    }
+                                    if (parent.playingHere) player.togglePlay()
+                                    else root.appWindow.startPlayback(root.tracks, 0, player.shuffleEnabled)
                                 }
                             }
 
-                            TransportButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                buttonSize: 36
+                            SettingButton {
+                                text: qsTr("Shuffle")
                                 iconName: "shuffle"
-                                accented: player.shuffleEnabled
-                                tooltipText: qsTr("Shuffle")
-                                onClicked: {
-                                    if (root.tracks.length && root.appWindow) {
-                                        root.appWindow.shufflePlayback(root.tracks)
-                                    }
-                                }
+                                enabled: root.tracks.length > 0
+                                onClicked: root.appWindow.shufflePlayback(root.tracks)
                             }
 
-                            // Only songs can be favorites, so on an album the heart covers all of its songs.
-                            PressDepthIconButton {
-                                readonly property bool allFavorite: root.tracks.length > 0 && root.tracks.every(track => root.appWindow.isFavorite(track.filePath))
+                            SettingButton {
                                 visible: root.albumDetail && root.tracks.length > 0
-                                Layout.alignment: Qt.AlignVCenter
-                                boxSize: 36
-                                iconSize: 16
-                                iconName: "heart"
-                                tint: allFavorite ? root.appWindow.recordRed : root.appWindow.silverDim
-                                tooltipText: allFavorite ? qsTr("Remove songs from favorites") : qsTr("Favorite all songs")
-                                onClicked: root.appWindow.setFavorites(root.tracks.map(track => track.filePath), !allFavorite)
+                                iconName: "more-vertical"
+                                accessibleName: qsTr("More for this album")
+                                onClicked: albumMenu.popup()
                             }
                         }
                     }
@@ -441,6 +426,33 @@ Rectangle {
                 font.weight: Font.Bold
                 font.letterSpacing: -0.3
             }
+        }
+    }
+
+    Menu {
+        id: albumMenu
+        // Only songs can be favorites, so on an album the heart covers all of its songs.
+        readonly property bool allFavorite: root.tracks.length > 0 && root.tracks.every(track => root.appWindow.isFavorite(track.filePath))
+        implicitWidth: 210
+        padding: 6
+        background: MenuSurface {}
+
+        AppMenuItem {
+            text: qsTr("Add to Queue")
+            icon.name: "list"
+            onTriggered: root.tracks.forEach(track => root.appWindow.appendToQueue(track))
+        }
+
+        AppMenuItem {
+            text: albumMenu.allFavorite ? qsTr("Remove Songs from Favorites") : qsTr("Favorite All Songs")
+            icon.name: "heart"
+            onTriggered: root.appWindow.setFavorites(root.tracks.map(track => track.filePath), !albumMenu.allFavorite)
+        }
+
+        AppMenuItem {
+            text: qsTr("Change Cover Art")
+            icon.name: "disc"
+            onTriggered: root.appWindow.openCoverSearch(root.title, root.heroTrack.artist || "", root.heroTrack.filePath || "")
         }
     }
 

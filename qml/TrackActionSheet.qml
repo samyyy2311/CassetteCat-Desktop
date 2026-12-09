@@ -26,52 +26,43 @@ BottomSheet {
     component ActionItem: Rectangle {
         id: itemRoot
         property string iconName: ""
-        property color iconColor: root.appWindow.textPrimary
+        property color iconColor: root.appWindow.textSecondary
         property string titleText: ""
         property string subtitleText: ""
         signal clicked()
 
         Layout.fillWidth: true
-        Layout.preferredHeight: 50
-        radius: 10
+        Layout.preferredHeight: subtitleText.length > 0 ? 50 : 40
+        radius: 8
         color: itemMouse.containsMouse ? root.appWindow.surfaceCardHover : "transparent"
-        Behavior on color { ColorAnimation { duration: 120 } }
+        Accessible.role: Accessible.Button
+        Accessible.name: titleText
+        Accessible.onPressAction: clicked()
 
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            spacing: 12
+            anchors.leftMargin: 12
+            anchors.rightMargin: 12
+            spacing: 14
 
-            Rectangle {
-                Layout.preferredWidth: 34
-                Layout.preferredHeight: 34
-                Layout.alignment: Qt.AlignVCenter
-                radius: 17
-                color: itemMouse.containsMouse ? "#20FFFFFF" : "#12FFFFFF"
-                Behavior on color { ColorAnimation { duration: 120 } }
-
-                LucideIcon {
-                    anchors.centerIn: parent
-                    width: 17
-                    height: 17
-                    icon: itemRoot.iconName
-                    color: itemRoot.iconColor
-                }
+            LucideIcon {
+                Layout.preferredWidth: 18
+                Layout.preferredHeight: 18
+                icon: itemRoot.iconName
+                color: itemRoot.iconColor
             }
 
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.alignment: Qt.AlignVCenter
-                spacing: 2
+                spacing: 1
 
                 Label {
                     Layout.fillWidth: true
                     text: itemRoot.titleText
                     color: root.appWindow.textPrimary
-                    font.family: root.appWindow.displayFont
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
+                    font.family: root.appWindow.bodyFont
+                    font.pixelSize: 14
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
 
@@ -81,7 +72,7 @@ BottomSheet {
                     text: itemRoot.subtitleText
                     color: root.appWindow.textSecondary
                     font.family: root.appWindow.bodyFont
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     elide: Text.ElideRight
                 }
             }
@@ -99,30 +90,18 @@ BottomSheet {
     RowLayout {
         Layout.fillWidth: true
         Layout.topMargin: 2
-        Layout.bottomMargin: 6
+        Layout.bottomMargin: 8
         spacing: 14
 
-        Rectangle {
-            Layout.preferredWidth: 46
-            Layout.preferredHeight: 46
-            Layout.alignment: Qt.AlignVCenter
+        Cover {
+            Layout.preferredWidth: 56
+            Layout.preferredHeight: 56
+            track: root.track
             radius: 8
-            clip: true
-            color: root.appWindow.surfaceElevated
-            border.width: 1
-            border.color: root.appWindow.borderCard
-
-            Cover {
-                anchors.fill: parent
-                track: root.track
-                radius: 8
-                smooth: true
-            }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.alignment: Qt.AlignVCenter
             spacing: 2
 
             Label {
@@ -130,23 +109,22 @@ BottomSheet {
                 text: root.track ? (root.track.title || root.track.fileName || qsTr("Unknown Track")) : qsTr("No Track")
                 color: root.appWindow.textPrimary
                 font.family: root.appWindow.displayFont
-                font.pixelSize: 15
+                font.pixelSize: 16
                 font.weight: Font.Bold
                 elide: Text.ElideRight
             }
 
             Label {
                 Layout.fillWidth: true
-                text: root.track ? (root.track.artist || qsTr("Unknown Artist")) : ""
+                text: root.track ? [root.track.artist || qsTr("Unknown Artist"), root.track.album].filter(part => part).join(" • ") : ""
                 color: root.appWindow.textSecondary
                 font.family: root.appWindow.bodyFont
-                font.pixelSize: 12
+                font.pixelSize: 13
                 elide: Text.ElideRight
             }
         }
 
         TransportButton {
-            Layout.alignment: Qt.AlignVCenter
             Accessible.name: qsTr("Close")
             buttonSize: 32
             iconName: "x"
@@ -155,16 +133,12 @@ BottomSheet {
         }
     }
 
-    SettingDivider {
-        Layout.fillWidth: true
-        Layout.bottomMargin: 4
-    }
+    SettingDivider { Layout.fillWidth: true }
 
     AppFlickable {
         id: actionsFlick
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(360, actionsColumn.implicitHeight)
-        Layout.maximumHeight: 400
+        Layout.preferredHeight: Math.min(actionsColumn.implicitHeight, root.maxHeight - 120)
         contentHeight: actionsColumn.implicitHeight
         clip: true
         pixelAligned: true
@@ -174,61 +148,77 @@ BottomSheet {
         ColumnLayout {
             id: actionsColumn
             width: actionsFlick.width
-            spacing: 2
+            spacing: 0
+
+            Item { Layout.preferredHeight: 6 }
 
             ActionItem {
-                iconName: "music"
+                iconName: "list"
+                titleText: qsTr("Play Next")
+                onClicked: {
+                    root.close()
+                    root.appWindow.insertTrackNext(root.track)
+                }
+            }
+
+            ActionItem {
+                iconName: "list-music"
+                titleText: qsTr("Add to Queue")
+                onClicked: {
+                    root.close()
+                    root.appWindow.appendToQueue(root.track)
+                }
+            }
+
+            ActionItem {
+                iconName: "heart"
+                iconColor: root.isTrackFavorite ? root.appWindow.recordRed : root.appWindow.textSecondary
+                titleText: root.isTrackFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
+                visible: !!(root.track && root.track.filePath)
+                onClicked: root.appWindow.toggleFavorite(root.track.filePath)
+            }
+
+            SettingDivider { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6 }
+
+            ActionItem {
+                iconName: "mic"
                 titleText: qsTr("Go to Artist")
                 readonly property string mainArtist: root.track && root.track.artist
                     ? (library.artistNames(root.track.artist)[0] || root.track.artist) : ""
-                subtitleText: mainArtist || qsTr("Unknown Artist")
+                subtitleText: mainArtist
                 visible: mainArtist.length > 0
                 onClicked: {
                     root.close()
-                    if (root.appWindow) root.appWindow.openCatalogDetail("artist", mainArtist, root.track)
+                    root.appWindow.openCatalogDetail("artist", mainArtist, root.track)
                 }
             }
 
             ActionItem {
                 iconName: "disc"
                 titleText: qsTr("Go to Album")
-                subtitleText: root.track ? (root.track.album || qsTr("Unknown Album")) : ""
+                subtitleText: root.track ? (root.track.album || "") : ""
                 visible: !!(root.track && root.track.album)
                 onClicked: {
                     root.close()
-                    if (root.appWindow) root.appWindow.openCatalogDetail("album", root.track.album, root.track)
+                    root.appWindow.openCatalogDetail("album", root.track.album, root.track)
                 }
             }
 
+            SettingDivider { Layout.fillWidth: true; Layout.topMargin: 6; Layout.bottomMargin: 6 }
+
             ActionItem {
-                iconName: "search"
+                iconName: "image"
                 titleText: qsTr("Search Cover Art")
-                subtitleText: qsTr("Find and apply high-resolution artwork")
                 visible: !!(root.track && (root.track.album || root.track.title))
                 onClicked: {
                     root.close()
-                    if (root.appWindow) root.appWindow.openCoverSearch(root.track.album || root.track.title, root.track.artist || "", root.track.filePath || "")
-                }
-            }
-
-            ActionItem {
-                iconName: "list-music"
-                titleText: qsTr("Go to Playlist")
-                subtitleText: {
-                    if (!root.appWindow || !root.appWindow.playlists || root.appWindow.playlists.length === 0)
-                        return qsTr("No saved playlists yet")
-                    return qsTr("%n playlist(s) available", "", root.appWindow.playlists.length)
-                }
-                onClicked: {
-                    root.close()
-                    if (root.appWindow) root.appWindow.page = "library"
+                    root.appWindow.openCoverSearch(root.track.album || root.track.title, root.track.artist || "", root.track.filePath || "")
                 }
             }
 
             ActionItem {
                 iconName: "pencil"
                 titleText: qsTr("Edit Metadata")
-                subtitleText: qsTr("Edit tags, year, lyrics and album info")
                 onClicked: {
                     root.close()
                     root.openMetadataEditor(root.track)
@@ -236,56 +226,25 @@ BottomSheet {
             }
 
             ActionItem {
-                iconName: "list"
-                titleText: qsTr("Play Next")
-                subtitleText: qsTr("Queue immediately after current song")
-                onClicked: {
-                    root.close()
-                    if (root.appWindow) root.appWindow.insertTrackNext(root.track)
-                }
-            }
-
-            ActionItem {
-                iconName: "list-music"
-                titleText: qsTr("Add to Queue")
-                subtitleText: qsTr("Append to playback queue")
-                onClicked: {
-                    root.close()
-                    if (root.appWindow) root.appWindow.appendToQueue(root.track)
-                }
-            }
-
-            ActionItem {
-                iconName: "heart"
-                iconColor: root.isTrackFavorite ? root.appWindow.recordRed : root.appWindow.textPrimary
-                titleText: root.isTrackFavorite ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
-                subtitleText: root.isTrackFavorite ? qsTr("Saved in your Favorites") : qsTr("Save track to Favorites")
-                onClicked: {
-                    if (root.appWindow && root.track && root.track.filePath)
-                        root.appWindow.toggleFavorite(root.track.filePath)
-                }
-            }
-
-            ActionItem {
                 iconName: "folder"
                 titleText: qsTr("Show in Folder")
-                subtitleText: root.track ? (root.track.filePath || "") : ""
                 visible: !!(root.track && root.track.filePath && !String(root.track.filePath).startsWith("http"))
                 onClicked: {
                     root.close()
-                    if (root.track && root.track.filePath) appSettings.showInFolder(root.track.filePath)
+                    appSettings.showInFolder(root.track.filePath)
                 }
             }
 
             ActionItem {
-                iconName: "info"
+                iconName: "copy"
                 titleText: qsTr("Copy Title")
-                subtitleText: qsTr("Copy track title to clipboard")
                 onClicked: {
                     root.close()
-                    if (root.track) appSettings.copyToClipboard(root.track.title || root.track.fileName || "")
+                    appSettings.copyToClipboard(root.track.title || root.track.fileName || "")
                 }
             }
+
+            Item { Layout.preferredHeight: 6 }
         }
     }
 }

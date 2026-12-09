@@ -148,6 +148,7 @@ AppDialog {
                 nowPlayingBackdrop: root.appWindow.nowPlayingBackdrop
                 seekBarStyle: root.appWindow.seekBarStyle
                 floatingPlayerBar: root.appWindow.floatingPlayerBar
+                playerBarGlass: root.appWindow.playerBarGlass
                 showRemainingTime: root.appWindow.showRemainingTime
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
@@ -161,6 +162,7 @@ AppDialog {
                 onNowPlayingBackdropSelected: value => root.appWindow.nowPlayingBackdrop = value
                 onSeekBarStyleSelected: value => root.appWindow.seekBarStyle = value
                 onFloatingPlayerBarSelected: value => root.appWindow.floatingPlayerBar = value
+                onPlayerBarGlassSelected: value => root.appWindow.playerBarGlass = value
                 onShowRemainingTimeSelected: value => root.appWindow.showRemainingTime = value
             }
         }

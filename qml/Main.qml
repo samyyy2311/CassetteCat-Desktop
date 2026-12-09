@@ -372,6 +372,7 @@ ApplicationWindow {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
+    property bool playerBarGlass: false
     // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
@@ -843,6 +844,7 @@ ApplicationWindow {
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
+        playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1679,6 +1681,7 @@ ApplicationWindow {
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
+    onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1978,6 +1981,7 @@ ApplicationWindow {
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
+            "ui/playerBarGlass": playerBarGlass,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3239,6 +3243,7 @@ ApplicationWindow {
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
+                playerBarGlass: window.playerBarGlass,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3311,6 +3316,7 @@ ApplicationWindow {
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
+                    if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -4454,6 +4460,7 @@ ApplicationWindow {
                                 nowPlayingBackdrop: window.nowPlayingBackdrop
                                 seekBarStyle: window.seekBarStyle
                                 floatingPlayerBar: window.floatingPlayerBar
+                                playerBarGlass: window.playerBarGlass
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4521,6 +4528,7 @@ ApplicationWindow {
                                 onNowPlayingBackdropSelected: value => window.nowPlayingBackdrop = value
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
+                                onPlayerBarGlassSelected: value => window.playerBarGlass = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -4652,22 +4660,68 @@ ApplicationWindow {
             }
         }
 
+        RectangularShadow {
+            anchors.fill: miniPlayerDock
+            visible: floatingPlayerBar
+            z: miniPlayerDock.z
+            radius: miniPlayerDock.radius
+            offset.y: 6
+            blur: 24
+            color: Qt.rgba(0, 0, 0, 0.45)
+        }
+
         Rectangle {
             id: miniPlayerDock
             readonly property real floatMargin: 12
+            readonly property real sideGap: Math.max(floatMargin, (parent.width - sidebarPanel.width - 1040) / 2)
             // Above the album and artist pages it floats over, below Now Playing.
             z: 400
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            anchors.leftMargin: floatingPlayerBar ? sidebarPanel.width + floatMargin : 0
-            anchors.rightMargin: floatingPlayerBar ? floatMargin : 0
+            anchors.leftMargin: floatingPlayerBar ? sidebarPanel.width + sideGap : 0
+            anchors.rightMargin: floatingPlayerBar ? sideGap : 0
             anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
-            height: 88
-            radius: floatingPlayerBar ? 16 : 0
-            color: surfaceDock
+            height: floatingPlayerBar ? 80 : 88
+            radius: floatingPlayerBar ? 28 : 0
+            color: glass ? Qt.alpha(surfaceDock, 0.6) : surfaceDock
             border.width: floatingPlayerBar ? 1 : 0
             border.color: borderVariant
+            readonly property bool glass: floatingPlayerBar && playerBarGlass
+
+            // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
+            // page's place too.
+            ShaderEffectSource {
+                id: dockBackdrop
+                anchors.fill: parent
+                visible: false
+                sourceItem: !miniPlayerDock.glass ? null : catalogDetailLoader.item ? catalogDetailLoader : mainBodyArea
+                sourceRect: Qt.rect(miniPlayerDock.x, miniPlayerDock.y, miniPlayerDock.width, miniPlayerDock.height)
+            }
+
+            Item {
+                id: dockMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                Rectangle {
+                    anchors.fill: parent
+                    radius: miniPlayerDock.radius
+                }
+            }
+
+            MultiEffect {
+                anchors.fill: parent
+                // Below the bar's own fill, which tints the blur.
+                z: -1
+                visible: miniPlayerDock.glass
+                source: dockBackdrop
+                blurEnabled: true
+                blur: 1
+                blurMax: 48
+                maskEnabled: true
+                maskSource: dockMask
+            }
 
             DropArea {
                 id: queueDropArea
@@ -4750,8 +4804,8 @@ ApplicationWindow {
                     spacing: 12
 
                     Rectangle {
-                        Layout.preferredWidth: 52
-                        Layout.preferredHeight: 52
+                        Layout.preferredWidth: floatingPlayerBar ? 48 : 52
+                        Layout.preferredHeight: Layout.preferredWidth
                         radius: window.albumArtRadius === 0 ? 0 : (window.albumArtRadius <= 8 ? 6 : 10)
                         clip: true
                         color: surfaceCard
@@ -4869,7 +4923,9 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignHCenter
-                    spacing: 2
+                    // The seeker's box has room below its line, so the column sits low to look centred.
+                    Layout.topMargin: floatingPlayerBar ? 6 : 0
+                    spacing: floatingPlayerBar ? 0 : 2
 
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
@@ -4906,7 +4962,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 46
+                            buttonSize: floatingPlayerBar ? 40 : 46
                             iconName: shownPlaying ? "pause" : "play"
                             accented: true
                             iconColor: recordRed

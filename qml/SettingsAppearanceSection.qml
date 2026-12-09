@@ -10,6 +10,7 @@ ColumnLayout {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
+    property bool playerBarGlass: false
     property bool showRemainingTime: true
     property string appFont
     property var fontFamilies: []
@@ -32,6 +33,7 @@ ColumnLayout {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
+    signal playerBarGlassSelected(bool value)
     signal showRemainingTimeSelected(bool value)
     signal appFontSelected(string value)
     signal trackDensitySelected(string value)
@@ -167,6 +169,22 @@ ColumnLayout {
             SettingSwitch {
                 checked: root.floatingPlayerBar
                 onToggled: val => root.floatingPlayerBarSelected(val)
+            }
+        }
+
+        SettingDivider {
+            visible: root.floatingPlayerBar
+        }
+
+        SettingRow {
+            visible: root.floatingPlayerBar
+            iconName: "blend"
+            title: qsTr("Glass Player Bar")
+            subtitle: qsTr("The floating bar shows the page behind it, blurred")
+
+            SettingSwitch {
+                checked: root.playerBarGlass
+                onToggled: val => root.playerBarGlassSelected(val)
             }
         }
     }

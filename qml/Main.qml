@@ -4699,8 +4699,8 @@ ApplicationWindow {
             height: floatingPlayerBar ? 80 : 88
             radius: floatingPlayerBar ? height / 2 : 0
             color: glass ? Qt.alpha(surfaceDock, glassLevel.tint) : surfaceDock
-            border.width: floatingPlayerBar ? 1 : 0
-            border.color: glass ? Qt.alpha(textPrimary, 0.14) : borderVariant
+            border.width: floatingPlayerBar && !glass ? 1 : 0
+            border.color: borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
             // Stronger glass blurs further and tints more, so less of the page shows through.
             readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },

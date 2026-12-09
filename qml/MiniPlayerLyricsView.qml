@@ -30,7 +30,8 @@ Item {
                 fontFamily: root.miniPlayer.lyricsFont
                 fontWeight: root.miniPlayer.lyricsFontWeight
                 centered: root.miniPlayer.lyricsAlignment === "center"
-                activeColor: root.miniPlayer.lyricsActiveStyle === "accent" ? root.miniPlayer.recordRedHover : "#FFFFFF"
+                activeColor: root.miniPlayer.lyricsActiveStyle === "accent" ? root.miniPlayer.recordRedHover : textStrong
+                textColor: textStrong
                 sidePadding: 8
                 anchorRatio: 0.3
                 onLineClicked: item => {

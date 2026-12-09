@@ -4924,16 +4924,16 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignHCenter
                     // The seeker's box has room below its line, so the column sits low to look centred.
-                    Layout.topMargin: floatingPlayerBar ? 6 : 0
+                    Layout.topMargin: floatingPlayerBar ? 4 : 0
                     spacing: floatingPlayerBar ? 0 : 2
 
                     RowLayout {
                         Layout.alignment: Qt.AlignHCenter
-                        spacing: 14
+                        spacing: floatingPlayerBar ? 12 : 14
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 34
+                            buttonSize: floatingPlayerBar ? 30 : 34
                             visible: phoneInDock
                             iconName: "laptop"
                             iconColor: textPrimary
@@ -4943,7 +4943,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 34
+                            buttonSize: floatingPlayerBar ? 30 : 34
                             iconName: "shuffle"
                             visible: !phoneInDock
                             accented: player.shuffleEnabled
@@ -4953,7 +4953,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 38
+                            buttonSize: floatingPlayerBar ? 34 : 38
                             iconName: "skip-back"
                             iconColor: textPrimary
                             tooltipText: phoneInDock ? qsTr("Previous on %1").arg(phonePlayback.name) : qsTr("Previous")
@@ -4962,7 +4962,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: floatingPlayerBar ? 40 : 46
+                            buttonSize: floatingPlayerBar ? 42 : 46
                             iconName: shownPlaying ? "pause" : "play"
                             accented: true
                             iconColor: recordRed
@@ -4980,7 +4980,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 38
+                            buttonSize: floatingPlayerBar ? 34 : 38
                             iconName: "skip-forward"
                             iconColor: textPrimary
                             tooltipText: phoneInDock ? qsTr("Next on %1").arg(phonePlayback.name) : qsTr("Next")
@@ -4989,7 +4989,7 @@ ApplicationWindow {
 
                         TransportButton {
                             Layout.alignment: Qt.AlignVCenter
-                            buttonSize: 34
+                            buttonSize: floatingPlayerBar ? 30 : 34
                             iconName: repeatMode === 2 ? "repeat-1" : "repeat"
                             visible: !phoneInDock
                             accented: repeatMode > 0
@@ -4999,7 +4999,7 @@ ApplicationWindow {
                         }
 
                         Item {
-                            Layout.preferredWidth: 34
+                            Layout.preferredWidth: floatingPlayerBar ? 30 : 34
                             visible: phoneInDock
                         }
                     }

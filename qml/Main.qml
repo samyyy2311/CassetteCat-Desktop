@@ -89,8 +89,8 @@ ApplicationWindow {
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"
     readonly property color windowCloseHover: "#E53935"
-    readonly property color overlayButton: Qt.rgba(0, 0, 0, 0.3)
-    readonly property color overlayButtonHover: Qt.rgba(0, 0, 0, 0.5)
+    readonly property color overlayButton: Qt.alpha(surfaceBase, lightTheme ? 0.55 : 0.3)
+    readonly property color overlayButtonHover: Qt.alpha(surfaceBase, lightTheme ? 0.8 : 0.5)
     readonly property color borderSubtle: Qt.alpha(themeColors.line, lightTheme ? 0.08 : 0.05)
     readonly property color borderVariant: Qt.alpha(themeColors.line, lightTheme ? 0.13 : 0.09)
     readonly property color borderCard: borderVariant
@@ -5422,7 +5422,8 @@ ApplicationWindow {
                     blur: 0.85
                     blurMax: 32
                     saturation: 0.25
-                    brightness: -0.25
+                    // Toward the page colour, so the cover only tints it and the theme's text reads on top.
+                    brightness: lightTheme ? 0.25 : -0.25
                 }
             }
 
@@ -5446,7 +5447,7 @@ ApplicationWindow {
                         blur: 1.0
                         blurMax: 32
                         saturation: 1.0
-                        brightness: -0.2
+                        brightness: lightTheme ? 0.2 : -0.2
                     }
 
                     Cover {
@@ -5475,7 +5476,7 @@ ApplicationWindow {
             Rectangle {
                 anchors.fill: parent
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#50000000" }
+                    GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
                     GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }
                     GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.7 : 0.97) }
                 }
@@ -5589,7 +5590,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: shownPlayer.currentTrack.title || qsTr("No Track Selected")
-                                color: "#FFFFFF"
+                                color: textStrong
                                 font.family: displayFont
                                 font.pixelSize: 17
                                 font.weight: Font.Bold

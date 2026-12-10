@@ -360,6 +360,8 @@ ApplicationWindow {
     // Where long tracks, such as mixes and audiobooks, were left, so playing one again picks up there.
     property var resumePositions: ({})
     readonly property int longTrackMs: 20 * 60000
+    // Set while a track starts at a place given by the caller, such as on launch or from another device.
+    property bool startsAtGivenPosition: false
     property bool globalShortcutsEnabled: false
     readonly property bool globalShortcutsSupported: globalShortcuts.supported
     readonly property string globalShortcutStatus: globalShortcuts.status
@@ -1080,7 +1082,9 @@ ApplicationWindow {
         const track = tracksForPaths([lastTrackPath])[0]
         if (track && track.filePath) {
             lastTrackRestored = true
+            startsAtGivenPosition = true
             player.restoreTrack(track, appSettings.value("player/lastPosition", 0))
+            startsAtGivenPosition = false
             loadLyricsForTrack(track)
         } else if (!streaming.remoteLibraryLoading && library.trackCount > 0) {
             lastTrackRestored = true
@@ -2915,7 +2919,10 @@ ApplicationWindow {
         queueElsewhere = null
         if (!offer) return
         // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
-        if (startPlayback(offer.tracks, offer.index) && offer.positionMs > 0) player.seek(offer.positionMs)
+        startsAtGivenPosition = offer.positionMs > 0
+        const started = startPlayback(offer.tracks, offer.index)
+        startsAtGivenPosition = false
+        if (started && offer.positionMs > 0) player.seek(offer.positionMs)
     }
 
     Timer {
@@ -2953,7 +2960,9 @@ ApplicationWindow {
             queue.push(match)
         })
         if (start < 0) return
+        startsAtGivenPosition = positionMs > 0
         startPlayback(queue, start)
+        startsAtGivenPosition = false
         if (positionMs > 0) player.seek(positionMs)
         if (!playing) player.pause()
     }
@@ -3285,7 +3294,7 @@ ApplicationWindow {
             }
             resetHistoryTracking(currentTrack)
             const resumeAt = resumePositions[currentTrack.filePath]
-            if (resumeAt) {
+            if (resumeAt && !startsAtGivenPosition) {
                 player.seek(resumeAt)
                 playlistStatus = qsTr("Picking up %n minute(s) in", "", Math.floor(resumeAt / 60000))
             }

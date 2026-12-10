@@ -557,8 +557,8 @@ ApplicationWindow {
             const queue = uniqueTracks(played.concat(picks))
             playbackQueue = queue
             originalPlaybackQueue = queue.slice()
-            const paths = instantMixPaths
-            picks.forEach(song => paths[song.filePath] = true)
+            const paths = {}
+            queue.forEach(song => paths[song.filePath] = true)
             instantMixPaths = paths
             queueRevision++
         }

@@ -49,31 +49,36 @@ ApplicationWindow {
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     property string appTheme: "black"
-    readonly property bool lightTheme: appTheme === "light"
+    // The dark theme System follows at night: the last of Midnight or Dark picked.
+    property string systemDarkTheme: "black"
+    readonly property string shownTheme: appTheme !== "system" ? appTheme
+        : Qt.styleHints.colorScheme === Qt.ColorScheme.Light ? "light" : systemDarkTheme
+    readonly property bool lightTheme: shownTheme === "light"
     // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
     // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
     readonly property real artTint: lightTheme ? 0.4 : 1
     readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
-            black: { base: "#000000", sidebar: "#121212", dock: "#141414", card: "#171717", cardHover: "#212121",
-                     elevated: "#272727", input: "#191919", tag: "#212121", selected: "#242424",
+            // Pitch black around the content, with near-black cards and menus.
+            black: { base: "#000000", sidebar: "#000000", dock: "#080808", card: "#111111", cardHover: "#1C1C1C",
+                     elevated: "#1C1C1C", input: "#111111", tag: "#1C1C1C", selected: "#1C1C1C",
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
-                     line: "#FFFFFF", capTop: "#222222", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
-                     menuTop: "#1B1B1B", menuBottom: "#111111" },
-            // Warm greys, as on the phone.
-            dark: { base: "#000000", sidebar: "#141210", dock: "#1A1816", card: "#1C1A18", cardHover: "#262320",
-                    elevated: "#2B2826", input: "#1E1C1A", tag: "#262320", selected: "#2B2826",
-                    silver: "#C4C4C0", silverDim: "#918C85", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A29A",
-                    line: "#FFFFFF", capTop: "#2B2826", capBottom: "#0A0908", capBorder: "#3A3835", capBorderHover: "#6E6C68",
-                    menuTop: "#232120", menuBottom: "#161412" },
+                     line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                     menuTop: "#161616", menuBottom: "#080808" },
+            // A dark charcoal page so it reads apart from Midnight, with the same buttons.
+            dark: { base: "#101010", sidebar: "#141414", dock: "#161616", card: "#1A1A1A", cardHover: "#222222",
+                    elevated: "#242424", input: "#1C1C1C", tag: "#222222", selected: "#262626",
+                    silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
+                    line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                    menuTop: "#1E1E1E", menuBottom: "#161616" },
             light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
                      elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
                      silver: "#3F3A34", silverDim: "#4F4841", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#3B352F",
                      line: "#000000", capTop: "#FFFFFF", capBottom: "#E0D6C8", capBorder: "#C9BEAF", capBorderHover: "#958A7D",
                      menuTop: "#FFFFFF", menuBottom: "#F6F1EA" }
         }
-        return themes[appTheme] || themes.black
+        return themes[shownTheme] || themes.black
     }
     readonly property color surfaceBase: themeColors.base
     readonly property color surfaceDeep: themeColors.base
@@ -884,6 +889,9 @@ ApplicationWindow {
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         appTheme = appSettings.value("ui/appTheme", "black")
+        // Saved straight away, so a Dark user from before System existed keeps Dark under System.
+        systemDarkTheme = appSettings.value("ui/systemDarkTheme", appTheme) === "dark" ? "dark" : "black"
+        appSettings.setValue("ui/systemDarkTheme", systemDarkTheme)
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1722,7 +1730,11 @@ ApplicationWindow {
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
-    onAppThemeChanged: saveSetting("ui/appTheme", appTheme)
+    onAppThemeChanged: {
+        saveSetting("ui/appTheme", appTheme)
+        if (appTheme === "black" || appTheme === "dark") systemDarkTheme = appTheme
+    }
+    onSystemDarkThemeChanged: saveSetting("ui/systemDarkTheme", systemDarkTheme)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -3325,6 +3337,7 @@ ApplicationWindow {
                 playerBarGlass: window.playerBarGlass,
                 playerBarBlur: window.playerBarBlur,
                 appTheme: window.appTheme,
+                systemDarkTheme: window.systemDarkTheme,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3400,6 +3413,7 @@ ApplicationWindow {
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
                     if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
                     if (data.appTheme) { window.appTheme = data.appTheme; appSettings.setValue("ui/appTheme", data.appTheme) }
+                    if (data.systemDarkTheme) window.systemDarkTheme = data.systemDarkTheme === "dark" ? "dark" : "black"
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }

@@ -531,7 +531,8 @@ bool LibraryController::checkSimilarTracks() {
                     {"durationSeconds", 180}},
     };
     mixLibrary.m_trackCount = int(mixLibrary.m_tracks.size());
-    const QVariantList mix = mixLibrary.similarTracks(mixLibrary.m_tracks.first().toMap(), {"/m/played.flac"}, 10, {}, {});
+    const QVariantMap seed = mixLibrary.m_tracks.first().toMap();
+    const QVariantList mix = mixLibrary.similarTracks(seed, {"/m/played.flac"}, 10, {}, {}, seed);
     check.expect(mix.size() == 3, "leaves out songs already in the queue");
     check.expect(mix.value(0).toMap().value("artist") != "Ann", "doesn't follow the seed with the same artist");
     return check.passed();
@@ -995,7 +996,8 @@ QVariantList LibraryController::playbackTracks() const {
 // Picks for Autoplay and Instant Mix, drawn by weight: songs often played around the seed count most, then the
 // same or a shared artist, shared genres, a release within five years, favourites and play counts.
 QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
-                                              const QVariantMap &favorites, const QVariantMap &playCounts) const {
+                                              const QVariantMap &favorites, const QVariantMap &playCounts,
+                                              const QVariantMap &previous) const {
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1017,6 +1019,7 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
     for (const QString &path : excludePaths)
         excluded.insert(pathKey(path));
     const auto [playedTogether, playedRecently] = listeningAround(seed);
+    const QSet<QString> liked = likedKeys(favorites);
 
     // The phone's weights, so a mix from the same song feels alike on both.
     QList<QPair<double, QVariantMap>> keyed;
@@ -1045,7 +1048,7 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
         const int year = track.value("year").toInt();
         if (seedYear > 0 && year > 0 && qAbs(seedYear - year) <= 5)
             weight += 1;
-        if (favorites.value(path).toBool())
+        if (liked.contains(favoriteKey(path)))
             weight += 1.5;
         weight += std::log(playCounts.value(path).toDouble() + 1);
         const QString key = matchKey(track);
@@ -1057,19 +1060,17 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
         keyed.append({std::pow(QRandomGenerator::global()->generateDouble(), 1 / weight), track});
     }
     std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
-    keyed.resize(qMin(qsizetype(limit), keyed.size()));
 
-    // The same artist twice in a row only when no one else is left.
+    // The same artist twice in a row only when no one else is left, counting each artist of a collaboration.
     QVariantList result;
-    QString lastArtist = seedArtist;
-    while (!keyed.isEmpty()) {
+    QSet<QString> lastArtists = artists(previous);
+    while (result.size() < limit && !keyed.isEmpty()) {
         qsizetype pick = 0;
-        while (pick < keyed.size() &&
-               keyed[pick].second.value("artist").toString().compare(lastArtist, Qt::CaseInsensitive) == 0)
+        while (pick < keyed.size() && artists(keyed[pick].second).intersects(lastArtists))
             ++pick;
         if (pick == keyed.size())
             pick = 0;
-        lastArtist = keyed[pick].second.value("artist").toString();
+        lastArtists = artists(keyed[pick].second);
         result.append(keyed.takeAt(pick).second);
     }
     return result;

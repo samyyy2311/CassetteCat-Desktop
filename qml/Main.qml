@@ -60,18 +60,17 @@ ApplicationWindow {
     readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
-            // Pitch black around the content, with neutral near-black cards and menus; Dark is the warm one.
+            // Pitch black around the content, with near-black cards and menus.
             black: { base: "#000000", sidebar: "#000000", dock: "#080808", card: "#111111", cardHover: "#1C1C1C",
                      elevated: "#1C1C1C", input: "#111111", tag: "#1C1C1C", selected: "#1C1C1C",
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
                      line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
                      menuTop: "#161616", menuBottom: "#080808" },
-            // Warm greys, as on the phone.
-            dark: { base: "#000000", sidebar: "#141210", dock: "#1A1816", card: "#1C1A18", cardHover: "#262320",
-                    elevated: "#2B2826", input: "#1E1C1A", tag: "#262320", selected: "#2B2826",
-                    silver: "#C4C4C0", silverDim: "#918C85", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A29A",
-                    line: "#FFFFFF", capTop: "#2B2826", capBottom: "#0A0908", capBorder: "#3A3835", capBorderHover: "#6E6C68",
-                    menuTop: "#232120", menuBottom: "#161412" },
+            dark: { base: "#000000", sidebar: "#141414", dock: "#1A1A1A", card: "#1C1C1C", cardHover: "#262626",
+                    elevated: "#2B2B2B", input: "#1E1E1E", tag: "#262626", selected: "#2B2B2B",
+                    silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
+                    line: "#FFFFFF", capTop: "#2B2B2B", capBottom: "#0A0A0A", capBorder: "#3A3A3A", capBorderHover: "#6E6E6E",
+                    menuTop: "#232323", menuBottom: "#161616" },
             light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
                      elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
                      silver: "#3F3A34", silverDim: "#4F4841", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#3B352F",

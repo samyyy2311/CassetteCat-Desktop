@@ -174,6 +174,7 @@ class ServicesController : public QObject {
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
     bool m_scrobblesSending = false;
+    void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;
 

@@ -2919,7 +2919,7 @@ ApplicationWindow {
         queueElsewhere = null
         if (!offer) return
         // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
-        startsAtGivenPosition = offer.positionMs > 0
+        startsAtGivenPosition = offer.positionMs >= 0
         const started = startPlayback(offer.tracks, offer.index)
         startsAtGivenPosition = false
         if (started && offer.positionMs > 0) player.seek(offer.positionMs)
@@ -2960,7 +2960,7 @@ ApplicationWindow {
             queue.push(match)
         })
         if (start < 0) return
-        startsAtGivenPosition = positionMs > 0
+        startsAtGivenPosition = positionMs >= 0
         startPlayback(queue, start)
         startsAtGivenPosition = false
         if (positionMs > 0) player.seek(positionMs)

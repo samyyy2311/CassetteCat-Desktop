@@ -742,29 +742,43 @@ void ServicesController::scrobbleTrack(const QVariantMap &track, qint64 timestam
     sendScrobbles();
 }
 
-void ServicesController::sendScrobbles() {
-    if (!m_scrobblesLoaded) {
+void ServicesController::loadScrobbles() {
+    const QString path = scrobbleOutboxFilePath();
+    QFile file(path);
+    if (!file.exists()) {
         m_scrobblesLoaded = true;
-        const QString path = scrobbleOutboxFilePath();
-        QFile file(path);
-        if (file.exists()) {
-            QJsonDocument saved;
-            if (file.open(QIODevice::ReadOnly))
-                saved = QJsonDocument::fromJson(file.readAll());
-            file.close();
-            for (const QJsonValue &value : saved.array()) {
-                const QJsonObject o = value.toObject();
-                m_scrobbles.append({o["artist"].toString(), o["title"].toString(), o["album"].toString(),
-                                    o["at"].toInteger(), o["to"].toVariant().toStringList()});
-            }
-            // Moved aside rather than saved over, so the scrobbles in it aren't lost.
-            if (!saved.isArray()) {
-                QFile::remove(path + ".bad");
-                if (!QFile::rename(path, path + ".bad"))
-                    qWarning() << "[SCROBBLE] Waiting scrobbles could not be read or moved aside.";
-            }
-        }
+        return;
     }
+    // Tried again on the next send; until then nothing is saved over the file.
+    if (!file.open(QIODevice::ReadOnly)) {
+        qWarning() << "[SCROBBLE] Waiting scrobbles could not be read.";
+        return;
+    }
+    const QJsonDocument saved = QJsonDocument::fromJson(file.readAll());
+    file.close();
+    if (!saved.isArray()) {
+        // Kept beside the queue under its own name, so a later failure can't replace it.
+        const QString aside = path + "." + QString::number(QDateTime::currentSecsSinceEpoch()) + ".bad";
+        if (QFile::rename(path, aside))
+            m_scrobblesLoaded = true;
+        else
+            qWarning() << "[SCROBBLE] Damaged waiting scrobbles could not be moved aside.";
+        return;
+    }
+    QList<Scrobble> scrobbles;
+    for (const QJsonValue &value : saved.array()) {
+        const QJsonObject o = value.toObject();
+        scrobbles.append({o["artist"].toString(), o["title"].toString(), o["album"].toString(), o["at"].toInteger(),
+                          o["to"].toVariant().toStringList()});
+    }
+    m_scrobbles = scrobbles + m_scrobbles;
+    m_scrobblesLoaded = true;
+}
+
+void ServicesController::sendScrobbles() {
+    // Not during a pass, as the loaded scrobbles go in front of the ones it is working through.
+    if (!m_scrobblesLoaded && !m_scrobblesSending)
+        loadScrobbles();
     if (m_scrobblesSending || m_scrobbles.isEmpty() || !onlineEnabled())
         return;
     initScrobbleCredentials();
@@ -850,6 +864,8 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
 }
 
 void ServicesController::saveScrobbles() const {
+    if (!m_scrobblesLoaded)
+        return;
     QJsonArray scrobbles;
     for (const Scrobble &scrobble : m_scrobbles)
         scrobbles.append(QJsonObject{{"artist", scrobble.artist},

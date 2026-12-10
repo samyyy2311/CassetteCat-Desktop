@@ -66,12 +66,12 @@ ApplicationWindow {
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
                      line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
                      menuTop: "#161616", menuBottom: "#080808" },
-            // Charcoal rather than black, so it reads apart from Midnight.
-            dark: { base: "#121212", sidebar: "#181818", dock: "#1E1E1E", card: "#212121", cardHover: "#2A2A2A",
-                    elevated: "#2E2E2E", input: "#242424", tag: "#2A2A2A", selected: "#2E2E2E",
+            // A dark charcoal page so it reads apart from Midnight, with the same buttons.
+            dark: { base: "#101010", sidebar: "#141414", dock: "#161616", card: "#1A1A1A", cardHover: "#222222",
+                    elevated: "#242424", input: "#1C1C1C", tag: "#222222", selected: "#262626",
                     silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
-                    line: "#FFFFFF", capTop: "#2E2E2E", capBottom: "#121212", capBorder: "#3A3A3A", capBorderHover: "#6E6E6E",
-                    menuTop: "#2A2A2A", menuBottom: "#1E1E1E" },
+                    line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                    menuTop: "#1E1E1E", menuBottom: "#161616" },
             light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
                      elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
                      silver: "#3F3A34", silverDim: "#4F4841", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#3B352F",

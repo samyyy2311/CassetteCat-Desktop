@@ -100,7 +100,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
     Q_INVOKABLE QVariantList similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
-                                           const QVariantMap &favorites, const QVariantMap &playCounts) const;
+                                           const QVariantMap &favorites, const QVariantMap &playCounts,
+                                           const QVariantMap &previous) const;
     Q_INVOKABLE QVariantMap catalogGroups() const;
     Q_INVOKABLE QVariantList visibleTracks() const;
     Q_INVOKABLE void setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,

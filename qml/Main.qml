@@ -2881,7 +2881,10 @@ ApplicationWindow {
         playbackQueue = shuffle
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
             : queue.slice()
-        return playQueuedTrack(playbackQueue[shuffle ? 0 : index])
+        const started = playQueuedTrack(playbackQueue[shuffle ? 0 : index])
+        // Playing something else ends an Instant Mix; the mix itself takes it up again after starting its songs.
+        if (started) instantMixSeed = null
+        return started
     }
 
     property var queueElsewhere: null
@@ -3144,22 +3147,35 @@ ApplicationWindow {
 
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
-        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts))
-        // Set first, so the mix's own first song doesn't read as something else being played.
+        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track))
+        if (!startPlayback(songs, 0, false)) {
+            playlistStatus = qsTr("Couldn't start the Instant Mix")
+            return
+        }
+        const paths = {}
+        songs.forEach(song => paths[song.filePath] = true)
+        instantMixPaths = paths
         instantMixSeed = track
-        instantMixPaths = {}
-        songs.forEach(song => instantMixPaths[song.filePath] = true)
-        startPlayback(songs, 0, false)
         playlistStatus = qsTr("Instant Mix from %1").arg(track.title || track.fileName)
     }
 
     function continueWithSimilar() {
         const recent = activePlaybackQueue().concat(playbackHistory).map(track => track.filePath)
         const mix = instantMixSeed
-        const similar = library.similarTracks(mix || player.currentTrack, recent, 25, favoriteTracks, playCounts)
-        if (mix) similar.forEach(song => instantMixPaths[song.filePath] = true)
-        if (similar.length) startPlayback(similar, 0, !mix && player.shuffleEnabled)
-        else if (!mix) shuffleAll()
+        const current = player.currentTrack
+        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current)
+        // A long mix runs out of songs it hasn't played, and then comes back to older ones.
+        if (mix && !similar.length)
+            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current)
+        if (!similar.length) {
+            if (!mix) shuffleAll()
+            return
+        }
+        const paths = instantMixPaths
+        if (!startPlayback(similar, 0, !mix && player.shuffleEnabled) || !mix) return
+        similar.forEach(song => paths[song.filePath] = true)
+        instantMixPaths = paths
+        instantMixSeed = mix
     }
 
     function playPrevious() {

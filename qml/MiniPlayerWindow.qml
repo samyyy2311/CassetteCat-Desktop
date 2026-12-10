@@ -140,7 +140,7 @@ Window {
         radius: card.radius + 1
         color: "transparent"
         border.width: 1
-        border.color: Qt.rgba(255, 255, 255, 0.08)
+        border.color: Qt.alpha(textStrong, 0.08)
         z: 0
         antialiasing: true
     }
@@ -205,7 +205,7 @@ Window {
                 radius: 13
                 color: compactHoverHandler.hovered ? window.surfaceTag : window.surfaceInput
                 border.width: 1
-                border.color: compactHoverHandler.hovered ? "#35FFFFFF" : "#1AFFFFFF"
+                border.color: Qt.alpha(textStrong, compactHoverHandler.hovered ? 0.21 : 0.1)
                 z: 20
 
                 Behavior on color { ColorAnimation { duration: 150 } }
@@ -220,7 +220,7 @@ Window {
                     Rectangle {
                         visible: root.canStayOnTop
                         width: 22; height: 22; radius: 11
-                        color: root.alwaysOnTop ? root.recordRed : (pinHover.containsMouse ? "#25FFFFFF" : "transparent")
+                        color: root.alwaysOnTop ? root.recordRed : (pinHover.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent")
                         scale: pinHover.pressed ? 0.90 : 1.0
                         Behavior on color { ColorAnimation { duration: 120 } }
                         Behavior on scale { NumberAnimation { duration: 80 } }
@@ -247,7 +247,7 @@ Window {
 
                     Rectangle {
                         width: 22; height: 22; radius: 11
-                        color: minHover.containsMouse ? "#25FFFFFF" : "transparent"
+                        color: minHover.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent"
                         scale: minHover.pressed ? 0.90 : 1.0
                         Behavior on color { ColorAnimation { duration: 120 } }
                         Behavior on scale { NumberAnimation { duration: 80 } }
@@ -274,7 +274,7 @@ Window {
 
                     Rectangle {
                         width: 22; height: 22; radius: 11
-                        color: expHover.containsMouse ? "#25FFFFFF" : "transparent"
+                        color: expHover.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent"
                         scale: expHover.pressed ? 0.90 : 1.0
                         Behavior on color { ColorAnimation { duration: 120 } }
                         Behavior on scale { NumberAnimation { duration: 80 } }
@@ -479,7 +479,7 @@ Window {
         radius: card.radius
         color: "transparent"
         border.width: 1
-        border.color: cardHoverHandler.hovered ? "#55FFFFFF" : "#32FFFFFF"
+        border.color: Qt.alpha(textStrong, cardHoverHandler.hovered ? 0.33 : 0.2)
         z: 100
         antialiasing: true
         Behavior on border.color { ColorAnimation { duration: 140 } }

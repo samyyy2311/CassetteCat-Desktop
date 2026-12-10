@@ -113,7 +113,7 @@ Item {
             Rectangle {
                 visible: root.miniPlayer.canStayOnTop
                 width: 22; height: 22; radius: 11
-                color: root.miniPlayer.alwaysOnTop ? root.miniPlayer.recordRed : (subPinH.containsMouse ? "#25FFFFFF" : "transparent")
+                color: root.miniPlayer.alwaysOnTop ? root.miniPlayer.recordRed : (subPinH.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent")
                 scale: subPinH.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 80 } }
@@ -140,7 +140,7 @@ Item {
 
             Rectangle {
                 width: 22; height: 22; radius: 11
-                color: subMinH.containsMouse ? "#25FFFFFF" : "transparent"
+                color: subMinH.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent"
                 scale: subMinH.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 80 } }
@@ -167,7 +167,7 @@ Item {
 
             Rectangle {
                 width: 22; height: 22; radius: 11
-                color: subPopH.containsMouse ? "#25FFFFFF" : "transparent"
+                color: subPopH.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent"
                 scale: subPopH.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 80 } }
@@ -194,7 +194,7 @@ Item {
 
             Rectangle {
                 width: 22; height: 22; radius: 11
-                color: subExpH.containsMouse ? "#25FFFFFF" : "transparent"
+                color: subExpH.containsMouse ? Qt.alpha(textStrong, 0.15) : "transparent"
                 scale: subExpH.pressed ? 0.90 : 1.0
                 Behavior on color { ColorAnimation { duration: 120 } }
                 Behavior on scale { NumberAnimation { duration: 80 } }

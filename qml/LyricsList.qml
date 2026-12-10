@@ -17,6 +17,7 @@ AppListView {
     property int fontWeight: Font.Bold
     property bool centered: false
     property color activeColor: "#FFFFFF"
+    property color textColor: "#FFFFFF"
     property int sidePadding: 36
     property int maxLineWidth: 920
     property real anchorRatio: 0.36
@@ -211,7 +212,7 @@ AppListView {
                 wrapMode: TextEdit.Wrap
                 horizontalAlignment: root.centered ? TextEdit.AlignHCenter : TextEdit.AlignLeft
                 text: entry.isGap ? "" : entry.modelData.text
-                color: entry.current && entry.synced ? Qt.rgba(1, 1, 1, 0.4) : (entry.current ? root.activeColor : "#FFFFFF")
+                color: entry.current && entry.synced ? Qt.alpha(root.textColor, 0.4) : (entry.current ? root.activeColor : root.textColor)
                 font.family: root.fontFamily
                 font.pixelSize: root.fontSize
                 font.weight: root.fontWeight

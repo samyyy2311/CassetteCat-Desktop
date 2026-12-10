@@ -64,7 +64,8 @@ Item {
         fontFamily: root.appWindow.lyricsFont || displayFont
         fontWeight: root.appWindow.lyricsFontWeight
         centered: root.appWindow.lyricsAlignment === "center"
-        activeColor: root.appWindow.lyricsActiveStyle === "accent" ? recordRedHover : "#FFFFFF"
+        activeColor: root.appWindow.lyricsActiveStyle === "accent" ? recordRedHover : root.appWindow.textStrong
+        textColor: root.appWindow.textStrong
         enabled: !lyricsSwap.running
         onLineClicked: item => {
             if (root.appWindow.lyricsTapSyncing) root.appWindow.stampLyricLine()

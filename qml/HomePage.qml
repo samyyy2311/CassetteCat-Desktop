@@ -70,7 +70,7 @@ Item {
                                         blur: 1.0
                                         blurMax: 48
                                         saturation: 0.3
-                                        brightness: -0.3
+                                        brightness: -0.3 * artShade
                                     }
                                 }
 
@@ -78,7 +78,7 @@ Item {
                                     anchors.fill: parent
                                     // Fades into the page, and stays dark enough behind the text over the palest cover art.
                                     gradient: Gradient {
-                                        GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.7) }
+                                        GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.7 * artTint) }
                                         GradientStop { position: 1.0; color: surfaceBase }
                                     }
                                 }

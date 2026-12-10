@@ -34,6 +34,10 @@ Rectangle {
     }
     readonly property bool uniformFormat: tracks.every(track => track.format === tracks[0].format)
     readonly property bool filterable: featuredDetail
+    // A photo is shown like cover art, dark with light text on it, whatever the theme.
+    readonly property bool photoHeader: artistDetail && artistPhotoReady && artistImageUrl !== ""
+    property bool artistPhotoReady: false
+    readonly property color heroScrim: photoHeader ? "#000000" : surfaceDeep
     readonly property bool headingScrolledAway: scrollView.contentY - scrollView.originY > 200
     property bool bioExpanded: false
     property string trackFilter: ""
@@ -56,7 +60,7 @@ Rectangle {
         Label {
             id: bioToggleLabel
             text: root.bioExpanded ? qsTr("Less") : qsTr("More")
-            color: parent.isHovered ? "#FFFFFF" : root.appWindow.textPrimary
+            color: parent.isHovered ? root.appWindow.textStrong : root.appWindow.textPrimary
             font.family: root.appWindow.bodyFont
             font.pixelSize: 13
             font.weight: Font.DemiBold
@@ -145,7 +149,7 @@ Rectangle {
                 visible: root.artistDetail && root.artistBio.length > 0
                 x: 36
                 text: qsTr("About")
-                color: "#FFFFFF"
+                color: root.appWindow.textStrong
                 font.family: root.appWindow.displayFont
                 font.pixelSize: 21
                 font.weight: Font.Bold
@@ -194,7 +198,8 @@ Rectangle {
                 // Wider than tall, so the photo is cropped; framing near its top keeps the face in view.
                 Image {
                     id: artistPhoto
-                    visible: root.artistDetail && status === Image.Ready && root.artistImageUrl !== ""
+                    visible: root.photoHeader
+                    onStatusChanged: root.artistPhotoReady = status === Image.Ready
                     width: parent.width
                     height: Math.max(parent.height, implicitWidth > 0 ? width * implicitHeight / implicitWidth : 0)
                     y: -(height - parent.height) * 0.08
@@ -208,10 +213,10 @@ Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
                         // Darker at the very top on an artist photo, so the title bar's buttons read over it.
-                        GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, root.artistDetail ? 0.5 : 0.38) }
-                        GradientStop { position: 0.25; color: Qt.alpha(surfaceDeep, root.artistDetail ? 0.1 : 0.52) }
-                        GradientStop { position: 0.75; color: Qt.alpha(surfaceDeep, 0.82) }
-                        GradientStop { position: 1.0; color: surfaceDeep }
+                        GradientStop { position: 0.0; color: Qt.alpha(root.heroScrim, root.artistDetail ? 0.5 : 0.38) }
+                        GradientStop { position: 0.25; color: Qt.alpha(root.heroScrim, root.artistDetail ? 0.1 : 0.52) }
+                        GradientStop { position: 0.75; color: Qt.alpha(root.heroScrim, 0.82) }
+                        GradientStop { position: 1.0; color: root.heroScrim }
                     }
                 }
 
@@ -220,7 +225,7 @@ Rectangle {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     height: 1
-                    color: "#18FFFFFF"
+                    color: Qt.alpha(root.appWindow.textStrong, 0.09)
                 }
 
                 RowLayout {
@@ -244,7 +249,7 @@ Rectangle {
                             color: surfaceCard
                             clip: true
                             border.width: root.featuredDetail ? 2 : 1.5
-                            border.color: "#30FFFFFF"
+                            border.color: Qt.alpha(root.appWindow.textStrong, 0.19)
 
                             Cover {
                                 anchors.fill: parent
@@ -281,12 +286,14 @@ Rectangle {
 
                         OverlineLabel {
                             text: root.artistDetail ? qsTr("Artist") : (root.albumDetail ? qsTr("Album") : root.mode)
+                            // The photo is always darkened, so the accent tuned for a light page wouldn't read on it.
+                            color: root.photoHeader ? "#C4C4C0" : accentText
                         }
 
                         Label {
                             Layout.fillWidth: true
                             text: root.title
-                            color: "#FFFFFF"
+                            color: root.photoHeader ? "#FFFFFF" : root.appWindow.textStrong
                             font.family: root.appWindow.displayFont
                             font.pixelSize: root.featuredDetail ? 46 : 36
                             font.weight: Font.Bold
@@ -337,7 +344,7 @@ Rectangle {
                                     .concat([qsTr("%n track(s)", "", root.tracks.length), root.durationText])
                                     .join(" • ")
                             }
-                            color: root.appWindow.textSecondary
+                            color: root.photoHeader ? "#C4C4C0" : root.appWindow.textSecondary
                             font.family: root.appWindow.bodyFont
                             font.pixelSize: 13
                             font.weight: Font.Medium
@@ -430,7 +437,7 @@ Rectangle {
                     Layout.topMargin: 12
                     visible: root.artistDetail
                     text: qsTr("All Songs")
-                    color: "#FFFFFF"
+                    color: root.appWindow.textStrong
                     font.family: root.appWindow.displayFont
                     font.pixelSize: 21
                     font.weight: Font.Bold
@@ -467,7 +474,7 @@ Rectangle {
                 rightPadding: 36
                 bottomPadding: 12
                 text: qsTr("Tracklist (%1)").arg(root.tracks.length)
-                color: "#FFFFFF"
+                color: root.appWindow.textStrong
                 font.family: root.appWindow.displayFont
                 font.pixelSize: 19
                 font.weight: Font.Bold

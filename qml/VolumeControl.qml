@@ -103,7 +103,7 @@ Item {
                     width: (volTrackMouse.containsMouse || root.isDragging) ? 10 : 7
                     height: (volTrackMouse.containsMouse || root.isDragging) ? 16 : 11
                     radius: 4
-                    color: "#FFFFFF"
+                    color: textStrong
                     border.width: 1.5
                     border.color: root.recordRed
 

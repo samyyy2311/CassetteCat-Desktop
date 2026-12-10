@@ -150,6 +150,7 @@ AppDialog {
                 floatingPlayerBar: root.appWindow.floatingPlayerBar
                 playerBarGlass: root.appWindow.playerBarGlass
                 playerBarBlur: root.appWindow.playerBarBlur
+                appTheme: root.appWindow.appTheme
                 showRemainingTime: root.appWindow.showRemainingTime
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
@@ -165,6 +166,7 @@ AppDialog {
                 onFloatingPlayerBarSelected: value => root.appWindow.floatingPlayerBar = value
                 onPlayerBarGlassSelected: value => root.appWindow.playerBarGlass = value
                 onPlayerBarBlurSelected: value => root.appWindow.playerBarBlur = value
+                onAppThemeSelected: value => root.appWindow.appTheme = value
                 onShowRemainingTimeSelected: value => root.appWindow.showRemainingTime = value
             }
         }

@@ -34,7 +34,7 @@ Column {
     signal albumRequested(string name, var track)
 
     component SectionTitle: Label {
-        color: "#FFFFFF"
+        color: root.appWindow.textStrong
         font.family: root.appWindow.displayFont
         font.pixelSize: 21
         font.weight: Font.Bold

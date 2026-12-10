@@ -64,7 +64,7 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 height: 3
                 radius: 1.5
-                color: "#2EFFFFFF"
+                color: Qt.alpha(textStrong, 0.18)
 
                 Rectangle {
                     anchors.left: parent.left
@@ -81,7 +81,7 @@ Rectangle {
                     width: 8
                     height: 8
                     radius: 4
-                    color: "#FFFFFF"
+                    color: textStrong
                 }
             }
 

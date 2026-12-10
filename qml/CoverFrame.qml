@@ -18,7 +18,7 @@ Rectangle {
         radius: root.radius
         color: "transparent"
         border.width: root.highlighted || root.current ? 1.5 : 1
-        border.color: root.highlighted || root.current ? recordRed : "#15FFFFFF"
+        border.color: root.highlighted || root.current ? recordRed : Qt.alpha(textStrong, 0.08)
 
         Behavior on border.color { ColorAnimation { duration: UiConstants.durationFast } }
     }

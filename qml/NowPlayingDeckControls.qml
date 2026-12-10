@@ -21,7 +21,7 @@ Item {
         HoverMarqueeLabel {
             Layout.fillWidth: true
             text: root.playerController.currentTrack.title || qsTr("No Track Selected")
-            textColor: "#FFFFFF"
+            textColor: root.appWindow.textStrong
             fontFamily: root.appWindow.displayFont
             pixelSize: 30
             weight: Font.Bold

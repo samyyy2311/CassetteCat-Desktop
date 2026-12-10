@@ -6,7 +6,7 @@ ButtonBase {
     property int boxSize: 36
     property int iconSize: 18
     property color tint: textPrimary
-    property color hoverTint: "#FFFFFF"
+    property color hoverTint: textStrong
     property bool face: true
     property color backgroundColor: "transparent"
     property color hoverBackgroundColor: backgroundColor

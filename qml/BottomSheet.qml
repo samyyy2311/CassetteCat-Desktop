@@ -82,7 +82,7 @@ Item {
                 Layout.preferredWidth: 36
                 Layout.preferredHeight: 4
                 radius: 2
-                color: "#40FFFFFF"
+                color: Qt.alpha(root.appWindow.textStrong, 0.25)
             }
 
             ColumnLayout {

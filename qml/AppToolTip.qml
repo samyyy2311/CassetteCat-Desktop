@@ -74,7 +74,7 @@ ToolTip {
         radius: 8
         color: surfaceCardHover
         border.width: 1
-        border.color: "#45FFFFFF"
+        border.color: Qt.alpha(textStrong, 0.27)
     }
 
     contentItem: Text {
@@ -85,7 +85,7 @@ ToolTip {
         font.family: (typeof displayFont !== "undefined" && displayFont.length > 0) ? displayFont : "Space Grotesk"
         font.pixelSize: 11
         font.weight: Font.DemiBold
-        color: "#FFFFFF"
+        color: textStrong
     }
 }
 

@@ -276,7 +276,7 @@ Item {
                 width: root.active ? 10 : 0
                 height: root.active ? 18 : 0
                 radius: 5
-                color: "#FFFFFF"
+                color: textStrong
                 border.width: 1.5
                 border.color: root.recordRed
                 opacity: root.active ? 1.0 : 0.0

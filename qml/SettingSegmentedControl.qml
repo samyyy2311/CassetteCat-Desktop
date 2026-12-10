@@ -7,7 +7,6 @@ Rectangle {
     property var selectedValue: ""
     signal optionSelected(var value)
 
-    readonly property color accentColor: recordRed
     readonly property color accentHoverColor: recordRedHover
 
     implicitHeight: 32
@@ -78,7 +77,7 @@ Rectangle {
                     anchors.centerIn: parent
                     text: segItem.optLabel
                     color: segItem.isSelected
-                        ? root.accentColor
+                        ? accentText
                         : (segMouse.containsMouse ? textPrimary : textSecondary)
                     font.family: (typeof displayFont !== "undefined" ? displayFont : "Space Grotesk")
                     font.pixelSize: 11

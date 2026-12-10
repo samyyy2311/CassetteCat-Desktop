@@ -33,47 +33,75 @@ ApplicationWindow {
     property string customAccentColor: accentPresets[0].base
     readonly property var accentPreset: accentPresets.find(preset => preset.id === accentName) || accentPresets[0]
     readonly property color recordRed: accentName === "custom" ? Qt.color(customAccentColor) : accentPreset.base
-    // The accent as small text: lightened only as far as needed to reach 4.5:1 on both the page and the cards.
+    // The accent as small text: moved towards the text colour only as far as needed to reach 4.5:1 on both the page
+    // and the cards.
     readonly property color accentText: {
         const luminance = c => {
             const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
             return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
         }
-        const backdrop = Math.max(luminance(surfaceBase), luminance(surfaceCard)) + 0.05
+        const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+        const page = luminance(surfaceBase), card = luminance(surfaceCard)
         let shade = recordRed
-        for (let step = 0; step < 12 && (luminance(shade) + 0.05) / backdrop < 4.5; ++step)
-            shade = Qt.tint(shade, Qt.rgba(1, 1, 1, 0.15))
+        for (let step = 0; step < 12 && Math.min(contrast(luminance(shade), page), contrast(luminance(shade), card)) < 4.5; ++step)
+            shade = Qt.tint(shade, Qt.alpha(textStrong, 0.15))
         return shade
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
-    readonly property color surfaceBase: "#000000"
-    readonly property color surfaceDeep: "#000000"
-    readonly property color surfaceSidebar: "#121212"
-    readonly property color surfaceDock: "#141414"
-    readonly property color surfaceCard: "#171717"
-    readonly property color surfaceCardHover: "#212121"
-    readonly property color surfaceElevated: "#272727"
-    readonly property color surfaceInput: "#191919"
-    readonly property color surfaceTag: "#212121"
-    readonly property color surfaceSelected: "#242424"
-    readonly property color silver: "#C4C4C0"
-    readonly property color silverDim: "#918E88"
-    readonly property color textPrimary: "#F5F0EC"
-    readonly property color textSecondary: "#A8A49E"
+    property string appTheme: "black"
+    readonly property bool lightTheme: appTheme === "light"
+    // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
+    // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
+    readonly property real artTint: lightTheme ? 0.4 : 1
+    readonly property real artShade: lightTheme ? 0 : 1
+    readonly property var themeColors: {
+        const themes = {
+            black: { base: "#000000", sidebar: "#121212", dock: "#141414", card: "#171717", cardHover: "#212121",
+                     elevated: "#272727", input: "#191919", tag: "#212121", selected: "#242424",
+                     silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
+                     line: "#FFFFFF", capTop: "#222222", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                     menuTop: "#1B1B1B", menuBottom: "#111111" },
+            // Warm greys, as on the phone.
+            dark: { base: "#000000", sidebar: "#141210", dock: "#1A1816", card: "#1C1A18", cardHover: "#262320",
+                    elevated: "#2B2826", input: "#1E1C1A", tag: "#262320", selected: "#2B2826",
+                    silver: "#C4C4C0", silverDim: "#918C85", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A29A",
+                    line: "#FFFFFF", capTop: "#2B2826", capBottom: "#0A0908", capBorder: "#3A3835", capBorderHover: "#6E6C68",
+                    menuTop: "#232120", menuBottom: "#161412" },
+            light: { base: "#F1EBE2", sidebar: "#E8E0D4", dock: "#FAF6F0", card: "#FBF8F3", cardHover: "#ECE4D8",
+                     elevated: "#FFFFFF", input: "#FCFAF6", tag: "#E3DACD", selected: "#E0D6C8",
+                     silver: "#3F3A34", silverDim: "#4F4841", text: "#1A1612", textStrong: "#0A0806", textSecondary: "#3B352F",
+                     line: "#000000", capTop: "#FFFFFF", capBottom: "#E0D6C8", capBorder: "#C9BEAF", capBorderHover: "#958A7D",
+                     menuTop: "#FFFFFF", menuBottom: "#F6F1EA" }
+        }
+        return themes[appTheme] || themes.black
+    }
+    readonly property color surfaceBase: themeColors.base
+    readonly property color surfaceDeep: themeColors.base
+    readonly property color surfaceSidebar: themeColors.sidebar
+    readonly property color surfaceDock: themeColors.dock
+    readonly property color surfaceCard: themeColors.card
+    readonly property color surfaceCardHover: themeColors.cardHover
+    readonly property color surfaceElevated: themeColors.elevated
+    readonly property color surfaceInput: themeColors.input
+    readonly property color surfaceTag: themeColors.tag
+    readonly property color surfaceSelected: themeColors.selected
+    readonly property color silver: themeColors.silver
+    readonly property color silverDim: themeColors.silverDim
+    readonly property color textPrimary: themeColors.text
+    readonly property color textStrong: themeColors.textStrong
+    readonly property color textSecondary: themeColors.textSecondary
     readonly property color danger: "#FF6B6B"
     readonly property color success: "#34D399"
     readonly property color windowCloseHover: "#E53935"
-    readonly property color overlayButton: Qt.rgba(0, 0, 0, 0.3)
-    readonly property color overlayButtonHover: Qt.rgba(0, 0, 0, 0.5)
-    readonly property color borderSubtle: Qt.rgba(1, 1, 1, 0.05)
-    readonly property color borderVariant: Qt.rgba(1, 1, 1, 0.09)
+    readonly property color borderSubtle: Qt.alpha(themeColors.line, lightTheme ? 0.1 : 0.05)
+    readonly property color borderVariant: Qt.alpha(themeColors.line, lightTheme ? 0.16 : 0.09)
     readonly property color borderCard: borderVariant
-    readonly property color capTop: "#222222"
-    readonly property color capBottom: "#000000"
-    readonly property color capBorder: "#393939"
-    readonly property color capBorderHover: "#6E6E6E"
-    readonly property color menuTop: "#1B1B1B"
-    readonly property color menuBottom: "#111111"
+    readonly property color capTop: themeColors.capTop
+    readonly property color capBottom: themeColors.capBottom
+    readonly property color capBorder: themeColors.capBorder
+    readonly property color capBorderHover: themeColors.capBorderHover
+    readonly property color menuTop: themeColors.menuTop
+    readonly property color menuBottom: themeColors.menuBottom
 
     property string appFont: ""
     property string lyricsFont: ""
@@ -379,6 +407,8 @@ ApplicationWindow {
     // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
     readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
     readonly property bool titleBarClear: catalogDetailOpen && catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
+    // An artist photo stays dark in every theme, so the window buttons over it are light.
+    readonly property color titleBarIcon: titleBarClear && catalogDetailLoader.item.photoHeader ? "#C4C4C0" : silverDim
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
     property string sleepTimerMode: "off"
@@ -851,6 +881,7 @@ ApplicationWindow {
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
+        appTheme = appSettings.value("ui/appTheme", "black")
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1689,6 +1720,7 @@ ApplicationWindow {
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
+    onAppThemeChanged: saveSetting("ui/appTheme", appTheme)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1990,6 +2022,7 @@ ApplicationWindow {
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
             "ui/playerBarBlur": playerBarBlur,
+            "ui/appTheme": appTheme,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3253,6 +3286,7 @@ ApplicationWindow {
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
                 playerBarBlur: window.playerBarBlur,
+                appTheme: window.appTheme,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3327,6 +3361,7 @@ ApplicationWindow {
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
                     if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
+                    if (data.appTheme) { window.appTheme = data.appTheme; appSettings.setValue("ui/appTheme", data.appTheme) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -3971,7 +4006,7 @@ ApplicationWindow {
                         anchors.centerIn: parent
                         width: 10
                         height: 1.2
-                        color: minBtnMouse.containsMouse ? textPrimary : silverDim
+                        color: minBtnMouse.containsMouse ? textPrimary : titleBarIcon
                     }
 
                     MouseArea {
@@ -4006,7 +4041,7 @@ ApplicationWindow {
                             visible: window.visibility !== Window.Maximized
                             color: "transparent"
                             border.width: 1.2
-                            border.color: maxBtn.hovered ? textPrimary : silverDim
+                            border.color: maxBtn.hovered ? textPrimary : titleBarIcon
                             radius: 1
                         }
 
@@ -4021,7 +4056,7 @@ ApplicationWindow {
                                 height: 8
                                 color: "transparent"
                                 border.width: 1.2
-                                border.color: maxBtn.hovered ? textPrimary : silverDim
+                                border.color: maxBtn.hovered ? textPrimary : titleBarIcon
                                 radius: 1
                             }
 
@@ -4032,7 +4067,7 @@ ApplicationWindow {
                                 height: 8
                                 color: maxBtn.hovered ? surfaceElevated : surfaceSidebar
                                 border.width: 1.2
-                                border.color: maxBtn.hovered ? textPrimary : silverDim
+                                border.color: maxBtn.hovered ? textPrimary : titleBarIcon
                                 radius: 1
                             }
                         }
@@ -4059,7 +4094,7 @@ ApplicationWindow {
                     Label {
                         anchors.centerIn: parent
                         text: "✕"
-                        color: closeBtnMouse.containsMouse ? "#FFFFFF" : silverDim
+                        color: closeBtnMouse.containsMouse ? "#FFFFFF" : titleBarIcon
                         font.family: displayFont
                         font.pixelSize: 12
                     }
@@ -4474,6 +4509,7 @@ ApplicationWindow {
                                 floatingPlayerBar: window.floatingPlayerBar
                                 playerBarGlass: window.playerBarGlass
                                 playerBarBlur: window.playerBarBlur
+                                appTheme: window.appTheme
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4543,6 +4579,7 @@ ApplicationWindow {
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
                                 onPlayerBarGlassSelected: value => window.playerBarGlass = value
                                 onPlayerBarBlurSelected: value => window.playerBarBlur = value
+                                onAppThemeSelected: value => window.appTheme = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -5387,7 +5424,7 @@ ApplicationWindow {
                     blur: 0.85
                     blurMax: 32
                     saturation: 0.25
-                    brightness: -0.25
+                    brightness: -0.25 * artShade
                 }
             }
 
@@ -5411,7 +5448,7 @@ ApplicationWindow {
                         blur: 1.0
                         blurMax: 32
                         saturation: 1.0
-                        brightness: -0.2
+                        brightness: -0.2 * artShade
                     }
 
                     Cover {
@@ -5437,10 +5474,18 @@ ApplicationWindow {
                 }
             }
 
+            // Light text needs only the bottom darkened, but dark text needs the whole cover evenly lighter.
             Rectangle {
                 anchors.fill: parent
+                visible: lightTheme
+                color: Qt.alpha(surfaceDeep, 0.5)
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                visible: !lightTheme
                 gradient: Gradient {
-                    GradientStop { position: 0.0; color: "#50000000" }
+                    GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
                     GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }
                     GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.7 : 0.97) }
                 }
@@ -5554,7 +5599,7 @@ ApplicationWindow {
                             Label {
                                 Layout.fillWidth: true
                                 text: shownPlayer.currentTrack.title || qsTr("No Track Selected")
-                                color: "#FFFFFF"
+                                color: textStrong
                                 font.family: displayFont
                                 font.pixelSize: 17
                                 font.weight: Font.Bold

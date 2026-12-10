@@ -827,9 +827,14 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
             continue;
         }
         ++*waiting;
-        connect(sent, &QNetworkReply::finished, this, [sent, record, listenBrainz, kept, settle] {
+        connect(sent, &QNetworkReply::finished, this, [this, sent, record, listenBrainz, kept, settle] {
             // No answer, a server error or a rate limit is tried again later; a refusal would only be refused again.
             const int status = sent->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (status == 429) {
+                // Tried again once the limit resets, as the account says, or after a minute when it doesn't.
+                const int resetIn = sent->rawHeader("X-RateLimit-Reset-In").toInt();
+                QTimer::singleShot((resetIn > 0 ? resetIn : 60) * 1000, this, &ServicesController::sendScrobbles);
+            }
             bool retry = sent->error() != QNetworkReply::NoError && (status == 0 || status == 429 || status >= 500);
             // Last.fm-style accounts can answer 200 with an error; 11 and 16 mean try again later.
             if (!retry && !listenBrainz) {

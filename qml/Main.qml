@@ -519,6 +519,17 @@ ApplicationWindow {
                 subsonicError = message
             }
         }
+        // Songs liked on the server are liked here too, which also loves them on the scrobbling accounts. Unliking
+        // only goes the other way, so a like made here is never taken back by an older copy on the server.
+        function onRemoteTracksChanged() {
+            if (!settingsInitialized) return
+            const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
+            if (liked.length === 0) return
+            const favs = Object.assign({}, favoriteTracks)
+            liked.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
+            favoriteTracks = favs
+            liked.forEach(track => services.loveTrack(track, true))
+        }
         function onRemoteLibraryLoadingChanged() {
             if (!streaming.remoteLibraryLoading) {
                 restoreLastPlayedTrack()

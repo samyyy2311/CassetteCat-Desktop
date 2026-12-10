@@ -1017,6 +1017,7 @@ ApplicationWindow {
         playCounts = numberMapFromData("play-counts", "library/playCounts")
         seenAt = numberMapFromData("seen-at", "library/seenAt")
         settingsInitialized = true
+        services.sendScrobbles()
         checkForUpdatesOnLaunch()
         reconcileLibraryMaps()
         refreshHomeRecommendations()
@@ -1685,6 +1686,7 @@ ApplicationWindow {
         saveSetting("network/offlineBlackout", offlineBlackout)
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
+        if (!offlineBlackout) services.sendScrobbles()
         libraryLyricsTimer.restart()
         const path = player.currentTrack ? player.currentTrack.filePath || "" : ""
         if (offlineBlackout && (/^(subsonic|jellyfin):/.test(path) || /^https?:/i.test(path))) player.stop()

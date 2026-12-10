@@ -1,5 +1,6 @@
 #include "services_controller.h"
 
+#include "app_paths.h"
 #include "app_settings.h"
 #include "credential_vault.h"
 
@@ -7,14 +8,18 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QUrl>
 #include <QTimer>
 #include <QUrlQuery>
+
+#include <memory>
 
 namespace {
 constexpr auto kListenBrainzBaseUrl = "https://api.listenbrainz.org/1";
@@ -187,11 +192,11 @@ void ServicesController::setListenBrainzProblem(const QString &problem) {
     emit listenBrainzProblemChanged();
 }
 
-void ServicesController::submitToListenBrainz(const char *listenType, const QString &artist, const QString &title,
-                                              const QString &album, qint64 listenedAt) {
+QNetworkReply *ServicesController::submitToListenBrainz(const char *listenType, const QString &artist,
+                                                        const QString &title, const QString &album, qint64 listenedAt) {
     if (!SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool() ||
         m_listenBrainzToken.isEmpty())
-        return;
+        return nullptr;
     QJsonObject trackMeta{{"artist_name", artist}, {"track_name", title}};
     if (!album.isEmpty())
         trackMeta.insert("release_name", album);
@@ -228,6 +233,7 @@ void ServicesController::submitToListenBrainz(const char *listenType, const QStr
             setListenBrainzProblem(reason.isEmpty() ? tr("ListenBrainz didn't accept your listens.")
                                                     : reason.section(QStringLiteral(". "), 0, 0) + '.');
     });
+    return reply;
 }
 
 void ServicesController::saveScrobbleSession(const QString &service, const QString &username,
@@ -261,17 +267,20 @@ void ServicesController::disconnectScrobbleAccount(const QString &service) {
 }
 
 void ServicesController::postToScrobbleAccounts(const QMap<QString, QString> &params) {
-    for (auto it = m_scrobbleSessionKeys.cbegin(); it != m_scrobbleSessionKeys.cend(); ++it) {
-        const ScrobbleNetwork *network = scrobbleNetwork(it.key());
-        if (!network || it.value().isEmpty() ||
-            !SettingsController::globalValue("scrobble/" + it.key() + "_enabled", false).toBool())
-            continue;
-        QMap<QString, QString> withSession = params;
-        withSession.insert("sk", it.value());
-        QNetworkReply *sent =
-            trackReply(m_net->post(scrobbleRequest(*network), signedRequestBody(*network, withSession)));
-        connect(sent, &QNetworkReply::finished, sent, &QObject::deleteLater);
-    }
+    for (const QString &service : m_scrobbleSessionKeys.keys())
+        postToScrobbleAccount(service, params);
+}
+
+QNetworkReply *ServicesController::postToScrobbleAccount(const QString &service, QMap<QString, QString> params) {
+    const ScrobbleNetwork *network = scrobbleNetwork(service);
+    const QString sessionKey = m_scrobbleSessionKeys.value(service);
+    if (!network || sessionKey.isEmpty() ||
+        !SettingsController::globalValue("scrobble/" + service + "_enabled", false).toBool())
+        return nullptr;
+    params.insert("sk", sessionKey);
+    QNetworkReply *sent = trackReply(m_net->post(scrobbleRequest(*network), signedRequestBody(*network, params)));
+    connect(sent, &QNetworkReply::finished, sent, &QObject::deleteLater);
+    return sent;
 }
 
 void ServicesController::validateListenBrainzToken(const QString &token) {
@@ -710,26 +719,94 @@ QStringList ServicesController::lovingServices() const {
 }
 
 void ServicesController::scrobbleTrack(const QVariantMap &track, qint64 timestampSec) {
-    if (!onlineEnabled())
-        return;
     const auto [artist, title, album] = scrobbleFields(track);
     if (artist.isEmpty() || title.isEmpty())
         return;
-
-    if (timestampSec <= 0) {
-        timestampSec = QDateTime::currentSecsSinceEpoch();
-    }
-
     initScrobbleCredentials();
+    QStringList to;
+    for (const QString &service : lovingServices())
+        to.append(lovedKey(service));
+    if (to.isEmpty())
+        return;
+    // Reads the waiting scrobbles first, so this one goes after them.
+    sendScrobbles();
+    m_scrobbles.append({artist, title, album, timestampSec > 0 ? timestampSec : QDateTime::currentSecsSinceEpoch(), to});
+    saveScrobbles();
+    sendScrobbles();
+}
 
-    submitToListenBrainz("single", artist, title, album, timestampSec);
+void ServicesController::sendScrobbles() {
+    if (!m_scrobblesLoaded) {
+        m_scrobblesLoaded = true;
+        QFile file(scrobbleOutboxFilePath());
+        if (file.open(QIODevice::ReadOnly)) {
+            for (const QJsonValue &value : QJsonDocument::fromJson(file.readAll()).array()) {
+                const QJsonObject o = value.toObject();
+                m_scrobbles.append({o["artist"].toString(), o["title"].toString(), o["album"].toString(),
+                                    o["at"].toInteger(), o["to"].toVariant().toStringList()});
+            }
+        }
+    }
+    if (m_scrobblesSending || m_scrobbles.isEmpty() || !onlineEnabled())
+        return;
+    initScrobbleCredentials();
+    m_scrobblesSending = true;
+    const Scrobble scrobble = m_scrobbles.first();
+    // Starts at one for this function, so the scrobble is settled only after every account was asked.
+    auto waiting = std::make_shared<int>(1);
+    auto unanswered = std::make_shared<QStringList>();
+    const auto settle = [this, waiting, unanswered] {
+        if (--*waiting > 0)
+            return;
+        m_scrobblesSending = false;
+        if (!unanswered->isEmpty()) {
+            m_scrobbles.first().to = *unanswered;
+            saveScrobbles();
+            return;
+        }
+        m_scrobbles.removeFirst();
+        saveScrobbles();
+        sendScrobbles();
+    };
+    QMap<QString, QString> params{{"method", "track.scrobble"},
+                                  {"artist", scrobble.artist},
+                                  {"track", scrobble.title},
+                                  {"timestamp", QString::number(scrobble.at)}};
+    if (!scrobble.album.isEmpty())
+        params.insert("album", scrobble.album);
+    // An account signed out, or swapped for another, since the play is skipped.
+    for (const QString &service : lovingServices()) {
+        const QString record = lovedKey(service);
+        if (!scrobble.to.contains(record))
+            continue;
+        QNetworkReply *sent = service == QLatin1String("listenbrainz")
+                                  ? submitToListenBrainz("single", scrobble.artist, scrobble.title, scrobble.album,
+                                                         scrobble.at)
+                                  : postToScrobbleAccount(service, params);
+        if (!sent)
+            continue;
+        ++*waiting;
+        connect(sent, &QNetworkReply::finished, this, [sent, record, unanswered, settle] {
+            // No answer, or a server error, is tried again later; a refusal would only be refused again.
+            const int status = sent->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            if (sent->error() != QNetworkReply::NoError && (status == 0 || status >= 500))
+                unanswered->append(record);
+            settle();
+        });
+    }
+    settle();
+}
 
-    QMap<QString, QString> params;
-    params.insert("method", "track.scrobble");
-    params.insert("artist", artist);
-    params.insert("track", title);
-    if (!album.isEmpty())
-        params.insert("album", album);
-    params.insert("timestamp", QString::number(timestampSec));
-    postToScrobbleAccounts(params);
+void ServicesController::saveScrobbles() const {
+    QJsonArray scrobbles;
+    for (const Scrobble &scrobble : m_scrobbles)
+        scrobbles.append(QJsonObject{{"artist", scrobble.artist},
+                                     {"title", scrobble.title},
+                                     {"album", scrobble.album},
+                                     {"at", scrobble.at},
+                                     {"to", QJsonArray::fromStringList(scrobble.to)}});
+    QSaveFile file(scrobbleOutboxFilePath());
+    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(scrobbles).toJson(QJsonDocument::Compact)) < 0 ||
+        !file.commit())
+        qWarning() << "[SCROBBLE] Waiting scrobbles could not be saved.";
 }

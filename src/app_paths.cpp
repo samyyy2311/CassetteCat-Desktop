@@ -51,3 +51,9 @@ QString phoneBackupFilePath() {
     QDir().mkpath(dataDir);
     return QDir(dataDir).filePath("phone_backup.json");
 }
+
+QString scrobbleOutboxFilePath() {
+    const QString dataDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    QDir().mkpath(dataDir);
+    return QDir(dataDir).filePath("scrobble_outbox.json");
+}

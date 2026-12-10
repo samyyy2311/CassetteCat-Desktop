@@ -146,8 +146,8 @@ class ServicesController : public QObject {
                              std::function<void()> missing);
     void searchAudioDb(const QString &artist, std::function<void(const QJsonArray &)> handle);
     void setListenBrainzProblem(const QString &problem);
-    QNetworkReply *submitToListenBrainz(const char *listenType, const QString &artist, const QString &title, const QString &album,
-                              qint64 listenedAt);
+    QNetworkReply *submitToListenBrainz(const char *listenType, const QString &artist, const QString &title,
+                                        const QString &album, qint64 listenedAt);
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();
@@ -174,6 +174,7 @@ class ServicesController : public QObject {
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
     bool m_scrobblesSending = false;
+    void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;
 
     QNetworkAccessManager *m_net = nullptr;
@@ -224,6 +225,7 @@ class ServicesController : public QObject {
     quint64 m_likesSyncId = 0;
     void readAccountLoves(const QString &service, quint64 sync, int position);
     void finishLikesSync();
+    QStringList signedInServices() const;
     QStringList lovingServices() const;
     QList<Love> m_loves;
     QHash<QString, quint64> m_loveGenerations;

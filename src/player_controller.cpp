@@ -718,9 +718,6 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     }
     m_audioFormat = mediaSource.isLocalFile() ? readAudioFormat(filePath) : QVariantMap();
     m_position = 0;
-    emit currentTrackChanged();
-    emit currentLyricsChanged();
-    emit positionChanged();
     if (m_replayGainMode != QStringLiteral("off") && !StreamingController::isRemotePath(filePath)) {
         m_currentReplayGainDb = extractReplayGain(filePath, m_replayGainMode == QStringLiteral("album"));
     } else {
@@ -733,6 +730,13 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     m_pauseExpected = true;
     m_player->stop();
     m_deferredSource = mediaSource;
+    // The backend reports the real length once the file opens; until then the stored one stands in for it.
+    m_duration = track.value("durationSeconds").toLongLong() * 1000;
+    emit durationChanged();
+    // Told only now the new file is staged, so a seek made on the change waits for it.
+    emit currentTrackChanged();
+    emit currentLyricsChanged();
+    emit positionChanged();
     return true;
 }
 

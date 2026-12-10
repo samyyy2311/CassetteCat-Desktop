@@ -856,7 +856,11 @@ ApplicationWindow {
         nowPlayingMode = appSettings.value("player/nowPlayingMode", "controls")
         miniPlayerAlwaysOnTop = appSettings.value("ui/miniPlayerAlwaysOnTop", true)
         resumeQueueOnLaunch = appSettings.value("player/resumeQueueOnLaunch", true)
-        resumePositions = JSON.parse(appSettings.value("player/resumePositions", "{}"))
+        try {
+            resumePositions = JSON.parse(appSettings.value("player/resumePositions", "{}"))
+        } catch (e) {
+            resumePositions = {}
+        }
         player.setAudioDevice(appSettings.value("player/audioDeviceId", ""))
         try {
             const savedShortcuts = appSettings.value("ui/inAppShortcuts", "{}")
@@ -1089,11 +1093,13 @@ ApplicationWindow {
             "player/lastTrack": player.currentTrack.filePath,
             "player/lastPosition": Math.max(0, player.position)
         }
-        // A long track's place is kept once past its first minute, and forgotten once into its last.
-        if (player.duration > longTrackMs && player.position > 60000) {
+        // A long track's place is kept between its first and last minute, and forgotten outside them.
+        const path = player.currentTrack.filePath
+        const midway = player.position > 60000 && player.position < player.duration - 60000
+        if (player.duration > longTrackMs && (midway || resumePositions[path] !== undefined)) {
             const positions = Object.assign({}, resumePositions)
-            if (player.position > player.duration - 60000) delete positions[player.currentTrack.filePath]
-            else positions[player.currentTrack.filePath] = player.position
+            if (midway) positions[path] = player.position
+            else delete positions[path]
             resumePositions = positions
             values["player/resumePositions"] = JSON.stringify(positions)
         }
@@ -3224,6 +3230,14 @@ ApplicationWindow {
             if (sleepTimerMode !== "track" && repeatMode !== 2) playNext()
         }
         function onTrackEnded() {
+            // A finished long track starts from the top next time.
+            const path = player.currentTrack.filePath
+            if (resumePositions[path] !== undefined) {
+                const positions = Object.assign({}, resumePositions)
+                delete positions[path]
+                resumePositions = positions
+                appSettings.setValue("player/resumePositions", JSON.stringify(positions))
+            }
             if (sleepTimerMode === "track") {
                 triggerSleepTimerStop()
             } else if (repeatMode === 2) {

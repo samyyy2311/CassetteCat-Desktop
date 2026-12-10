@@ -705,16 +705,22 @@ void ServicesController::recordLove(const QString &record, const QString &song, 
     SettingsController::setGlobalValue(record, songs);
 }
 
-QStringList ServicesController::lovingServices() const {
+QStringList ServicesController::signedInServices() const {
     QStringList services;
     for (auto it = m_scrobbleSessionKeys.cbegin(); it != m_scrobbleSessionKeys.cend(); ++it) {
-        if (scrobbleNetwork(it.key()) && !it.value().isEmpty() &&
-            SettingsController::globalValue("scrobble/" + it.key() + "_enabled", false).toBool())
+        if (scrobbleNetwork(it.key()) && !it.value().isEmpty())
             services.append(it.key());
     }
-    if (!m_listenBrainzToken.isEmpty() &&
-        SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
+    if (!m_listenBrainzToken.isEmpty())
         services.append(QStringLiteral("listenbrainz"));
+    return services;
+}
+
+QStringList ServicesController::lovingServices() const {
+    QStringList services = signedInServices();
+    services.removeIf([](const QString &service) {
+        return !SettingsController::globalValue("scrobble/" + service + "_enabled", false).toBool();
+    });
     return services;
 }
 
@@ -730,7 +736,8 @@ void ServicesController::scrobbleTrack(const QVariantMap &track, qint64 timestam
         return;
     // Reads the waiting scrobbles first, so this one goes after them.
     sendScrobbles();
-    m_scrobbles.append({artist, title, album, timestampSec > 0 ? timestampSec : QDateTime::currentSecsSinceEpoch(), to});
+    const qint64 at = timestampSec > 0 ? timestampSec : QDateTime::currentSecsSinceEpoch();
+    m_scrobbles.append({artist, title, album, at, to});
     saveScrobbles();
     sendScrobbles();
 }
@@ -738,12 +745,23 @@ void ServicesController::scrobbleTrack(const QVariantMap &track, qint64 timestam
 void ServicesController::sendScrobbles() {
     if (!m_scrobblesLoaded) {
         m_scrobblesLoaded = true;
-        QFile file(scrobbleOutboxFilePath());
-        if (file.open(QIODevice::ReadOnly)) {
-            for (const QJsonValue &value : QJsonDocument::fromJson(file.readAll()).array()) {
+        const QString path = scrobbleOutboxFilePath();
+        QFile file(path);
+        if (file.exists()) {
+            QJsonDocument saved;
+            if (file.open(QIODevice::ReadOnly))
+                saved = QJsonDocument::fromJson(file.readAll());
+            file.close();
+            for (const QJsonValue &value : saved.array()) {
                 const QJsonObject o = value.toObject();
                 m_scrobbles.append({o["artist"].toString(), o["title"].toString(), o["album"].toString(),
                                     o["at"].toInteger(), o["to"].toVariant().toStringList()});
+            }
+            // Moved aside rather than saved over, so the scrobbles in it aren't lost.
+            if (!saved.isArray()) {
+                QFile::remove(path + ".bad");
+                if (!QFile::rename(path, path + ".bad"))
+                    qWarning() << "[SCROBBLE] Waiting scrobbles could not be read or moved aside.";
             }
         }
     }
@@ -751,22 +769,38 @@ void ServicesController::sendScrobbles() {
         return;
     initScrobbleCredentials();
     m_scrobblesSending = true;
-    const Scrobble scrobble = m_scrobbles.first();
+    sendScrobble(0, {});
+}
+
+// Goes through the waiting scrobbles in order. An account that's switched off or didn't answer keeps its scrobbles
+// for the rest of the pass, so they stay in order while the other accounts still get theirs.
+void ServicesController::sendScrobble(qsizetype index, const QStringList &held) {
+    if (index >= m_scrobbles.size()) {
+        m_scrobblesSending = false;
+        return;
+    }
+    const Scrobble scrobble = m_scrobbles.at(index);
     // Starts at one for this function, so the scrobble is settled only after every account was asked.
     auto waiting = std::make_shared<int>(1);
-    auto unanswered = std::make_shared<QStringList>();
-    const auto settle = [this, waiting, unanswered] {
+    auto kept = std::make_shared<QStringList>();
+    const auto settle = [this, index, held, waiting, kept] {
         if (--*waiting > 0)
             return;
-        m_scrobblesSending = false;
-        if (!unanswered->isEmpty()) {
-            m_scrobbles.first().to = *unanswered;
+        qsizetype next = index;
+        if (kept->isEmpty()) {
+            m_scrobbles.removeAt(index);
             saveScrobbles();
-            return;
+        } else {
+            if (m_scrobbles[index].to != *kept) {
+                m_scrobbles[index].to = *kept;
+                saveScrobbles();
+            }
+            ++next;
         }
-        m_scrobbles.removeFirst();
-        saveScrobbles();
-        sendScrobbles();
+        QStringList stillHeld = held + *kept;
+        stillHeld.removeDuplicates();
+        // Queued, so a long run of scrobbles with nothing to send doesn't nest calls.
+        QTimer::singleShot(0, this, [this, next, stillHeld] { sendScrobble(next, stillHeld); });
     };
     QMap<QString, QString> params{{"method", "track.scrobble"},
                                   {"artist", scrobble.artist},
@@ -774,23 +808,36 @@ void ServicesController::sendScrobbles() {
                                   {"timestamp", QString::number(scrobble.at)}};
     if (!scrobble.album.isEmpty())
         params.insert("album", scrobble.album);
+    const QStringList enabled = lovingServices();
     // An account signed out, or swapped for another, since the play is skipped.
-    for (const QString &service : lovingServices()) {
+    for (const QString &service : signedInServices()) {
         const QString record = lovedKey(service);
         if (!scrobble.to.contains(record))
             continue;
-        QNetworkReply *sent = service == QLatin1String("listenbrainz")
-                                  ? submitToListenBrainz("single", scrobble.artist, scrobble.title, scrobble.album,
-                                                         scrobble.at)
-                                  : postToScrobbleAccount(service, params);
-        if (!sent)
+        const bool listenBrainz = service == QLatin1String("listenbrainz");
+        QNetworkReply *sent = nullptr;
+        if (enabled.contains(service) && !held.contains(record)) {
+            if (listenBrainz)
+                sent = submitToListenBrainz("single", scrobble.artist, scrobble.title, scrobble.album, scrobble.at);
+            else
+                sent = postToScrobbleAccount(service, params);
+        }
+        if (!sent) {
+            kept->append(record);
             continue;
+        }
         ++*waiting;
-        connect(sent, &QNetworkReply::finished, this, [sent, record, unanswered, settle] {
-            // No answer, or a server error, is tried again later; a refusal would only be refused again.
+        connect(sent, &QNetworkReply::finished, this, [sent, record, listenBrainz, kept, settle] {
+            // No answer, a server error or a rate limit is tried again later; a refusal would only be refused again.
             const int status = sent->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            if (sent->error() != QNetworkReply::NoError && (status == 0 || status >= 500))
-                unanswered->append(record);
+            bool retry = sent->error() != QNetworkReply::NoError && (status == 0 || status == 429 || status >= 500);
+            // Last.fm-style accounts can answer 200 with an error; 11 and 16 mean try again later.
+            if (!retry && !listenBrainz) {
+                const int error = QJsonDocument::fromJson(sent->readAll()).object().value("error").toInt();
+                retry = error == 11 || error == 16;
+            }
+            if (retry)
+                kept->append(record);
             settle();
         });
     }

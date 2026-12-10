@@ -730,10 +730,9 @@ void StreamingController::fetchSoundsAlike(const QString &filePath) {
     const QUrl url = signedSubsonicUrl("getSonicSimilarTracks.view", {{"id", filePath.mid(9)}, {"count", "50"}});
     if (url.isEmpty())
         return;
-    QNetworkRequest request(url);
-    // A slow server only leaves its picks out of the mix.
-    request.setTransferTimeout(2000);
-    QNetworkReply *reply = trackReply(m_net->get(request));
+    // A slow server only leaves its picks out of the mix; the transfer timeout alone only counts idle time.
+    QNetworkReply *reply = trackReply(m_net->get(QNetworkRequest(url)));
+    QTimer::singleShot(2000, reply, &QNetworkReply::abort);
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_subConnectToken] {
         if (reply->error() != QNetworkReply::NoError || connection != m_subConnectToken)
             return;
@@ -741,8 +740,9 @@ void StreamingController::fetchSoundsAlike(const QString &filePath) {
         for (const QJsonValue &value : jsonArrayTolerant(parseSubsonicBody(reply->readAll()), "sonicMatch")) {
             const QJsonObject match = value.toObject();
             const QString id = match.value("entry").toObject().value("id").toString();
+            // A server that can't score a match sends -1.
             if (!id.isEmpty())
-                scores.insert("subsonic:" + id, match.value("similarity").toDouble());
+                scores.insert("subsonic:" + id, qMax(0.0, match.value("similarity").toDouble()));
         }
         if (!scores.isEmpty())
             emit soundsAlikeFound(filePath, scores);

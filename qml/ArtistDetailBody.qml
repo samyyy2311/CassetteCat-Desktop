@@ -57,6 +57,7 @@ Column {
                 required property var modelData
                 Layout.fillWidth: true
                 track: modelData
+                activeFocusOnTab: true
                 showAlbum: true
                 omitArtist: root.title
                 showFormatBadge: false

@@ -6,8 +6,11 @@ Item {
     id: root
     // Collapsed, the box is a button that opens the field, so it can be reached and opened from the keyboard.
     activeFocusOnTab: !expanded
-    Accessible.role: expanded ? Accessible.EditableText : Accessible.Button
+    // Open, the field inside is what a screen reader edits, so the box itself steps aside.
+    Accessible.role: Accessible.Button
     Accessible.name: placeholder
+    Accessible.ignored: expanded
+    Accessible.onPressAction: expand()
     Keys.onReturnPressed: expand()
     Keys.onEnterPressed: expand()
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !expanded

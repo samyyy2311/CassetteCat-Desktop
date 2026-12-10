@@ -163,15 +163,15 @@ SubsonicAuth subsonicKeyAuth(const QString &key) {
 }
 
 QString boundSubsonicSecret(const QString &base, const QString &secret) {
-    return base + u'\n' + secret;
+    return QChar(u'\x1f') + base + QChar(u'\x1f') + secret;
 }
 
 QString subsonicSecretFor(const QString &stored, const QString &base) {
-    const qsizetype split = stored.indexOf(u'\n');
-    // Passwords saved by earlier versions have no address and stay trusted.
-    if (split < 0)
+    const qsizetype split = stored.indexOf(u'\x1f', 1);
+    // Passwords saved by earlier versions carry no address.
+    if (!stored.startsWith(u'\x1f') || split < 0)
         return stored;
-    return stored.left(split) == base ? stored.mid(split + 1) : QString();
+    return stored.mid(1, split - 1) == base ? stored.mid(split + 1) : QString();
 }
 
 QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAuth &auth,

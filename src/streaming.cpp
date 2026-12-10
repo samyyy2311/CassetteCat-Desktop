@@ -102,10 +102,18 @@ SubsonicAuth StreamingController::savedSubsonicAuth() const {
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     const QString base = settings.value("stream/subsonicUrl").toString();
-    const QString key = subsonicSecretFor(vault.loadSecret("subsonicKey"), base);
+    const auto load = [&](const QString &name) {
+        const QString stored = vault.loadSecret(name);
+        const QString secret = subsonicSecretFor(stored, base);
+        // A sign-in saved by an earlier version is tied to the server it's first used with.
+        if (!secret.isEmpty() && secret == stored)
+            vault.saveSecret(name, boundSubsonicSecret(base, secret));
+        return secret;
+    };
+    const QString key = load("subsonicKey");
     if (!key.isEmpty())
         return subsonicKeyAuth(key);
-    const QString password = subsonicSecretFor(vault.loadSecret("subsonic"), base);
+    const QString password = load("subsonic");
     if (password.isEmpty())
         return {};
     return subsonicPasswordAuth(settings.value("stream/subsonicUsername").toString(), password);
@@ -1026,6 +1034,8 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(subsonicSecretFor(boundSubsonicSecret("https://a.example.com", "k"), "https://b.example.com").isEmpty(),
           "subsonic-secret-other-server");
     check(subsonicSecretFor("old-password", "https://b.example.com") == "old-password", "subsonic-secret-legacy");
+    check(subsonicSecretFor("https://a.example.com\nline", "https://b.example.com") == "https://a.example.com\nline",
+          "subsonic-secret-legacy-newline");
     check(subsonicUrl("https://m.example.com", "stream.view", subsonicKeyAuth("k"), {{"id", "42"}})
               .toString()
               .contains("stream.view"),
@@ -1114,7 +1124,7 @@ bool runSelfChecks(bool includeVaultProbe) {
 #ifdef _WIN32
     if (includeVaultProbe) {
         CredentialVault vault;
-        const QString probe = QString("selfcheck\n%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QString probe = QString("selfcheck\x1f\n%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
         check(vault.saveSecret("__probe__", probe), "vault-save");
         check(vault.loadSecret("__probe__") == probe, "vault-roundtrip");
         check(vault.clearSecret("__probe__"), "vault-clear");

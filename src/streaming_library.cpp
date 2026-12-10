@@ -95,15 +95,15 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
             return;
         }
         CredentialVault vault;
-        if (!vault.saveSecret(secretName, boundSubsonicSecret(base, secret))) {
+        // The other kind of sign-in goes too, or a key saved by an older version could still win over this one.
+        const QString other =
+            secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey") : QStringLiteral("subsonic");
+        if (!vault.saveSecret(secretName, boundSubsonicSecret(base, secret)) || !vault.clearSecret(other)) {
             const QString message = QString("Connected, but the sign-in couldn't be saved securely.");
             setStatus("subsonic", false, message);
             emit serverFailed("subsonic", message);
             return;
         }
-        // A password and an app key for the same server would both work, and the key would win.
-        vault.clearSecret(secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey")
-                                                                  : QStringLiteral("subsonic"));
         QSettings settings(m_settingsPath, QSettings::IniFormat);
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);

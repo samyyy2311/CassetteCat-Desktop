@@ -399,6 +399,21 @@ Rectangle {
 
                             SettingButton {
                                 visible: root.artistDetail
+                                text: qsTr("Instant Mix")
+                                iconName: "audio-lines"
+                                enabled: root.tracks.some(track => track.format !== "STREAM")
+                                onClicked: {
+                                    const counts = root.appWindow.playCounts
+                                    const songs = root.tracks.filter(track => track.format !== "STREAM")
+                                    const mostPlayed = songs.reduce((best, track) =>
+                                        (counts[track.filePath] || 0) > (counts[best.filePath] || 0) ? track : best)
+                                    root.appWindow.startInstantMix((counts[mostPlayed.filePath] || 0) > 0
+                                        ? mostPlayed : songs[Math.floor(Math.random() * songs.length)])
+                                }
+                            }
+
+                            SettingButton {
+                                visible: root.artistDetail
                                 iconName: "image"
                                 accessibleName: qsTr("Change artist photo")
                                 onClicked: artistPhotoMenu.popup()

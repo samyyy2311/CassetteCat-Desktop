@@ -31,6 +31,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 #include <utility>
 
@@ -518,6 +519,11 @@ bool LibraryController::checkSimilarTracks() {
                     {"genre", "Metal"},
                     {"year", 1980},
                     {"durationSeconds", 180}},
+        QVariantMap{{"filePath", "/m/also.flac"},
+                    {"artist", "Ann"},
+                    {"genre", "Jazz"},
+                    {"year", 2001},
+                    {"durationSeconds", 180}},
         QVariantMap{{"filePath", "/m/played.flac"},
                     {"artist", "Ann"},
                     {"genre", "Jazz"},
@@ -525,9 +531,10 @@ bool LibraryController::checkSimilarTracks() {
                     {"durationSeconds", 180}},
     };
     mixLibrary.m_trackCount = int(mixLibrary.m_tracks.size());
-    const QVariantList mix = mixLibrary.similarTracks(mixLibrary.m_tracks.first().toMap(), {"/m/played.flac"}, 10);
-    check.expect(mix.size() == 2, "leaves out songs played recently");
-    check.expect(mix.value(0).toMap().value("filePath") == "/m/close.flac", "ranks the closest song first");
+    const QVariantMap seed = mixLibrary.m_tracks.first().toMap();
+    const QVariantList mix = mixLibrary.similarTracks(seed, {"/m/played.flac"}, 10, {}, {}, seed);
+    check.expect(mix.size() == 3, "leaves out songs already in the queue");
+    check.expect(mix.value(0).toMap().value("artist") != "Ann", "doesn't follow the seed with the same artist");
     return check.passed();
 }
 
@@ -986,10 +993,11 @@ QVariantList LibraryController::playbackTracks() const {
     return result;
 }
 
-// Scored like the Android app's Instant Mix: shared genres count most, then the same or a shared
-// artist, then a release within five years. Ties are shuffled so each run plays differently.
-QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths,
-                                              int limit) const {
+// Picks for Autoplay and Instant Mix, drawn by weight: songs often played around the seed count most, then the
+// same or a shared artist, shared genres, a release within five years, favourites and play counts.
+QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
+                                              const QVariantMap &favorites, const QVariantMap &playCounts,
+                                              const QVariantMap &previous) const {
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1010,26 +1018,61 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
     QSet<QString> excluded{pathKey(seed.value("filePath").toString())};
     for (const QString &path : excludePaths)
         excluded.insert(pathKey(path));
+    const auto [playedTogether, playedRecently] = listeningAround(seed);
+    const QSet<QString> liked = likedKeys(favorites);
 
-    QList<QPair<int, QVariantMap>> scored;
+    // The phone's weights, so a mix from the same song feels alike on both.
+    QList<QPair<double, QVariantMap>> keyed;
     for (const QVariant &value : playbackTracks()) {
         const QVariantMap track = value.toMap();
-        if (excluded.contains(pathKey(track.value("filePath").toString())))
+        const QString path = track.value("filePath").toString();
+        if (excluded.contains(pathKey(path)))
             continue;
-        const int sharedGenres = int((genres(track) & seedGenres).size());
-        const int artistScore = track.value("artist").toString().compare(seedArtist, Qt::CaseInsensitive) == 0 ? 2
-                                : artists(track).intersects(seedArtists)                                       ? 1
-                                                                                                               : 0;
+        double weight = 1;
+        if (!seedArtist.isEmpty() && track.value("artist").toString().compare(seedArtist, Qt::CaseInsensitive) == 0)
+            weight += 4;
+        else if (artists(track).intersects(seedArtists))
+            weight += 2.5;
+        const QSet<QString> trackGenres = genres(track);
+        const auto related = [&] {
+            for (const QString &genre : trackGenres)
+                for (const QString &seedGenre : seedGenres)
+                    if (genre.contains(seedGenre) || seedGenre.contains(genre))
+                        return true;
+            return false;
+        };
+        if (trackGenres.intersects(seedGenres))
+            weight += 2;
+        else if (related())
+            weight += 1;
         const int year = track.value("year").toInt();
-        const int eraScore = seedYear > 0 && year > 0 && qAbs(seedYear - year) <= 5 ? 1 : 0;
-        scored.append({sharedGenres * 3 + artistScore + eraScore, track});
+        if (seedYear > 0 && year > 0 && qAbs(seedYear - year) <= 5)
+            weight += 1;
+        if (liked.contains(favoriteKey(path)))
+            weight += 1.5;
+        weight += std::log(playCounts.value(path).toDouble() + 1);
+        const QString key = matchKey(track);
+        weight += 3 * std::log(playedTogether.value(key) + 1.0);
+        // Pushed down rather than left out, so a small library still has something to play.
+        if (playedRecently.contains(key))
+            weight *= 0.2;
+        // A weighted draw: heavier songs tend to come first, and each mix comes out a little different.
+        keyed.append({std::pow(QRandomGenerator::global()->generateDouble(), 1 / weight), track});
     }
-    std::shuffle(scored.begin(), scored.end(), *QRandomGenerator::global());
-    std::stable_sort(scored.begin(), scored.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+    std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
+    // The same artist twice in a row only when no one else is left, counting each artist of a collaboration.
     QVariantList result;
-    for (int i = 0; i < qMin(limit, int(scored.size())); ++i)
-        result.append(scored[i].second);
+    QSet<QString> lastArtists = artists(previous);
+    while (result.size() < limit && !keyed.isEmpty()) {
+        qsizetype pick = 0;
+        while (pick < keyed.size() && artists(keyed[pick].second).intersects(lastArtists))
+            ++pick;
+        if (pick == keyed.size())
+            pick = 0;
+        lastArtists = artists(keyed[pick].second);
+        result.append(keyed.takeAt(pick).second);
+    }
     return result;
 }
 

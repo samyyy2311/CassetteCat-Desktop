@@ -99,7 +99,9 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE int embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
-    Q_INVOKABLE QVariantList similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit) const;
+    Q_INVOKABLE QVariantList similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
+                                           const QVariantMap &favorites, const QVariantMap &playCounts,
+                                           const QVariantMap &previous) const;
     Q_INVOKABLE QVariantMap catalogGroups() const;
     Q_INVOKABLE QVariantList visibleTracks() const;
     Q_INVOKABLE void setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,
@@ -139,6 +141,9 @@ class LibraryController final : public QAbstractListModel {
     static bool checkRecap();
     static bool checkTagEdits();
     static bool checkSimilarTracks();
+    // How often each song, by matchKey, was played within half an hour of a play of \p seed, and the songs played in
+    // the last day.
+    static std::pair<QHash<QString, int>, QSet<QString>> listeningAround(const QVariantMap &seed);
 
     void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);

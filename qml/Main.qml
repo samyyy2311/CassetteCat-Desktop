@@ -60,12 +60,12 @@ ApplicationWindow {
     readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
-            // Pitch black around the content, with the phone's near-black surfaces for cards and menus.
-            black: { base: "#000000", sidebar: "#000000", dock: "#080706", card: "#12100E", cardHover: "#1E1C1A",
-                     elevated: "#1E1C1A", input: "#12100E", tag: "#1E1C1A", selected: "#1E1C1A",
+            // Pitch black around the content, with neutral near-black cards and menus; Dark is the warm one.
+            black: { base: "#000000", sidebar: "#000000", dock: "#080808", card: "#111111", cardHover: "#1C1C1C",
+                     elevated: "#1C1C1C", input: "#111111", tag: "#1C1C1C", selected: "#1C1C1C",
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
-                     line: "#FFFFFF", capTop: "#1E1C1A", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
-                     menuTop: "#161412", menuBottom: "#080706" },
+                     line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                     menuTop: "#161616", menuBottom: "#080808" },
             // Warm greys, as on the phone.
             dark: { base: "#000000", sidebar: "#141210", dock: "#1A1816", card: "#1C1A18", cardHover: "#262320",
                     elevated: "#2B2826", input: "#1E1C1A", tag: "#262320", selected: "#2B2826",

@@ -51,28 +51,20 @@ Rectangle {
         return found
     }
 
-    component BioToggle: Label {
-        text: root.bioExpanded ? qsTr("Less") : qsTr("More")
-        color: bioToggleMouse.containsMouse || activeFocus ? root.appWindow.textStrong : root.appWindow.textPrimary
-        font.family: root.appWindow.bodyFont
-        font.pixelSize: 13
-        font.weight: Font.DemiBold
-        font.underline: bioToggleMouse.containsMouse || activeFocus
-        activeFocusOnTab: true
-        Keys.onReturnPressed: root.bioExpanded = !root.bioExpanded
-        Keys.onEnterPressed: root.bioExpanded = !root.bioExpanded
-        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
-        Keys.onSpacePressed: root.bioExpanded = !root.bioExpanded
-        Accessible.role: Accessible.Button
+    component BioToggle: ButtonBase {
+        implicitWidth: bioToggleLabel.implicitWidth
+        implicitHeight: bioToggleLabel.implicitHeight
         Accessible.name: root.bioExpanded ? qsTr("Show less") : qsTr("Show more")
-        Accessible.onPressAction: root.bioExpanded = !root.bioExpanded
+        onClicked: root.bioExpanded = !root.bioExpanded
 
-        MouseArea {
-            id: bioToggleMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.bioExpanded = !root.bioExpanded
+        Label {
+            id: bioToggleLabel
+            text: root.bioExpanded ? qsTr("Less") : qsTr("More")
+            color: parent.isHovered ? root.appWindow.textStrong : root.appWindow.textPrimary
+            font.family: root.appWindow.bodyFont
+            font.pixelSize: 13
+            font.weight: Font.DemiBold
+            font.underline: parent.isHovered
         }
     }
 
@@ -105,17 +97,16 @@ Rectangle {
 
     Component.onCompleted: loadDetailProfile()
     onVisibleChanged: if (visible) loadDetailProfile()
-    onModeChanged: {
-        scrollView.positionViewAtBeginning()
-        loadDetailProfile()
-    }
-    onTitleChanged: {
+    // An artist and their self-titled album share a title, so a change of mode alone also starts afresh.
+    function showNewDetail() {
         bioExpanded = false
         trackFilter = ""
         trackSort = "album"
         scrollView.positionViewAtBeginning()
         loadDetailProfile()
     }
+    onModeChanged: showNewDetail()
+    onTitleChanged: showNewDetail()
     onHeroTrackChanged: if (albumDetail) loadAlbumProfile()
 
     Connections {

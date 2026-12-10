@@ -40,7 +40,6 @@ Menu {
         text: qsTr("Add to Playlist…")
         icon.name: "plus"
         visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
-        // Set when opened, so a song that ends meanwhile doesn't change which one is added.
         onTriggered: {
             root.playlistMenu.track = root.track
             root.playlistMenu.popup()

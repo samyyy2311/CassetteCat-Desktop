@@ -402,6 +402,7 @@ ApplicationWindow {
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
+    function supportedBlur(value) { return ["clear", "light", "medium", "strong"].includes(value) ? value : "medium" }
     // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
     // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
     readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
@@ -879,7 +880,7 @@ ApplicationWindow {
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
-        playerBarBlur = appSettings.value("ui/playerBarBlur", "medium")
+        playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         appTheme = appSettings.value("ui/appTheme", "black")
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
@@ -3359,7 +3360,7 @@ ApplicationWindow {
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
-                    if (data.playerBarBlur) { window.playerBarBlur = data.playerBarBlur; appSettings.setValue("ui/playerBarBlur", data.playerBarBlur) }
+                    if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
                     if (data.appTheme) { window.appTheme = data.appTheme; appSettings.setValue("ui/appTheme", data.appTheme) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
@@ -4742,7 +4743,6 @@ ApplicationWindow {
             // Stronger glass blurs further and tints more, so less of the page shows through.
             readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },
                                                  medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
-                                              || { blur: 40, tint: 0.4 }
 
             // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
             // page's place too.
@@ -4913,7 +4913,8 @@ ApplicationWindow {
             TrackContextMenu {
                 id: dockTrackMenu
                 appWindow: window
-                track: player.currentTrack
+                // Taken when opened, not bound, so a song that ends while the menu is open isn't the one acted on.
+                onAboutToShow: track = player.currentTrack
             }
 
             RowLayout {

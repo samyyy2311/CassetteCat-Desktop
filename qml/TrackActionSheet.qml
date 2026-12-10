@@ -143,7 +143,8 @@ BottomSheet {
     AppFlickable {
         id: actionsFlick
         Layout.fillWidth: true
-        Layout.preferredHeight: Math.min(actionsColumn.implicitHeight, root.maxHeight - 120)
+        // Whatever the sheet's own margins and the header above leave of its tallest height.
+        Layout.preferredHeight: Math.min(actionsColumn.implicitHeight, root.maxHeight - 40 - parent.y - y)
         contentHeight: actionsColumn.implicitHeight
         clip: true
         pixelAligned: true

@@ -49,18 +49,23 @@ ApplicationWindow {
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     property string appTheme: "black"
-    readonly property bool lightTheme: appTheme === "light"
+    // The dark theme System follows at night: the last of Midnight or Dark picked.
+    property string systemDarkTheme: "black"
+    readonly property string shownTheme: appTheme !== "system" ? appTheme
+        : Qt.styleHints.colorScheme === Qt.ColorScheme.Light ? "light" : systemDarkTheme
+    readonly property bool lightTheme: shownTheme === "light"
     // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
     // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
     readonly property real artTint: lightTheme ? 0.4 : 1
     readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
-            black: { base: "#000000", sidebar: "#121212", dock: "#141414", card: "#171717", cardHover: "#212121",
-                     elevated: "#272727", input: "#191919", tag: "#212121", selected: "#242424",
+            // Pitch black around the content, with the phone's near-black surfaces for cards and menus.
+            black: { base: "#000000", sidebar: "#000000", dock: "#080706", card: "#12100E", cardHover: "#1E1C1A",
+                     elevated: "#1E1C1A", input: "#12100E", tag: "#1E1C1A", selected: "#1E1C1A",
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
-                     line: "#FFFFFF", capTop: "#222222", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
-                     menuTop: "#1B1B1B", menuBottom: "#111111" },
+                     line: "#FFFFFF", capTop: "#1E1C1A", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
+                     menuTop: "#161412", menuBottom: "#080706" },
             // Warm greys, as on the phone.
             dark: { base: "#000000", sidebar: "#141210", dock: "#1A1816", card: "#1C1A18", cardHover: "#262320",
                     elevated: "#2B2826", input: "#1E1C1A", tag: "#262320", selected: "#2B2826",
@@ -73,7 +78,7 @@ ApplicationWindow {
                      line: "#000000", capTop: "#FFFFFF", capBottom: "#E0D6C8", capBorder: "#C9BEAF", capBorderHover: "#958A7D",
                      menuTop: "#FFFFFF", menuBottom: "#F6F1EA" }
         }
-        return themes[appTheme] || themes.black
+        return themes[shownTheme] || themes.black
     }
     readonly property color surfaceBase: themeColors.base
     readonly property color surfaceDeep: themeColors.base
@@ -884,6 +889,7 @@ ApplicationWindow {
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         appTheme = appSettings.value("ui/appTheme", "black")
+        systemDarkTheme = appSettings.value("ui/systemDarkTheme", appTheme === "dark" ? "dark" : "black")
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1722,7 +1728,11 @@ ApplicationWindow {
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
-    onAppThemeChanged: saveSetting("ui/appTheme", appTheme)
+    onAppThemeChanged: {
+        saveSetting("ui/appTheme", appTheme)
+        if (appTheme === "black" || appTheme === "dark") systemDarkTheme = appTheme
+    }
+    onSystemDarkThemeChanged: saveSetting("ui/systemDarkTheme", systemDarkTheme)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {

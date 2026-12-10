@@ -75,12 +75,13 @@ ColumnLayout {
         SettingRow {
             iconName: "moon"
             title: qsTr("Theme")
-            subtitle: qsTr("Pure Black for dark rooms and OLED screens, Dark with warm grey cards, or Light")
+            subtitle: qsTr("System follows your computer's light and dark mode. Midnight is pitch black for dark rooms and OLED screens, Dark has warm grey cards")
 
             SettingSegmentedControl {
                 Accessible.name: qsTr("Theme")
                 options: [
-                    { value: "black", label: qsTr("Pure Black") },
+                    { value: "system", label: qsTr("System") },
+                    { value: "black", label: qsTr("Midnight") },
                     { value: "dark", label: qsTr("Dark") },
                     { value: "light", label: qsTr("Light") }
                 ]

@@ -357,6 +357,9 @@ ApplicationWindow {
     property bool startMinimizedToTray: false
     property string nowPlayingNotifications: "minimized"
     property bool resumeQueueOnLaunch: true
+    // Where long tracks, such as mixes and audiobooks, were left, so playing one again picks up there.
+    property var resumePositions: ({})
+    readonly property int longTrackMs: 20 * 60000
     property bool globalShortcutsEnabled: false
     readonly property bool globalShortcutsSupported: globalShortcuts.supported
     readonly property string globalShortcutStatus: globalShortcuts.status
@@ -853,6 +856,7 @@ ApplicationWindow {
         nowPlayingMode = appSettings.value("player/nowPlayingMode", "controls")
         miniPlayerAlwaysOnTop = appSettings.value("ui/miniPlayerAlwaysOnTop", true)
         resumeQueueOnLaunch = appSettings.value("player/resumeQueueOnLaunch", true)
+        resumePositions = JSON.parse(appSettings.value("player/resumePositions", "{}"))
         player.setAudioDevice(appSettings.value("player/audioDeviceId", ""))
         try {
             const savedShortcuts = appSettings.value("ui/inAppShortcuts", "{}")
@@ -1079,10 +1083,19 @@ ApplicationWindow {
 
     function persistPlayerState() {
         if (!settingsInitialized || !player.currentTrack || !player.currentTrack.filePath) return
-        appSettings.setValues({
+        const values = {
             "player/lastTrack": player.currentTrack.filePath,
             "player/lastPosition": Math.max(0, player.position)
-        })
+        }
+        // A long track's place is kept once past its first minute, and forgotten once into its last.
+        if (player.duration > longTrackMs && player.position > 60000) {
+            const positions = Object.assign({}, resumePositions)
+            if (player.position > player.duration - 60000) delete positions[player.currentTrack.filePath]
+            else positions[player.currentTrack.filePath] = player.position
+            resumePositions = positions
+            values["player/resumePositions"] = JSON.stringify(positions)
+        }
+        appSettings.setValues(values)
     }
 
     function restorePlaybackHistory() {
@@ -3239,6 +3252,11 @@ ApplicationWindow {
                 }
             }
             resetHistoryTracking(currentTrack)
+            const resumeAt = resumePositions[currentTrack.filePath]
+            if (resumeAt) {
+                player.seek(resumeAt)
+                playlistStatus = qsTr("Picking up %n minute(s) in", "", Math.floor(resumeAt / 60000))
+            }
             lyricsSyncOffsetMs = appSettings.value(lyricsSyncKey(currentTrack), 0)
             parsedLyrics = parseLrc(player.currentLyrics)
             activeLyricIndex = -1

@@ -655,7 +655,9 @@ ApplicationWindow {
         const currentIndex = currentQueueIndex(queue)
         const upcoming = currentIndex >= 0 ? queue.slice(currentIndex + 1) : queue
         if (upcoming.length) {
-            entries.push({ type: "header", title: qsTr("UP NEXT") })
+            entries.push({ type: "header", title: instantMixSeed
+                ? qsTr("INSTANT MIX FROM %1").arg((instantMixSeed.title || instantMixSeed.fileName || "").toUpperCase())
+                : qsTr("UP NEXT") })
             const baseOffset = currentIndex >= 0 ? currentIndex + 1 : 0
             upcoming.forEach((track, idx) => entries.push({
                 type: "track",
@@ -3093,16 +3095,35 @@ ApplicationWindow {
             playQueuedTrack(queue[currentIndex + 1])
         } else if (repeatMode === 1) {
             playQueuedTrack(queue[0])
-        } else if (player.currentTrack && player.currentTrack.format !== "STREAM" && autoplayEnabled && library.trackCount > 0) {
+        } else if (player.currentTrack && player.currentTrack.format !== "STREAM" && (autoplayEnabled || instantMixSeed)
+                   && library.trackCount > 0) {
             continueWithSimilar()
         }
     }
 
+    // While an Instant Mix plays: the song it started from, and the songs it has queued, so playing anything else
+    // ends it.
+    property var instantMixSeed: null
+    property var instantMixPaths: ({})
+
+    function startInstantMix(track) {
+        if (!track || !track.filePath || track.format === "STREAM") return
+        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts))
+        // Set first, so the mix's own first song doesn't read as something else being played.
+        instantMixSeed = track
+        instantMixPaths = {}
+        songs.forEach(song => instantMixPaths[song.filePath] = true)
+        startPlayback(songs, 0, false)
+        playlistStatus = qsTr("Instant Mix from %1").arg(track.title || track.fileName)
+    }
+
     function continueWithSimilar() {
         const recent = activePlaybackQueue().concat(playbackHistory).map(track => track.filePath)
-        const similar = library.similarTracks(player.currentTrack, recent, 25)
-        if (similar.length) startPlayback(similar, 0, player.shuffleEnabled)
-        else shuffleAll()
+        const mix = instantMixSeed
+        const similar = library.similarTracks(mix || player.currentTrack, recent, 25, favoriteTracks, playCounts)
+        if (mix) similar.forEach(song => instantMixPaths[song.filePath] = true)
+        if (similar.length) startPlayback(similar, 0, !mix && player.shuffleEnabled)
+        else if (!mix) shuffleAll()
     }
 
     function playPrevious() {
@@ -3187,6 +3208,7 @@ ApplicationWindow {
                 if (historyTrackedTrack) historyTrackedTrack = currentTrack
                 return
             }
+            if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
             if (tray.available && currentTrack.title) {
                 const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
                 if (nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized)) {

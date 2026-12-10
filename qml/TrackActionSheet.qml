@@ -168,6 +168,19 @@ BottomSheet {
             }
 
             ActionItem {
+                readonly property bool stops: !!(root.appWindow.instantMixSeed && root.track
+                                                 && root.track.filePath === player.currentTrack.filePath)
+                iconName: "audio-lines"
+                titleText: stops ? qsTr("Stop Instant Mix") : qsTr("Instant Mix")
+                visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
+                onClicked: {
+                    root.close()
+                    if (stops) root.appWindow.instantMixSeed = null
+                    else root.appWindow.startInstantMix(root.track)
+                }
+            }
+
+            ActionItem {
                 iconName: "list-music"
                 titleText: qsTr("Add to Queue")
                 onClicked: {

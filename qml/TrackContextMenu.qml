@@ -24,6 +24,18 @@ Menu {
     }
 
     AppMenuItem {
+        readonly property bool stops: !!(root.appWindow && root.appWindow.instantMixSeed && root.track
+                                         && root.track.filePath === player.currentTrack.filePath)
+        text: stops ? qsTr("Stop Instant Mix") : qsTr("Instant Mix")
+        icon.name: "audio-lines"
+        visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
+        onTriggered: {
+            if (stops) root.appWindow.instantMixSeed = null
+            else root.appWindow.startInstantMix(root.track)
+        }
+    }
+
+    AppMenuItem {
         text: qsTr("Play Next on Phone")
         icon.name: "smartphone"
         visible: phoneRemote.phonePlayback.title !== undefined && !!(root.track && root.track.title) && root.track.format !== "STREAM"

@@ -373,7 +373,12 @@ ApplicationWindow {
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
+    property string playerBarBlur: "medium"
+    function supportedBlur(value) { return ["clear", "light", "medium", "strong"].includes(value) ? value : "medium" }
     // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
+    // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
+    readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
+    readonly property bool titleBarClear: catalogDetailOpen && catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
     property string sleepTimerMode: "off"
@@ -845,6 +850,7 @@ ApplicationWindow {
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
+        playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -1682,6 +1688,7 @@ ApplicationWindow {
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
+    onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
     onShowRemainingTimeChanged: {
         saveSetting("player/showRemainingTime", showRemainingTime)
         if (miniPlayerWindow && miniPlayerWindow.showRemainingTime !== showRemainingTime) {
@@ -1982,6 +1989,7 @@ ApplicationWindow {
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
+            "ui/playerBarBlur": playerBarBlur,
             "player/showRemainingTime": showRemainingTime,
             "lyrics/alignment": lyricsAlignment,
             "lyrics/activeStyle": lyricsActiveStyle,
@@ -3244,6 +3252,7 @@ ApplicationWindow {
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
+                playerBarBlur: window.playerBarBlur,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3317,6 +3326,7 @@ ApplicationWindow {
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
+                    if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
@@ -3707,8 +3717,9 @@ ApplicationWindow {
         anchors.leftMargin: windowFrame.maximizedMargin
         anchors.rightMargin: windowFrame.maximizedMargin
         height: 60
-        color: surfaceSidebar
+        color: titleBarClear ? "transparent" : surfaceSidebar
         z: 200
+        Behavior on color { ColorAnimation { duration: UiConstants.durationFast } }
 
         Rectangle {
             anchors.bottom: parent.bottom
@@ -3716,6 +3727,7 @@ ApplicationWindow {
             anchors.right: parent.right
             height: 1
             color: borderSubtle
+            visible: !titleBarClear
         }
 
         MouseArea {
@@ -4461,6 +4473,7 @@ ApplicationWindow {
                                 seekBarStyle: window.seekBarStyle
                                 floatingPlayerBar: window.floatingPlayerBar
                                 playerBarGlass: window.playerBarGlass
+                                playerBarBlur: window.playerBarBlur
                                 showRemainingTime: window.showRemainingTime
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
@@ -4529,6 +4542,7 @@ ApplicationWindow {
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
                                 onPlayerBarGlassSelected: value => window.playerBarGlass = value
+                                onPlayerBarBlurSelected: value => window.playerBarBlur = value
                                 onShowRemainingTimeSelected: value => window.showRemainingTime = value
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
@@ -4607,6 +4621,7 @@ ApplicationWindow {
         Loader {
             id: catalogDetailLoader
             anchors.top: parent.top
+            anchors.topMargin: -catalogTopInset
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: floatingPlayerBar ? parent.bottom : miniPlayerDock.top
@@ -4684,10 +4699,13 @@ ApplicationWindow {
             anchors.bottomMargin: floatingPlayerBar ? floatMargin : 0
             height: floatingPlayerBar ? 80 : 88
             radius: floatingPlayerBar ? height / 2 : 0
-            color: glass ? Qt.alpha(surfaceDock, 0.4) : surfaceDock
-            border.width: floatingPlayerBar ? 1 : 0
-            border.color: glass ? Qt.alpha(textPrimary, 0.14) : borderVariant
+            color: glass ? Qt.alpha(surfaceDock, glassLevel.tint) : surfaceDock
+            border.width: floatingPlayerBar && !glass ? 1 : 0
+            border.color: borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
+            // Stronger glass blurs further and tints more, so less of the page shows through.
+            readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },
+                                                 medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
 
             // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
             // page's place too.
@@ -4696,7 +4714,9 @@ ApplicationWindow {
                 anchors.fill: parent
                 visible: false
                 sourceItem: !miniPlayerDock.glass ? null : catalogDetailLoader.item ? catalogDetailLoader : mainBodyArea
-                sourceRect: Qt.rect(miniPlayerDock.x, miniPlayerDock.y, miniPlayerDock.width, miniPlayerDock.height)
+                // In the captured page's own coordinates; a detail page sits higher, up behind the title bar.
+                sourceRect: Qt.rect(miniPlayerDock.x - (sourceItem ? sourceItem.x : 0), miniPlayerDock.y - (sourceItem ? sourceItem.y : 0),
+                                    miniPlayerDock.width, miniPlayerDock.height)
             }
 
             Item {
@@ -4716,13 +4736,81 @@ ApplicationWindow {
                 z: -1
                 visible: miniPlayerDock.glass
                 source: dockBackdrop
-                blurEnabled: true
+                blurEnabled: miniPlayerDock.glassLevel.blur > 0
                 blur: 1
-                blurMax: 40
-                saturation: 0.4
+                blurMax: miniPlayerDock.glassLevel.blur
+                saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask
+            }
+
+            // Thick glass bends light at its edge: towards the rim the page is drawn from further beyond the bar, squeezed
+            // in, so it moves against the middle while the page scrolls. The soft mask blends it into the middle.
+            ShaderEffectSource {
+                id: dockRimSource
+                anchors.fill: parent
+                visible: false
+                sourceItem: dockBackdrop.sourceItem
+                sourceRect: Qt.rect(dockBackdrop.sourceRect.x - 4, dockBackdrop.sourceRect.y - 4, miniPlayerDock.width + 8, miniPlayerDock.height + 8)
+            }
+
+            Item {
+                id: dockRimMask
+                anchors.fill: parent
+                visible: false
+                layer.enabled: true
+                layer.effect: MultiEffect {
+                    blurEnabled: true
+                    blur: 1
+                    blurMax: 16
+                    autoPaddingEnabled: false
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    radius: miniPlayerDock.radius
+                    color: "transparent"
+                    border.width: 10
+                    border.color: "white"
+                }
+            }
+
+            // The softened edge spills past the rounded ends, so the whole layer is clipped back to the pill.
+            Item {
+                anchors.fill: parent
+                z: -1
+                visible: miniPlayerDock.glass
+                layer.enabled: visible
+                layer.effect: MultiEffect {
+                    maskEnabled: true
+                    maskSource: dockMask
+                    autoPaddingEnabled: false
+                }
+
+                MultiEffect {
+                    anchors.fill: parent
+                    source: dockRimSource
+                    blurEnabled: miniPlayerDock.glassLevel.blur > 0
+                    blur: 1
+                    blurMax: miniPlayerDock.glassLevel.blur / 2
+                    saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                    autoPaddingEnabled: false
+                    maskEnabled: true
+                    maskSource: dockRimMask
+                    maskSpreadAtMin: 1
+                }
+            }
+
+            // Lit from above and shaded below, so the bar reads as a raised piece of glass rather than a flat cutout.
+            Rectangle {
+                anchors.fill: parent
+                visible: miniPlayerDock.glass
+                radius: miniPlayerDock.radius
+                gradient: Gradient {
+                    GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.12) }
+                    GradientStop { position: 0.4; color: "transparent" }
+                    GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.24) }
+                }
             }
 
             DropArea {
@@ -4788,7 +4876,8 @@ ApplicationWindow {
             TrackContextMenu {
                 id: dockTrackMenu
                 appWindow: window
-                track: player.currentTrack
+                // Taken when opened, not bound, so a song that ends while the menu is open isn't the one acted on.
+                onAboutToShow: track = player.currentTrack
             }
 
             RowLayout {
@@ -4919,6 +5008,24 @@ ApplicationWindow {
                         tint: isFavorite(likePath) ? recordRed : silverDim
                         tooltipText: isFavorite(likePath) ? qsTr("Remove from Favorites") : qsTr("Add to Favorites")
                         onClicked: toggleFavorite(likePath)
+                    }
+
+                    PressDepthIconButton {
+                        id: dockTrackMenuButton
+                        Layout.alignment: Qt.AlignVCenter
+                        boxSize: 32
+                        iconSize: 16
+                        iconName: "more-vertical"
+                        visible: !phoneInDock && !!player.currentTrack.filePath
+                        tint: silverDim
+                        tooltipText: qsTr("Track options")
+                        onClicked: {
+                            dockTrackMenu.parent = dockTrackMenuButton
+                            dockTrackMenu.x = 0
+                            // Bound rather than set: the menu only settles its height after opening, and should stay above the button.
+                            dockTrackMenu.y = Qt.binding(() => -dockTrackMenu.height - 8)
+                            dockTrackMenu.open()
+                        }
                     }
                 }
 

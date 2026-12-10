@@ -6,155 +6,125 @@ Column {
     id: root
     property var tracks: []
     property string title: ""
-    property string artistBio: ""
     property var albumGroups: []
     property real contentWidth: 0
     property var appWindow
+    readonly property var mostPlayed: tracks.filter(track => (appWindow.playCounts[track.filePath] || 0) > 0)
+        .sort((a, b) => appWindow.playCounts[b.filePath] - appWindow.playCounts[a.filePath])
+        .slice(0, 5)
+    readonly property var recentlyAdded: tracks.filter(track => (appWindow.seenAt[track.filePath] || 0) > 0)
+        .sort((a, b) => appWindow.seenAt[b.filePath] - appWindow.seenAt[a.filePath])
+        .slice(0, 5)
     // A release counts as a single when its name says so, or it holds one song named like the release.
-    readonly property var discographySections: {
+    // It is an appearance when someone else leads it.
+    readonly property var releaseSections: {
         const isSingle = group => /\b(single|ep)\b/i.test(group.name)
             || (group.count === 1 && (group.track.title || "").toLowerCase() === group.name.toLowerCase())
-        const singles = albumGroups.filter(isSingle)
-        const albums = albumGroups.filter(group => !isSingle(group))
-        return [{ title: qsTr("Albums"), releases: albums }, { title: qsTr("Singles & EPs"), releases: singles }]
+        // The full name is checked first, as a name like AC/DC splits into parts.
+        const name = title.trim().toLowerCase()
+        const isAppearance = group => (group.track.artist || "").trim().toLowerCase() !== name
+            && appWindow.splitArtists(group.track.artist || "")[0].trim().toLowerCase() !== name
+        const own = albumGroups.filter(group => !isAppearance(group))
+        return [{ title: qsTr("Albums"), releases: own.filter(group => !isSingle(group)) },
+                { title: qsTr("Singles & EPs"), releases: own.filter(isSingle) },
+                { title: qsTr("Appears On"), releases: albumGroups.filter(isAppearance) }]
             .filter(section => section.releases.length > 0)
     }
 
     signal albumRequested(string name, var track)
 
+    component SectionTitle: Label {
+        color: "#FFFFFF"
+        font.family: root.appWindow.displayFont
+        font.pixelSize: 21
+        font.weight: Font.Bold
+        font.letterSpacing: -0.35
+    }
+
+    component SongSection: ColumnLayout {
+        property alias title: sectionTitle.text
+        property var songs: []
+        Layout.fillWidth: true
+        visible: songs.length > 0
+        spacing: 8
+
+        SectionTitle { id: sectionTitle }
+
+        Repeater {
+            model: parent.songs
+
+            SongRow {
+                required property var modelData
+                Layout.fillWidth: true
+                track: modelData
+                activeFocusOnTab: true
+                showAlbum: true
+                omitArtist: root.title
+                showFormatBadge: false
+                onClicked: root.appWindow.startPlayback(root.tracks, Math.max(0, root.tracks.findIndex(track => track.filePath === modelData.filePath)), player.shuffleEnabled)
+                onFavoriteClicked: root.appWindow.toggleFavorite(modelData.filePath)
+            }
+        }
+    }
+
     width: root.contentWidth
     spacing: 0
 
-    Item {
-        width: root.contentWidth
-        height: artistSections.implicitHeight
+    ColumnLayout {
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 36
+        anchors.rightMargin: 36
         visible: root.tracks.length > 0
+        spacing: 36
 
-        ColumnLayout {
-            id: artistSections
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.leftMargin: 36
-            anchors.rightMargin: 36
-            spacing: 36
+        SongSection {
+            title: qsTr("Most Played")
+            songs: root.mostPlayed
+        }
 
-            ColumnLayout {
-                id: popularTracksCol
-                Layout.fillWidth: true
-                spacing: 8
+        SongSection {
+            title: qsTr("Recently Added")
+            songs: root.recentlyAdded
+        }
 
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Label {
-                        text: qsTr("Popular Tracks")
-                        color: "#FFFFFF"
-                        font.family: root.appWindow.displayFont
-                        font.pixelSize: 21
-                        font.weight: Font.Bold
-                        font.letterSpacing: -0.35
-                    }
-
-                    Item { Layout.fillWidth: true }
-
-                    OverlineLabel {
-                        text: qsTr("Top %1").arg(Math.min(5, root.tracks.length))
-                    }
-                }
-
-                Repeater {
-                    model: root.tracks.slice(0, 5)
-
-                    SongRow {
-                        required property var modelData
-                        required property int index
-                        Layout.fillWidth: true
-                        track: modelData
-                        showAlbum: true
-                        omitArtist: root.title
-                        showFormatBadge: false
-                        onClicked: root.appWindow.startPlayback(root.tracks, index, player.shuffleEnabled)
-                        onFavoriteClicked: if (root.appWindow) root.appWindow.toggleFavorite(modelData.filePath)
-                    }
-                }
-            }
+        Repeater {
+            model: root.releaseSections
 
             ColumnLayout {
-                id: discographyCol
+                required property var modelData
                 Layout.fillWidth: true
-                spacing: 8
-                visible: root.albumGroups.length > 0
+                spacing: 12
 
-                RowLayout {
+                SectionTitle { text: modelData.title }
+
+                AppListView {
+                    id: releaseList
+                    readonly property int visibleCards: Math.max(2, Math.floor((width + spacing) / (180 + spacing)))
+                    readonly property real cardWidth: Math.floor((width - (visibleCards - 1) * spacing) / visibleCards)
+                    activeFocusOnTab: true
+                    onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
                     Layout.fillWidth: true
+                    Layout.preferredHeight: cardWidth + 72
+                    orientation: ListView.Horizontal
+                    clip: false
+                    spacing: 16
+                    snapMode: ListView.SnapToItem
+                    model: modelData.releases
+                    reuseItems: true
 
-                    ColumnLayout {
-                        spacing: 1
-
-                        Label {
-                            text: qsTr("Discography")
-                            color: "#FFFFFF"
-                            font.family: root.appWindow.displayFont
-                            font.pixelSize: 21
-                            font.weight: Font.Bold
-                            font.letterSpacing: -0.35
-                        }
-
-                        Label {
-                            text: qsTr("%n release(s)", "", root.albumGroups.length)
-                            color: root.appWindow.textSecondary
-                            font.family: root.appWindow.bodyFont
-                            font.pixelSize: 12
-                        }
-                    }
-
-                }
-
-                Repeater {
-                    model: root.discographySections
-
-                    ColumnLayout {
+                    delegate: AlbumCard {
                         required property var modelData
-                        Layout.fillWidth: true
-                        Layout.topMargin: 6
-                        spacing: 10
-
-                        OverlineLabel {
-                            visible: root.discographySections.length > 1
-                            text: modelData.title
-                            color: textSecondary
-                        }
-
-                        AppListView {
-                            id: releaseList
-                            readonly property int visibleCards: Math.max(2, Math.floor((width + spacing) / (180 + spacing)))
-                            readonly property real cardWidth: Math.floor((width - (visibleCards - 1) * spacing) / visibleCards)
-                            activeFocusOnTab: true
-                            onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: cardWidth + 72
-                            orientation: ListView.Horizontal
-                            clip: false
-                            spacing: 16
-                            snapMode: ListView.SnapToItem
-                            model: modelData.releases
-                            reuseItems: true
-
-                            delegate: AlbumCard {
-                                required property var modelData
-                                cardWidth: releaseList.cardWidth
-                                cardHeight: releaseList.cardWidth + 72
-                                name: modelData.name
-                                subtitle: (modelData.year ? modelData.year + " • " : "") + qsTr("%n song(s)", "", modelData.count)
-                                count: modelData.count
-                                track: modelData.track
-                                onClicked: root.albumRequested(modelData.name, modelData.track)
-                            }
-                        }
+                        cardWidth: releaseList.cardWidth
+                        cardHeight: releaseList.cardWidth + 72
+                        name: modelData.name
+                        subtitle: (modelData.year ? modelData.year + " • " : "") + qsTr("%n song(s)", "", modelData.count)
+                        count: modelData.count
+                        track: modelData.track
+                        onClicked: root.albumRequested(modelData.name, modelData.track)
                     }
                 }
             }
         }
     }
-
 }

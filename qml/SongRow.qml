@@ -43,6 +43,9 @@ Rectangle {
     Accessible.onPressAction: root.clicked(Qt.NoModifier)
     Keys.onReturnPressed: root.clicked(Qt.NoModifier)
     Keys.onEnterPressed: root.clicked(Qt.NoModifier)
+    // As on buttons: a row clicked with the mouse leaves Space to the play/pause shortcut.
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !root.mouseFocused
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat && !root.mouseFocused) root.clicked(Qt.NoModifier) }
     Keys.onMenuPressed: contextMenu.popup(root, 0, root.height)
 
     Drag.active: trackDrag.active

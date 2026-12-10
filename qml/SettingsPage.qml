@@ -20,6 +20,7 @@ Item {
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
+    property string playerBarBlur: "medium"
     property bool showRemainingTime: true
     property bool resumeQueueOnLaunch: true
     property bool globalShortcutsEnabled: false
@@ -110,6 +111,7 @@ Item {
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
     signal playerBarGlassSelected(bool value)
+    signal playerBarBlurSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal resumeQueueOnLaunchSelected(bool value)
     signal autoplaySelected(bool value)
@@ -427,6 +429,7 @@ Item {
                                         seekBarStyle: root.seekBarStyle
                                         floatingPlayerBar: root.floatingPlayerBar
                                         playerBarGlass: root.playerBarGlass
+                                        playerBarBlur: root.playerBarBlur
                                         showRemainingTime: root.showRemainingTime
                                         appFont: root.appWindow.appFont
                                         fontFamilies: root.appWindow.fontFamilies
@@ -444,6 +447,7 @@ Item {
                                         onSeekBarStyleSelected: value => root.seekBarStyleSelected(value)
                                         onFloatingPlayerBarSelected: value => root.floatingPlayerBarSelected(value)
                                         onPlayerBarGlassSelected: value => root.playerBarGlassSelected(value)
+                                        onPlayerBarBlurSelected: value => root.playerBarBlurSelected(value)
                                         onShowRemainingTimeSelected: value => root.showRemainingTimeSelected(value)
                                     }
                                 }

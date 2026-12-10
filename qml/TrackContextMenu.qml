@@ -5,6 +5,11 @@ Menu {
     id: root
     property var appWindow: (typeof window !== "undefined") ? window : null
     property var track: ({})
+    // A property rather than a child, which a Menu would turn into a submenu; it opens once this menu has closed.
+    readonly property PlaylistPickerMenu playlistMenu: PlaylistPickerMenu {
+        parent: root.parent
+        appWindow: root.appWindow
+    }
 
     implicitWidth: 190
     padding: 6
@@ -31,6 +36,16 @@ Menu {
     }
 
     AppMenuItem {
+        text: qsTr("Add to Playlist…")
+        icon.name: "plus"
+        visible: !!(root.track && root.track.filePath) && root.track.format !== "STREAM"
+        onTriggered: {
+            root.playlistMenu.track = root.track
+            root.playlistMenu.popup()
+        }
+    }
+
+    AppMenuItem {
         text: root.appWindow && root.track && root.appWindow.isFavorite(root.track.filePath)
             ? qsTr("Remove Favorite") : qsTr("Add to Favorites")
         icon.name: "heart"
@@ -38,10 +53,11 @@ Menu {
     }
 
     AppMenuItem {
+        readonly property string mainArtist: root.track && root.track.artist ? (library.artistNames(root.track.artist)[0] || root.track.artist) : ""
         text: qsTr("Go to Artist")
-        icon.name: "music"
-        visible: !!(root.track && root.track.artist)
-        onTriggered: if (root.appWindow && root.track) root.appWindow.openCatalogDetail("artist", root.track.artist, root.track)
+        icon.name: "mic"
+        visible: mainArtist.length > 0
+        onTriggered: root.appWindow.openCatalogDetail("artist", mainArtist, root.track)
     }
 
     AppMenuItem {
@@ -53,7 +69,7 @@ Menu {
 
     AppMenuItem {
         text: qsTr("Search Cover Art")
-        icon.name: "disc"
+        icon.name: "image"
         visible: !!(root.track && (root.track.album || root.track.title))
         onTriggered: if (root.appWindow && root.track) root.appWindow.openCoverSearch(root.track.album || root.track.title, root.track.artist || "", root.track.filePath || "")
     }
@@ -74,7 +90,7 @@ Menu {
 
     AppMenuItem {
         text: qsTr("Copy Title")
-        icon.name: "info"
+        icon.name: "copy"
         onTriggered: if (root.track) appSettings.copyToClipboard(root.track.title || root.track.fileName || "")
     }
 }

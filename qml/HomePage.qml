@@ -44,34 +44,84 @@ Item {
             id: homeContentCol
             width: homeScrollView.availableWidth
                             spacing: 32
-                            topPadding: 24
+                            topPadding: 0
                             bottomPadding: 36
 
-                            ColumnLayout {
-                                x: 32
-                                width: homeScrollView.availableWidth - 64
-                                spacing: 4
+                            Item {
+                                id: homeHeader
+                                readonly property var backdropTrack: spotlightTrack || root.libraryModel.firstPlayableTrack()
+                                width: homeScrollView.availableWidth
+                                height: headerText.implicitHeight + 72
+                                clip: true
 
-                                OverlineLabel {
-                                    text: greeting
+                                // Blurred small and scaled up, so the blur works on a 200px texture instead of one the size of the page.
+                                Cover {
+                                    anchors.centerIn: parent
+                                    width: 200
+                                    height: 200
+                                    scale: parent.width * 1.2 / width
+                                    visible: root.libraryModel.trackCount > 0
+                                    track: homeHeader.backdropTrack
+                                    stableSourceSize: 160
+                                    layer.enabled: visible
+                                    layer.smooth: true
+                                    layer.effect: MultiEffect {
+                                        blurEnabled: true
+                                        blur: 1.0
+                                        blurMax: 48
+                                        saturation: 0.3
+                                        brightness: -0.3
+                                    }
                                 }
 
-                                Label {
-                                    text: greetingSubtitle
-                                    color: textPrimary
-                                    font.family: displayFont
-                                    font.pixelSize: 28
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: -0.4
+                                Rectangle {
+                                    anchors.fill: parent
+                                    // Fades into the page, and stays dark enough behind the text over the palest cover art.
+                                    gradient: Gradient {
+                                        GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.7) }
+                                        GradientStop { position: 1.0; color: surfaceBase }
+                                    }
                                 }
 
-                                Label {
-                                    text: root.libraryModel.trackCount
-                                        ? [qsTr("%n song(s)", "", root.libraryModel.trackCount), qsTr("%n artist(s)", "", artistCount), qsTr("%n album(s)", "", albumCount)].join(" • ")
-                                        : qsTr("Scan a music folder to populate your library")
-                                    color: silverDim
-                                    font.family: monoFont
-                                    font.pixelSize: 11
+                                ColumnLayout {
+                                    id: headerText
+                                    x: 32
+                                    y: 40
+                                    width: parent.width - 64
+                                    spacing: 4
+
+                                    OverlineLabel {
+                                        text: greeting
+                                    }
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: greetingSubtitle
+                                        color: textPrimary
+                                        font.family: displayFont
+                                        font.pixelSize: 34
+                                        font.weight: Font.Bold
+                                        font.letterSpacing: -0.6
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Label {
+                                        text: root.libraryModel.trackCount
+                                            ? [qsTr("%n song(s)", "", root.libraryModel.trackCount), qsTr("%n artist(s)", "", artistCount), qsTr("%n album(s)", "", albumCount)].join(" • ")
+                                            : qsTr("Scan a music folder to populate your library")
+                                        color: silver
+                                        font.family: monoFont
+                                        font.pixelSize: 11
+                                    }
+
+                                    SettingButton {
+                                        Layout.topMargin: 16
+                                        text: qsTr("Shuffle Library")
+                                        iconName: "shuffle"
+                                        primary: true
+                                        visible: root.libraryModel.trackCount > 0
+                                        onClicked: root.appWindow.shuffleAll()
+                                    }
                                 }
                             }
 
@@ -229,144 +279,6 @@ Item {
                                         track: modelData
                                         onClicked: root.appWindow.startPlayback(rewindCard.songs, index, false)
                                     }
-                                }
-                            }
-
-                            Rectangle {
-                                id: heroCard
-                                readonly property var heroTrack: spotlightTrack || root.libraryModel.firstPlayableTrack()
-                                readonly property real cornerRadius: (typeof window !== "undefined" && window.albumArtRadius !== undefined) ? window.albumArtRadius : 12
-                                x: 32
-                                width: homeScrollView.availableWidth - 64
-                                height: 150
-                                radius: cornerRadius
-                                color: surfaceCard
-                                visible: root.libraryModel.trackCount > 0
-                                layer.enabled: true
-                                layer.effect: MultiEffect {
-                                    maskEnabled: true
-                                    maskSource: heroMask
-                                }
-
-                                Item {
-                                    id: heroMask
-                                    anchors.fill: parent
-                                    layer.enabled: true
-                                    visible: false
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: heroCard.cornerRadius
-                                        color: "white"
-                                    }
-                                }
-
-                                // Blurred small and scaled up, so the blur works on a 200px texture
-                                // instead of one the size of the card.
-                                Cover {
-                                    anchors.centerIn: parent
-                                    width: 200
-                                    height: 200
-                                    scale: parent.width * 1.2 / width
-                                    track: heroCard.heroTrack
-                                    stableSourceSize: 160
-                                    layer.enabled: true
-                                    layer.smooth: true
-                                    layer.effect: MultiEffect {
-                                        blurEnabled: true
-                                        blur: 1.0
-                                        blurMax: 48
-                                        saturation: 0.3
-                                        brightness: -0.3
-                                    }
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    gradient: Gradient {
-                                        orientation: Gradient.Horizontal
-                                        // Dark enough that the text stays readable over the palest cover art.
-                                        GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.78) }
-                                        GradientStop { position: 1.0; color: Qt.alpha(surfaceBase, 0.88) }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: heroCardMouse
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.appWindow.shuffleAll()
-                                }
-
-                                CoverFrame {
-                                    id: heroArt
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: 20
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: 110
-                                    height: 110
-                                    radius: 10
-                                    highlighted: heroCardMouse.containsMouse
-
-                                    Cover {
-                                        anchors.fill: parent
-                                        track: heroCard.heroTrack
-                                        radius: heroArt.radius
-                                    }
-                                }
-
-                                ColumnLayout {
-                                    anchors.left: heroArt.right
-                                    anchors.leftMargin: 22
-                                    anchors.right: heroShuffleBtn.left
-                                    anchors.rightMargin: 20
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    spacing: 4
-
-                                    OverlineLabel {
-                                        text: qsTr("Shuffle")
-                                        color: textPrimary
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Your whole library, in a new order")
-                                        color: "#FFFFFF"
-                                        font.family: displayFont
-                                        font.pixelSize: 22
-                                        font.weight: Font.Bold
-                                        elide: Text.ElideRight
-                                    }
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: qsTr("Play something different from %n song(s)", "", root.libraryModel.trackCount)
-                                        color: silver
-                                        font.family: bodyFont
-                                        font.pixelSize: 13
-                                        elide: Text.ElideRight
-                                    }
-                                }
-
-                                TransportButton {
-                                    id: heroShuffleBtn
-                                    Accessible.name: qsTr("Shuffle library")
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 24
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    buttonSize: 52
-                                    iconName: "shuffle"
-                                    accented: true
-                                    iconColor: recordRed
-                                    onClicked: root.appWindow.shuffleAll()
-                                }
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: heroCard.cornerRadius
-                                    color: "transparent"
-                                    border.width: 1
-                                    border.color: heroCardMouse.containsMouse ? borderVariant : borderSubtle
                                 }
                             }
 
@@ -605,7 +517,6 @@ Item {
                     MouseArea {
                         anchors.fill: homeScrollView
                         acceptedButtons: Qt.MiddleButton
-                        cursorShape: Qt.ArrowCursor
                         z: 9998
                         onPressed: mouse => {
                             if (mouse.button === Qt.MiddleButton) {

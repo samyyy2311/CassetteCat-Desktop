@@ -994,10 +994,11 @@ QVariantList LibraryController::playbackTracks() const {
 }
 
 // Picks for Autoplay and Instant Mix, drawn by weight: songs often played around the seed count most, then the
-// same or a shared artist, shared genres, a release within five years, favourites and play counts.
+// same or a shared artist, songs the server says sound alike, shared genres, a release within five years,
+// favourites and play counts.
 QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
                                               const QVariantMap &favorites, const QVariantMap &playCounts,
-                                              const QVariantMap &previous) const {
+                                              const QVariantMap &previous, const QVariantMap &soundsAlike) const {
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1050,6 +1051,8 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
             weight += 1;
         if (liked.contains(favoriteKey(path)))
             weight += 1.5;
+        // Scaled by the server's 0-to-1 score, so a close match counts about as much as the same artist.
+        weight += 4 * soundsAlike.value(path).toDouble();
         weight += std::log(playCounts.value(path).toDouble() + 1);
         const QString key = matchKey(track);
         weight += 3 * std::log(playedTogether.value(key) + 1.0);

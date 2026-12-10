@@ -200,7 +200,7 @@ QString CredentialVault::redactSecrets(const QString &text) {
     QString out = text;
     out.replace(QRegularExpression("(Token=\")[^\"]*(\")", QRegularExpression::CaseInsensitiveOption),
                 "\\1[redacted]\\2");
-    out.replace(QRegularExpression("((?:^|[?&\\s])(?:api_key|access_token|token|t|s)=)[^&\\s\"]*",
+    out.replace(QRegularExpression("((?:^|[?&\\s])(?:api_key|apiKey|access_token|token|t|s)=)[^&\\s\"]*",
                                    QRegularExpression::CaseInsensitiveOption),
                 "\\1[redacted]");
     out.replace(QRegularExpression("((?:Authorization|X-Emby-Token):\\s*)[^\\r\\n]+",

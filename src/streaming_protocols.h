@@ -23,8 +23,12 @@ QString subsonicClientName();
 bool isThisSubsonicClient(const QString &client);
 QString md5Hex(const QString &input);
 QString randomSalt();
-QUrl subsonicUrl(const QString &base, const QString &endpoint, const QString &username, const QString &token,
-                 const QString &salt, const QList<QPair<QString, QString>> &extra = {});
+// The sign-in part of a Subsonic request: the username with a salted password token, or an app key alone.
+using SubsonicAuth = QList<QPair<QString, QString>>;
+SubsonicAuth subsonicPasswordAuth(const QString &username, const QString &password);
+SubsonicAuth subsonicKeyAuth(const QString &key);
+QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAuth &auth,
+                 const QList<QPair<QString, QString>> &extra = {});
 QJsonArray jsonArrayTolerant(const QJsonObject &object, const char *key);
 QJsonObject parseSubsonicBody(const QByteArray &body);
 QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, const QString &albumCover);

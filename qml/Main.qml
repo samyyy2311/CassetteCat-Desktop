@@ -904,7 +904,9 @@ ApplicationWindow {
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         appTheme = appSettings.value("ui/appTheme", "black")
-        systemDarkTheme = appSettings.value("ui/systemDarkTheme", appTheme === "dark" ? "dark" : "black")
+        // Saved straight away, so a Dark user from before System existed keeps Dark under System.
+        systemDarkTheme = appSettings.value("ui/systemDarkTheme", appTheme) === "dark" ? "dark" : "black"
+        appSettings.setValue("ui/systemDarkTheme", systemDarkTheme)
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
@@ -3366,6 +3368,7 @@ ApplicationWindow {
                 playerBarGlass: window.playerBarGlass,
                 playerBarBlur: window.playerBarBlur,
                 appTheme: window.appTheme,
+                systemDarkTheme: window.systemDarkTheme,
                 showRemainingTime: window.showRemainingTime,
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
@@ -3441,6 +3444,7 @@ ApplicationWindow {
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
                     if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
                     if (data.appTheme) { window.appTheme = data.appTheme; appSettings.setValue("ui/appTheme", data.appTheme) }
+                    if (data.systemDarkTheme) window.systemDarkTheme = data.systemDarkTheme === "dark" ? "dark" : "black"
                     if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
                     if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
                     if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }

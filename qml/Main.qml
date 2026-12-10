@@ -553,7 +553,7 @@ ApplicationWindow {
             if (index < 0 || !upcoming.length || upcoming.some(track => !instantMixPaths[track.filePath])) return
             const played = playbackQueue.slice(0, index + 1)
             const picks = library.similarTracks(instantMixSeed, played.map(track => track.filePath), upcoming.length,
-                                                favoriteTracks, playCounts, played[index], scores)
+                                                favoriteTracks, playCounts, played[index], streaming.remoteTracks, scores)
             const queue = uniqueTracks(played.concat(picks))
             playbackQueue = queue
             originalPlaybackQueue = queue.slice()
@@ -3184,7 +3184,8 @@ ApplicationWindow {
 
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
-        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track))
+        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track,
+                                                           streaming.remoteTracks))
         if (!startPlayback(songs, 0, false)) {
             playlistStatus = qsTr("Couldn't start the Instant Mix")
             return
@@ -3203,10 +3204,12 @@ ApplicationWindow {
         const mix = instantMixSeed
         const current = player.currentTrack
         const soundsAlike = mix ? instantMixSoundsAlike : ({})
-        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current, soundsAlike)
+        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current,
+                                            streaming.remoteTracks, soundsAlike)
         // A long mix runs out of songs it hasn't played, and then comes back to older ones.
         if (mix && !similar.length)
-            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current, soundsAlike)
+            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current,
+                                            streaming.remoteTracks, soundsAlike)
         if (!similar.length) {
             if (!mix) shuffleAll()
             return

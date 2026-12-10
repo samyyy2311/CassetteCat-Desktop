@@ -398,7 +398,6 @@ Rectangle {
                             }
 
                             SettingButton {
-                                visible: root.artistDetail
                                 text: qsTr("Instant Mix")
                                 iconName: "audio-lines"
                                 enabled: root.tracks.some(track => track.format !== "STREAM")

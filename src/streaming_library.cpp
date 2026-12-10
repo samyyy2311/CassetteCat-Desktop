@@ -95,14 +95,10 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
             return;
         }
         CredentialVault vault;
-        // An account is signed in with a password or an app key, never both, or the old one would still be used.
+        // The other kind of sign-in goes too, or a key saved by an older version could still win over this one.
         const QString other =
             secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey") : QStringLiteral("subsonic");
-        const bool saved = vault.saveSecret(secretName, secret);
-        if (!saved || !vault.clearSecret(other)) {
-            // Left behind, the new sign-in would be sent to the server signed in before.
-            if (saved)
-                vault.clearSecret(secretName);
+        if (!vault.saveSecret(secretName, boundSubsonicSecret(base, secret)) || !vault.clearSecret(other)) {
             const QString message = QString("Connected, but the sign-in couldn't be saved securely.");
             setStatus("subsonic", false, message);
             emit serverFailed("subsonic", message);

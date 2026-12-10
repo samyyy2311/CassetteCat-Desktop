@@ -100,13 +100,22 @@ QNetworkRequest StreamingController::jellyfinRequest(const QUrl &url, const QStr
 
 SubsonicAuth StreamingController::savedSubsonicAuth() const {
     CredentialVault vault;
-    const QString key = vault.loadSecret("subsonicKey");
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    const QString base = settings.value("stream/subsonicUrl").toString();
+    const auto load = [&](const QString &name) {
+        const QString stored = vault.loadSecret(name);
+        const QString secret = subsonicSecretFor(stored, base);
+        // A sign-in saved by an earlier version is tied to the server it's first used with.
+        if (!base.isEmpty() && !secret.isEmpty() && secret == stored)
+            vault.saveSecret(name, boundSubsonicSecret(base, secret));
+        return secret;
+    };
+    const QString key = load("subsonicKey");
     if (!key.isEmpty())
         return subsonicKeyAuth(key);
-    const QString password = vault.loadSecret("subsonic");
+    const QString password = load("subsonic");
     if (password.isEmpty())
         return {};
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
     return subsonicPasswordAuth(settings.value("stream/subsonicUsername").toString(), password);
 }
 
@@ -933,7 +942,9 @@ QVariantMap StreamingController::serverConfigSnapshot(const QString &settingsPat
     snapshot.insert("subsonic/connected", settings.value("stream/subsonicConnected", false).toBool());
     snapshot.insert("subsonic/trustCert", settings.value("stream/subsonicTrustCert", false).toBool());
     snapshot.insert("subsonic/awayUrl", settings.value("stream/subsonicAwayUrl").toString());
-    snapshot.insert("subsonic/usesAppKey", !CredentialVault().loadSecret("subsonicKey").isEmpty());
+    snapshot.insert("subsonic/usesAppKey", !subsonicSecretFor(CredentialVault().loadSecret("subsonicKey"),
+                                                              settings.value("stream/subsonicUrl").toString())
+                                                .isEmpty());
     snapshot.insert("jellyfin/url", settings.value("stream/jellyfinUrl").toString());
     snapshot.insert("jellyfin/username", settings.value("stream/jellyfinUsername").toString());
     snapshot.insert("jellyfin/connected", settings.value("stream/jellyfinConnected", false).toBool());
@@ -1018,6 +1029,13 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(keyQuery.queryItemValue("apiKey") == "k3y", "subsonic-key");
     check(!keyQuery.hasQueryItem("u") && !keyQuery.hasQueryItem("t") && !keyQuery.hasQueryItem("p"),
           "subsonic-key-alone");
+    check(subsonicSecretFor(boundSubsonicSecret("https://a.example.com", "k"), "https://a.example.com") == "k",
+          "subsonic-secret-own-server");
+    check(subsonicSecretFor(boundSubsonicSecret("https://a.example.com", "k"), "https://b.example.com").isEmpty(),
+          "subsonic-secret-other-server");
+    check(subsonicSecretFor("old-password", "https://b.example.com") == "old-password", "subsonic-secret-legacy");
+    check(subsonicSecretFor("https://a.example.com\nline", "https://b.example.com") == "https://a.example.com\nline",
+          "subsonic-secret-legacy-newline");
     check(subsonicUrl("https://m.example.com", "stream.view", subsonicKeyAuth("k"), {{"id", "42"}})
               .toString()
               .contains("stream.view"),
@@ -1106,7 +1124,7 @@ bool runSelfChecks(bool includeVaultProbe) {
 #ifdef _WIN32
     if (includeVaultProbe) {
         CredentialVault vault;
-        const QString probe = QString("selfcheck-%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
+        const QString probe = QString("selfcheck\x1f\n%1").arg(QUuid::createUuid().toString(QUuid::WithoutBraces));
         check(vault.saveSecret("__probe__", probe), "vault-save");
         check(vault.loadSecret("__probe__") == probe, "vault-roundtrip");
         check(vault.clearSecret("__probe__"), "vault-clear");

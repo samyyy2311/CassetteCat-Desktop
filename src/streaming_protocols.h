@@ -27,6 +27,9 @@ QString randomSalt();
 using SubsonicAuth = QList<QPair<QString, QString>>;
 SubsonicAuth subsonicPasswordAuth(const QString &username, const QString &password);
 SubsonicAuth subsonicKeyAuth(const QString &key);
+// A saved sign-in carries its server's address, so one left over from another server is never sent anywhere.
+QString boundSubsonicSecret(const QString &base, const QString &secret);
+QString subsonicSecretFor(const QString &stored, const QString &base);
 QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAuth &auth,
                  const QList<QPair<QString, QString>> &extra = {});
 QJsonArray jsonArrayTolerant(const QJsonObject &object, const char *key);

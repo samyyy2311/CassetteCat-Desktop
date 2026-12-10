@@ -75,6 +75,7 @@ class ServicesController : public QObject {
                                                  const QString &password);
     Q_INVOKABLE void scrobbleNowPlaying(const QVariantMap &track);
     Q_INVOKABLE void scrobbleTrack(const QVariantMap &track, qint64 timestampSec);
+    Q_INVOKABLE void sendScrobbles();
     /// Marks a liked song as loved on the connected Last.fm, Libre.fm and ListenBrainz accounts, or clears it. Loves
     /// are sent one a second, so liking many songs at once stays under the services' rate limits.
     Q_INVOKABLE void loveTrack(const QVariantMap &track, bool loved);
@@ -145,8 +146,8 @@ class ServicesController : public QObject {
                              std::function<void()> missing);
     void searchAudioDb(const QString &artist, std::function<void(const QJsonArray &)> handle);
     void setListenBrainzProblem(const QString &problem);
-    void submitToListenBrainz(const char *listenType, const QString &artist, const QString &title, const QString &album,
-                              qint64 listenedAt);
+    QNetworkReply *submitToListenBrainz(const char *listenType, const QString &artist, const QString &title,
+                                        const QString &album, qint64 listenedAt);
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();
@@ -160,6 +161,22 @@ class ServicesController : public QObject {
     void initScrobbleCredentials();
     void saveScrobbleSession(const QString &service, const QString &username, const QString &sessionKey);
     void postToScrobbleAccounts(const QMap<QString, QString> &params);
+    QNetworkReply *postToScrobbleAccount(const QString &service, QMap<QString, QString> params);
+    // Scrobbles stay on disk until every account they're for has answered, so plays made offline, or while a server
+    // was down, are sent later.
+    struct Scrobble {
+        QString artist;
+        QString title;
+        QString album;
+        qint64 at;
+        QStringList to;
+    };
+    QList<Scrobble> m_scrobbles;
+    bool m_scrobblesLoaded = false;
+    bool m_scrobblesSending = false;
+    void loadScrobbles();
+    void sendScrobble(qsizetype index, const QStringList &held);
+    void saveScrobbles() const;
 
     QNetworkAccessManager *m_net = nullptr;
     QHash<QString, QString> m_artistImages;
@@ -209,6 +226,7 @@ class ServicesController : public QObject {
     quint64 m_likesSyncId = 0;
     void readAccountLoves(const QString &service, quint64 sync, int position);
     void finishLikesSync();
+    QStringList signedInServices() const;
     QStringList lovingServices() const;
     QList<Love> m_loves;
     QHash<QString, quint64> m_loveGenerations;

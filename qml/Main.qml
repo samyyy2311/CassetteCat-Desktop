@@ -357,6 +357,11 @@ ApplicationWindow {
     property bool startMinimizedToTray: false
     property string nowPlayingNotifications: "minimized"
     property bool resumeQueueOnLaunch: true
+    // Where long tracks, such as mixes and audiobooks, were left, so playing one again picks up there.
+    property var resumePositions: ({})
+    readonly property int longTrackMs: 20 * 60000
+    // Set while a track starts at a place given by the caller, such as on launch or from another device.
+    property bool startsAtGivenPosition: false
     property bool globalShortcutsEnabled: false
     readonly property bool globalShortcutsSupported: globalShortcuts.supported
     readonly property string globalShortcutStatus: globalShortcuts.status
@@ -518,6 +523,17 @@ ApplicationWindow {
                 subsonicConnecting = false
                 subsonicError = message
             }
+        }
+        // Songs liked on the server are liked here too, which also loves them on the scrobbling accounts. Unliking
+        // only goes the other way, so a like made here is never taken back by an older copy on the server.
+        function onRemoteTracksChanged() {
+            if (!settingsInitialized) return
+            const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
+            if (liked.length === 0) return
+            const favs = Object.assign({}, favoriteTracks)
+            liked.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
+            favoriteTracks = favs
+            liked.forEach(track => services.loveTrack(track, true))
         }
         function onRemoteLibraryLoadingChanged() {
             if (!streaming.remoteLibraryLoading) {
@@ -842,6 +858,11 @@ ApplicationWindow {
         nowPlayingMode = appSettings.value("player/nowPlayingMode", "controls")
         miniPlayerAlwaysOnTop = appSettings.value("ui/miniPlayerAlwaysOnTop", true)
         resumeQueueOnLaunch = appSettings.value("player/resumeQueueOnLaunch", true)
+        try {
+            resumePositions = JSON.parse(appSettings.value("player/resumePositions", "{}"))
+        } catch (e) {
+            resumePositions = {}
+        }
         player.setAudioDevice(appSettings.value("player/audioDeviceId", ""))
         try {
             const savedShortcuts = appSettings.value("ui/inAppShortcuts", "{}")
@@ -1019,6 +1040,7 @@ ApplicationWindow {
         playCounts = numberMapFromData("play-counts", "library/playCounts")
         seenAt = numberMapFromData("seen-at", "library/seenAt")
         settingsInitialized = true
+        services.sendScrobbles()
         checkForUpdatesOnLaunch()
         reconcileLibraryMaps()
         refreshHomeRecommendations()
@@ -1060,7 +1082,9 @@ ApplicationWindow {
         const track = tracksForPaths([lastTrackPath])[0]
         if (track && track.filePath) {
             lastTrackRestored = true
+            startsAtGivenPosition = true
             player.restoreTrack(track, appSettings.value("player/lastPosition", 0))
+            startsAtGivenPosition = false
             loadLyricsForTrack(track)
         } else if (!streaming.remoteLibraryLoading && library.trackCount > 0) {
             lastTrackRestored = true
@@ -1069,10 +1093,21 @@ ApplicationWindow {
 
     function persistPlayerState() {
         if (!settingsInitialized || !player.currentTrack || !player.currentTrack.filePath) return
-        appSettings.setValues({
+        const values = {
             "player/lastTrack": player.currentTrack.filePath,
             "player/lastPosition": Math.max(0, player.position)
-        })
+        }
+        // A long track's place is kept between its first and last minute, and forgotten outside them.
+        const path = player.currentTrack.filePath
+        const midway = player.position > 60000 && player.position < player.duration - 60000
+        if (player.duration > longTrackMs && (midway || resumePositions[path] !== undefined)) {
+            const positions = Object.assign({}, resumePositions)
+            if (midway) positions[path] = player.position
+            else delete positions[path]
+            resumePositions = positions
+            values["player/resumePositions"] = JSON.stringify(positions)
+        }
+        appSettings.setValues(values)
     }
 
     function restorePlaybackHistory() {
@@ -1687,6 +1722,7 @@ ApplicationWindow {
         saveSetting("network/offlineBlackout", offlineBlackout)
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
+        if (!offlineBlackout) services.sendScrobbles()
         libraryLyricsTimer.restart()
         const path = player.currentTrack ? player.currentTrack.filePath || "" : ""
         if (offlineBlackout && (/^(subsonic|jellyfin):/.test(path) || /^https?:/i.test(path))) player.stop()
@@ -2883,7 +2919,10 @@ ApplicationWindow {
         queueElsewhere = null
         if (!offer) return
         // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
-        if (startPlayback(offer.tracks, offer.index) && offer.positionMs > 0) player.seek(offer.positionMs)
+        startsAtGivenPosition = offer.positionMs >= 0
+        const started = startPlayback(offer.tracks, offer.index)
+        startsAtGivenPosition = false
+        if (started && offer.positionMs > 0) player.seek(offer.positionMs)
     }
 
     Timer {
@@ -2921,7 +2960,9 @@ ApplicationWindow {
             queue.push(match)
         })
         if (start < 0) return
+        startsAtGivenPosition = positionMs >= 0
         startPlayback(queue, start)
+        startsAtGivenPosition = false
         if (positionMs > 0) player.seek(positionMs)
         if (!playing) player.pause()
     }
@@ -3198,6 +3239,14 @@ ApplicationWindow {
             if (sleepTimerMode !== "track" && repeatMode !== 2) playNext()
         }
         function onTrackEnded() {
+            // A finished long track starts from the top next time.
+            const path = player.currentTrack.filePath
+            if (resumePositions[path] !== undefined) {
+                const positions = Object.assign({}, resumePositions)
+                delete positions[path]
+                resumePositions = positions
+                appSettings.setValue("player/resumePositions", JSON.stringify(positions))
+            }
             if (sleepTimerMode === "track") {
                 triggerSleepTimerStop()
             } else if (repeatMode === 2) {
@@ -3244,6 +3293,11 @@ ApplicationWindow {
                 }
             }
             resetHistoryTracking(currentTrack)
+            const resumeAt = resumePositions[currentTrack.filePath]
+            if (resumeAt && !startsAtGivenPosition) {
+                player.seek(resumeAt)
+                playlistStatus = qsTr("Picking up %n minute(s) in", "", Math.floor(resumeAt / 60000))
+            }
             lyricsSyncOffsetMs = appSettings.value(lyricsSyncKey(currentTrack), 0)
             parsedLyrics = parseLrc(player.currentLyrics)
             activeLyricIndex = -1

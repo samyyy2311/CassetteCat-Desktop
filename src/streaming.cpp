@@ -106,7 +106,7 @@ SubsonicAuth StreamingController::savedSubsonicAuth() const {
         const QString stored = vault.loadSecret(name);
         const QString secret = subsonicSecretFor(stored, base);
         // A sign-in saved by an earlier version is tied to the server it's first used with.
-        if (!secret.isEmpty() && secret == stored)
+        if (!base.isEmpty() && !secret.isEmpty() && secret == stored)
             vault.saveSecret(name, boundSubsonicSecret(base, secret));
         return secret;
     };

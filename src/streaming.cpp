@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -733,8 +734,11 @@ void StreamingController::fetchSoundsAlike(const QString &filePath) {
     // A slow server only leaves its picks out of the mix; the transfer timeout alone only counts idle time.
     QNetworkReply *reply = trackReply(m_net->get(QNetworkRequest(url)));
     QTimer::singleShot(2000, reply, &QNetworkReply::abort);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_subConnectToken] {
-        if (reply->error() != QNetworkReply::NoError || connection != m_subConnectToken)
+    QElapsedTimer elapsed;
+    elapsed.start();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, elapsed, connection = m_subConnectToken] {
+        // The abort can run late when the app is busy, so a reply past the deadline is dropped here too.
+        if (reply->error() != QNetworkReply::NoError || connection != m_subConnectToken || elapsed.hasExpired(2000))
             return;
         QVariantMap scores;
         for (const QJsonValue &value : jsonArrayTolerant(parseSubsonicBody(reply->readAll()), "sonicMatch")) {

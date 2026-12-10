@@ -1180,15 +1180,18 @@ bool LibraryController::checkRecap() {
     check.expect(totals.value("playsByPath").toMap().value("C:/Music/here.flac").toInt() == 1,
                  "counts plays of each library file");
     const auto key = [](const char *path) { return matchKey({{"title", path}, {"artist", "Ann"}}); };
-    const auto [playedNear, playedRecently] = playedAround(
-        readListeningLog(listenLine("2026-03-10T11:40:00", "b.flac", "Ann", 1000) +
-                         listenLine("2026-03-10T12:00:00", "s.flac", "Ann", 1000) +
-                         listenLine("2026-03-10T12:40:00", "c.flac", "Ann", 1000) +
-                         listenLine("2026-03-12T12:00:00", "s.flac", "Ann", 1000) +
-                         listenLine("2026-03-12T12:10:00", "b.flac", "Ann", 1000) + logLine(monthTotal)),
-        key("s.flac"), at("2026-03-12T13:00:00"));
-    check.expect(playedNear == QHash<QString, int>{{key("b.flac"), 2}}, "counts songs played within half an hour of the seed");
-    check.expect(playedRecently == QSet<QString>{key("s.flac"), key("b.flac")}, "knows the songs played in the last day");
+    auto around = listenLine("2026-03-10T11:40:00", "b.flac", "Ann", 1000);
+    around += listenLine("2026-03-10T12:00:00", "s.flac", "Ann", 1000);
+    around += listenLine("2026-03-10T12:40:00", "c.flac", "Ann", 1000);
+    around += listenLine("2026-03-12T12:00:00", "s.flac", "Ann", 1000);
+    around += listenLine("2026-03-12T12:10:00", "b.flac", "Ann", 1000);
+    around += logLine(monthTotal);
+    const auto aroundEntries = readListeningLog(around);
+    const auto [playedNear, playedRecently] = playedAround(aroundEntries, key("s.flac"), at("2026-03-12T13:00:00"));
+    check.expect(playedNear == QHash<QString, int>{{key("b.flac"), 2}},
+                 "counts songs played within half an hour of the seed");
+    check.expect(playedRecently == QSet<QString>{key("s.flac"), key("b.flac")},
+                 "knows the songs played in the last day");
     check.expect(checkInsights(), "insights");
     check.expect(checkPhoneListens(), "sync");
     check.expect(checkExport(), "export");

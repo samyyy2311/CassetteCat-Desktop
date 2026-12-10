@@ -535,6 +535,10 @@ bool LibraryController::checkSimilarTracks() {
     const QVariantList mix = mixLibrary.similarTracks(seed, {"/m/played.flac"}, 10, {}, {}, seed);
     check.expect(mix.size() == 3, "leaves out songs already in the queue");
     check.expect(mix.value(0).toMap().value("artist") != "Ann", "doesn't follow the seed with the same artist");
+    const QVariantList alike =
+        mixLibrary.similarTracks(seed, {}, 10, {}, {}, seed, {}, {{"/m/far.flac", 0.9}, {"/m/also.flac", 0.5}});
+    check.expect(alike.value(0).toMap().value("filePath") == "/m/far.flac",
+                 "puts the server's sounds-alike picks first");
     return check.passed();
 }
 
@@ -994,10 +998,12 @@ QVariantList LibraryController::playbackTracks() const {
 }
 
 // Picks for Autoplay and Instant Mix, drawn by weight: songs often played around the seed count most, then the
-// same or a shared artist, shared genres, a release within five years, favourites and play counts.
+// same or a shared artist, shared genres, a release within five years, favourites and play counts. Songs the server
+// says sound alike come first.
 QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
                                               const QVariantMap &favorites, const QVariantMap &playCounts,
-                                              const QVariantMap &previous) const {
+                                              const QVariantMap &previous, const QVariantList &serverTracks,
+                                              const QVariantMap &soundsAlike) const {
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1023,7 +1029,7 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
 
     // The phone's weights, so a mix from the same song feels alike on both.
     QList<QPair<double, QVariantMap>> keyed;
-    for (const QVariant &value : playbackTracks()) {
+    for (const QVariant &value : playbackTracks() + serverTracks) {
         const QVariantMap track = value.toMap();
         const QString path = track.value("filePath").toString();
         if (excluded.contains(pathKey(path)))
@@ -1050,14 +1056,18 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
             weight += 1;
         if (liked.contains(favoriteKey(path)))
             weight += 1.5;
+        // Closer sounds-alike matches tend to come first, a close one counting about as much as the same artist.
+        weight += 4 * soundsAlike.value(path).toDouble();
         weight += std::log(playCounts.value(path).toDouble() + 1);
         const QString key = matchKey(track);
         weight += 3 * std::log(playedTogether.value(key) + 1.0);
         // Pushed down rather than left out, so a small library still has something to play.
         if (playedRecently.contains(key))
             weight *= 0.2;
-        // A weighted draw: heavier songs tend to come first, and each mix comes out a little different.
-        keyed.append({std::pow(QRandomGenerator::global()->generateDouble(), 1 / weight), track});
+        // A weighted draw: heavier songs tend to come first, and each mix comes out a little different. Songs the
+        // server says sound alike come before the rest, as its picks are the best guess there is.
+        const double draw = std::pow(QRandomGenerator::global()->generateDouble(), 1 / weight);
+        keyed.append({soundsAlike.contains(path) ? draw + 1 : draw, track});
     }
     std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 

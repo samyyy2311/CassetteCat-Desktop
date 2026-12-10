@@ -13,6 +13,8 @@
 
 #include <memory>
 
+#include "streaming_protocols.h"
+
 class QNetworkAccessManager;
 class QNetworkReply;
 class QNetworkRequest;
@@ -80,6 +82,8 @@ class StreamingController final : public QObject {
 
     Q_INVOKABLE void connectSubsonic(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
+    /// Signs in with a key made for this app in the server's settings, so the password is never kept.
+    Q_INVOKABLE void connectSubsonicWithKey(const QString &serverUrl, const QString &key, bool trustCert = false);
     Q_INVOKABLE void connectJellyfin(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
@@ -93,6 +97,8 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
     Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
+    /// Asks the Subsonic server which songs sound like \p filePath; servers that can't tell send nothing back.
+    Q_INVOKABLE void fetchSoundsAlike(const QString &filePath);
 
     // Carries the server's credentials, so it's never exposed to QML.
     QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
@@ -119,6 +125,8 @@ class StreamingController final : public QObject {
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
+    /// Each song's file path with how closely it sounds like \p filePath, from 0 to 1.
+    void soundsAlikeFound(const QString &filePath, const QVariantMap &scores);
     void serverQueueFound(const QStringList &filePaths, const QString &currentPath, qint64 positionMs,
                           const QString &from);
 
@@ -126,6 +134,10 @@ class StreamingController final : public QObject {
     /// The address requests for the server go to: its away address when only that answers.
     QString serverBase(const QString &protocol) const;
     QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
+    /// The saved app key, else the saved password; empty when neither is saved.
+    streaming::protocol::SubsonicAuth savedSubsonicAuth() const;
+    void signInSubsonic(const QString &base, const QString &endpoint, const streaming::protocol::SubsonicAuth &auth,
+                        const QString &secretName, const QString &secret, const QString &username, bool trustCert);
     QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
     int streamLimitKbps() const;
     void saveAwayUrl(const QString &protocol, QSettings &settings);
@@ -156,11 +168,11 @@ class StreamingController final : public QObject {
     void beginRefresh();
     void finishRefreshStage(const QString &provider);
     void cancelPendingRequests();
-    void refreshSubsonic(const QString &base, const QString &user, const QString &password, int tokenSnapshot);
-    void fetchSubsonicAlbumIds(const QString &base, const QString &user, const QString &token, const QString &salt,
-                               int offset, std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
+    void refreshSubsonic(const QString &base, const streaming::protocol::SubsonicAuth &auth, int tokenSnapshot);
+    void fetchSubsonicAlbumIds(const QString &base, const streaming::protocol::SubsonicAuth &auth, int offset,
+                               std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
-    void fetchSubsonicAlbum(const QString &base, const QString &user, const QString &token, const QString &salt,
+    void fetchSubsonicAlbum(const QString &base, const streaming::protocol::SubsonicAuth &auth,
                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
                             std::shared_ptr<bool> failed, int tokenSnapshot);

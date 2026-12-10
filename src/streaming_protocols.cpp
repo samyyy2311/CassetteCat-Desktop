@@ -153,13 +153,21 @@ QString randomSalt() {
     return salt;
 }
 
-QUrl subsonicUrl(const QString &base, const QString &endpoint, const QString &username, const QString &token,
-                 const QString &salt, const QList<QPair<QString, QString>> &extra) {
+SubsonicAuth subsonicPasswordAuth(const QString &username, const QString &password) {
+    const QString salt = randomSalt();
+    return {{"u", username}, {"t", md5Hex(password + salt)}, {"s", salt}};
+}
+
+SubsonicAuth subsonicKeyAuth(const QString &key) {
+    return {{"apiKey", key}};
+}
+
+QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAuth &auth,
+                 const QList<QPair<QString, QString>> &extra) {
     QUrl url(base + "/rest/" + endpoint);
     QUrlQuery q;
-    q.addQueryItem("u", username);
-    q.addQueryItem("t", token);
-    q.addQueryItem("s", salt);
+    for (const auto &item : auth)
+        q.addQueryItem(item.first, item.second);
     q.addQueryItem("v", kSubsonicVersion);
     q.addQueryItem("c", subsonicClientName());
     q.addQueryItem("f", "json");

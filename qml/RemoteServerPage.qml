@@ -28,6 +28,7 @@ Item {
     readonly property var trackModel: protocol === "jellyfin" ? streamingController.jellyfinModel : streamingController.subsonicModel
     readonly property bool quickConnecting: protocol === "jellyfin" && streamingController.jellyfinQuickConnecting
     readonly property string quickConnectCode: protocol === "jellyfin" ? streamingController.jellyfinQuickConnectCode : ""
+    property bool useAppKey: false
 
     // Kept in Main.qml, since the page is rebuilt on each visit.
     readonly property string searchQuery: appWindow.serverSearchQueries[protocol] || ""
@@ -121,6 +122,7 @@ Item {
         if (!serverUrl.text) serverUrl.text = saved[root.protocol + "/url"] || ""
         if (!serverUser.text) serverUser.text = saved[root.protocol + "/username"] || ""
         if (!serverAwayUrl.text) serverAwayUrl.text = saved[root.protocol + "/awayUrl"] || ""
+        root.useAppKey = Boolean(saved[root.protocol + "/usesAppKey"])
         root.trustCert = Boolean(saved[root.protocol + "/trustCert"])
     }
 
@@ -162,9 +164,14 @@ Item {
         const url = serverUrl.text.trim()
         const username = serverUser.text.trim()
         const password = serverPassword.text
-        if (!url || !username || !password) { setError(qsTr("Enter server URL, username, and password.")); return }
+        const appKey = serverAppKey.text.trim()
+        if (root.useAppKey ? !url || !appKey : !url || !username || !password) {
+            setError(root.useAppKey ? qsTr("Enter server URL and app key.") : qsTr("Enter server URL, username, and password."))
+            return
+        }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
         if (!saveAwayUrl()) return
+        if (root.useAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, root.trustCert); return }
         if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
         else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
     }
@@ -639,7 +646,7 @@ Item {
                         placeholder: root.urlPlaceholder
                         accessibleName: qsTr("Server address")
                         text: { const s = root.streamingController.serverConfigSnapshot(); return s[root.protocol + "/url"] || "" }
-                        onSubmitted: serverUser.forceActiveFocus()
+                        onSubmitted: (root.useAppKey ? serverAppKey : serverUser).forceActiveFocus()
                     }
                 }
 
@@ -656,7 +663,7 @@ Item {
                         accessibleName: qsTr("Away address")
                         text: { const s = root.streamingController.serverConfigSnapshot(); return s[root.protocol + "/awayUrl"] || "" }
                         onEdited: root.awayAddressSaved = false
-                        onSubmitted: serverUser.forceActiveFocus()
+                        onSubmitted: (root.useAppKey ? serverAppKey : serverUser).forceActiveFocus()
                     }
 
                     Label {
@@ -671,6 +678,34 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    visible: root.useAppKey
+                    spacing: 6
+
+                    Label { text: qsTr("App Key"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
+
+                    RefineTextInput {
+                        id: serverAppKey
+                        Layout.fillWidth: true
+                        placeholder: qsTr("Your app key")
+                        accessibleName: qsTr("App key")
+                        echoMode: TextInput.Password
+                        isPassword: true
+                        onSubmitted: root.doConnect()
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Make a key for this computer in your server's settings. CassetteCat keeps the key, never your password, and you can revoke it there at any time.")
+                        color: textSecondary
+                        font.family: bodyFont
+                        font.pixelSize: 11
+                        wrapMode: Text.WordWrap
+                    }
+                }
+
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: !root.useAppKey
                     spacing: 6
 
                     Label { text: qsTr("Username"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
@@ -687,6 +722,7 @@ Item {
 
                 ColumnLayout {
                     Layout.fillWidth: true
+                    visible: !root.useAppKey
                     spacing: 6
 
                     Label { text: qsTr("Password"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
@@ -810,6 +846,15 @@ Item {
                             }
                             if (root.confirmUnencrypted(start)) start()
                         }
+                    }
+
+                    SettingButton {
+                        visible: root.protocol === "subsonic"
+                        Layout.preferredHeight: 40
+                        text: root.useAppKey ? qsTr("Use Password") : qsTr("Use App Key")
+                        iconName: root.useAppKey ? "shield" : "key-round"
+                        accessibleName: root.useAppKey ? qsTr("Sign in with a password") : qsTr("Sign in with an app key")
+                        onClicked: root.useAppKey = !root.useAppKey
                     }
 
                     Item { Layout.fillWidth: true }

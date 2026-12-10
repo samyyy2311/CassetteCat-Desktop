@@ -543,6 +543,25 @@ ApplicationWindow {
                 streaming.checkServerQueue()
             }
         }
+        // The mix starts at once from the library's own picks; songs the server says sound alike take the place of
+        // those not yet played, unless the queue was changed or shuffled in the meantime.
+        function onSoundsAlikeFound(filePath, scores) {
+            if (!instantMixSeed || instantMixSeed.filePath !== filePath) return
+            instantMixSoundsAlike = scores
+            const index = currentQueueIndex(playbackQueue)
+            const upcoming = playbackQueue.slice(index + 1)
+            if (index < 0 || !upcoming.length || queueRevision !== instantMixQueueRevision || player.shuffleEnabled) return
+            const played = playbackQueue.slice(0, index + 1)
+            const picks = library.similarTracks(instantMixSeed, played.map(track => track.filePath), upcoming.length,
+                                                favoriteTracks, playCounts, played[index], streaming.remoteTracks, scores)
+            const queue = uniqueTracks(played.concat(picks))
+            playbackQueue = queue
+            originalPlaybackQueue = queue.slice()
+            const paths = {}
+            queue.forEach(song => paths[song.filePath] = true)
+            instantMixPaths = paths
+            queueRevision++
+        }
         function onServerLyricsFetched(filePath, lyrics, provider) {
             const track = player.currentTrack
             if (!track || track.filePath !== filePath) return
@@ -3161,10 +3180,13 @@ ApplicationWindow {
     // ends it.
     property var instantMixSeed: null
     property var instantMixPaths: ({})
+    property var instantMixSoundsAlike: ({})
+    property int instantMixQueueRevision: 0
 
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
-        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track))
+        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track,
+                                                           streaming.remoteTracks))
         if (!startPlayback(songs, 0, false)) {
             playlistStatus = qsTr("Couldn't start the Instant Mix")
             return
@@ -3173,6 +3195,9 @@ ApplicationWindow {
         songs.forEach(song => paths[song.filePath] = true)
         instantMixPaths = paths
         instantMixSeed = track
+        instantMixSoundsAlike = ({})
+        instantMixQueueRevision = queueRevision
+        streaming.fetchSoundsAlike(track.filePath)
         playlistStatus = qsTr("Instant Mix from %1").arg(track.title || track.fileName)
     }
 
@@ -3180,10 +3205,13 @@ ApplicationWindow {
         const recent = activePlaybackQueue().concat(playbackHistory).map(track => track.filePath)
         const mix = instantMixSeed
         const current = player.currentTrack
-        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current)
+        const soundsAlike = mix ? instantMixSoundsAlike : ({})
+        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current,
+                                            streaming.remoteTracks, soundsAlike)
         // A long mix runs out of songs it hasn't played, and then comes back to older ones.
         if (mix && !similar.length)
-            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current)
+            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current,
+                                            streaming.remoteTracks, soundsAlike)
         if (!similar.length) {
             if (!mix) shuffleAll()
             return

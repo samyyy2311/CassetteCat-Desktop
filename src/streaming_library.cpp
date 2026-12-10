@@ -39,10 +39,28 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
         emit serverFailed("subsonic", QString("Enter a valid server URL, username, and password."));
         return;
     }
-    const QString salt = randomSalt();
-    const QString token = md5Hex(password + salt);
+    signInSubsonic(base, "ping.view", subsonicPasswordAuth(user, password), "subsonic", password, user, trustCert);
+}
+
+void StreamingController::connectSubsonicWithKey(const QString &serverUrl, const QString &key, bool trustCert) {
+    if (blackoutEnabled()) {
+        emit serverFailed("subsonic", QString("Offline Blackout Mode is enabled."));
+        return;
+    }
+    const QString base = normalizeServerUrl(serverUrl, 4533);
+    if (base.isEmpty() || key.trimmed().isEmpty()) {
+        emit serverFailed("subsonic", tr("Enter a valid server URL and app key."));
+        return;
+    }
+    // tokenInfo both checks the key and names the account it belongs to.
+    signInSubsonic(base, "tokenInfo.view", subsonicKeyAuth(key.trimmed()), "subsonicKey", key.trimmed(), {}, trustCert);
+}
+
+void StreamingController::signInSubsonic(const QString &base, const QString &endpoint, const SubsonicAuth &auth,
+                                         const QString &secretName, const QString &secret, const QString &username,
+                                         bool trustCert) {
     const int attempt = ++m_subConnectToken;
-    QNetworkRequest request(subsonicUrl(base, "ping.view", user, token, salt));
+    QNetworkRequest request(subsonicUrl(base, endpoint, auth));
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request), trustCert);
     connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -52,16 +70,40 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
         const QByteArray body = reply->readAll();
         const QJsonObject response = parseSubsonicBody(body);
         if (response.contains("_error")) {
-            const QString message = reply->error() != QNetworkReply::NoError
-                                        ? friendlyError(reply, response.value("_error").toString())
-                                        : response.value("_error").toString();
+            QString message = reply->error() != QNetworkReply::NoError
+                                  ? friendlyError(reply, response.value("_error").toString())
+                                  : response.value("_error").toString();
+            if (secretName == QLatin1String("subsonicKey")) {
+                // OpenSubsonic answers 44 for a key it doesn't take; a server without app keys doesn't know tokenInfo.
+                const int code = QJsonDocument::fromJson(body)["subsonic-response"]["error"]["code"].toInt();
+                const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+                if (code == 44)
+                    message = tr("This app key was revoked or isn't valid. Make a new one in your server's settings.");
+                else if (code == 10 || code == 42 || code == 70 || status == 404)
+                    message = tr("This server doesn't support app keys. Sign in with your password instead.");
+            }
+            setStatus("subsonic", false, message);
+            emit serverFailed("subsonic", message);
+            return;
+        }
+        const QString user =
+            username.isEmpty() ? response.value("tokenInfo").toObject().value("username").toString() : username;
+        if (user.isEmpty()) {
+            const QString message = tr("The server didn't say which account this app key belongs to.");
             setStatus("subsonic", false, message);
             emit serverFailed("subsonic", message);
             return;
         }
         CredentialVault vault;
-        if (!vault.saveSecret("subsonic", password)) {
-            const QString message = QString("Connected, but the password couldn't be saved securely.");
+        // An account is signed in with a password or an app key, never both, or the old one would still be used.
+        const QString other =
+            secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey") : QStringLiteral("subsonic");
+        const bool saved = vault.saveSecret(secretName, secret);
+        if (!saved || !vault.clearSecret(other)) {
+            // Left behind, the new sign-in would be sent to the server signed in before.
+            if (saved)
+                vault.clearSecret(secretName);
+            const QString message = QString("Connected, but the sign-in couldn't be saved securely.");
             setStatus("subsonic", false, message);
             emit serverFailed("subsonic", message);
             return;
@@ -93,20 +135,16 @@ void StreamingController::connectSubsonic(const QString &serverUrl, const QStrin
     });
 }
 
-void StreamingController::refreshSubsonic(const QString &base, const QString &user, const QString &password,
-                                          int tokenSnapshot) {
-    const QString salt = randomSalt();
-    const QString token = md5Hex(password + salt);
+void StreamingController::refreshSubsonic(const QString &base, const SubsonicAuth &auth, int tokenSnapshot) {
     auto allIds = std::make_shared<QStringList>();
     auto albums = std::make_shared<QVariantList>();
     auto failed = std::make_shared<bool>(false);
-    fetchSubsonicAlbumIds(base, user, token, salt, 0, allIds, albums, failed, tokenSnapshot);
+    fetchSubsonicAlbumIds(base, auth, 0, allIds, albums, failed, tokenSnapshot);
 }
 
-void StreamingController::fetchSubsonicAlbumIds(const QString &base, const QString &user, const QString &token,
-                                                const QString &salt, int offset, std::shared_ptr<QStringList> ids,
-                                                std::shared_ptr<QVariantList> out, std::shared_ptr<bool> failed,
-                                                int tokenSnapshot) {
+void StreamingController::fetchSubsonicAlbumIds(const QString &base, const SubsonicAuth &auth, int offset,
+                                                std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
+                                                std::shared_ptr<bool> failed, int tokenSnapshot) {
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
 
@@ -115,7 +153,7 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const QStri
         {"size", QString::number(kSubsonicPageSize)},
         {"offset", QString::number(offset)},
     };
-    QNetworkRequest request(subsonicUrl(base, "getAlbumList2.view", user, token, salt, extra));
+    QNetworkRequest request(subsonicUrl(base, "getAlbumList2.view", auth, extra));
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -148,19 +186,18 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const QStri
                 ids->append(id);
         }
         if (page.size() < kSubsonicPageSize) {
-            fetchSubsonicAlbum(base, user, token, salt, ids, out, std::make_shared<int>(0), std::make_shared<int>(0),
-                               failed, tokenSnapshot);
+            fetchSubsonicAlbum(base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0), failed,
+                               tokenSnapshot);
         } else {
-            fetchSubsonicAlbumIds(base, user, token, salt, offset + kSubsonicPageSize, ids, out, failed, tokenSnapshot);
+            fetchSubsonicAlbumIds(base, auth, offset + kSubsonicPageSize, ids, out, failed, tokenSnapshot);
         }
     });
 }
 
-void StreamingController::fetchSubsonicAlbum(const QString &base, const QString &user, const QString &token,
-                                             const QString &salt, std::shared_ptr<QStringList> ids,
-                                             std::shared_ptr<QVariantList> out, std::shared_ptr<int> nextIndex,
-                                             std::shared_ptr<int> activeRequests, std::shared_ptr<bool> failed,
-                                             int tokenSnapshot) {
+void StreamingController::fetchSubsonicAlbum(const QString &base, const SubsonicAuth &auth,
+                                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
+                                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
+                                             std::shared_ptr<bool> failed, int tokenSnapshot) {
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
@@ -180,7 +217,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const QString 
         const QString id = ids->at((*nextIndex)++);
         ++*activeRequests;
 
-        QNetworkRequest request(subsonicUrl(base, "getAlbum.view", user, token, salt, {{"id", id}}));
+        QNetworkRequest request(subsonicUrl(base, "getAlbum.view", auth, {{"id", id}}));
         request.setTransferTimeout(streaming::detail::requestTimeoutMs);
         QNetworkReply *reply = trackReply(m_net->get(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -205,14 +242,13 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const QString 
                     if (!artId.isEmpty()) {
                         m_remoteArtSource.insert(
                             track.value("filePath").toString(),
-                            subsonicUrl(base, "getCoverArt.view", user, token, salt, {{"id", artId}, {"size", "500"}})
-                                .toString());
+                            subsonicUrl(base, "getCoverArt.view", auth, {{"id", artId}, {"size", "500"}}).toString());
                     }
                     out->append(track);
                 }
             }
 
-            fetchSubsonicAlbum(base, user, token, salt, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
+            fetchSubsonicAlbum(base, auth, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
         });
     }
 }

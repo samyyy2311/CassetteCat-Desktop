@@ -11,6 +11,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -97,16 +98,25 @@ QNetworkRequest StreamingController::jellyfinRequest(const QUrl &url, const QStr
     return request;
 }
 
+SubsonicAuth StreamingController::savedSubsonicAuth() const {
+    CredentialVault vault;
+    const QString key = vault.loadSecret("subsonicKey");
+    if (!key.isEmpty())
+        return subsonicKeyAuth(key);
+    const QString password = vault.loadSecret("subsonic");
+    if (password.isEmpty())
+        return {};
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    return subsonicPasswordAuth(settings.value("stream/subsonicUsername").toString(), password);
+}
+
 QUrl StreamingController::signedSubsonicUrl(const QString &endpoint,
                                             const QList<QPair<QString, QString>> &extra) const {
     const QString base = serverBase(QStringLiteral("subsonic"));
-    const QString password = CredentialVault().loadSecret("subsonic");
-    if (base.isEmpty() || password.isEmpty())
+    const SubsonicAuth auth = savedSubsonicAuth();
+    if (base.isEmpty() || auth.isEmpty())
         return {};
-    QSettings settings(m_settingsPath, QSettings::IniFormat);
-    const QString salt = randomSalt();
-    return subsonicUrl(base, endpoint, settings.value("stream/subsonicUsername").toString(), md5Hex(password + salt),
-                       salt, extra);
+    return subsonicUrl(base, endpoint, auth, extra);
 }
 
 // The queue is kept on your Navidrome or Subsonic server, so CassetteCat on another device can carry on from it.
@@ -530,15 +540,14 @@ void StreamingController::beginRefresh() {
     m_subsonicRefreshActive = false;
     m_jellyfinRefreshActive = false;
     if (wantSubsonic) {
-        const QString password = vault.loadSecret("subsonic");
-        if (password.isEmpty()) {
+        const SubsonicAuth auth = savedSubsonicAuth();
+        if (auth.isEmpty()) {
             setStatus("subsonic", false, tr("Saved password is missing. Connect again."));
             emit serverFailed("subsonic", tr("Saved password is missing. Connect again."));
         } else {
             m_subsonicRefreshActive = true;
             ++m_pendingStages;
-            refreshSubsonic(serverBase(QStringLiteral("subsonic")),
-                            settings.value("stream/subsonicUsername").toString(), password, ++m_subsonicRefreshToken);
+            refreshSubsonic(serverBase(QStringLiteral("subsonic")), auth, ++m_subsonicRefreshToken);
         }
     }
     if (wantJellyfin) {
@@ -613,6 +622,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         ++m_subConnectToken;
         ++m_subsonicRefreshToken;
         vault.clearSecret("subsonic");
+        vault.clearSecret("subsonicKey");
         settings.setValue("stream/subsonicConnected", false);
         settings.remove("stream/subsonicCertDigest");
         setStatus("subsonic", false, tr("Not connected"));
@@ -714,6 +724,34 @@ QString subsonicLyricsText(const QJsonObject &response) {
     return result.trimmed();
 }
 } // namespace
+
+void StreamingController::fetchSoundsAlike(const QString &filePath) {
+    if (!filePath.startsWith("subsonic:") || blackoutEnabled())
+        return;
+    const QUrl url = signedSubsonicUrl("getSonicSimilarTracks.view", {{"id", filePath.mid(9)}, {"count", "50"}});
+    if (url.isEmpty())
+        return;
+    // A slow server only leaves its picks out of the mix; the transfer timeout alone only counts idle time.
+    QNetworkReply *reply = trackReply(m_net->get(QNetworkRequest(url)));
+    QTimer::singleShot(2000, reply, &QNetworkReply::abort);
+    QElapsedTimer elapsed;
+    elapsed.start();
+    connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, elapsed, connection = m_subConnectToken] {
+        // The abort can run late when the app is busy, so a reply past the deadline is dropped here too.
+        if (reply->error() != QNetworkReply::NoError || connection != m_subConnectToken || elapsed.hasExpired(2000))
+            return;
+        QVariantMap scores;
+        for (const QJsonValue &value : jsonArrayTolerant(parseSubsonicBody(reply->readAll()), "sonicMatch")) {
+            const QJsonObject match = value.toObject();
+            const QString id = match.value("entry").toObject().value("id").toString();
+            // A server that can't score a match sends -1.
+            if (!id.isEmpty())
+                scores.insert("subsonic:" + id, qMax(0.0, match.value("similarity").toDouble()));
+        }
+        if (!scores.isEmpty())
+            emit soundsAlikeFound(filePath, scores);
+    });
+}
 
 void StreamingController::fetchServerLyrics(const QString &filePath, const QString &remoteId) {
     if (remoteId.isEmpty())
@@ -895,6 +933,7 @@ QVariantMap StreamingController::serverConfigSnapshot(const QString &settingsPat
     snapshot.insert("subsonic/connected", settings.value("stream/subsonicConnected", false).toBool());
     snapshot.insert("subsonic/trustCert", settings.value("stream/subsonicTrustCert", false).toBool());
     snapshot.insert("subsonic/awayUrl", settings.value("stream/subsonicAwayUrl").toString());
+    snapshot.insert("subsonic/usesAppKey", !CredentialVault().loadSecret("subsonicKey").isEmpty());
     snapshot.insert("jellyfin/url", settings.value("stream/jellyfinUrl").toString());
     snapshot.insert("jellyfin/username", settings.value("stream/jellyfinUsername").toString());
     snapshot.insert("jellyfin/connected", settings.value("stream/jellyfinConnected", false).toBool());
@@ -965,17 +1004,21 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(salt.size() == 12, "salt-length");
     check(!salt.contains(QRegularExpression("[^0-9a-f]")), "salt-hex");
 
-    const QUrl subUrl = subsonicUrl("https://music.example.com", "ping.view", "user",
-                                    "0123456789abcdef0123456789abcdef", "abcdef012345");
+    const QUrl subUrl =
+        subsonicUrl("https://music.example.com", "ping.view", subsonicPasswordAuth("user", "secret-password"));
     const QUrlQuery subQuery(subUrl);
     check(subQuery.queryItemValue("u") == "user", "subsonic-user");
-    check(subQuery.queryItemValue("t") == "0123456789abcdef0123456789abcdef", "subsonic-token");
-    check(subQuery.queryItemValue("s") == "abcdef012345", "subsonic-salt");
+    check(subQuery.queryItemValue("t") == md5Hex("secret-password" + subQuery.queryItemValue("s")), "subsonic-token");
+    check(subQuery.queryItemValue("s").size() == 12, "subsonic-salt");
     check(subQuery.queryItemValue("v") == "1.16.1", "subsonic-version");
     check(subQuery.queryItemValue("c").startsWith("CassetteCat Desktop"), "subsonic-client");
     check(subQuery.queryItemValue("f") == "json", "subsonic-format");
     check(!subUrl.toString().contains("secret-password"), "subsonic-no-password-in-url");
-    check(subsonicUrl("https://m.example.com", "stream.view", "u", "t", "s", {{"id", "42"}})
+    const QUrlQuery keyQuery(subsonicUrl("https://music.example.com", "ping.view", subsonicKeyAuth("k3y")));
+    check(keyQuery.queryItemValue("apiKey") == "k3y", "subsonic-key");
+    check(!keyQuery.hasQueryItem("u") && !keyQuery.hasQueryItem("t") && !keyQuery.hasQueryItem("p"),
+          "subsonic-key-alone");
+    check(subsonicUrl("https://m.example.com", "stream.view", subsonicKeyAuth("k"), {{"id", "42"}})
               .toString()
               .contains("stream.view"),
           "subsonic-stream-endpoint");
@@ -1052,6 +1095,8 @@ bool runSelfChecks(bool includeVaultProbe) {
         "https://m.example.com/Audio/1/stream?static=true&api_key=tok123 and t=abc&s=def Token=\"tok123\"");
     check(!redacted.contains("tok123"), "redact-token");
     check(!redacted.contains("t=abc"), "redact-subsonic-token");
+    check(!CredentialVault::redactSecrets("https://m.example.com/rest/stream?apiKey=k3y&id=1").contains("k3y"),
+          "redact-subsonic-key");
     const QString redactedHeaders =
         CredentialVault::redactSecrets("Authorization: Bearer secret-token\nX-Emby-Token: second-token");
     check(!redactedHeaders.contains("secret-token"), "redact-authorization-header");

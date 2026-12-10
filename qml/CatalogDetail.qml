@@ -286,6 +286,8 @@ Rectangle {
 
                         OverlineLabel {
                             text: root.artistDetail ? qsTr("Artist") : (root.albumDetail ? qsTr("Album") : root.mode)
+                            // The photo is always darkened, so the accent tuned for a light page wouldn't read on it.
+                            color: root.photoHeader ? "#C4C4C0" : accentText
                         }
 
                         Label {

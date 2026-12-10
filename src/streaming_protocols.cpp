@@ -162,6 +162,18 @@ SubsonicAuth subsonicKeyAuth(const QString &key) {
     return {{"apiKey", key}};
 }
 
+QString boundSubsonicSecret(const QString &base, const QString &secret) {
+    return base + u'\n' + secret;
+}
+
+QString subsonicSecretFor(const QString &stored, const QString &base) {
+    const qsizetype split = stored.indexOf(u'\n');
+    // Passwords saved by earlier versions have no address and stay trusted.
+    if (split < 0)
+        return stored;
+    return stored.left(split) == base ? stored.mid(split + 1) : QString();
+}
+
 QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAuth &auth,
                  const QList<QPair<QString, QString>> &extra) {
     QUrl url(base + "/rest/" + endpoint);

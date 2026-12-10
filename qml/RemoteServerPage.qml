@@ -122,6 +122,7 @@ Item {
         if (!serverUrl.text) serverUrl.text = saved[root.protocol + "/url"] || ""
         if (!serverUser.text) serverUser.text = saved[root.protocol + "/username"] || ""
         if (!serverAwayUrl.text) serverAwayUrl.text = saved[root.protocol + "/awayUrl"] || ""
+        root.useAppKey = Boolean(saved[root.protocol + "/usesAppKey"])
         root.trustCert = Boolean(saved[root.protocol + "/trustCert"])
     }
 

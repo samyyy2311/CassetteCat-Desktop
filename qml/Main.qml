@@ -544,13 +544,13 @@ ApplicationWindow {
             }
         }
         // The mix starts at once from the library's own picks; songs the server says sound alike take the place of
-        // those not yet played, unless the queue was changed by hand in the meantime.
+        // those not yet played, unless the queue was changed or shuffled in the meantime.
         function onSoundsAlikeFound(filePath, scores) {
             if (!instantMixSeed || instantMixSeed.filePath !== filePath) return
             instantMixSoundsAlike = scores
             const index = currentQueueIndex(playbackQueue)
             const upcoming = playbackQueue.slice(index + 1)
-            if (index < 0 || !upcoming.length || upcoming.some(track => !instantMixPaths[track.filePath])) return
+            if (index < 0 || !upcoming.length || queueRevision !== instantMixQueueRevision || player.shuffleEnabled) return
             const played = playbackQueue.slice(0, index + 1)
             const picks = library.similarTracks(instantMixSeed, played.map(track => track.filePath), upcoming.length,
                                                 favoriteTracks, playCounts, played[index], streaming.remoteTracks, scores)
@@ -3181,6 +3181,7 @@ ApplicationWindow {
     property var instantMixSeed: null
     property var instantMixPaths: ({})
     property var instantMixSoundsAlike: ({})
+    property int instantMixQueueRevision: 0
 
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
@@ -3195,6 +3196,7 @@ ApplicationWindow {
         instantMixPaths = paths
         instantMixSeed = track
         instantMixSoundsAlike = ({})
+        instantMixQueueRevision = queueRevision
         streaming.fetchSoundsAlike(track.filePath)
         playlistStatus = qsTr("Instant Mix from %1").arg(track.title || track.fileName)
     }

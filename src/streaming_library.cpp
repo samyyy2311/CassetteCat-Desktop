@@ -88,16 +88,22 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         }
         const QString user =
             username.isEmpty() ? response.value("tokenInfo").toObject().value("username").toString() : username;
+        if (user.isEmpty()) {
+            const QString message = tr("The server didn't say which account this app key belongs to.");
+            setStatus("subsonic", false, message);
+            emit serverFailed("subsonic", message);
+            return;
+        }
         CredentialVault vault;
-        if (!vault.saveSecret(secretName, secret)) {
+        // An account is signed in with a password or an app key, never both, or the old one would still be used.
+        const QString other =
+            secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey") : QStringLiteral("subsonic");
+        if (!vault.saveSecret(secretName, secret) || !vault.clearSecret(other)) {
             const QString message = QString("Connected, but the sign-in couldn't be saved securely.");
             setStatus("subsonic", false, message);
             emit serverFailed("subsonic", message);
             return;
         }
-        // An account is signed in with a password or an app key, never both.
-        vault.clearSecret(secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey")
-                                                                  : QStringLiteral("subsonic"));
         QSettings settings(m_settingsPath, QSettings::IniFormat);
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);

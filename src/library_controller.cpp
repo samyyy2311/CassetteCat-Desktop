@@ -1056,7 +1056,7 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
             weight += 1;
         if (liked.contains(favoriteKey(path)))
             weight += 1.5;
-        // Orders the server's sounds-alike picks by its score, a close match counting about as much as the same artist.
+        // Closer sounds-alike matches tend to come first, a close one counting about as much as the same artist.
         weight += 4 * soundsAlike.value(path).toDouble();
         weight += std::log(playCounts.value(path).toDouble() + 1);
         const QString key = matchKey(track);

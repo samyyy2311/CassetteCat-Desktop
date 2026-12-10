@@ -725,7 +725,7 @@ QString subsonicLyricsText(const QJsonObject &response) {
 } // namespace
 
 void StreamingController::fetchSoundsAlike(const QString &filePath) {
-    if (!filePath.startsWith("subsonic:"))
+    if (!filePath.startsWith("subsonic:") || blackoutEnabled())
         return;
     const QUrl url = signedSubsonicUrl("getSonicSimilarTracks.view", {{"id", filePath.mid(9)}, {"count", "50"}});
     if (url.isEmpty())
@@ -929,6 +929,7 @@ QVariantMap StreamingController::serverConfigSnapshot(const QString &settingsPat
     snapshot.insert("subsonic/connected", settings.value("stream/subsonicConnected", false).toBool());
     snapshot.insert("subsonic/trustCert", settings.value("stream/subsonicTrustCert", false).toBool());
     snapshot.insert("subsonic/awayUrl", settings.value("stream/subsonicAwayUrl").toString());
+    snapshot.insert("subsonic/usesAppKey", !CredentialVault().loadSecret("subsonicKey").isEmpty());
     snapshot.insert("jellyfin/url", settings.value("stream/jellyfinUrl").toString());
     snapshot.insert("jellyfin/username", settings.value("stream/jellyfinUsername").toString());
     snapshot.insert("jellyfin/connected", settings.value("stream/jellyfinConnected", false).toBool());

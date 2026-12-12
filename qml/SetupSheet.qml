@@ -19,6 +19,9 @@ AppDialog {
     // Each step scrolls within the window, so its buttons stay in view.
     readonly property int stepHeight: (root.parent ? root.parent.height : 700) - 260
 
+    // Signing in swaps the tall form for one row, which would leave the step scrolled past its end.
+    onServerConnectedChanged: musicScroll.contentY = 0
+
     signal addFolderRequested()
     signal restoreBackupRequested()
     signal finished()
@@ -98,6 +101,7 @@ AppDialog {
         }
 
         AppFlickable {
+            id: musicScroll
             visible: root.step === 1
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(musicStep.implicitHeight, root.stepHeight)
@@ -183,6 +187,7 @@ AppDialog {
 
                 Loader {
                     Layout.fillWidth: true
+                    visible: active
                     active: !root.serverConnected && root.serverProtocol !== ""
                     sourceComponent: ServerConnectForm {
                         appWindow: root.appWindow

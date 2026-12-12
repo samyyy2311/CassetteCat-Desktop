@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <numbers>
 
 namespace {
@@ -23,6 +24,29 @@ constexpr qint64 kMaxBufferedFrames = kRate * 2;
 // The output device's own buffer. Windows' audio engine can briefly fall behind, such as while the system volume
 // changes on Bluetooth headphones, and a short buffer then runs dry and crackles.
 constexpr qint64 kBufferUs = 200'000;
+
+void fft(std::vector<std::complex<float>> &a) {
+    const size_t n = a.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(a[i], a[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const std::complex<float> step = std::polar(1.0f, float(-2 * std::numbers::pi / double(len)));
+        for (size_t i = 0; i < n; i += len) {
+            std::complex<float> w = 1;
+            for (size_t k = 0; k < len / 2; ++k, w *= step) {
+                const std::complex<float> u = a[i + k], v = a[i + k + len / 2] * w;
+                a[i + k] = u + v;
+                a[i + k + len / 2] = u - v;
+            }
+        }
+    }
+}
 } // namespace
 
 // The device reads its source on the thread the source lives on, so the mix is read through this device, which
@@ -143,6 +167,52 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
             sum += double(data[i]) * data[i];
         emit levelReceived(std::sqrt(sum / double(count)));
     }
+    if (metered && m_spectrumOn) {
+        for (qint64 i = 0; i + 1 < count; i += kChannels)
+            m_spectrumSamples.push_back((data[i] + data[i + 1]) / 2);
+        while (m_spectrumSamples.size() > size_t(kSpectrumSize))
+            m_spectrumSamples.pop_front();
+        if (m_spectrumSamples.size() == size_t(kSpectrumSize) &&
+            (!m_spectrumClock.isValid() || m_spectrumClock.elapsed() >= 33)) {
+            m_spectrumClock.start();
+            const std::vector<float> mono(m_spectrumSamples.begin(), m_spectrumSamples.end());
+            const auto bands = spectrumOf(mono.data());
+            emit spectrumReceived(QList<float>(bands.begin(), bands.end()));
+        }
+    }
+}
+
+void AudioPipeline::setSpectrumEnabled(bool enabled) {
+    m_spectrumOn = enabled;
+}
+
+std::array<float, AudioPipeline::kSpectrumBands> AudioPipeline::spectrumOf(const float *mono) {
+    std::vector<std::complex<float>> bins(kSpectrumSize);
+    float windowSum = 0;
+    for (int i = 0; i < kSpectrumSize; ++i) {
+        const float hann = 0.5f - 0.5f * float(std::cos(2 * std::numbers::pi * i / (kSpectrumSize - 1)));
+        bins[i] = mono[i] * hann;
+        windowSum += hann;
+    }
+    fft(bins);
+    // Bands widen with frequency, as hearing does, from 40 Hz to 16 kHz.
+    constexpr double low = 40, high = 16000;
+    std::array<float, kSpectrumBands> bands{};
+    for (int band = 0; band < kSpectrumBands; ++band) {
+        const double from = low * std::pow(high / low, double(band) / kSpectrumBands);
+        const double to = low * std::pow(high / low, double(band + 1) / kSpectrumBands);
+        const int first = std::max(1, int(from * kSpectrumSize / kRate));
+        const int last = std::max(first, int(to * kSpectrumSize / kRate));
+        float peak = 0;
+        for (int bin = first; bin <= last; ++bin)
+            peak = std::max(peak, std::abs(bins[bin]));
+        // A full-scale sine reads 0 dB; the bars span the 60 dB below that. Music carries less energy the higher
+        // it goes, so the scale tilts up 3 dB an octave around 1 kHz to keep the high bands from sitting empty.
+        const double centre = std::sqrt(from * to);
+        const float db = 20 * std::log10(std::max(1e-9f, 2 * peak / windowSum)) + float(3 * std::log2(centre / 1000));
+        bands[band] = std::clamp((db + 60) / 60, 0.0f, 1.0f);
+    }
+    return bands;
 }
 
 void AudioPipeline::setMeteredSource(QAudioBufferOutput *source) {
@@ -297,5 +367,13 @@ bool AudioPipeline::selfCheck() {
     };
     const bool flatIsUnity = std::abs(toneGain(0.0f) - 1.0f) < 0.02f;
     const bool boostsBand = std::abs(toneGain(12.0f) - 3.98f) < 0.2f;
-    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand;
+
+    // A full-scale 1 kHz tone fills the band holding 1 kHz and leaves the lowest and highest bands near empty.
+    std::vector<float> sine(kSpectrumSize);
+    for (int i = 0; i < kSpectrumSize; ++i)
+        sine[i] = float(std::sin(2 * std::numbers::pi * 1000 * i / kRate));
+    const auto spectrum = spectrumOf(sine.data());
+    const int toneBand = int(std::log(1000.0 / 40) / std::log(16000.0 / 40) * kSpectrumBands);
+    const bool findsTone = spectrum[toneBand] > 0.95f && spectrum.front() < 0.2f && spectrum.back() < 0.2f;
+    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand && findsTone;
 }

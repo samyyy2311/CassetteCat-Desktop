@@ -19,6 +19,7 @@ Item {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
+    property bool nowPlayingVisualizer: false
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     property string appTheme: "black"
@@ -111,6 +112,7 @@ Item {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
+    signal nowPlayingVisualizerSelected(bool value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
     signal appThemeSelected(string value)
@@ -430,6 +432,7 @@ Item {
                                         nowPlayingBackdrop: root.nowPlayingBackdrop
                                         seekBarStyle: root.seekBarStyle
                                         floatingPlayerBar: root.floatingPlayerBar
+                                        nowPlayingVisualizer: root.nowPlayingVisualizer
                                         playerBarGlass: root.playerBarGlass
                                         playerBarBlur: root.playerBarBlur
                                         appTheme: root.appTheme
@@ -451,6 +454,7 @@ Item {
                                         onNowPlayingBackdropSelected: value => root.nowPlayingBackdropSelected(value)
                                         onSeekBarStyleSelected: value => root.seekBarStyleSelected(value)
                                         onFloatingPlayerBarSelected: value => root.floatingPlayerBarSelected(value)
+                                        onNowPlayingVisualizerSelected: value => root.nowPlayingVisualizerSelected(value)
                                         onPlayerBarGlassSelected: value => root.playerBarGlassSelected(value)
                                         onPlayerBarBlurSelected: value => root.playerBarBlurSelected(value)
                                         onAppThemeSelected: value => root.appThemeSelected(value)

@@ -10,6 +10,7 @@ ColumnLayout {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
+    property bool nowPlayingVisualizer: false
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     property string appTheme: "black"
@@ -44,6 +45,7 @@ ColumnLayout {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
+    signal nowPlayingVisualizerSelected(bool value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
     signal appThemeSelected(string value)
@@ -226,6 +228,19 @@ ColumnLayout {
                 ]
                 selectedValue: root.nowPlayingBackdrop
                 onOptionSelected: val => root.nowPlayingBackdropSelected(val)
+            }
+        }
+
+        SettingDivider {}
+
+        SettingRow {
+            iconName: "audio-lines"
+            title: qsTr("Now Playing Visualizer")
+            subtitle: qsTr("Bars under the cover that move with the music")
+
+            SettingSwitch {
+                checked: root.nowPlayingVisualizer
+                onToggled: val => root.nowPlayingVisualizerSelected(val)
             }
         }
 

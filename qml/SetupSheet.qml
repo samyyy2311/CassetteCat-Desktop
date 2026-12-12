@@ -253,6 +253,7 @@ AppDialog {
                 customAccentColor: root.appWindow.customAccentColor
                 albumArtRadius: root.appWindow.albumArtRadius
                 nowPlayingBackdrop: root.appWindow.nowPlayingBackdrop
+                nowPlayingVisualizer: root.appWindow.nowPlayingVisualizer
                 seekBarStyle: root.appWindow.seekBarStyle
                 floatingPlayerBar: root.appWindow.floatingPlayerBar
                 playerBarGlass: root.appWindow.playerBarGlass
@@ -269,6 +270,7 @@ AppDialog {
                 }
                 onAlbumArtRadiusSelected: value => root.appWindow.albumArtRadius = value
                 onNowPlayingBackdropSelected: value => root.appWindow.nowPlayingBackdrop = value
+                onNowPlayingVisualizerSelected: value => root.appWindow.nowPlayingVisualizer = value
                 onSeekBarStyleSelected: value => root.appWindow.seekBarStyle = value
                 onFloatingPlayerBarSelected: value => root.appWindow.floatingPlayerBar = value
                 onPlayerBarGlassSelected: value => root.appWindow.playerBarGlass = value

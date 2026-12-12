@@ -408,6 +408,7 @@ ApplicationWindow {
     property bool showFormatBadges: true
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
+    property bool nowPlayingVisualizer: false
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
@@ -492,6 +493,13 @@ ApplicationWindow {
         target: phoneRemote
         property: "enabled"
         value: settingsInitialized && svcPhoneRemote && !offlineBlackout
+    }
+
+    Binding {
+        target: player
+        property: "spectrumEnabled"
+        value: nowPlayingVisualizer && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock
+            && window.visibility !== Window.Minimized
     }
 
     Binding {
@@ -927,6 +935,7 @@ ApplicationWindow {
         customAccentColor = appSettings.value("ui/customAccentColor", accentPresets[0].base)
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
+        nowPlayingVisualizer = appSettings.value("player/nowPlayingVisualizer", false)
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
@@ -1786,6 +1795,7 @@ ApplicationWindow {
     onCustomAccentColorChanged: saveSetting("ui/customAccentColor", customAccentColor)
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
+    onNowPlayingVisualizerChanged: saveSetting("player/nowPlayingVisualizer", nowPlayingVisualizer)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
@@ -2093,6 +2103,7 @@ ApplicationWindow {
             "lyrics/fetchLibrary": libraryLyricsEnabled,
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
+            "player/nowPlayingVisualizer": nowPlayingVisualizer,
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
@@ -3424,6 +3435,7 @@ ApplicationWindow {
                 customAccentColor: window.customAccentColor,
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
+                nowPlayingVisualizer: window.nowPlayingVisualizer,
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
@@ -3501,6 +3513,7 @@ ApplicationWindow {
                     if (data.customAccentColor) { window.customAccentColor = data.customAccentColor; appSettings.setValue("ui/customAccentColor", data.customAccentColor) }
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
+                    if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = data.nowPlayingVisualizer === true
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
@@ -4655,6 +4668,7 @@ ApplicationWindow {
                                 nowPlayingBackdrop: window.nowPlayingBackdrop
                                 seekBarStyle: window.seekBarStyle
                                 floatingPlayerBar: window.floatingPlayerBar
+                                nowPlayingVisualizer: window.nowPlayingVisualizer
                                 playerBarGlass: window.playerBarGlass
                                 playerBarBlur: window.playerBarBlur
                                 appTheme: window.appTheme
@@ -4725,6 +4739,7 @@ ApplicationWindow {
                                 onNowPlayingBackdropSelected: value => window.nowPlayingBackdrop = value
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
+                                onNowPlayingVisualizerSelected: value => window.nowPlayingVisualizer = value
                                 onPlayerBarGlassSelected: value => window.playerBarGlass = value
                                 onPlayerBarBlurSelected: value => window.playerBarBlur = value
                                 onAppThemeSelected: value => window.appTheme = value
@@ -5749,6 +5764,29 @@ ApplicationWindow {
                             }
                         }
                         onDoubleClicked: toggleFavorite(shownPlayer.currentTrack.filePath)
+                    }
+                }
+
+                Row {
+                    visible: player.spectrumEnabled
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 24
+                    height: 44
+                    spacing: 3
+
+                    Repeater {
+                        id: spectrumBars
+                        model: player.spectrum.length
+
+                        Rectangle {
+                            required property int index
+                            anchors.bottom: parent.bottom
+                            width: (npLeftColumn.normalArtSize - 3 * (spectrumBars.count - 1)) / spectrumBars.count
+                            height: Math.max(2, parent.height * player.spectrum[index])
+                            radius: Math.min(width / 2, 2)
+                            color: recordRed
+                            opacity: 0.85
+                        }
                     }
                 }
 

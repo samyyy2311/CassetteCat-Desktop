@@ -32,6 +32,9 @@ class PlayerController final : public QObject {
     Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled WRITE setShuffleEnabled NOTIFY shuffleEnabledChanged)
     Q_PROPERTY(qreal audioLevel READ audioLevel NOTIFY audioLevelChanged)
     Q_PROPERTY(bool audioMeterEnabled READ audioMeterEnabled WRITE setAudioMeterEnabled NOTIFY audioMeterEnabledChanged)
+    /// Loudness in each frequency band from low to high, 0 to 1, while the spectrum is on; empty otherwise.
+    Q_PROPERTY(QList<qreal> spectrum READ spectrum NOTIFY spectrumChanged)
+    Q_PROPERTY(bool spectrumEnabled READ spectrumEnabled WRITE setSpectrumEnabled NOTIFY spectrumEnabledChanged)
     /// How loud the current local song is at evenly spaced points, from 0 to 1; empty until read or for a stream.
     Q_PROPERTY(QVariantList waveform READ waveform NOTIFY waveformChanged)
     Q_PROPERTY(bool waveformEnabled READ waveformEnabled WRITE setWaveformEnabled NOTIFY waveformEnabledChanged)
@@ -60,6 +63,13 @@ class PlayerController final : public QObject {
     qreal audioLevel() const;
     bool audioMeterEnabled() const;
     void setAudioMeterEnabled(bool enabled);
+    QList<qreal> spectrum() const {
+        return m_spectrum;
+    }
+    bool spectrumEnabled() const {
+        return m_spectrumEnabled;
+    }
+    void setSpectrumEnabled(bool enabled);
     QVariantList waveform() const {
         return m_waveform;
     }
@@ -117,6 +127,8 @@ class PlayerController final : public QObject {
     void shuffleEnabledChanged();
     void audioLevelChanged();
     void audioMeterEnabledChanged();
+    void spectrumChanged();
+    void spectrumEnabledChanged();
     void waveformChanged();
     void waveformEnabledChanged();
     void errorChanged();
@@ -158,6 +170,8 @@ class PlayerController final : public QObject {
     // Empty follows the system default.
     QByteArray m_chosenDeviceId;
     bool m_meterEnabled = false;
+    bool m_spectrumEnabled = false;
+    QList<qreal> m_spectrum;
     QVariantMap m_equalizer;
     QMediaPlayer *m_player = nullptr;
     StreamingController *m_streaming = nullptr;

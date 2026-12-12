@@ -66,6 +66,15 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
         if (m_meterEnabled)
             setAudioLevel(std::clamp(rms * 3.0, 0.0, 1.0));
     });
+    connect(m_pipeline, &AudioPipeline::spectrumReceived, this, [this](const QList<float> &bands) {
+        if (!m_spectrumEnabled || !m_isPlaying)
+            return;
+        m_spectrum.resize(bands.size());
+        // Bars rise at once and fall back gradually, so they read as movement rather than flicker.
+        for (qsizetype i = 0; i < bands.size(); ++i)
+            m_spectrum[i] = std::max(qreal(bands[i]), m_spectrum[i] * 0.82);
+        emit spectrumChanged();
+    });
 
     m_fadeTimer = new QTimer(this);
     m_fadeTimer->setInterval(40);
@@ -298,6 +307,18 @@ void PlayerController::setAudioMeterEnabled(bool enabled) {
     if (!enabled)
         setAudioLevel(0.0);
     emit audioMeterEnabledChanged();
+}
+
+void PlayerController::setSpectrumEnabled(bool enabled) {
+    if (enabled == m_spectrumEnabled)
+        return;
+    m_spectrumEnabled = enabled;
+    m_pipeline->setSpectrumEnabled(enabled);
+    if (!enabled && !m_spectrum.isEmpty()) {
+        m_spectrum.clear();
+        emit spectrumChanged();
+    }
+    emit spectrumEnabledChanged();
 }
 
 void PlayerController::setWaveformEnabled(bool enabled) {
@@ -794,8 +815,13 @@ void PlayerController::stop() {
 }
 
 void PlayerController::setPlaying(bool playing) {
-    if (!playing)
+    if (!playing) {
         setAudioLevel(0.0);
+        if (!m_spectrum.isEmpty()) {
+            m_spectrum.fill(0.0);
+            emit spectrumChanged();
+        }
+    }
     if (m_isPlaying == playing)
         return;
     m_isPlaying = playing;

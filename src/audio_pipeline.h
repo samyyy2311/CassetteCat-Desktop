@@ -6,7 +6,10 @@
 #include <QObject>
 #include <QThread>
 
+#include <QElapsedTimer>
+
 #include <array>
+#include <atomic>
 #include <deque>
 #include <vector>
 
@@ -44,10 +47,18 @@ class AudioPipeline final : public QObject {
     /// Reports the RMS level of each buffer \p source delivers, before gain, as it arrives.
     void setMeteredSource(QAudioBufferOutput *source);
 
+    static constexpr int kSpectrumBands = 32;
+    /// Also reports the metered source's loudness in each of kSpectrumBands frequency bands, up to 30 times a second.
+    void setSpectrumEnabled(bool enabled);
+    /// Each band's loudness, 0 for silence to 1 for full scale, of the last kSpectrumSize mono samples.
+    static std::array<float, kSpectrumBands> spectrumOf(const float *mono);
+    static constexpr int kSpectrumSize = 2048;
+
     static bool selfCheck();
 
   signals:
     void levelReceived(double rms);
+    void spectrumReceived(const QList<float> &bands);
 
   private:
     class Feed;
@@ -77,6 +88,10 @@ class AudioPipeline final : public QObject {
     float m_preamp = 1.0f;
     bool m_equalizerOn = false;
     QAudioBufferOutput *m_metered = nullptr;
+    std::atomic<bool> m_spectrumOn = false;
+    // Only the metered source's buffers touch these, and they arrive one at a time.
+    std::deque<float> m_spectrumSamples;
+    QElapsedTimer m_spectrumClock;
     QAudioDevice m_device;
     bool m_paused = true;
     QThread m_audioThread;

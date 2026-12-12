@@ -24,7 +24,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 
 * Right-click any song and choose Instant Mix, or use the Instant Mix button on an album, artist, playlist, genre or folder page.
 * It plays songs like the one you started from, and keeps going after the queue runs out.
-* Songs on a Subsonic server start with the ones your server says sound alike, when it answers within two seconds.
+* Songs on a Subsonic server start with the ones your server says sound alike.
 
 ### Playback
 
@@ -36,13 +36,12 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 
 ### Scrobbling
 
-* Scrobbles made offline are kept, even across restarts, and sent with a later scrobble once the account can be reached.
+* Scrobbles made offline are kept, even across restarts, and sent once you're back online.
 * Songs you like in your server's own app count as likes here, and are loved on your scrobbling accounts.
 
 ### Servers
 
 * Sign in to a Subsonic server with an app key instead of your password, with Use App Key on the Subsonic connect page.
-* A saved server password or app key is only ever sent to the server it was made for.
 
 ## [1.1.0] - 2026-12-08
 

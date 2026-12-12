@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import QtQuick.Window
 import "RecordCards.js" as RecordCards
 import "RecordPeriods.js" as RecordPeriods
@@ -40,6 +41,8 @@ Item {
     property var recapArtists: []
     property var recapAlbums: []
     property var recapGenres: []
+    property var friendYear: null
+    property string friendMessage: ""
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
     // A year or a month plays as a Rewind once it holds an hour of listening, as on the phone; days picked don't.
     readonly property bool recapPlayable: recapHasPlays && !recap.to && (recap.listenedMs || 0) >= 60 * 60000
@@ -143,6 +146,59 @@ Item {
         if (minutes < 7 * 24 * 60) return qsTr("%n day(s) ago", "", Math.floor(minutes / (24 * 60)))
         const date = new Date(at)
         return date.toLocaleDateString(Qt.locale(), date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")
+    }
+
+    // Only totals and the top five artist names leave this computer, never songs or listening times.
+    function yearFile() {
+        return JSON.stringify({
+            kind: "cassettecat-year",
+            version: 1,
+            year: recap.year,
+            listenedMs: recap.listenedMs || 0,
+            plays: recap.plays || 0,
+            longestStreak: recap.longestStreak || 0,
+            topArtists: recapArtists.slice(0, 5).map(row => ({ name: row.name }))
+        }, null, 2)
+    }
+
+    function friendFromText(text) {
+        try {
+            const data = JSON.parse(text)
+            const count = value => Number.isFinite(value) && value >= 0
+            if (data.kind !== "cassettecat-year" || !Number.isInteger(data.year) || !count(data.listenedMs)
+                    || !count(data.plays) || !count(data.longestStreak) || !Array.isArray(data.topArtists))
+                return null
+            return { year: data.year, listenedMs: data.listenedMs, plays: data.plays, longestStreak: data.longestStreak,
+                     topArtists: data.topArtists.filter(row => row && typeof row.name === "string").slice(0, 5) }
+        } catch (error) {
+            return null
+        }
+    }
+
+    FileDialog {
+        id: friendSaveDialog
+        title: qsTr("Save My Year")
+        fileMode: FileDialog.SaveFile
+        nameFilters: [qsTr("CassetteCat year (*.json)")]
+        defaultSuffix: "json"
+        onAccepted: root.friendMessage = appSettings.exportTextFile(selectedFile, root.yearFile())
+                    ? qsTr("Saved. Send the file to a friend so they can open it in CassetteCat")
+                    : qsTr("Couldn't save the file there. Try another folder")
+    }
+
+    FileDialog {
+        id: friendOpenDialog
+        title: qsTr("Open a Friend's Year")
+        nameFilters: [qsTr("CassetteCat year (*.json)"), qsTr("All files (*.*)")]
+        onAccepted: {
+            const friend = root.friendFromText(appSettings.readTextFile(selectedFile))
+            root.friendMessage = !friend ? qsTr("That file isn't a year saved from CassetteCat")
+                : !root.recapYears.includes(friend.year) ? qsTr("Their file is for %1, and you have no listening from that year").arg(friend.year)
+                : ""
+            if (root.friendMessage !== "") return
+            root.friendYear = friend
+            if (friend.year !== root.recap.year) root.showYear(friend.year)
+        }
     }
 
     Component.onCompleted: recapYear = new Date().getFullYear()
@@ -848,6 +904,179 @@ Item {
                             color: root.appWindow.textSecondary
                             font.family: root.appWindow.monoFont
                             font.pixelSize: 11
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Your shown year beside another set of totals: the year before, or a friend's year.
+    component ComparedYear : ColumnLayout {
+        id: compared
+        required property var other
+        required property string mineLabel
+        required property string otherLabel
+        required property string title
+        required property string subtitle
+        property int labelWidth: 40
+        Layout.fillWidth: true
+        spacing: 14
+
+        RecapHeading {
+            title: compared.title
+            subtitle: compared.subtitle
+        }
+
+        Repeater {
+            model: compared.other ? [
+                { label: qsTr("Listening time"),
+                  now: Math.floor((root.recap.listenedMs || 0) / 60000),
+                  before: Math.floor(compared.other.listenedMs / 60000),
+                  nowText: root.formatDurationTotal((root.recap.listenedMs || 0) / 1000),
+                  beforeText: root.formatDurationTotal(compared.other.listenedMs / 1000) },
+                { label: qsTr("Plays"),
+                  now: root.recap.plays || 0,
+                  before: compared.other.plays,
+                  nowText: Number(root.recap.plays || 0).toLocaleString(Qt.locale(), "f", 0),
+                  beforeText: Number(compared.other.plays).toLocaleString(Qt.locale(), "f", 0) },
+                { label: qsTr("Longest streak"),
+                  now: root.recap.longestStreak || 0,
+                  before: compared.other.longestStreak,
+                  nowText: qsTr("%n day(s)", "", root.recap.longestStreak || 0),
+                  beforeText: qsTr("%n day(s)", "", compared.other.longestStreak) }
+            ] : []
+
+            ColumnLayout {
+                id: meters
+                required property var modelData
+                readonly property real most: Math.max(modelData.now, modelData.before, 1)
+                readonly property int change: modelData.before > 0
+                    ? Math.trunc((modelData.now - modelData.before) * 100 / modelData.before) : 0
+                Layout.fillWidth: true
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: meters.modelData.label
+                        color: root.appWindow.textPrimary
+                        font.family: root.appWindow.bodyFont
+                        font.pixelSize: 14
+                    }
+
+                    Label {
+                        visible: meters.modelData.before > 0
+                        text: meters.change >= 0 ? "+" + meters.change + "%" : "−" + (-meters.change) + "%"
+                        color: meters.change >= 0 ? root.appWindow.accentText : root.appWindow.textSecondary
+                        font.family: root.appWindow.monoFont
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+                }
+
+                Repeater {
+                    model: [
+                        { year: compared.mineLabel, value: meters.modelData.now, text: meters.modelData.nowText, current: true },
+                        { year: compared.otherLabel, value: meters.modelData.before, text: meters.modelData.beforeText, current: false }
+                    ]
+
+                    RowLayout {
+                        id: meterLine
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: 12
+
+                        Label {
+                            Layout.preferredWidth: compared.labelWidth
+                            text: meterLine.modelData.year
+                            color: meterLine.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
+                            font.family: root.appWindow.monoFont
+                            font.pixelSize: 11
+                        }
+
+                        LevelMeter {
+                            progress: meterLine.modelData.value / meters.most
+                            litColor: meterLine.modelData.current ? root.appWindow.recordRed
+                                    : Qt.alpha(root.appWindow.silverDim, 0.6)
+                        }
+
+                        Item { Layout.fillWidth: true }
+
+                        Label {
+                            Layout.preferredWidth: 110
+                            horizontalAlignment: Text.AlignRight
+                            text: meterLine.modelData.text
+                            color: meterLine.modelData.current ? root.appWindow.textPrimary : root.appWindow.textSecondary
+                            font.family: root.appWindow.monoFont
+                            font.pixelSize: 13
+                        }
+                    }
+                }
+            }
+        }
+
+        Label {
+            Layout.topMargin: 4
+            text: qsTr("Top artist")
+            color: root.appWindow.textPrimary
+            font.family: root.appWindow.bodyFont
+            font.pixelSize: 14
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+
+            Repeater {
+                model: compared.other ? [
+                    { year: compared.mineLabel, artist: root.recapArtists.length ? root.recapArtists[0].name : "", current: true },
+                    { year: compared.otherLabel, artist: compared.other.topArtists.length ? compared.other.topArtists[0].name : "", current: false }
+                ] : []
+
+                Rectangle {
+                    id: topArtistTile
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    implicitHeight: 60
+                    radius: 12
+                    color: root.appWindow.surfaceCard
+                    border.width: 1
+                    border.color: root.appWindow.borderSubtle
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 10
+
+                        ArtistPhoto {
+                            Layout.preferredWidth: 40
+                            Layout.preferredHeight: 40
+                            artist: topArtistTile.modelData.artist
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+
+                            Label {
+                                text: topArtistTile.modelData.year
+                                color: topArtistTile.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
+                                font.family: root.appWindow.monoFont
+                                font.pixelSize: 11
+                            }
+
+                            Label {
+                                Layout.fillWidth: true
+                                text: topArtistTile.modelData.artist || "–"
+                                color: root.appWindow.textPrimary
+                                font.family: root.appWindow.bodyFont
+                                font.pixelSize: 14
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
@@ -1856,179 +2085,73 @@ Item {
                     }
 
                     ColumnLayout {
-                        id: comparison
-                        readonly property var lastYear: root.recap.lastYear || null
-                        readonly property int lastYearNumber: root.recap.year - 1
                         Layout.fillWidth: true
-                        visible: root.recapHasPlays && root.shownIsYear && lastYear !== null
+                        visible: root.recapHasPlays && root.shownIsYear && (root.recap.lastYear || null) !== null
                         spacing: 14
 
-                        RecapHeading {
-                            title: qsTr("Compared with %1").arg(comparison.lastYearNumber)
+                        ComparedYear {
+                            other: root.recap.lastYear || null
+                            mineLabel: String(root.recap.year)
+                            otherLabel: String(root.recap.year - 1)
+                            title: qsTr("Compared with %1").arg(root.recap.year - 1)
                             subtitle: qsTr("This year beside the one before")
                         }
 
-                        Repeater {
-                            model: comparison.lastYear ? [
-                                { label: qsTr("Listening time"),
-                                  now: Math.floor((root.recap.listenedMs || 0) / 60000),
-                                  before: Math.floor(comparison.lastYear.listenedMs / 60000),
-                                  nowText: root.formatDurationTotal((root.recap.listenedMs || 0) / 1000),
-                                  beforeText: root.formatDurationTotal(comparison.lastYear.listenedMs / 1000) },
-                                { label: qsTr("Plays"),
-                                  now: root.recap.plays || 0,
-                                  before: comparison.lastYear.plays,
-                                  nowText: Number(root.recap.plays || 0).toLocaleString(Qt.locale(), "f", 0),
-                                  beforeText: Number(comparison.lastYear.plays).toLocaleString(Qt.locale(), "f", 0) },
-                                { label: qsTr("Longest streak"),
-                                  now: root.recap.longestStreak || 0,
-                                  before: comparison.lastYear.longestStreak,
-                                  nowText: qsTr("%n day(s)", "", root.recap.longestStreak || 0),
-                                  beforeText: qsTr("%n day(s)", "", comparison.lastYear.longestStreak) }
-                            ] : []
-
-                            ColumnLayout {
-                                id: meters
-                                required property var modelData
-                                readonly property real most: Math.max(modelData.now, modelData.before, 1)
-                                readonly property int change: modelData.before > 0
-                                    ? Math.trunc((modelData.now - modelData.before) * 100 / modelData.before) : 0
-                                Layout.fillWidth: true
-                                spacing: 6
-
-                                RowLayout {
-                                    Layout.fillWidth: true
-
-                                    Label {
-                                        Layout.fillWidth: true
-                                        text: meters.modelData.label
-                                        color: root.appWindow.textPrimary
-                                        font.family: root.appWindow.bodyFont
-                                        font.pixelSize: 14
-                                    }
-
-                                    Label {
-                                        visible: meters.modelData.before > 0
-                                        text: meters.change >= 0 ? "+" + meters.change + "%" : "−" + (-meters.change) + "%"
-                                        color: meters.change >= 0 ? root.appWindow.accentText : root.appWindow.textSecondary
-                                        font.family: root.appWindow.monoFont
-                                        font.pixelSize: 13
-                                        font.weight: Font.DemiBold
-                                    }
-                                }
-
-                                Repeater {
-                                    model: [
-                                        { year: root.recap.year, value: meters.modelData.now, text: meters.modelData.nowText, current: true },
-                                        { year: comparison.lastYearNumber, value: meters.modelData.before, text: meters.modelData.beforeText, current: false }
-                                    ]
-
-                                    RowLayout {
-                                        id: meterLine
-                                        required property var modelData
-                                        Layout.fillWidth: true
-                                        spacing: 12
-
-                                        Label {
-                                            Layout.preferredWidth: 40
-                                            text: meterLine.modelData.year
-                                            color: meterLine.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
-                                            font.family: root.appWindow.monoFont
-                                            font.pixelSize: 11
-                                        }
-
-                                        LevelMeter {
-                                            progress: meterLine.modelData.value / meters.most
-                                            litColor: meterLine.modelData.current ? root.appWindow.recordRed
-                                                    : Qt.alpha(root.appWindow.silverDim, 0.6)
-                                        }
-
-                                        Item { Layout.fillWidth: true }
-
-                                        Label {
-                                            Layout.preferredWidth: 110
-                                            horizontalAlignment: Text.AlignRight
-                                            text: meterLine.modelData.text
-                                            color: meterLine.modelData.current ? root.appWindow.textPrimary : root.appWindow.textSecondary
-                                            font.family: root.appWindow.monoFont
-                                            font.pixelSize: 13
-                                        }
-                                    }
-                                }
+                        SettingButton {
+                            text: qsTr("Open %1 in Rewind").arg(root.recap.year - 1)
+                            iconName: "rewind"
+                            onClicked: {
+                                root.showYear(root.recap.year - 1)
+                                recapScroll.contentY = 0
                             }
+                        }
+                    }
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        visible: root.recapHasPlays && root.shownIsYear
+                        spacing: 14
+
+                        ComparedYear {
+                            visible: root.friendYear !== null && root.friendYear.year === root.recap.year
+                            other: visible ? root.friendYear : null
+                            mineLabel: qsTr("You")
+                            otherLabel: qsTr("Friend")
+                            labelWidth: 56
+                            title: qsTr("You and a Friend")
+                            subtitle: qsTr("Your %1 beside theirs").arg(root.recap.year)
+                        }
+
+                        RecapHeading {
+                            visible: !(root.friendYear !== null && root.friendYear.year === root.recap.year)
+                            title: qsTr("Compare with a Friend")
+                            subtitle: qsTr("Save your year as a small file and send it. Open theirs to see both side by side")
                         }
 
                         Label {
-                            Layout.topMargin: 4
-                            text: qsTr("Top artist")
-                            color: root.appWindow.textPrimary
+                            Layout.fillWidth: true
+                            visible: root.friendMessage !== ""
+                            text: root.friendMessage
+                            color: root.appWindow.textSecondary
                             font.family: root.appWindow.bodyFont
-                            font.pixelSize: 14
+                            font.pixelSize: 13
+                            wrapMode: Text.WordWrap
                         }
 
                         RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
+                            spacing: 8
 
-                            Repeater {
-                                model: comparison.lastYear ? [
-                                    { year: root.recap.year, artist: root.recapArtists.length ? root.recapArtists[0].name : "", current: true },
-                                    { year: comparison.lastYearNumber, artist: comparison.lastYear.topArtists.length ? comparison.lastYear.topArtists[0].name : "", current: false }
-                                ] : []
-
-                                Rectangle {
-                                    id: topArtistTile
-                                    required property var modelData
-                                    Layout.fillWidth: true
-                                    Layout.preferredWidth: 1
-                                    implicitHeight: 60
-                                    radius: 12
-                                    color: root.appWindow.surfaceCard
-                                    border.width: 1
-                                    border.color: root.appWindow.borderSubtle
-
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.margins: 10
-                                        spacing: 10
-
-                                        ArtistPhoto {
-                                            Layout.preferredWidth: 40
-                                            Layout.preferredHeight: 40
-                                            artist: topArtistTile.modelData.artist
-                                        }
-
-                                        ColumnLayout {
-                                            Layout.fillWidth: true
-                                            spacing: 0
-
-                                            Label {
-                                                text: topArtistTile.modelData.year
-                                                color: topArtistTile.modelData.current ? root.appWindow.accentText : root.appWindow.textSecondary
-                                                font.family: root.appWindow.monoFont
-                                                font.pixelSize: 11
-                                            }
-
-                                            Label {
-                                                Layout.fillWidth: true
-                                                text: topArtistTile.modelData.artist || "–"
-                                                color: root.appWindow.textPrimary
-                                                font.family: root.appWindow.bodyFont
-                                                font.pixelSize: 14
-                                                elide: Text.ElideRight
-                                            }
-                                        }
-                                    }
-                                }
+                            SettingButton {
+                                text: qsTr("Save My Year")
+                                iconName: "share-2"
+                                accessibleName: qsTr("Save your %1 totals and top artists as a file").arg(root.recap.year)
+                                onClicked: friendSaveDialog.open()
                             }
-                        }
 
-                        SettingButton {
-                            text: qsTr("Open %1 in Rewind").arg(comparison.lastYearNumber)
-                            iconName: "rewind"
-                            onClicked: {
-                                root.showYear(comparison.lastYearNumber)
-                                recapScroll.contentY = 0
+                            SettingButton {
+                                text: qsTr("Open a Friend's Year")
+                                iconName: "folder-input"
+                                onClicked: friendOpenDialog.open()
                             }
                         }
                     }

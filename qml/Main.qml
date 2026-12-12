@@ -995,7 +995,8 @@ ApplicationWindow {
         if (sidebarHidden.includes(page))
             page = "library"
         let launchSheet = false
-        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0) {
+        if (!appSettings.value("ui/setupDone", false) && library.folders.length === 0
+                && !streaming.subsonicConnected && !streaming.jellyfinConnected) {
             Qt.callLater(setupSheet.open)
             launchSheet = true
         }
@@ -6369,6 +6370,7 @@ ApplicationWindow {
             SetupSheet {
                 appWindow: window
                 onAddFolderRequested: folderDialog.open()
+                onRestoreBackupRequested: importBackupDialog.open()
                 onFinished: appSettings.setValue("ui/setupDone", true)
             }
         }

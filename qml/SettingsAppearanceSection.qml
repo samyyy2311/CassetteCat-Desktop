@@ -54,21 +54,6 @@ ColumnLayout {
     Layout.fillWidth: true
     spacing: 16
 
-    SectionLabel { text: qsTr("Font") }
-
-    SettingCard {
-        SettingChoiceGroup {
-            iconName: "type"
-            title: qsTr("App Font")
-            subtitle: qsTr("Any font installed on this computer, for all of CassetteCat's text")
-            forceMenu: true
-            options: [{ value: "", label: qsTr("Default") }].concat(
-                root.fontFamilies.map(family => ({ value: family, label: family, font: family })))
-            selectedValue: root.appFont
-            onOptionSelected: val => root.appFontSelected(String(val))
-        }
-    }
-
     SectionLabel { text: qsTr("Color Scheme") }
 
     SettingCard {
@@ -125,6 +110,21 @@ ColumnLayout {
             }
         }
 
+    }
+
+    SectionLabel { text: qsTr("Font") }
+
+    SettingCard {
+        SettingChoiceGroup {
+            iconName: "type"
+            title: qsTr("App Font")
+            subtitle: qsTr("Any font installed on this computer, for all of CassetteCat's text")
+            forceMenu: true
+            options: [{ value: "", label: qsTr("Default") }].concat(
+                root.fontFamilies.map(family => ({ value: family, label: family, font: family })))
+            selectedValue: root.appFont
+            onOptionSelected: val => root.appFontSelected(String(val))
+        }
     }
 
     SectionLabel { text: qsTr("Cover Art & Backdrop") }

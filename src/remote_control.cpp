@@ -1592,8 +1592,8 @@ bool RemoteControlServer::checkConnections() {
     const QString streamPath = streamDir.filePath("stream-check.wav");
     {
         QFile streamSource(streamPath);
-        streamSource.open(QIODevice::WriteOnly);
-        streamSource.write("0123456789");
+        check.expect(streamSource.open(QIODevice::WriteOnly) && streamSource.write("0123456789") == 10,
+                     "writes the song it streams");
     }
     const auto streamed = [&](const QByteArray &range) {
         QTcpServer server;

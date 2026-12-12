@@ -5818,9 +5818,9 @@ ApplicationWindow {
                 NowPlayingVisualizer {
                     visible: player.spectrumEnabled
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 12
+                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 20
                     width: npLeftColumn.normalArtSize
-                    height: 56
+                    height: 52
                     style: window.nowPlayingVisualizer
                     levels: player.spectrum
                     playing: player.isPlaying

@@ -17,35 +17,38 @@ Canvas {
     function step(dt) {
         const ease = 1 - Math.exp(-dt / 0.07)
         const next = [], nextPeaks = []
-        for (let i = 0; i < levels.length; ++i) {
-            const level = (shown[i] || 0) + (levels[i] - (shown[i] || 0)) * ease
+        for (let i = 0; i < Math.max(levels.length, shown.length); ++i) {
+            const target = playing ? (levels[i] || 0) : 0
+            const level = (shown[i] || 0) + (target - (shown[i] || 0)) * ease
             next.push(level)
-            nextPeaks.push(Math.max(level, (peaks[i] || 0) - dt / 1.6))
+            nextPeaks.push(playing ? Math.max(level, (peaks[i] || 0) - dt / 1.6) : level)
         }
-        shown = next
-        peaks = nextPeaks
+        // Once paused, the shape settles to nothing and the area is left empty.
+        const settled = !playing && next.every(level => level < 0.01)
+        shown = settled ? [] : next
+        peaks = settled ? [] : nextPeaks
         time += dt
         requestPaint()
     }
 
     function drawMeter(ctx) {
-        const columns = shown.length, rows = 10, gap = 2
+        const columns = shown.length, rows = 8, gap = 3
         const cellW = (width - gap * (columns - 1)) / columns
         const cellH = (height - gap * (rows - 1)) / rows
         for (let c = 0; c < columns; ++c) {
             const x = c * (cellW + gap)
             const lit = shown[c] * rows
-            for (let r = 0; r < rows; ++r) {
+            for (let r = 0; r < lit; ++r) {
                 const y = height - (r + 1) * cellH - r * gap
-                ctx.fillStyle = Qt.alpha(accent, r + 1 <= lit ? 1 : r < lit ? Math.max(0.12, lit - r) : 0.12)
+                ctx.fillStyle = Qt.alpha(accent, Math.min(1, lit - r))
                 ctx.beginPath()
-                ctx.roundedRect(x, y, cellW, cellH, 1, 1)
+                ctx.roundedRect(x, y, cellW, cellH, 1.5, 1.5)
                 ctx.fill()
             }
             const peakRow = Math.min(rows - 1, Math.floor(peaks[c] * rows))
             if (peaks[c] > 0.05) {
-                ctx.fillStyle = peakColor
-                ctx.fillRect(x, height - (peakRow + 1) * cellH - peakRow * gap, cellW, cellH * 0.4)
+                ctx.fillStyle = Qt.alpha(peakColor, 0.7)
+                ctx.fillRect(x, height - (peakRow + 1) * cellH - peakRow * gap, cellW, cellH * 0.25)
             }
         }
     }
@@ -101,7 +104,7 @@ Canvas {
     onPaint: {
         const ctx = getContext("2d")
         ctx.reset()
-        if (!playing || shown.length === 0)
+        if (shown.length === 0)
             return
         if (style === "dots")
             drawDots(ctx)
@@ -111,17 +114,10 @@ Canvas {
             drawMeter(ctx)
     }
 
-    onPlayingChanged: {
-        if (!playing) {
-            shown = []
-            peaks = []
-        }
-        requestPaint()
-    }
     onStyleChanged: requestPaint()
 
     FrameAnimation {
-        running: root.visible && root.playing
+        running: root.visible && (root.playing || root.shown.length > 0)
         onTriggered: root.step(frameTime)
     }
 }

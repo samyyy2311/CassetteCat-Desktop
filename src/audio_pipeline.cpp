@@ -270,27 +270,63 @@ void AudioPipeline::setPaused(bool paused) {
     });
 }
 
-void AudioPipeline::setEqualizer(bool enabled, const std::array<float, kBandCount> &bandsDb, float preampDb) {
-    std::array<Biquad, kBandCount> bands;
-    for (int i = 0; i < kBandCount; ++i) {
-        // Peaking filters an octave wide (Q 1.41), from the Audio EQ Cookbook.
-        const double a = std::pow(10.0, bandsDb[i] / 40.0);
-        const double w = 2 * std::numbers::pi * std::min(kBandHz[i], kRate / 2 - 1000) / kRate;
-        const double alpha = std::sin(w) / (2 * 1.41);
-        const double a0 = 1 + alpha / a;
-        bands[i].b0 = float((1 + alpha * a) / a0);
-        bands[i].b1 = float(-2 * std::cos(w) / a0);
-        bands[i].b2 = float((1 - alpha * a) / a0);
-        bands[i].a1 = bands[i].b1;
-        bands[i].a2 = float((1 - alpha / a) / a0);
+AudioPipeline::Biquad AudioPipeline::biquadFor(const Filter &filter) {
+    const double a = std::pow(10.0, filter.gainDb / 40.0);
+    const double w = 2 * std::numbers::pi * std::clamp(filter.hz, 10.0, kRate / 2.0 - 1000) / kRate;
+    const double cosW = std::cos(w);
+    const double alpha = std::sin(w) / (2 * filter.q);
+    double b0, b1, b2, a0, a1, a2;
+    if (filter.type == FilterType::Peak) {
+        b0 = 1 + alpha * a;
+        b1 = -2 * cosW;
+        b2 = 1 - alpha * a;
+        a0 = 1 + alpha / a;
+        a1 = -2 * cosW;
+        a2 = 1 - alpha / a;
+    } else {
+        const double shelf = 2 * std::sqrt(a) * alpha;
+        const double sign = filter.type == FilterType::LowShelf ? 1 : -1;
+        b0 = a * ((a + 1) - sign * (a - 1) * cosW + shelf);
+        b1 = sign * 2 * a * ((a - 1) - sign * (a + 1) * cosW);
+        b2 = a * ((a + 1) - sign * (a - 1) * cosW - shelf);
+        a0 = (a + 1) + sign * (a - 1) * cosW + shelf;
+        a1 = -sign * 2 * ((a - 1) + sign * (a + 1) * cosW);
+        a2 = (a + 1) + sign * (a - 1) * cosW - shelf;
     }
+    Biquad biquad;
+    biquad.b0 = float(b0 / a0);
+    biquad.b1 = float(b1 / a0);
+    biquad.b2 = float(b2 / a0);
+    biquad.a1 = float(a1 / a0);
+    biquad.a2 = float(a2 / a0);
+    return biquad;
+}
+
+double AudioPipeline::responseDb(const std::vector<Filter> &filters, double hz) {
+    const std::complex<double> z = std::polar(1.0, -2 * std::numbers::pi * hz / kRate);
+    double db = 0;
+    for (const Filter &filter : filters) {
+        const Biquad f = biquadFor(filter);
+        const std::complex<double> h = (double(f.b0) + double(f.b1) * z + double(f.b2) * z * z) /
+                                       (1.0 + double(f.a1) * z + double(f.a2) * z * z);
+        db += 20 * std::log10(std::abs(h));
+    }
+    return db;
+}
+
+void AudioPipeline::setEqualizer(bool enabled, const std::vector<Filter> &filters, float preampDb) {
+    std::array<Biquad, kMaxFilters> biquads;
+    const int count = std::min<int>(int(filters.size()), kMaxFilters);
+    for (int i = 0; i < count; ++i)
+        biquads[i] = biquadFor(filters[i]);
     QMutexLocker lock(&m_mutex);
     // Keeping the filter state avoids a click when the curve changes while playing.
-    for (int i = 0; i < kBandCount; ++i) {
-        bands[i].z1 = m_bands[i].z1;
-        bands[i].z2 = m_bands[i].z2;
+    for (int i = 0; i < count; ++i) {
+        biquads[i].z1 = m_filters[i].z1;
+        biquads[i].z2 = m_filters[i].z2;
     }
-    m_bands = bands;
+    m_filters = biquads;
+    m_filterCount = count;
     m_preamp = float(std::pow(10.0, preampDb / 20.0));
     m_equalizerOn = enabled;
 }
@@ -312,8 +348,8 @@ void AudioPipeline::mix(float *out, qint64 frames) {
             float &sample = out[f * kChannels + c];
             if (m_equalizerOn) {
                 sample *= m_preamp;
-                for (Biquad &band : m_bands)
-                    sample = band.process(sample, c);
+                for (int i = 0; i < m_filterCount; ++i)
+                    sample = m_filters[i].process(sample, c);
             }
             sample = std::clamp(sample, -1.0f, 1.0f);
         }
@@ -348,9 +384,7 @@ bool AudioPipeline::selfCheck() {
 
     // A flat equalizer leaves a 1 kHz tone alone; +12 dB at 1 kHz roughly quadruples it.
     const auto toneGain = [&](float bandDb) {
-        std::array<float, kBandCount> bands{};
-        bands[5] = bandDb;
-        pipeline.setEqualizer(true, bands, 0.0f);
+        pipeline.setEqualizer(true, {Filter{FilterType::Peak, 1000, bandDb, 1.41}}, 0.0f);
         pipeline.clear(a);
         pipeline.clear(b);
         pipeline.setGain(a, 0.05f);
@@ -375,5 +409,12 @@ bool AudioPipeline::selfCheck() {
     const auto spectrum = spectrumOf(sine.data());
     const int toneBand = int(std::log(1000.0 / 40) / std::log(16000.0 / 40) * kSpectrumBands);
     const bool findsTone = spectrum[toneBand] > 0.95f && spectrum.front() < 0.2f && spectrum.back() < 0.2f;
-    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand && findsTone;
+    // A peak gives its gain at its frequency; shelves give theirs at the far end and nothing at the other.
+    const bool peakResponse = std::abs(responseDb({Filter{FilterType::Peak, 1000, 6, 1}}, 1000) - 6) < 0.05;
+    const std::vector<Filter> shelves{{FilterType::LowShelf, 100, 5, 0.71}, {FilterType::HighShelf, 8000, -4, 0.71}};
+    const bool shelfResponse = std::abs(responseDb(shelves, 20) - 5) < 0.2 &&
+                               std::abs(responseDb(shelves, 20000) + 4) < 0.5 &&
+                               std::abs(responseDb(shelves, 1000)) < 0.5;
+    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand && findsTone &&
+           peakResponse && shelfResponse;
 }

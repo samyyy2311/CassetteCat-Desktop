@@ -28,6 +28,14 @@ class AudioPipeline final : public QObject {
     static constexpr int kBandCount = 10;
     /// Centre frequencies of the graphic equalizer, the same ten bands AutoEq profiles use.
     static constexpr std::array<int, kBandCount> kBandHz = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+    static constexpr int kMaxFilters = 10;
+    enum class FilterType { Peak, LowShelf, HighShelf };
+    struct Filter {
+        FilterType type = FilterType::Peak;
+        double hz = 1000;
+        double gainDb = 0;
+        double q = 1.41;
+    };
 
     explicit AudioPipeline(QObject *parent = nullptr);
     ~AudioPipeline() override;
@@ -42,7 +50,10 @@ class AudioPipeline final : public QObject {
     /// Pausing stops the device at once instead of letting queued audio play out.
     void setPaused(bool paused);
 
-    void setEqualizer(bool enabled, const std::array<float, kBandCount> &bandsDb, float preampDb);
+    /// Uses the first kMaxFilters of \p filters.
+    void setEqualizer(bool enabled, const std::vector<Filter> &filters, float preampDb);
+    /// How much \p filters change a tone at \p hz, in dB.
+    static double responseDb(const std::vector<Filter> &filters, double hz);
 
     /// Reports the RMS level of each buffer \p source delivers, before gain, as it arrives.
     void setMeteredSource(QAudioBufferOutput *source);
@@ -67,6 +78,8 @@ class AudioPipeline final : public QObject {
         std::array<float, 2> z1{}, z2{};
         float process(float x, int channel);
     };
+    /// The Audio EQ Cookbook's filter for \p filter.
+    static Biquad biquadFor(const Filter &filter);
     struct Source {
         QAudioBufferOutput *output = nullptr;
         std::deque<float> samples;
@@ -84,7 +97,8 @@ class AudioPipeline final : public QObject {
 
     mutable QMutex m_mutex;
     std::vector<Source> m_sources;
-    std::array<Biquad, kBandCount> m_bands;
+    std::array<Biquad, kMaxFilters> m_filters;
+    int m_filterCount = 0;
     float m_preamp = 1.0f;
     bool m_equalizerOn = false;
     QAudioBufferOutput *m_metered = nullptr;

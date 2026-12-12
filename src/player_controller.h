@@ -41,8 +41,12 @@ class PlayerController final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString currentLyrics READ currentLyrics NOTIFY currentLyricsChanged)
     Q_PROPERTY(QString replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
-    /// {enabled, preset, preamp, bands}: bands are ten gains in dB from 31 Hz to 16 kHz, each from -12 to 12.
+    /// {enabled, mode, preset, preamp, bands, advanced}. The simple mode's bands are ten gains in dB from 31 Hz to
+    /// 16 kHz, each from -12 to 12; the advanced mode is {preamp, filters}, each filter {type, hz, gain, q} with type
+    /// "peak", "lowShelf" or "highShelf".
     Q_PROPERTY(QVariantMap equalizer READ equalizer NOTIFY equalizerChanged)
+    /// Each audio output keeps its own equalizer; one used for the first time starts from the current settings.
+    Q_PROPERTY(bool equalizerPerOutput READ equalizerPerOutput WRITE setEqualizerPerOutput NOTIFY equalizerChanged)
     /// How long the next track fades in over the end of the current one; 0 turns crossfade off.
     Q_PROPERTY(int crossfadeMs MEMBER m_crossfadeMs)
 
@@ -90,6 +94,8 @@ class PlayerController final : public QObject {
     QVariantMap equalizer() const {
         return m_equalizer;
     }
+    bool equalizerPerOutput() const;
+    void setEqualizerPerOutput(bool enabled);
 
     Q_INVOKABLE QString getLyrics(const QString &filePath) const;
     Q_INVOKABLE void setCurrentLyrics(const QString &lyrics);
@@ -99,6 +105,13 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void setReplayGainMode(const QString &mode);
     /// Applies and saves equalizer \p settings; missing or out-of-range values fall back to flat.
     Q_INVOKABLE void setEqualizer(const QVariantMap &settings);
+    /// Reads the "Preamp: … / Filter 1: ON PK Fc … Hz Gain … dB Q …" text headphone correction sites publish, as the
+    /// advanced mode's {preamp, filters}; empty when it holds no filters.
+    Q_INVOKABLE static QVariantMap equalizerFromText(const QString &text);
+    Q_INVOKABLE static QString equalizerText(const QVariantMap &advanced);
+    /// The advanced settings' gain in dB, preamp included, at \p points frequencies spaced evenly in octaves from
+    /// 20 Hz to 20 kHz.
+    Q_INVOKABLE static QVariantList equalizerCurve(const QVariantMap &advanced, int points);
     Q_INVOKABLE void setAudioDevice(const QString &id);
     Q_INVOKABLE void restoreTrack(const QVariantMap &track, qint64 positionMs = 0);
     Q_INVOKABLE bool playTrack(const QVariantMap &track);
@@ -163,6 +176,7 @@ class PlayerController final : public QObject {
     void onPlayerPosition(qint64 pos);
     void finishCrossfade();
     void loadWaveform();
+    void useOutputEqualizer();
     void setWaveform(const QVariantList &waveform);
 
     AudioPipeline *m_pipeline = nullptr;

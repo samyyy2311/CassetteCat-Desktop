@@ -20,6 +20,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QMediaPlayer>
+#include <QRegularExpression>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -38,6 +39,35 @@ namespace {
 
 bool isNetworkStream(const QUrl &url) {
     return url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https");
+}
+
+using Filter = AudioPipeline::Filter;
+using FilterType = AudioPipeline::FilterType;
+
+const QHash<QString, FilterType> kFilterTypes{
+    {"peak", FilterType::Peak}, {"lowShelf", FilterType::LowShelf}, {"highShelf", FilterType::HighShelf}};
+
+// Drops unknown filter types and brings values into range, so a hand-edited or imported setting can't misbehave.
+std::pair<std::vector<Filter>, QVariantMap> normalizedAdvanced(const QVariantMap &advanced) {
+    std::vector<Filter> filters;
+    QVariantList saved;
+    for (const QVariant &value : advanced.value("filters").toList()) {
+        const QVariantMap filter = value.toMap();
+        const QString type = filter.value("type").toString();
+        if (!kFilterTypes.contains(type) || int(filters.size()) == AudioPipeline::kMaxFilters)
+            continue;
+        const Filter f{kFilterTypes.value(type), std::clamp(filter.value("hz").toDouble(), 20.0, 20000.0),
+                       std::clamp(filter.value("gain").toDouble(), -20.0, 20.0),
+                       std::clamp(filter.value("q", 1.0).toDouble(), 0.1, 10.0)};
+        filters.push_back(f);
+        saved.append(QVariantMap{{"type", type}, {"hz", f.hz}, {"gain", f.gainDb}, {"q", f.q}});
+    }
+    const double preamp = std::clamp(advanced.value("preamp").toDouble(), -30.0, 12.0);
+    return {filters, QVariantMap{{"preamp", preamp}, {"filters", saved}}};
+}
+
+QString outputKey(const QAudioDevice &device) {
+    return QString::fromLatin1(device.id().toHex());
 }
 
 } // namespace
@@ -61,6 +91,8 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
     connectPlayer(m_player);
     connectPlayer(m_fadingPlayer);
     setEqualizer(SettingsController::globalValue("player/equalizer").toMap());
+    useOutputEqualizer();
+    connect(this, &PlayerController::audioDeviceChanged, this, &PlayerController::useOutputEqualizer);
 
     connect(m_pipeline, &AudioPipeline::levelReceived, this, [this](double rms) {
         if (m_meterEnabled)
@@ -426,6 +458,21 @@ bool PlayerController::checkSettings() {
     check.expect(!isNetworkStream(QUrl::fromLocalFile(QStringLiteral("C:/music/track.flac"))), "sees a local file");
     check.expect(AudioPipeline::selfCheck(), "audio pipeline");
 
+    const QVariantMap imported = equalizerFromText("Preamp: -6.4 dB\n"
+                                                   "Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\n"
+                                                   "Filter 2: OFF PK Fc 200 Hz Gain 3.0 dB Q 1.00\n"
+                                                   "Filter 3: ON PK Fc 3000 Hz Gain -40 dB Q 2.00\n"
+                                                   "Filter 4: ON BP Fc 500 Hz\n");
+    const QVariantList importedFilters = imported.value("filters").toList();
+    check.expect(imported.value("preamp").toDouble() == -6.4 && importedFilters.size() == 2,
+                 "reads a profile's preamp and the filters that are on");
+    check.expect(importedFilters.value(0).toMap().value("type") == "lowShelf" &&
+                     importedFilters.value(0).toMap().value("q").toDouble() == 0.7,
+                 "reads a shelf");
+    check.expect(importedFilters.value(1).toMap().value("gain").toDouble() == -20, "keeps a gain in range");
+    check.expect(equalizerFromText(equalizerText(imported)) == imported, "writes a profile it can read back");
+    check.expect(equalizerFromText("not a profile").isEmpty(), "finds no profile in other text");
+
     emit player.m_pipeline->levelReceived(0.25);
     check.expect(player.audioLevel() == 0.0, "ignores levels while the meter is off");
     for (int i = 0; i < 3; ++i) {
@@ -643,24 +690,115 @@ void PlayerController::setReplayGainMode(const QString &mode) {
 void PlayerController::setEqualizer(const QVariantMap &settings) {
     const auto clampDb = [](const QVariant &value) { return std::clamp(value.toFloat(), -12.0f, 12.0f); };
     const QVariantList requested = settings.value("bands").toList();
-    std::array<float, AudioPipeline::kBandCount> bands{};
+    std::vector<Filter> bandFilters;
     QVariantList saved;
     for (int i = 0; i < AudioPipeline::kBandCount; ++i) {
-        bands[i] = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
-        saved.append(bands[i]);
+        const float gain = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
+        // Peaking filters an octave wide.
+        bandFilters.push_back({FilterType::Peak, double(AudioPipeline::kBandHz[i]), gain, 1.41});
+        saved.append(gain);
     }
     const bool enabled = settings.value("enabled").toBool();
+    const bool advancedMode = settings.value("mode") == QStringLiteral("advanced");
     const float preamp = clampDb(settings.value("preamp"));
-    m_pipeline->setEqualizer(enabled, bands, preamp);
+    const auto [advancedFilters, advanced] = normalizedAdvanced(settings.value("advanced").toMap());
+    if (advancedMode)
+        m_pipeline->setEqualizer(enabled, advancedFilters, advanced.value("preamp").toFloat());
+    else
+        m_pipeline->setEqualizer(enabled, bandFilters, preamp);
     const QVariantMap normalized{{"enabled", enabled},
+                                 {"mode", advancedMode ? QStringLiteral("advanced") : QStringLiteral("simple")},
                                  {"preset", settings.value("preset", QStringLiteral("Flat")).toString()},
                                  {"preamp", preamp},
-                                 {"bands", saved}};
+                                 {"bands", saved},
+                                 {"advanced", advanced}};
+    if (equalizerPerOutput()) {
+        QVariantMap profiles = SettingsController::globalValue("player/equalizerByOutput").toMap();
+        profiles.insert(outputKey(m_pipeline->device()), normalized);
+        SettingsController::setGlobalValue("player/equalizerByOutput", profiles);
+    }
     if (normalized == m_equalizer)
         return;
     m_equalizer = normalized;
     SettingsController::setGlobalValue("player/equalizer", m_equalizer);
     emit equalizerChanged();
+}
+
+bool PlayerController::equalizerPerOutput() const {
+    return SettingsController::globalValue("player/equalizerPerOutput", false).toBool();
+}
+
+void PlayerController::setEqualizerPerOutput(bool enabled) {
+    if (enabled == equalizerPerOutput())
+        return;
+    SettingsController::setGlobalValue("player/equalizerPerOutput", enabled);
+    setEqualizer(m_equalizer);
+    emit equalizerChanged();
+}
+
+void PlayerController::useOutputEqualizer() {
+    if (!equalizerPerOutput())
+        return;
+    const QVariant profile =
+        SettingsController::globalValue("player/equalizerByOutput").toMap().value(outputKey(m_pipeline->device()));
+    setEqualizer(profile.isValid() ? profile.toMap() : m_equalizer);
+}
+
+QVariantMap PlayerController::equalizerFromText(const QString &text) {
+    static const QRegularExpression preampLine(R"(^\s*Preamp:\s*(-?[\d.]+)\s*dB)",
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression filterLine(
+        R"(^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?)",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},       {"LS", "lowShelf"},
+                                               {"LSC", "lowShelf"},  {"LSQ", "lowShelf"},   {"HS", "highShelf"},
+                                               {"HSC", "highShelf"}, {"HSQ", "highShelf"}};
+    double preamp = 0;
+    QVariantList filters;
+    for (const QString &line : text.split('\n')) {
+        if (const QRegularExpressionMatch m = preampLine.match(line); m.hasMatch()) {
+            preamp = m.captured(1).toDouble();
+            continue;
+        }
+        const QRegularExpressionMatch m = filterLine.match(line);
+        const QString type = types.value(m.captured(1).toUpper());
+        if (!m.hasMatch() || type.isEmpty())
+            continue;
+        const double q = m.captured(4).isEmpty() ? (type == "peak" ? 1.41 : 0.71) : m.captured(4).toDouble();
+        filters.append(QVariantMap{{"type", type}, {"hz", m.captured(2).toDouble()}, {"gain", m.captured(3).toDouble()},
+                                   {"q", q}});
+    }
+    if (filters.isEmpty())
+        return {};
+    return normalizedAdvanced({{"preamp", preamp}, {"filters", filters}}).second;
+}
+
+QString PlayerController::equalizerText(const QVariantMap &advanced) {
+    static const QHash<QString, QString> codes{{"peak", "PK"}, {"lowShelf", "LSC"}, {"highShelf", "HSC"}};
+    const QVariantMap settings = normalizedAdvanced(advanced).second;
+    QString text = QStringLiteral("Preamp: %1 dB\n").arg(settings.value("preamp").toDouble(), 0, 'f', 1);
+    int number = 0;
+    for (const QVariant &value : settings.value("filters").toList()) {
+        const QVariantMap filter = value.toMap();
+        text += QStringLiteral("Filter %1: ON %2 Fc %3 Hz Gain %4 dB Q %5\n")
+                    .arg(++number)
+                    .arg(codes.value(filter.value("type").toString()))
+                    .arg(filter.value("hz").toDouble(), 0, 'f', 0)
+                    .arg(filter.value("gain").toDouble(), 0, 'f', 1)
+                    .arg(filter.value("q").toDouble(), 0, 'f', 2);
+    }
+    return text;
+}
+
+QVariantList PlayerController::equalizerCurve(const QVariantMap &advanced, int points) {
+    const auto [filters, settings] = normalizedAdvanced(advanced);
+    const double preamp = settings.value("preamp").toDouble();
+    QVariantList curve;
+    for (int i = 0; i < points; ++i) {
+        const double hz = 20 * std::pow(1000.0, double(i) / std::max(1, points - 1));
+        curve.append(preamp + AudioPipeline::responseDb(filters, hz));
+    }
+    return curve;
 }
 
 void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs) {

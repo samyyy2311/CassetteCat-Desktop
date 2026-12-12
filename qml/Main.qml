@@ -443,8 +443,8 @@ ApplicationWindow {
     property bool svcWiki: true
     property bool svcArchive: true
     property bool svcDiscord: false
-    readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "recentlyAdded",
-        "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
+    readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "onThisDay",
+        "recentlyAdded", "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
     property var homeSections: defaultHomeSections
     readonly property var defaultPlayerBarButtons: ["phone", "lyrics", "queue", "miniPlayer", "nowPlaying"]
         .map(id => ({ id: id, shown: true }))
@@ -2689,6 +2689,7 @@ ApplicationWindow {
     property var recentlyPlayed: []
     property var recentlyAdded: []
     property var forgottenFavs: []
+    property var onThisDay: []
     property int artistCount: 0
     property int albumCount: 0
     property var artists: []
@@ -2706,6 +2707,7 @@ ApplicationWindow {
         recentlyPlayed = home.recentlyPlayed
         recentlyAdded = home.recentlyAdded
         forgottenFavs = home.forgottenFavs
+        onThisDay = library.onThisDay(Date.now())
     }
 
     // Listening updates the activity rows only, so the picks don't reshuffle mid-session.
@@ -2728,6 +2730,7 @@ ApplicationWindow {
         heavyRotation = fresh(heavyRotation)
         recentlyPlayed = fresh(recentlyPlayed)
         forgottenFavs = fresh(forgottenFavs)
+        onThisDay = fresh(onThisDay)
         if (spotlightTrack) spotlightTrack = fresh([spotlightTrack])[0] || null
     }
 
@@ -4497,6 +4500,7 @@ ApplicationWindow {
                                 recentlyPlayed: window.recentlyPlayed
                                 recentlyAdded: window.recentlyAdded
                                 forgottenFavs: window.forgottenFavs
+                                onThisDay: window.onThisDay
                                 albumsRotation: window.albumsRotation
                                 artistsRotation: window.artistsRotation
                                 greeting: window.greeting

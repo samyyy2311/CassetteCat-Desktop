@@ -26,6 +26,7 @@ ColumnLayout {
         recentlyPlayed: qsTr("Recently Played"),
         recentlyAdded: qsTr("Recently Added"),
         forgottenFavorites: qsTr("Forgotten Favorites"),
+        onThisDay: qsTr("On This Day"),
         albums: qsTr("Albums in Rotation"),
         artists: qsTr("Artists")
     })

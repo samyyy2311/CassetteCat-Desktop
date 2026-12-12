@@ -638,6 +638,26 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     return recent;
 }
 
+// The paths played on this calendar date in earlier years, most played first.
+QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now) {
+    const QDate today = QDateTime::fromMSecsSinceEpoch(now).date();
+    QHash<QString, int> plays;
+    QStringList paths;
+    for (const QJsonObject &entry : entries) {
+        if (isMonthTotal(entry) || logPlays(entry) <= 0)
+            continue;
+        const QDate day = QDateTime::fromMSecsSinceEpoch(logAt(entry)).date();
+        if (day.year() >= today.year() || day.month() != today.month() || day.day() != today.day())
+            continue;
+        const QString path = entry.value("path").toString();
+        if (!plays.contains(path))
+            paths.append(path);
+        plays[path] += logPlays(entry);
+    }
+    std::stable_sort(paths.begin(), paths.end(), [&](const QString &a, const QString &b) { return plays[a] > plays[b]; });
+    return paths;
+}
+
 std::pair<QHash<QString, int>, QSet<QString>> playedAround(const QList<QJsonObject> &entries, const QString &seedKey,
                                                            qint64 now) {
     constexpr qint64 together = 30 * 60 * 1000;
@@ -1195,6 +1215,15 @@ bool LibraryController::checkRecap() {
     check.expect(checkInsights(), "insights");
     check.expect(checkPhoneListens(), "sync");
     check.expect(checkExport(), "export");
+    const QStringList onThisDay =
+        playedOnThisDay(readListeningLog(listenLine("2025-03-10T09:00:00", "a.flac", "Ann", 60000) +
+                                         listenLine("2024-03-10T20:00:00", "b.flac", "Bo", 60000) +
+                                         listenLine("2023-03-10T08:00:00", "b.flac", "Bo", 60000) +
+                                         listenLine("2026-03-10T08:00:00", "c.flac", "Cy", 60000) +
+                                         listenLine("2025-03-11T08:00:00", "d.flac", "Di", 60000)),
+                        at("2026-03-10T23:00:00"));
+    check.expect(onThisDay == QStringList{"b.flac", "a.flac"},
+                 "finds the songs played on this date in earlier years, most played first");
     return check.passed();
 }
 
@@ -1279,6 +1308,18 @@ std::pair<QHash<QString, int>, QSet<QString>> LibraryController::listeningAround
 
 QVariantList LibraryController::recentListens(int count) const {
     return recentIn(listeningLog().entries(), count);
+}
+
+QVariantList LibraryController::onThisDay(qint64 now) const {
+    const QStringList paths = playedOnThisDay(listeningLog().entries(), now);
+    QVariantList songs;
+    for (const QVariant &track : tracksForPaths(QVariantList(paths.cbegin(), paths.cend()))) {
+        if (!track.toMap().isEmpty())
+            songs.append(track);
+        if (songs.size() == 20)
+            break;
+    }
+    return songs;
 }
 
 void LibraryController::importListeningHistory(const QStringList &paths) {

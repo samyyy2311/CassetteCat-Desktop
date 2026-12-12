@@ -6300,10 +6300,10 @@ ApplicationWindow {
     readonly property real discordInviteAgainMs: 7 * 24 * 60 * 60 * 1000
     property bool discordInviteDue: false
 
-    // Earlier versions showed it once and kept only that it had been.
+    // Earlier versions showed it once and kept only that it had been, so those listeners get just one more ask.
     function discordInviteShown() {
         const offered = appSettings.value("ui/discordInviteOffered", false)
-        return Number(appSettings.value("ui/discordInviteShown", offered === true || offered === "true" ? 1 : 0))
+        return Number(appSettings.value("ui/discordInviteShown", offered === true || offered === "true" ? discordInviteTimes - 1 : 0))
     }
 
     // Waits for the window, as an app started in the tray can be quit without ever showing it.

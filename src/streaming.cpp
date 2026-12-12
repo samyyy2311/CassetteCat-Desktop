@@ -71,9 +71,12 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     }
     updateStatusTexts();
     // Which address answers is checked again whenever the network changes, such as leaving home.
-    if (QNetworkInformation::loadDefaultBackend())
+    if (QNetworkInformation::loadDefaultBackend()) {
         connect(QNetworkInformation::instance(), &QNetworkInformation::reachabilityChanged, this,
                 &StreamingController::checkServerAddresses);
+        connect(QNetworkInformation::instance(), &QNetworkInformation::isMeteredChanged, this,
+                &StreamingController::downloadNext);
+    }
     // A server that stops answering may still be reachable at its other address.
     connect(this, &StreamingController::serverFailed, this, &StreamingController::checkServerAddresses);
     checkServerAddresses();
@@ -612,8 +615,10 @@ void StreamingController::cancelPendingRequests() {
 }
 
 void StreamingController::setBlackoutEnabled(bool enabled) {
-    if (!enabled)
+    if (!enabled) {
+        downloadNext();
         return;
+    }
 
     cancelPendingRequests();
     m_remoteArt.clear();
@@ -622,6 +627,7 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     m_remoteArtPending.clear();
     m_remoteArtDownloads = 0;
     setRemoteTracks({});
+    emit downloadsChanged();
 }
 
 void StreamingController::disconnectServer(const QString &protocol) {
@@ -877,6 +883,12 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
 }
 
 QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId) const {
+    if (const QString file = downloadedFile(source + ':' + remoteId); !file.isEmpty())
+        return QUrl::fromLocalFile(file);
+    return serverSource(source, remoteId, streamLimitKbps());
+}
+
+QUrl StreamingController::serverSource(const QString &source, const QString &remoteId, int kbps) const {
     if (remoteId.isEmpty() || blackoutEnabled()) {
         return {};
     }
@@ -885,7 +897,7 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
     if (source == "subsonic" && settings.value("stream/subsonicConnected", false).toBool()) {
         QList<QPair<QString, QString>> extra{{"id", remoteId}};
         // Over the chosen quality, the server converts the song to MP3 at that bitrate.
-        if (const int kbps = streamLimitKbps(); kbps > 0)
+        if (kbps > 0)
             extra.append({{"maxBitRate", QString::number(kbps)}, {"format", "mp3"}});
         return signedSubsonicUrl("stream.view", extra);
     }
@@ -906,7 +918,6 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
         q.addQueryItem("audioCodec", "mp3");
         // Without a chosen quality the limit is high enough that lossless files are sent as they are; with one, a
         // song over it is converted to MP3 at that bitrate.
-        const int kbps = streamLimitKbps();
         q.addQueryItem("audioBitRate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("320000"));
         q.addQueryItem("maxStreamingBitrate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("140000000"));
         q.addQueryItem("userId", settings.value("stream/jellyfinUserId").toString());
@@ -1163,6 +1174,7 @@ bool runSelfChecks(bool includeVaultProbe) {
         check(!holdsSecret(snapshot), "snapshot-excludes-secrets");
     }
 
+    check(runDownloadSelfChecks(), "downloads");
     return g_failures == 0;
 }
 

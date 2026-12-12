@@ -1,0 +1,231 @@
+#include "streaming.h"
+
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QNetworkAccessManager>
+#include <QNetworkInformation>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QTemporaryDir>
+
+#include <memory>
+
+namespace {
+
+// Server ids can hold characters a file name can't, so a downloaded song is named by its server and a hash of its id.
+QString downloadStem(const QString &filePath) {
+    const qsizetype colon = filePath.indexOf(':');
+    const QString source = filePath.left(colon);
+    if (colon <= 0 || (source != u"subsonic" && source != u"jellyfin"))
+        return {};
+    return source + '-' +
+           QString::fromLatin1(QCryptographicHash::hash(filePath.mid(colon + 1).toUtf8(), QCryptographicHash::Sha1)
+                                   .toHex()
+                                   .left(24));
+}
+
+QString extensionFor(const QString &contentType) {
+    static const QHash<QString, QString> extensions{
+        {"audio/mpeg", "mp3"}, {"audio/flac", "flac"}, {"audio/x-flac", "flac"}, {"audio/mp4", "m4a"},
+        {"audio/aac", "aac"},  {"audio/ogg", "ogg"},   {"audio/opus", "opus"},   {"audio/wav", "wav"},
+        {"audio/x-wav", "wav"}};
+    return extensions.value(contentType.section(';', 0, 0).trimmed().toLower(), QStringLiteral("audio"));
+}
+
+bool isMetered() {
+    return QNetworkInformation::instance() && QNetworkInformation::instance()->isMetered();
+}
+
+} // namespace
+
+QString StreamingController::downloadsDir() const {
+    return QFileInfo(m_settingsPath).absoluteDir().filePath(QStringLiteral("downloads"));
+}
+
+QString StreamingController::downloadedFile(const QString &filePath) const {
+    const QString stem = downloadStem(filePath);
+    if (stem.isEmpty())
+        return {};
+    const QDir dir(downloadsDir());
+    for (const QString &name : dir.entryList({stem + ".*"}, QDir::Files)) {
+        if (!name.endsWith(u".part"))
+            return dir.filePath(name);
+    }
+    return {};
+}
+
+QString StreamingController::downloadsHeldBy() const {
+    if (blackoutEnabled())
+        return tr("Waiting while Offline Blackout Mode is on");
+    if (isMetered())
+        return tr("Waiting for a connection that isn't metered");
+    return {};
+}
+
+void StreamingController::syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps) {
+    m_downloadWanted.clear();
+    for (const QString &path : filePaths) {
+        if (!downloadStem(path).isEmpty() && !m_downloadWanted.contains(path))
+            m_downloadWanted.append(path);
+    }
+    m_downloadLimit = limitBytes;
+    m_downloadKbps = kbps;
+    planDownloads();
+    downloadNext();
+}
+
+// Walks the wanted songs from the most wanted, keeping the downloaded ones that fit and queueing the missing ones,
+// until the space runs out. Everything after that point is deleted, along with songs no longer wanted.
+void StreamingController::planDownloads() {
+    QDir dir(downloadsDir());
+    if (!m_downloadWanted.isEmpty())
+        dir.mkpath(QStringLiteral("."));
+    QSet<QString> keep;
+    qint64 used = 0;
+    bool full = m_downloadLimit <= 0;
+    m_downloadQueue.clear();
+    for (const QString &path : std::as_const(m_downloadWanted)) {
+        if (full)
+            break;
+        const QString file = downloadedFile(path);
+        if (file.isEmpty()) {
+            if (!m_downloadTooLarge.contains(path))
+                m_downloadQueue.append(path);
+            continue;
+        }
+        const qint64 size = QFileInfo(file).size();
+        if (used + size > m_downloadLimit) {
+            // A song bigger than all the space left is skipped for this session, rather than fetched again each time.
+            if (size > m_downloadLimit)
+                m_downloadTooLarge.insert(path);
+            full = true;
+            continue;
+        }
+        used += size;
+        keep.insert(QFileInfo(file).fileName());
+    }
+    if (m_download) {
+        if (m_downloadQueue.contains(m_downloadPath))
+            m_downloadQueue.removeAll(m_downloadPath);
+        else
+            m_download->abort();
+    }
+    const QString partName = downloadStem(m_downloadPath) + ".part";
+    for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
+        if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName))
+            QFile::remove(entry.filePath());
+    }
+    countDownloads();
+}
+
+void StreamingController::countDownloads() {
+    int count = 0;
+    qint64 bytes = 0;
+    for (const QFileInfo &entry : QDir(downloadsDir()).entryInfoList(QDir::Files)) {
+        if (entry.suffix() != u"part") {
+            ++count;
+            bytes += entry.size();
+        }
+    }
+    m_downloadedCount = count;
+    m_downloadedBytes = bytes;
+    emit downloadsChanged();
+}
+
+void StreamingController::downloadNext() {
+    if (m_download || m_downloadQueue.isEmpty() || !downloadsHeldBy().isEmpty()) {
+        emit downloadsChanged();
+        return;
+    }
+    const QString path = m_downloadQueue.takeFirst();
+    const qsizetype colon = path.indexOf(':');
+    const QUrl url = serverSource(path.left(colon), path.mid(colon + 1), m_downloadKbps);
+    if (url.isEmpty()) {
+        downloadNext();
+        return;
+    }
+    const QDir dir(downloadsDir());
+    const QString stem = downloadStem(path);
+    auto part = std::make_shared<QFile>(dir.filePath(stem + ".part"));
+    if (!part->open(QIODevice::WriteOnly)) {
+        m_downloadQueue.clear();
+        emit downloadsChanged();
+        return;
+    }
+    QNetworkRequest request(url);
+    // Times out only when no data arrives for this long, so a large song on a slow connection still finishes.
+    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
+    QNetworkReply *reply = m_net->get(request);
+    m_download = reply;
+    m_downloadPath = path;
+    m_pendingReplies.append(QPointer<QNetworkReply>(reply));
+    connect(reply, &QNetworkReply::sslErrors, reply, [this, reply, url](const QList<QSslError> &errors) {
+        handleSslErrors(reply, url, false, errors);
+    });
+    connect(reply, &QNetworkReply::readyRead, reply, [reply, part] {
+        if (part->write(reply->readAll()) < 0)
+            reply->abort();
+    });
+    // Queued, as abort() can finish a reply at once, in the middle of planning what to keep.
+    connect(reply, &QNetworkReply::finished, this, [this, reply, part, dir, stem] {
+        m_pendingReplies.removeAll(reply);
+        reply->deleteLater();
+        const bool written = part->write(reply->readAll()) >= 0 && part->flush();
+        part->close();
+        const bool ok = written && reply->error() == QNetworkReply::NoError &&
+                        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 && part->size() > 0;
+        const QString finalPath =
+            dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
+        if (!ok || !part->rename(finalPath))
+            part->remove();
+        m_download = nullptr;
+        m_downloadPath.clear();
+        planDownloads();
+        downloadNext();
+    }, Qt::QueuedConnection);
+    emit downloadsChanged();
+}
+
+void StreamingController::removeDownloads() {
+    m_downloadWanted.clear();
+    m_downloadQueue.clear();
+    m_downloadTooLarge.clear();
+    if (m_download)
+        m_download->abort();
+    QDir(downloadsDir()).removeRecursively();
+    countDownloads();
+}
+
+namespace streaming {
+
+bool runDownloadSelfChecks() {
+    bool passed = true;
+    const auto check = [&passed](bool ok, const char *name) {
+        if (!ok) {
+            qWarning("[STREAMING] self-check failed: %s", name);
+            passed = false;
+        }
+    };
+    QTemporaryDir dir;
+    StreamingController controller(dir.filePath("settings.ini"));
+    QDir(dir.path()).mkpath("downloads");
+    const auto place = [&](const QString &filePath, int bytes) {
+        QFile file(dir.filePath("downloads/" + downloadStem(filePath) + ".mp3"));
+        return file.open(QIODevice::WriteOnly) && file.write(QByteArray(bytes, 'x')) == bytes;
+    };
+    check(place("subsonic:a", 100) && place("subsonic:b", 100) && place("subsonic:c", 100) &&
+              place("jellyfin:old", 100),
+          "downloads-placed");
+    controller.syncDownloads({"subsonic:a", "subsonic:b", "subsonic:c", "file:local"}, 250, 0);
+    check(controller.downloadedCount() == 2 && controller.downloadedBytes() == 200, "downloads-keep-what-fits");
+    check(controller.streamSourceFor("subsonic", "a").isLocalFile(), "downloads-play-from-disk");
+    check(controller.streamSourceFor("subsonic", "c").isEmpty(), "downloads-drop-past-limit");
+    check(controller.downloadsWaiting() == 0, "downloads-queue-nothing-past-limit");
+    controller.removeDownloads();
+    check(controller.downloadedCount() == 0 && !QDir(dir.filePath("downloads")).exists(), "downloads-removed");
+    return passed;
+}
+
+} // namespace streaming

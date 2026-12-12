@@ -72,6 +72,7 @@ qt_add_executable(CassetteCat
     src/streaming.h
     src/streaming.cpp
     src/streaming_library.cpp
+    src/streaming_downloads.cpp
     src/remote_track_model.h
     src/remote_track_model.cpp
     src/streaming_protocols.h

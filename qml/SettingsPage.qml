@@ -33,6 +33,7 @@ Item {
     property var inAppShortcutActions: []
     property string inAppShortcutStatus: ""
     property string sleepTimerMode: "off"
+    property var downloadRules: ({})
     property string sleepTimerStatus: qsTr("Off")
     property bool sleepFadeOut: true
     property bool autoplayEnabled: false
@@ -124,6 +125,8 @@ Item {
     signal sleepTimerSelected(string value)
     signal sleepTimerCancelled()
     signal sleepFadeOutSelected(bool value)
+    signal downloadRulesSelected(var value)
+    signal downloadsRemoveRequested()
     signal volumeLimitSelected(bool value)
     signal maxVolumeSelected(int value)
     signal replayGainModeSelected(string value)
@@ -495,6 +498,9 @@ Item {
                                         sleepTimerMode: root.sleepTimerMode
                                         sleepTimerStatus: root.sleepTimerStatus
                                         sleepFadeOut: root.sleepFadeOut
+                                        downloadRules: root.downloadRules
+                                        onDownloadRulesSelected: value => root.downloadRulesSelected(value)
+                                        onDownloadsRemoveRequested: root.downloadsRemoveRequested()
                                         onResumeQueueOnLaunchSelected: value => root.resumeQueueOnLaunchSelected(value)
                                         onAutoplaySelected: value => root.autoplaySelected(value)
                                         onSleepTimerSelected: value => root.sleepTimerSelected(value)

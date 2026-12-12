@@ -409,6 +409,7 @@ ApplicationWindow {
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
     property string nowPlayingVisualizer: "off"
+    property var downloadRules: validDownloadRules({})
     property bool matchPhoneLook: false
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
@@ -556,6 +557,7 @@ ApplicationWindow {
         // Songs liked on the server are liked here too, which also loves them on the scrobbling accounts. Unliking
         // only goes the other way, so a like made here is never taken back by an older copy on the server.
         function onRemoteTracksChanged() {
+            downloadSync.restart()
             if (!settingsInitialized) return
             const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
             if (liked.length === 0) return
@@ -954,6 +956,7 @@ ApplicationWindow {
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
         nowPlayingVisualizer = visualizerStyle(appSettings.value("player/nowPlayingVisualizer", "off"))
+        downloadRules = validDownloadRules(appSettings.value("downloads/rules", ({})))
         matchPhoneLook = appSettings.value("phone/matchLook", false)
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
@@ -1837,6 +1840,59 @@ ApplicationWindow {
     }
 
     onNowPlayingVisualizerChanged: saveSetting("player/nowPlayingVisualizer", nowPlayingVisualizer)
+
+    function validDownloadRules(value) {
+        const rules = value || {}
+        const pick = (choice, options, fallback) => options.includes(Number(choice)) ? Number(choice) : fallback
+        return {
+            liked: rules.liked === true || rules.liked === "true",
+            mostPlayed: pick(rules.mostPlayed, [0, 25, 50, 100, 250], 0),
+            recent: pick(rules.recent, [0, 25, 50, 100], 0),
+            kbps: pick(rules.kbps, [0, 320, 256, 192, 128], 0),
+            limitGb: pick(rules.limitGb, [1, 2, 5, 10, 20], 5)
+        }
+    }
+    onDownloadRulesChanged: {
+        saveSetting("downloads/rules", downloadRules)
+        downloadSync.restart()
+    }
+
+    // Liked songs first, then the most played, then the latest played, so the least wanted make room when space runs
+    // out. An empty server list, as while offline, leaves the downloads alone.
+    function syncDownloads() {
+        const remote = streaming.remoteTracks
+        if (!settingsInitialized || streaming.remoteLibraryLoading || remote.length === 0) return
+        const remotePaths = new Set(remote.map(track => track.filePath))
+        const wanted = []
+        const add = path => { if (remotePaths.has(path) && !wanted.includes(path)) wanted.push(path) }
+        if (downloadRules.liked)
+            remote.filter(track => isFavorite(track.filePath)).forEach(track => add(track.filePath))
+        if (downloadRules.mostPlayed > 0)
+            remote.map(track => track.filePath).filter(path => (playCounts[path] || 0) > 0)
+                .sort((a, b) => playCounts[b] - playCounts[a]).slice(0, downloadRules.mostPlayed).forEach(add)
+        if (downloadRules.recent > 0) {
+            const recent = []
+            for (const listen of library.recentListens(downloadRules.recent * 4)) {
+                const path = listen.track.filePath
+                if (remotePaths.has(path) && !recent.includes(path)) recent.push(path)
+                if (recent.length === downloadRules.recent) break
+            }
+            recent.forEach(add)
+        }
+        streaming.syncDownloads(wanted, downloadRules.limitGb * 1024 * 1024 * 1024, downloadRules.kbps)
+    }
+
+    function removeDownloads() {
+        downloadRules = Object.assign({}, downloadRules, { liked: false, mostPlayed: 0, recent: 0 })
+        streaming.removeDownloads()
+    }
+
+    // Likes, plays and the server's list change in bursts, so the downloads are planned once they settle.
+    Timer {
+        id: downloadSync
+        interval: 5000
+        onTriggered: syncDownloads()
+    }
     onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
@@ -1968,6 +2024,7 @@ ApplicationWindow {
 
     onFavoriteTracksChanged: {
         if (settingsInitialized) appSettings.setValue("library/favorites", JSON.stringify(favoriteTracks))
+        downloadSync.restart()
         phoneRemote.favoritePaths = Object.keys(favoriteTracks)
         if (songFilterMode === "FAVORITES") updateVisibleLibrary()
         if (quickPicks.length > 0)
@@ -1978,6 +2035,7 @@ ApplicationWindow {
     }
     onPlayCountsChanged: {
         if (settingsInitialized) appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
+        downloadSync.restart()
         // Play counts, seen times and history change together when a song starts; this refreshes Home once for all.
         Qt.callLater(refreshHomeActivity)
     }
@@ -2147,6 +2205,7 @@ ApplicationWindow {
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
             "player/nowPlayingVisualizer": nowPlayingVisualizer,
+            "downloads/rules": downloadRules,
             "phone/matchLook": matchPhoneLook,
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
@@ -3480,6 +3539,7 @@ ApplicationWindow {
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
                 nowPlayingVisualizer: window.nowPlayingVisualizer,
+                downloadRules: window.downloadRules,
                 matchPhoneLook: window.matchPhoneLook,
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
@@ -3559,6 +3619,7 @@ ApplicationWindow {
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
                     if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
+                    if (data.downloadRules !== undefined) window.downloadRules = validDownloadRules(data.downloadRules)
                     if (data.matchPhoneLook !== undefined) window.matchPhoneLook = data.matchPhoneLook === true
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
@@ -4722,6 +4783,7 @@ ApplicationWindow {
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
                                 sleepFadeOut: window.sleepFadeOut
+                                downloadRules: window.downloadRules
                                 autoplayEnabled: window.autoplayEnabled
                                 crossfadeSeconds: window.crossfadeSeconds
                                 volumeLimitEnabled: window.volumeLimitEnabled
@@ -4795,6 +4857,8 @@ ApplicationWindow {
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
                                 onSleepFadeOutSelected: value => window.sleepFadeOut = value
+                                onDownloadRulesSelected: value => window.downloadRules = window.validDownloadRules(value)
+                                onDownloadsRemoveRequested: window.removeDownloads()
                                 onAutoplaySelected: value => window.autoplayEnabled = value
                                 onCrossfadeSelected: value => window.crossfadeSeconds = value
                                 onVolumeLimitSelected: value => window.volumeLimitEnabled = value

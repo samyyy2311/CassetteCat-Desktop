@@ -42,6 +42,11 @@ class StreamingController final : public QObject {
     Q_PROPERTY(int remoteArtRevision READ remoteArtRevision NOTIFY remoteArtChanged)
     Q_PROPERTY(RemoteTrackModel *jellyfinModel READ jellyfinModel CONSTANT)
     Q_PROPERTY(RemoteTrackModel *subsonicModel READ subsonicModel CONSTANT)
+    Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY downloadsChanged)
+    Q_PROPERTY(qint64 downloadedBytes READ downloadedBytes NOTIFY downloadsChanged)
+    Q_PROPERTY(int downloadsWaiting READ downloadsWaiting NOTIFY downloadsChanged)
+    /// Why downloads are held back, such as a metered connection; empty while they can run.
+    Q_PROPERTY(QString downloadsHeldBy READ downloadsHeldBy NOTIFY downloadsChanged)
 
   public:
     explicit StreamingController(const QString &settingsPath, QObject *parent = nullptr);
@@ -79,6 +84,22 @@ class StreamingController final : public QObject {
     RemoteTrackModel *subsonicModel() const {
         return m_subsonicModel;
     }
+    int downloadedCount() const {
+        return m_downloadedCount;
+    }
+    qint64 downloadedBytes() const {
+        return m_downloadedBytes;
+    }
+    int downloadsWaiting() const {
+        return int(m_downloadQueue.size()) + (m_download ? 1 : 0);
+    }
+    QString downloadsHeldBy() const;
+
+    /// Keeps \p filePaths, server songs with the most wanted first, on this computer so they play without the server.
+    /// Missing ones are fetched one at a time at \p kbps (0 for the original file), songs no longer listed are
+    /// deleted, and the list is cut where \p limitBytes runs out.
+    Q_INVOKABLE void syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps);
+    Q_INVOKABLE void removeDownloads();
 
     Q_INVOKABLE void connectSubsonic(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
@@ -127,10 +148,19 @@ class StreamingController final : public QObject {
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
     /// Each song's file path with how closely it sounds like \p filePath, from 0 to 1.
     void soundsAlikeFound(const QString &filePath, const QVariantMap &scores);
+    void downloadsChanged();
     void serverQueueFound(const QStringList &filePaths, const QString &currentPath, qint64 positionMs,
                           const QString &from);
 
   private:
+    /// The server's stream of a song at \p kbps, 0 for the original file.
+    QUrl serverSource(const QString &source, const QString &remoteId, int kbps) const;
+    QString downloadsDir() const;
+    /// The downloaded copy of a server song, or empty when there is none.
+    QString downloadedFile(const QString &filePath) const;
+    void planDownloads();
+    void downloadNext();
+    void countDownloads();
     /// The address requests for the server go to: its away address when only that answers.
     QString serverBase(const QString &protocol) const;
     QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
@@ -211,11 +241,21 @@ class StreamingController final : public QObject {
     RemoteTrackModel *m_jellyfinModel = nullptr;
     RemoteTrackModel *m_subsonicModel = nullptr;
     QHash<QString, QString> m_pendingCertDigests;
+    QStringList m_downloadWanted;
+    QStringList m_downloadQueue;
+    QSet<QString> m_downloadTooLarge;
+    QPointer<QNetworkReply> m_download;
+    QString m_downloadPath;
+    qint64 m_downloadLimit = 0;
+    int m_downloadKbps = 0;
+    int m_downloadedCount = 0;
+    qint64 m_downloadedBytes = 0;
 };
 
 namespace streaming {
 
 // The vault probe is opt-in, as some unattended Windows sessions can't reach Credential Manager.
 bool runSelfChecks(bool includeVaultProbe = false);
+bool runDownloadSelfChecks();
 
 } // namespace streaming

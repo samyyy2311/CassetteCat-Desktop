@@ -390,8 +390,9 @@ jobs:
           # Embeds don't show headings, so they go as bold lines.
           notes=$(awk -v ver="${TAG#v}" '/^## \[/ { if (found) exit; if (index($0, "[" ver "]")) { found=1; next } } found' CHANGELOG.md |
             sed 's/^### \(.*\)/**\1**/')
-          jq -n --arg title "CassetteCat $TAG for desktop" --arg url "$URL" --arg notes "$notes" \
-            '{embeds: [{title: $title, url: $url, description: (if ($notes | length) > 4000 then $notes[:4000] + "…" else $notes end)}]}' |
+          download="**Download:** [Windows installer](${URL/\/tag\//\/download\/}/CassetteCat-$TAG-windows-x64-setup.exe) · [Microsoft Store](https://apps.microsoft.com/detail/9NXNRR95X3K0) · [Linux and more]($URL)"
+          jq -n --arg title "CassetteCat $TAG for desktop" --arg url "$URL" --arg notes "$notes" --arg download "$download" \
+            '{embeds: [{title: $title, url: $url, description: ((if ($notes | length) > 3800 then $notes[:3800] + "…" else $notes end) + "\n\n" + $download)}]}' |
             curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
 
   publish-winget:

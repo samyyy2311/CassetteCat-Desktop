@@ -109,6 +109,7 @@ qt_add_qml_module(CassetteCat
         qml/Main.qml
         qml/NowPlayingDeckControls.qml
         qml/NowPlayingTopBar.qml
+        qml/NowPlayingVisualizer.qml
         qml/NowPlayingLyricsView.qml
         qml/NowPlayingQueueView.qml
         qml/QueueTrackRow.qml

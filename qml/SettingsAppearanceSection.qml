@@ -10,7 +10,7 @@ ColumnLayout {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
-    property bool nowPlayingVisualizer: false
+    property string nowPlayingVisualizer: "off"
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     property string appTheme: "black"
@@ -45,7 +45,7 @@ ColumnLayout {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
-    signal nowPlayingVisualizerSelected(bool value)
+    signal nowPlayingVisualizerSelected(string value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
     signal appThemeSelected(string value)
@@ -233,15 +233,18 @@ ColumnLayout {
 
         SettingDivider {}
 
-        SettingRow {
+        SettingChoiceGroup {
             iconName: "audio-lines"
             title: qsTr("Now Playing Visualizer")
-            subtitle: qsTr("Bars under the cover that move with the music")
-
-            SettingSwitch {
-                checked: root.nowPlayingVisualizer
-                onToggled: val => root.nowPlayingVisualizerSelected(val)
-            }
+            subtitle: qsTr("A shape under the cover that moves with the music")
+            options: [
+                { value: "off", label: qsTr("Off") },
+                { value: "meter", label: qsTr("Tape Deck Meter") },
+                { value: "dots", label: qsTr("Mirrored Dots") },
+                { value: "lines", label: qsTr("Layered Lines") }
+            ]
+            selectedValue: root.nowPlayingVisualizer
+            onOptionSelected: val => root.nowPlayingVisualizerSelected(String(val))
         }
 
         SettingDivider {}

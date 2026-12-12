@@ -408,7 +408,7 @@ ApplicationWindow {
     property bool showFormatBadges: true
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
-    property bool nowPlayingVisualizer: false
+    property string nowPlayingVisualizer: "off"
     property bool matchPhoneLook: false
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
@@ -516,7 +516,7 @@ ApplicationWindow {
     Binding {
         target: player
         property: "spectrumEnabled"
-        value: nowPlayingVisualizer && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock
+        value: nowPlayingVisualizer !== "off" && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock
             && window.visibility !== Window.Minimized
     }
 
@@ -953,7 +953,7 @@ ApplicationWindow {
         customAccentColor = appSettings.value("ui/customAccentColor", accentPresets[0].base)
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
-        nowPlayingVisualizer = appSettings.value("player/nowPlayingVisualizer", false)
+        nowPlayingVisualizer = visualizerStyle(appSettings.value("player/nowPlayingVisualizer", "off"))
         matchPhoneLook = appSettings.value("phone/matchLook", false)
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
@@ -1832,6 +1832,10 @@ ApplicationWindow {
     }
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
+    function visualizerStyle(value) {
+        return ["meter", "dots", "lines"].includes(String(value)) ? String(value) : "off"
+    }
+
     onNowPlayingVisualizerChanged: saveSetting("player/nowPlayingVisualizer", nowPlayingVisualizer)
     onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
@@ -3554,7 +3558,7 @@ ApplicationWindow {
                     if (data.customAccentColor) { window.customAccentColor = data.customAccentColor; appSettings.setValue("ui/customAccentColor", data.customAccentColor) }
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
-                    if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = data.nowPlayingVisualizer === true
+                    if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
                     if (data.matchPhoneLook !== undefined) window.matchPhoneLook = data.matchPhoneLook === true
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
@@ -5811,27 +5815,17 @@ ApplicationWindow {
                     }
                 }
 
-                Row {
+                NowPlayingVisualizer {
                     visible: player.spectrumEnabled
                     anchors.horizontalCenter: parent.horizontalCenter
-                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 24
-                    height: 44
-                    spacing: 3
-
-                    Repeater {
-                        id: spectrumBars
-                        model: player.spectrum.length
-
-                        Rectangle {
-                            required property int index
-                            anchors.bottom: parent.bottom
-                            width: (npLeftColumn.normalArtSize - 3 * (spectrumBars.count - 1)) / spectrumBars.count
-                            height: Math.max(2, parent.height * player.spectrum[index])
-                            radius: Math.min(width / 2, 2)
-                            color: recordRed
-                            opacity: 0.85
-                        }
-                    }
+                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 12
+                    width: npLeftColumn.normalArtSize
+                    height: 56
+                    style: window.nowPlayingVisualizer
+                    levels: player.spectrum
+                    playing: player.isPlaying
+                    accent: recordRed
+                    peakColor: textPrimary
                 }
 
                 Item {

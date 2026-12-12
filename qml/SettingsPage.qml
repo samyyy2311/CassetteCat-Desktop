@@ -19,7 +19,7 @@ Item {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
-    property bool nowPlayingVisualizer: false
+    property string nowPlayingVisualizer: "off"
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     property string appTheme: "black"
@@ -113,7 +113,7 @@ Item {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
-    signal nowPlayingVisualizerSelected(bool value)
+    signal nowPlayingVisualizerSelected(string value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
     signal appThemeSelected(string value)

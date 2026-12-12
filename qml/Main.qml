@@ -4911,6 +4911,9 @@ ApplicationWindow {
                 blur: 1
                 blurMax: miniPlayerDock.glassLevel.blur
                 saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                // The bar's time and volume icon have no backing of their own, so a bright page behind is toned towards the
+                // theme to keep them readable.
+                brightness: lightTheme ? 0.3 : -0.3
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask
@@ -4965,6 +4968,7 @@ ApplicationWindow {
                     blur: 1
                     blurMax: miniPlayerDock.glassLevel.blur / 2
                     saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                    brightness: lightTheme ? 0.3 : -0.3
                     autoPaddingEnabled: false
                     maskEnabled: true
                     maskSource: dockRimMask

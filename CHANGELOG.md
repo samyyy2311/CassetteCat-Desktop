@@ -4,6 +4,45 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.2.0] - 2026-12-12
+
+### Look and feel
+
+* Choose a theme in Settings > Look & Feel: System, Midnight, Dark or Light.
+* System follows your computer's light and dark mode. Midnight is pitch black and is the new name for Pure Black. Dark is a deep charcoal, and Light has cream pages with dark text.
+* Turn on Floating Player Bar in Settings > Look & Feel to float the player bar over the page. Glass Player Bar lets the page show through it, with a Blur Strength choice.
+* Pick a seek bar style in Settings > Look & Feel: Line, Fader, Wavy or Waveform, which shows the loud and quiet parts of songs on this computer.
+* Leaving full screen no longer flashes the Windows title bar, shrinks the window for a moment or blanks the artwork.
+
+### Album and artist pages
+
+* Album pages have a bigger cover, with Play, Shuffle and a menu up front.
+* Artist pages open with the artist's photo across the full width, then Most Played, Recently Added, their albums, singles and appearances, and the biography.
+* Filter an album or artist's songs by name, and sort them by title or length.
+
+### Instant Mix
+
+* Right-click any song and choose Instant Mix, or use the Instant Mix button on an album, artist, playlist, genre or folder page.
+* It plays songs like the one you started from, and keeps going after the queue runs out.
+* Songs on a Subsonic server start with the ones your server says sound alike.
+
+### Playback
+
+* Autoplay picks songs you often play together, and doesn't play the same artist twice in a row.
+* Mixes and Autoplay pick from your server's songs too.
+* Tracks over 20 minutes, such as mixes and audiobooks, pick up where you left off.
+* The player bar has a menu next to the heart, and every song menu can add the song to a playlist.
+* A song by more than one artist offers Go to each of them.
+
+### Scrobbling
+
+* Scrobbles made offline are kept, even across restarts, and sent once you're back online.
+* Songs you like in your server's own app count as likes here, and are loved on your scrobbling accounts.
+
+### Servers
+
+* Sign in to a Subsonic server with an app key instead of your password, with Use App Key on the Subsonic connect page.
+
 ## [1.1.0] - 2026-12-08
 
 ### Rewind

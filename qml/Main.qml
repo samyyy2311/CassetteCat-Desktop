@@ -1972,8 +1972,7 @@ ApplicationWindow {
 
     // Windows brings a frameless window back from the taskbar as Windowed, even when it was minimized while maximized.
     property bool restoringFromMinimized: false
-    // Leaving full screen for maximized passes through Windowed at the maximized size and place, past the screen's
-    // edges, which isn't the window's own.
+    // Leaving full screen for maximized passes through Windowed at the full-screen size, which isn't the window's own.
     property bool leavingFullScreen: false
 
     onVisibilityChanged: {
@@ -1983,8 +1982,8 @@ ApplicationWindow {
             restoringFromMinimized = true
             return
         }
-        if (leavingFullScreen && window.visibility === Window.Windowed) {
-            if (window.x < 0 && window.y < 0)
+        if (leavingFullScreen) {
+            if (window.visibility !== Window.Maximized)
                 return
             leavingFullScreen = false
         }
@@ -2174,7 +2173,7 @@ ApplicationWindow {
             showFullScreen()
         } else if (wasMaximized) {
             leavingFullScreen = true
-            showMaximized()
+            windowFrame.showMaximizedFromFullScreen(window)
         } else {
             showNormal()
         }
@@ -4911,6 +4910,9 @@ ApplicationWindow {
                 blur: 1
                 blurMax: miniPlayerDock.glassLevel.blur
                 saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                // The bar's time and volume icon have no backing of their own, so a bright page behind is toned towards the
+                // theme to keep them readable.
+                brightness: lightTheme ? 0.3 : -0.3
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask
@@ -4965,6 +4967,7 @@ ApplicationWindow {
                     blur: 1
                     blurMax: miniPlayerDock.glassLevel.blur / 2
                     saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
+                    brightness: lightTheme ? 0.3 : -0.3
                     autoPaddingEnabled: false
                     maskEnabled: true
                     maskSource: dockRimMask

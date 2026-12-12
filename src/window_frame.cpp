@@ -34,6 +34,33 @@ void WindowFrame::setMaximizeButton(QQuickItem *button) {
     m_button = button;
 }
 
+// Qt leaves full screen by putting the window back at its normal size before maximizing it, which shows the smaller
+// window for a moment, so the window keeps its full-screen size until it's maximized and gets its normal size back
+// after.
+void WindowFrame::showMaximizedFromFullScreen(QWindow *window) {
+#ifdef Q_OS_WIN
+    m_keepFullScreenSize = true;
+    m_normalFrame = {};
+    window->showMaximized();
+    m_keepFullScreenSize = false;
+    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+    WINDOWPLACEMENT placement{sizeof(placement)};
+    MONITORINFO monitor{sizeof(monitor)};
+    if (!m_normalFrame.isValid() || !GetWindowPlacement(hwnd, &placement) ||
+        !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+        return;
+    // The normal place is kept relative to the work area, which a taskbar on the left or top moves.
+    const int dx = monitor.rcWork.left - monitor.rcMonitor.left;
+    const int dy = monitor.rcWork.top - monitor.rcMonitor.top;
+    placement.rcNormalPosition = {m_normalFrame.left() - dx, m_normalFrame.top() - dy,
+                                  m_normalFrame.left() + m_normalFrame.width() - dx,
+                                  m_normalFrame.top() + m_normalFrame.height() - dy};
+    SetWindowPlacement(hwnd, &placement);
+#else
+    window->showMaximized();
+#endif
+}
+
 bool WindowFrame::maximizeHovered() const {
     return m_hovered;
 }
@@ -172,6 +199,21 @@ bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
     case WM_NCACTIVATE:
         *result = TRUE;
         return true;
+    case WM_WINDOWPOSCHANGING: {
+        auto *pos = reinterpret_cast<WINDOWPOS *>(msg->lParam);
+        MONITORINFO monitor{sizeof(monitor)};
+        if (!m_keepFullScreenSize || (pos->flags & SWP_NOSIZE) ||
+            !GetMonitorInfo(MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+            return false;
+        // Only the maximized place covers the whole work area.
+        const RECT &work = monitor.rcWork;
+        if (pos->x <= work.left && pos->y <= work.top && pos->x + pos->cx >= work.right &&
+            pos->y + pos->cy >= work.bottom)
+            return false;
+        m_normalFrame = QRect(pos->x, pos->y, pos->cx, pos->cy);
+        pos->flags |= SWP_NOMOVE | SWP_NOSIZE;
+        return false;
+    }
     // Windows places a maximized sizable window past the screen edges by its frame, whatever Qt asks for.
     case WM_SIZE: {
         int overhang = 0;

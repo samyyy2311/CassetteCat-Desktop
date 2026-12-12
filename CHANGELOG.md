@@ -11,20 +11,20 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * Choose a theme in Settings > Look & Feel: System, Midnight, Dark or Light.
 * System follows your computer's light and dark mode. Midnight is pitch black and is the new name for Pure Black. Dark is a deep charcoal, and Light has cream pages with dark text.
 * Turn on Floating Player Bar in Settings > Look & Feel to float the player bar over the page. Glass Player Bar lets the page show through it, with a Blur Strength choice.
-* Pick a seek bar style in Settings > Look & Feel: Line, Fader, Wavy or Waveform, which shows the song's loud and quiet parts.
+* Pick a seek bar style in Settings > Look & Feel: Line, Fader, Wavy or Waveform, which shows the loud and quiet parts of songs on this computer.
 * Leaving full screen no longer flashes the Windows title bar.
 
 ### Album and artist pages
 
 * Album pages have a bigger cover, with Play, Shuffle and a menu up front.
 * Artist pages open with the artist's photo across the full width, then Most Played, Recently Added, their albums, singles and appearances, and the biography.
-* Filter an album or artist's songs by name, and sort them by album order, title or length.
+* Filter an album or artist's songs by name, and sort them by title or length.
 
 ### Instant Mix
 
 * Right-click any song and choose Instant Mix, or use the Instant Mix button on an album, artist, playlist, genre or folder page.
 * It plays songs like the one you started from, and keeps going after the queue runs out.
-* Songs on a Subsonic server start with the ones your server says sound alike.
+* Songs on a Subsonic server start with the ones your server says sound alike, when it answers within two seconds.
 
 ### Playback
 
@@ -36,7 +36,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 
 ### Scrobbling
 
-* Scrobbles made offline are kept, even across restarts, and sent once the account can be reached.
+* Scrobbles made offline are kept, even across restarts, and sent with a later scrobble once the account can be reached.
 * Songs you like in your server's own app count as likes here, and are loved on your scrobbling accounts.
 
 ### Servers

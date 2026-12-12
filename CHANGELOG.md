@@ -12,7 +12,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * System follows your computer's light and dark mode. Midnight is pitch black and is the new name for Pure Black. Dark is a deep charcoal, and Light has cream pages with dark text.
 * Turn on Floating Player Bar in Settings > Look & Feel to float the player bar over the page. Glass Player Bar lets the page show through it, with a Blur Strength choice.
 * Pick a seek bar style in Settings > Look & Feel: Line, Fader, Wavy or Waveform, which shows the loud and quiet parts of songs on this computer.
-* Leaving full screen no longer flashes the Windows title bar.
+* Leaving full screen no longer flashes the Windows title bar, shrinks the window for a moment or blanks the artwork.
 
 ### Album and artist pages
 

@@ -409,6 +409,7 @@ ApplicationWindow {
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
     property bool nowPlayingVisualizer: false
+    property bool matchPhoneLook: false
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
@@ -487,6 +488,23 @@ ApplicationWindow {
         target: phoneRemote
         property: "queueRevision"
         value: queueRevision
+    }
+
+    Binding {
+        target: phoneRemote
+        property: "lookSyncEnabled"
+        value: matchPhoneLook
+    }
+
+    Connections {
+        target: phoneRemote
+        function onLookChanged() {
+            const look = phoneRemote.look
+            appTheme = look.theme
+            accentName = look.accent
+            customAccentColor = look.customColor
+            saveSetting("phone/lookChangedAt", look.changedAt)
+        }
     }
 
     Binding {
@@ -936,6 +954,7 @@ ApplicationWindow {
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
         nowPlayingVisualizer = appSettings.value("player/nowPlayingVisualizer", false)
+        matchPhoneLook = appSettings.value("phone/matchLook", false)
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
@@ -1072,6 +1091,8 @@ ApplicationWindow {
         restorePlaylists()
         playCounts = numberMapFromData("play-counts", "library/playCounts")
         seenAt = numberMapFromData("seen-at", "library/seenAt")
+        phoneRemote.look = { theme: appTheme, accent: accentName, customColor: customAccentColor,
+            changedAt: Number(appSettings.value("phone/lookChangedAt", 0)) }
         settingsInitialized = true
         services.sendScrobbles()
         checkForUpdatesOnLaunch()
@@ -1608,6 +1629,16 @@ ApplicationWindow {
         if (settingsInitialized) appSettings.setValue(key, value)
     }
 
+    // Called once the theme and accent have all changed: a look taken from the phone then already matches, so it
+    // isn't dated again and sent back.
+    function noteLookChange() {
+        const look = phoneRemote.look
+        if (!settingsInitialized
+            || (look.theme === appTheme && look.accent === accentName && look.customColor === customAccentColor))
+            return
+        phoneRemote.look = { theme: appTheme, accent: accentName, customColor: customAccentColor, changedAt: Date.now() }
+    }
+
     function normalizeInAppShortcutBindings(bindings) {
         const source = bindings || {}
         const normalized = {}
@@ -1791,17 +1822,25 @@ ApplicationWindow {
         libraryLyricsTimer.restart()
     }
     onLyricsFontWeightChanged: saveSetting("lyrics/fontWeight", lyricsFontWeight)
-    onAccentNameChanged: saveSetting("ui/accentName", accentName)
-    onCustomAccentColorChanged: saveSetting("ui/customAccentColor", customAccentColor)
+    onAccentNameChanged: {
+        saveSetting("ui/accentName", accentName)
+        Qt.callLater(noteLookChange)
+    }
+    onCustomAccentColorChanged: {
+        saveSetting("ui/customAccentColor", customAccentColor)
+        Qt.callLater(noteLookChange)
+    }
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
     onNowPlayingVisualizerChanged: saveSetting("player/nowPlayingVisualizer", nowPlayingVisualizer)
+    onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
     onAppThemeChanged: {
         saveSetting("ui/appTheme", appTheme)
+        Qt.callLater(noteLookChange)
         if (appTheme === "black" || appTheme === "dark") systemDarkTheme = appTheme
     }
     onSystemDarkThemeChanged: saveSetting("ui/systemDarkTheme", systemDarkTheme)
@@ -2104,6 +2143,7 @@ ApplicationWindow {
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
             "player/nowPlayingVisualizer": nowPlayingVisualizer,
+            "phone/matchLook": matchPhoneLook,
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
@@ -3436,6 +3476,7 @@ ApplicationWindow {
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
                 nowPlayingVisualizer: window.nowPlayingVisualizer,
+                matchPhoneLook: window.matchPhoneLook,
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
@@ -3514,6 +3555,7 @@ ApplicationWindow {
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
                     if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = data.nowPlayingVisualizer === true
+                    if (data.matchPhoneLook !== undefined) window.matchPhoneLook = data.matchPhoneLook === true
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
@@ -4693,6 +4735,8 @@ ApplicationWindow {
                                 svcArchive: window.svcArchive
                                 svcDiscord: window.svcDiscord
                                 svcPhoneRemote: window.svcPhoneRemote
+                                matchPhoneLook: window.matchPhoneLook
+                                onMatchPhoneLookSelected: value => window.matchPhoneLook = value
                                 scrobbleListenBrainzEnabled: window.scrobbleListenBrainzEnabled
                                 scrobbleListenBrainzUser: window.scrobbleListenBrainzUser
                                 scrobbleListenBrainzConnected: window.scrobbleListenBrainzConnected

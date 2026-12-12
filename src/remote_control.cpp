@@ -19,6 +19,7 @@
 #include <QNetworkInterface>
 #include <QNetworkDatagram>
 #include <QRandomGenerator>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QSet>
 #include <QSysInfo>
@@ -953,6 +954,8 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
         playback.clear();
         commands = {"disconnect"};
     }
+    if (m_lookSyncEnabled)
+        takePhoneLook(request.value("look").toObject());
     // A phone paused for a while checks in only every 30 seconds.
     if (playback.isEmpty())
         m_phoneTimeout.stop();
@@ -967,7 +970,34 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                             {"playNext", std::exchange(m_phonePlayNext, {})},
                             {"likesRevision", m_likesRevision},
                             {"needsArtwork", !playback.isEmpty() && playback.value("artwork").toString().isEmpty()}};
-    return {200, QJsonDocument(reply).toJson(QJsonDocument::Compact)};
+    if (!m_lookSyncEnabled)
+        return {200, QJsonDocument(reply).toJson(QJsonDocument::Compact)};
+    QJsonObject withLook = reply;
+    withLook.insert("look", QJsonObject::fromVariantMap(m_look));
+    return {200, QJsonDocument(withLook).toJson(QJsonDocument::Compact)};
+}
+
+void RemoteControlServer::takePhoneLook(const QJsonObject &phoneLook) {
+    const qint64 changedAt = phoneLook.value("changedAt").toInteger();
+    if (changedAt <= m_look.value("changedAt").toLongLong())
+        return;
+    static const QStringList themes{"system", "black", "dark", "light"};
+    static const QStringList accents{"recordRed", "amber", "cyan", "emerald", "magenta", "silver"};
+    static const QRegularExpression hexColor("^#[0-9A-Fa-f]{6}$");
+    const QString theme = phoneLook.value("theme").toString();
+    const QString accent = phoneLook.value("accent").toString();
+    const QString customColor = phoneLook.value("customColor").toString();
+    // A phone sends no accent when it has one this computer lacks, so only its theme is taken.
+    if (themes.contains(theme))
+        m_look["theme"] = theme;
+    if (accents.contains(accent)) {
+        m_look["accent"] = accent;
+    } else if (accent == "custom" && hexColor.match(customColor).hasMatch()) {
+        m_look["accent"] = accent;
+        m_look["customColor"] = customColor;
+    }
+    m_look["changedAt"] = changedAt;
+    emit lookChanged();
 }
 
 RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObject &request) {
@@ -1240,6 +1270,28 @@ bool RemoteControlServer::checkPhone() {
     const auto checkIn = [&](const QByteArray &body) {
         return jsonOf(remote.respond("POST", "/api/phone-state", auth, body, lan, phone).body);
     };
+    const QVariantMap ownLook{{"theme", "dark"}, {"accent", "amber"}, {"customColor", "#C23B30"}, {"changedAt", 1000}};
+    remote.setProperty("look", ownLook);
+    check.expect(!checkIn(R"({"look":{"theme":"light","changedAt":2000}})").contains("look") &&
+                     remote.property("look").toMap() == ownLook,
+                 "swaps no look while matching is off");
+    remote.setProperty("lookSyncEnabled", true);
+    check.expect(checkIn("{}").value("look").toObject().value("accent") == "amber", "sends this computer's look");
+    checkIn(R"({"look":{"theme":"light","accent":"cyan","changedAt":500}})");
+    check.expect(remote.property("look").toMap() == ownLook, "keeps its own newer look");
+    checkIn(R"({"look":{"theme":"light","changedAt":2000}})");
+    QVariantMap look = remote.property("look").toMap();
+    check.expect(look.value("theme") == "light" && look.value("accent") == "amber" && look.value("changedAt") == 2000,
+                 "takes a phone's newer theme without an accent");
+    checkIn(R"({"look":{"theme":"pink","accent":"custom","customColor":"red","changedAt":3000}})");
+    look = remote.property("look").toMap();
+    check.expect(look.value("theme") == "light" && look.value("accent") == "amber", "ignores an unknown look");
+    checkIn(R"({"look":{"accent":"custom","customColor":"#112233","changedAt":4000}})");
+    look = remote.property("look").toMap();
+    check.expect(look.value("accent") == "custom" && look.value("customColor") == "#112233",
+                 "takes a phone's own color");
+    remote.setProperty("lookSyncEnabled", false);
+
     checkIn(R"({"title":"Song"})");
     check.expect(remote.controllerName().isEmpty(), "doesn't count a check-in as control");
     remote.respond("GET", "/api/playback", auth, {}, lan, phone);

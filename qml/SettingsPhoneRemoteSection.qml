@@ -6,10 +6,12 @@ ColumnLayout {
     id: root
     property bool offlineBlackout: false
     property bool svcPhoneRemote: false
+    property bool matchPhoneLook: false
     readonly property bool remoteOn: svcPhoneRemote && !offlineBlackout
     readonly property string phoneName: phoneRemote.controllerName || (phoneRemote.phonePlayback.name || "")
 
     signal serviceToggleRequested(string name, bool value)
+    signal matchPhoneLookSelected(bool value)
 
     spacing: 0
 
@@ -48,6 +50,20 @@ ColumnLayout {
                     : phoneRemote.address !== ""
                       ? qsTr("In the app, tap the devices button in Now Playing and choose %1, then allow it here").arg(phoneRemote.computerName)
                       : qsTr("Connect this computer to Wi-Fi to pair a phone")
+        }
+
+        SettingDivider { visible: root.remoteOn }
+
+        SettingRow {
+            visible: root.remoteOn
+            iconName: "palette"
+            title: qsTr("Match Phone's Look")
+            subtitle: qsTr("Theme and accent follow the paired phone, and the phone follows this computer, when it has the same setting on")
+
+            SettingSwitch {
+                checked: root.matchPhoneLook
+                onToggled: val => root.matchPhoneLookSelected(val)
+            }
         }
     }
 

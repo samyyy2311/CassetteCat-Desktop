@@ -60,6 +60,7 @@ Item {
     property bool svcArchive: true
     property bool svcDiscord: false
     property bool svcPhoneRemote: false
+    property bool matchPhoneLook: false
     property string backupStatus: ""
     // How the last listening record export went, shown on its own row: {listenBrainz, message}.
     property var recordExport: ({})
@@ -135,6 +136,7 @@ Item {
     signal preferLocalLyricsSelected(bool value)
     signal offlineBlackoutSelected(bool value)
     signal serviceToggleRequested(string service, bool enabled)
+    signal matchPhoneLookSelected(bool value)
     signal openJellyfinRequested()
     signal openSubsonicRequested()
     signal exportBackupRequested()
@@ -631,7 +633,9 @@ Item {
                                     SettingsPhoneRemoteSection {
                                         offlineBlackout: root.offlineBlackout
                                         svcPhoneRemote: root.svcPhoneRemote
+                                        matchPhoneLook: root.matchPhoneLook
                                         onServiceToggleRequested: (name, value) => root.serviceToggleRequested(name, value)
+                                        onMatchPhoneLookSelected: value => root.matchPhoneLookSelected(value)
                                     }
                                 }
                             }

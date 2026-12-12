@@ -43,6 +43,8 @@ Item {
         MouseArea {
             anchors.fill: parent
             onClicked: root.close()
+            // A scroll the sheet's own list doesn't use, as at its end, would otherwise move the page behind.
+            onWheel: wheel => wheel.accepted = true
         }
     }
 

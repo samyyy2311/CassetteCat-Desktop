@@ -102,11 +102,14 @@ Item {
         window.coversLoading += countedLoading ? 1 : -1
     }
 
+    property string appliedRawSource: ""
     function applyArtworkSource() {
         const next = artworkSource.toString()
         const curr = activeImage.source.toString()
 
         if (next === curr && activeImage.status === Image.Ready) return
+        const sameCover = rawArtworkSource.toString() === appliedRawSource
+        appliedRawSource = rawArtworkSource.toString()
 
         // Sources are cleared too: a hidden image left on its old source would be taken as already shown when that
         // source comes back.
@@ -137,7 +140,9 @@ Item {
                 }
             }
         } else {
-            activeImage.opacity = 0
+            // The same cover at a new size stays up while it reloads, rather than fading out.
+            if (!sameCover || activeImage.status !== Image.Ready)
+                activeImage.opacity = 0
             activeImage.source = next
             if (activeImage.status === Image.Ready) {
                 activeImage.opacity = 1

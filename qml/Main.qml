@@ -1009,8 +1009,8 @@ ApplicationWindow {
         // Saved as it opens, so closing the app before answering doesn't bring it back.
         const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
         appSettings.setValue("ui/firstRunAt", firstRunAt)
-        discordInviteDue = !launchSheet && !appSettings.value("ui/discordInviteOffered", false)
-            && Date.now() - firstRunAt > discordInviteDelayMs
+        discordInviteDue = !launchSheet && discordInviteShown() < discordInviteTimes
+            && Date.now() >= Number(appSettings.value("ui/discordInviteNextAt", firstRunAt + discordInviteDelayMs))
         offerDiscordInvite()
         offerRewind()
 
@@ -6299,14 +6299,25 @@ ApplicationWindow {
     }
 
     readonly property real discordInviteDelayMs: 3 * 24 * 60 * 60 * 1000
+    // Later brings the invite back a week on, twice; Join ends it.
+    readonly property int discordInviteTimes: 3
+    readonly property real discordInviteAgainMs: 7 * 24 * 60 * 60 * 1000
     property bool discordInviteDue: false
+
+    // Earlier versions showed it once and kept only that it had been, so those listeners get just one more ask.
+    function discordInviteShown() {
+        const offered = appSettings.value("ui/discordInviteOffered", false)
+        return Number(appSettings.value("ui/discordInviteShown", offered === true || offered === "true" ? discordInviteTimes - 1 : 0))
+    }
 
     // Waits for the window, as an app started in the tray can be quit without ever showing it.
     function offerDiscordInvite() {
         if (!discordInviteDue || !window.active || updatePrompt.visible)
             return
         discordInviteDue = false
-        appSettings.setValue("ui/discordInviteOffered", true)
+        // Saved as it opens, so closing the app over it doesn't bring it straight back.
+        appSettings.setValue("ui/discordInviteShown", discordInviteShown() + 1)
+        appSettings.setValue("ui/discordInviteNextAt", Date.now() + discordInviteAgainMs)
         discordInvite.open()
     }
 
@@ -6318,7 +6329,12 @@ ApplicationWindow {
         imageSource: "qrc:/qt/qml/CassetteCat/qml/icons/discord.svg"
         confirmText: qsTr("Join the server")
         cancelText: qsTr("Later")
-        onConfirmed: Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
+        // A click beside it doesn't close it, so a stray click doesn't lose the invite.
+        closePolicy: Popup.CloseOnEscape
+        onConfirmed: {
+            Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
+            appSettings.setValue("ui/discordInviteShown", discordInviteTimes)
+        }
         onClosed: if (updatePrompt.version && appSettings.value("updates/promptedVersion", "") !== updatePrompt.version)
             updatePrompt.open()
     }

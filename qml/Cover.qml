@@ -189,6 +189,8 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
+            // A resize asks for the cover at a new size; the old one stays up until that's ready.
+            retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true
             mipmap: false
@@ -221,6 +223,8 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
+            // A resize asks for the cover at a new size; the old one stays up until that's ready.
+            retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true
             mipmap: false

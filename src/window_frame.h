@@ -3,9 +3,11 @@
 #include <QAbstractNativeEventFilter>
 #include <QObject>
 #include <QPointer>
+#include <QRect>
 #include <QStringList>
 
 class QQuickItem;
+class QWindow;
 #ifdef Q_OS_WIN
 struct tagMSG;
 #endif
@@ -26,6 +28,7 @@ class WindowFrame final : public QObject, public QAbstractNativeEventFilter {
     ~WindowFrame() override;
 
     Q_INVOKABLE void setMaximizeButton(QQuickItem *button);
+    Q_INVOKABLE void showMaximizedFromFullScreen(QWindow *window);
     bool maximizeHovered() const;
     qreal maximizedMargin() const;
     QStringList linuxButtons() const;
@@ -52,4 +55,6 @@ class WindowFrame final : public QObject, public QAbstractNativeEventFilter {
     bool m_hovered = false;
     qreal m_maximizedMargin = 0;
     QStringList m_linuxButtons;
+    bool m_keepFullScreenSize = false;
+    QRect m_normalFrame;
 };

@@ -446,6 +446,9 @@ ApplicationWindow {
     readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "recentlyAdded",
         "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
     property var homeSections: defaultHomeSections
+    readonly property var defaultPlayerBarButtons: ["phone", "lyrics", "queue", "miniPlayer", "nowPlaying"]
+        .map(id => ({ id: id, shown: true }))
+    property var playerBarButtons: defaultPlayerBarButtons
     property bool svcPhoneRemote: true
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
@@ -969,7 +972,8 @@ ApplicationWindow {
         svcWiki = appSettings.value("services/wiki", true)
         svcArchive = appSettings.value("services/archive", true)
         svcDiscord = appSettings.value("services/discord", false)
-        homeSections = savedHomeSections(appSettings.value("home/sections", ""))
+        homeSections = savedChoices(appSettings.value("home/sections", ""), defaultHomeSections)
+        playerBarButtons = savedChoices(appSettings.value("player/barButtons", ""), defaultPlayerBarButtons)
         svcPhoneRemote = appSettings.value("services/phoneRemote", true)
         phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
         try {
@@ -1844,18 +1848,20 @@ ApplicationWindow {
     onSvcArchiveChanged: saveSetting("services/archive", svcArchive)
     onSvcDiscordChanged: saveSetting("services/discord", svcDiscord)
     onHomeSectionsChanged: saveSetting("home/sections", JSON.stringify(homeSections))
+    onPlayerBarButtonsChanged: saveSetting("player/barButtons", JSON.stringify(playerBarButtons))
 
-    function savedHomeSections(saved) {
+    // Keeps the saved order and choices, drops ids this version doesn't have, and adds new ones at the end.
+    function savedChoices(saved, defaults) {
         let list = []
         try {
             list = JSON.parse(saved || "[]")
         } catch (e) {
             list = []
         }
-        const known = defaultHomeSections.map(section => section.id)
-        const kept = (Array.isArray(list) ? list : []).filter(section => section && known.includes(section.id))
-            .map(section => ({ id: section.id, shown: section.shown !== false }))
-        const missing = defaultHomeSections.filter(section => !kept.some(other => other.id === section.id))
+        const known = defaults.map(choice => choice.id)
+        const kept = (Array.isArray(list) ? list : []).filter(choice => choice && known.includes(choice.id))
+            .map(choice => ({ id: choice.id, shown: choice.shown !== false }))
+        const missing = defaults.filter(choice => !kept.some(other => other.id === choice.id))
         return kept.concat(missing)
     }
     onSvcPhoneRemoteChanged: saveSetting("services/phoneRemote", svcPhoneRemote)
@@ -2112,6 +2118,7 @@ ApplicationWindow {
             "services/archive": svcArchive,
             "services/discord": svcDiscord,
             "home/sections": JSON.stringify(homeSections),
+            "player/barButtons": JSON.stringify(playerBarButtons),
             "services/phoneRemote": svcPhoneRemote,
             "scrobble/listenbrainz_enabled": scrobbleListenBrainzEnabled,
             "scrobble/listenbrainz_user": scrobbleListenBrainzUser,
@@ -3465,7 +3472,8 @@ ApplicationWindow {
                 seenAt: window.seenAt,
                 radioFavorites: window.radioFavoriteStations,
                 radioCustomStations: window.radioCustomStations,
-                homeSections: window.homeSections
+                homeSections: window.homeSections,
+                playerBarButtons: window.playerBarButtons
             }
             const jsonText = JSON.stringify(backupData, null, 2)
             if (appSettings.exportTextFile(selectedFile, jsonText)) {
@@ -3563,7 +3571,9 @@ ApplicationWindow {
                         appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
                     }
                     if (Array.isArray(data.homeSections))
-                        window.homeSections = savedHomeSections(JSON.stringify(data.homeSections))
+                        window.homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
+                    if (Array.isArray(data.playerBarButtons))
+                        window.playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
                     if (data.playCounts !== undefined) window.playCounts = numberMap(data.playCounts)
                     if (data.seenAt !== undefined) window.seenAt = numberMap(data.seenAt)
                     reconcileLibraryMaps()
@@ -5309,7 +5319,10 @@ ApplicationWindow {
                     spacing: 8
 
                     ButtonFace {
+                        id: dockToolsFace
                         Layout.alignment: Qt.AlignVCenter
+                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown)
+                        visible: shownButtons.length > 0
                         implicitWidth: dockTools.implicitWidth + 8
                         implicitHeight: 42
 
@@ -5318,9 +5331,23 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             spacing: 2
 
+                            Repeater {
+                                model: dockToolsFace.shownButtons
+
+                                Loader {
+                                    required property var modelData
+                                    Layout.alignment: Qt.AlignVCenter
+                                    sourceComponent: ({ phone: phoneButton, lyrics: lyricsButton, queue: queueButton,
+                                                        miniPlayer: miniPlayerButton, nowPlaying: nowPlayingButton })[modelData.id]
+                                }
+                            }
+                        }
+
+                        Component {
+                            id: phoneButton
+
                             PressDepthIconButton {
                                 readonly property bool phoneConnected: phoneRemote.controllerName !== "" || !!phoneRemote.phonePlayback.name
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5342,9 +5369,12 @@ ApplicationWindow {
                                     border.color: capBottom
                                 }
                             }
+                        }
+
+                        Component {
+                            id: lyricsButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5362,9 +5392,12 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        Component {
+                            id: queueButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5382,9 +5415,12 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        Component {
+                            id: miniPlayerButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5394,9 +5430,12 @@ ApplicationWindow {
                                 tooltipText: qsTr("Mini Player (Ctrl+M)")
                                 onClicked: toggleMiniPlayer()
                             }
+                        }
+
+                        Component {
+                            id: nowPlayingButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"

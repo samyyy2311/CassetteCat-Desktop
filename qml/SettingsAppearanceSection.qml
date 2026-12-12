@@ -19,6 +19,7 @@ ColumnLayout {
     property string trackDensity: "comfortable"
     property bool showFormatBadges: true
     property var homeSections: []
+    property var playerBarButtons: []
     readonly property var homeSectionNames: ({
         startHere: qsTr("Start here"),
         heavyRotation: qsTr("Heavy Rotation"),
@@ -27,6 +28,13 @@ ColumnLayout {
         forgottenFavorites: qsTr("Forgotten Favorites"),
         albums: qsTr("Albums in Rotation"),
         artists: qsTr("Artists")
+    })
+    readonly property var playerBarButtonNames: ({
+        phone: qsTr("Phone Remote"),
+        lyrics: qsTr("Lyrics"),
+        queue: qsTr("Queue"),
+        miniPlayer: qsTr("Mini Player"),
+        nowPlaying: qsTr("Now Playing Deck")
     })
 
     signal accentSelected(string value)
@@ -43,12 +51,68 @@ ColumnLayout {
     signal trackDensitySelected(string value)
     signal showFormatBadgesSelected(bool value)
     signal homeSectionsSelected(var value)
+    signal playerBarButtonsSelected(var value)
 
-    function movedHomeSection(index, step) {
-        const list = root.homeSections.slice()
-        const [moved] = list.splice(index, 1)
-        list.splice(index + step, 0, moved)
-        return list
+    // Items that can each be turned on or off and moved up or down, as [{ id, shown }].
+    component ChoiceList: SettingCard {
+        id: choiceList
+        required property var choices
+        required property var names
+        required property string hint
+        signal chosen(var value)
+
+        function moved(index, step) {
+            const list = choices.slice()
+            const [item] = list.splice(index, 1)
+            list.splice(index + step, 0, item)
+            return list
+        }
+
+        Repeater {
+            model: choiceList.choices
+
+            ColumnLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+
+                SettingDivider { visible: index > 0 }
+
+                SettingRow {
+                    title: choiceList.names[modelData.id] || modelData.id
+                    subtitle: index === 0 ? choiceList.hint : ""
+
+                    RowLayout {
+                        spacing: 6
+
+                        SettingButton {
+                            iconName: "chevron-up"
+                            accessibleName: qsTr("Move %1 up").arg(choiceList.names[modelData.id])
+                            enabled: index > 0
+                            onClicked: choiceList.chosen(choiceList.moved(index, -1))
+                        }
+
+                        SettingButton {
+                            iconName: "chevron-down"
+                            accessibleName: qsTr("Move %1 down").arg(choiceList.names[modelData.id])
+                            enabled: index < choiceList.choices.length - 1
+                            onClicked: choiceList.chosen(choiceList.moved(index, 1))
+                        }
+
+                        SettingSwitch {
+                            checked: modelData.shown
+                            Accessible.name: qsTr("Show %1").arg(choiceList.names[modelData.id])
+                            onToggled: val => {
+                                const list = choiceList.choices.slice()
+                                list[index] = { id: modelData.id, shown: val }
+                                choiceList.chosen(list)
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Layout.fillWidth: true
@@ -236,6 +300,19 @@ ColumnLayout {
         }
     }
 
+    SectionLabel {
+        visible: root.playerBarButtons.length > 0
+        text: qsTr("Player Bar")
+    }
+
+    ChoiceList {
+        visible: root.playerBarButtons.length > 0
+        choices: root.playerBarButtons
+        names: root.playerBarButtonNames
+        hint: qsTr("Choose which buttons the player bar shows, and their order")
+        onChosen: value => root.playerBarButtonsSelected(value)
+    }
+
     SectionLabel { text: qsTr("Track Lists") }
 
     SettingCard {
@@ -268,60 +345,18 @@ ColumnLayout {
         }
     }
 
-    // The setup sheet doesn't arrange Home, so it shows neither.
+    // The setup sheet doesn't arrange Home or the player bar, so it shows neither section.
     SectionLabel {
         visible: root.homeSections.length > 0
         text: qsTr("Home")
     }
 
-    SettingCard {
+    ChoiceList {
         visible: root.homeSections.length > 0
-
-        Repeater {
-            model: root.homeSections
-
-            ColumnLayout {
-                required property var modelData
-                required property int index
-                Layout.fillWidth: true
-                spacing: 0
-
-                SettingDivider { visible: index > 0 }
-
-                SettingRow {
-                    title: root.homeSectionNames[modelData.id] || modelData.id
-                    subtitle: index === 0 ? qsTr("Choose which sections Home shows, and their order") : ""
-
-                    RowLayout {
-                        spacing: 6
-
-                        SettingButton {
-                            iconName: "chevron-up"
-                            accessibleName: qsTr("Move %1 up").arg(root.homeSectionNames[modelData.id])
-                            enabled: index > 0
-                            onClicked: root.homeSectionsSelected(root.movedHomeSection(index, -1))
-                        }
-
-                        SettingButton {
-                            iconName: "chevron-down"
-                            accessibleName: qsTr("Move %1 down").arg(root.homeSectionNames[modelData.id])
-                            enabled: index < root.homeSections.length - 1
-                            onClicked: root.homeSectionsSelected(root.movedHomeSection(index, 1))
-                        }
-
-                        SettingSwitch {
-                            checked: modelData.shown
-                            Accessible.name: qsTr("Show %1").arg(root.homeSectionNames[modelData.id])
-                            onToggled: val => {
-                                const list = root.homeSections.slice()
-                                list[index] = { id: modelData.id, shown: val }
-                                root.homeSectionsSelected(list)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        choices: root.homeSections
+        names: root.homeSectionNames
+        hint: qsTr("Choose which sections Home shows, and their order")
+        onChosen: value => root.homeSectionsSelected(value)
     }
 
     SectionLabel { text: qsTr("Time Counter") }

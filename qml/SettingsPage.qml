@@ -440,6 +440,8 @@ Item {
                                         showFormatBadges: root.showFormatBadges
                                         homeSections: root.appWindow.homeSections
                                         onHomeSectionsSelected: value => root.appWindow.homeSections = value
+                                        playerBarButtons: root.appWindow.playerBarButtons
+                                        onPlayerBarButtonsSelected: value => root.appWindow.playerBarButtons = value
                                         onAppFontSelected: value => root.appWindow.appFont = value
                                         onTrackDensitySelected: value => root.trackDensitySelected(value)
                                         onShowFormatBadgesSelected: value => root.showFormatBadgesSelected(value)

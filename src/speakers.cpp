@@ -1,6 +1,7 @@
 #include "speakers.h"
 
 #include "app_settings.h"
+#include "cast_session.h"
 #include "local_http.h"
 #include "self_check.h"
 #include "streaming.h"
@@ -14,6 +15,7 @@
 #include <QRandomGenerator>
 #include <QTcpSocket>
 #include <QXmlStreamReader>
+#include <QtEndian>
 
 #include <algorithm>
 
@@ -21,6 +23,7 @@ namespace {
 
 constexpr int kSearchMs = 10000;
 constexpr quint16 kSsdpPort = 1900;
+constexpr quint16 kMdnsPort = 5353;
 constexpr int kMaxRequestHead = 8192;
 constexpr int kFailedPollsBeforeLost = 3;
 constexpr int kFailedSongsBeforeStop = 3;
@@ -45,7 +48,7 @@ QByteArray soapEnvelope(const QString &service, const QString &action, const QSt
 }
 
 // The song's details as renderers with a screen show them.
-QString didl(const QVariantMap &track, const QString &url, const QByteArray &contentType) {
+QString didl(const QVariantMap &track, const QString &url, const QByteArray &contentType, const QString &coverUrl) {
     const auto text = [&](const char *key) { return track.value(key).toString().toHtmlEscaped(); };
     const QString title = track.value("title").toString().isEmpty() ? text("fileName") : text("title");
     return QStringLiteral(R"(<DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/" )"
@@ -53,9 +56,10 @@ QString didl(const QVariantMap &track, const QString &url, const QByteArray &con
                           R"(xmlns:upnp="urn:schemas-upnp-org:metadata-1-0/upnp/">)"
                           R"(<item id="0" parentID="-1" restricted="1"><dc:title>%1</dc:title>)"
                           R"(<upnp:artist>%2</upnp:artist><upnp:album>%3</upnp:album>)"
-                          R"(<upnp:class>object.item.audioItem.musicTrack</upnp:class>)"
+                          R"(<upnp:class>object.item.audioItem.musicTrack</upnp:class>%6)"
                           R"(<res protocolInfo="http-get:*:%4:*">%5</res></item></DIDL-Lite>)")
-        .arg(title, text("artist"), text("album"), QString::fromLatin1(contentType), url.toHtmlEscaped());
+        .arg(title, text("artist"), text("album"), QString::fromLatin1(contentType), url.toHtmlEscaped(),
+             coverUrl.isEmpty() ? QString() : "<upnp:albumArtURI>" + coverUrl.toHtmlEscaped() + "</upnp:albumArtURI>");
 }
 
 QString dlnaTime(qint64 ms) {
@@ -130,6 +134,94 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
     return renderer;
 }
 
+// Asks for Chromecasts, with the bit that asks for answers straight back to this socket.
+QByteArray castQuery() {
+    QByteArray packet("\0\0\0\0\0\x01\0\0\0\0\0\0", 12);
+    for (const QByteArray label : {QByteArray("_googlecast"), QByteArray("_tcp"), QByteArray("local")})
+        packet += char(label.size()) + label;
+    packet.append("\0\0\x0c\x80\x01", 5);
+    return packet;
+}
+
+// A DNS name, following the pointers that shorten repeated names; empty when the packet is malformed.
+QString readName(const QByteArray &data, qsizetype &at) {
+    QStringList labels;
+    qsizetype resumeAt = -1;
+    int jumps = 0;
+    while (at < data.size()) {
+        const auto length = quint8(data[at]);
+        if (length == 0) {
+            ++at;
+            if (resumeAt >= 0)
+                at = resumeAt;
+            return labels.join('.');
+        }
+        if ((length & 0xc0) == 0xc0) {
+            if (at + 1 >= data.size() || ++jumps > 16)
+                return {};
+            if (resumeAt < 0)
+                resumeAt = at + 2;
+            at = (length & 0x3f) << 8 | quint8(data[at + 1]);
+            continue;
+        }
+        labels.append(QString::fromUtf8(data.mid(at + 1, length)));
+        at += 1 + length;
+    }
+    return {};
+}
+
+// Chromecasts in an mDNS answer, as {id, name, kind, host, port}. A device's address comes from the answer when it
+// gives one, as a speaker group is announced by one of its members.
+QList<QVariantMap> castDevicesFrom(const QByteArray &data, const QHostAddress &sender) {
+    if (data.size() < 12)
+        return {};
+    const auto word = [&](qsizetype at) { return qFromBigEndian<quint16>(data.constData() + at); };
+    qsizetype at = 12;
+    for (int i = 0; i < word(4); ++i) {
+        readName(data, at);
+        at += 4;
+    }
+    QHash<QString, QVariantMap> instances;
+    QHash<QString, QHostAddress> addresses;
+    const int records = word(6) + word(8) + word(10);
+    for (int i = 0; i < records && at < data.size(); ++i) {
+        const QString name = readName(data, at);
+        if (name.isEmpty() || at + 10 > data.size())
+            break;
+        const quint16 type = word(at);
+        const quint16 length = word(at + 8);
+        at += 10;
+        if (at + length > data.size())
+            break;
+        if (type == 33 && length > 6 && name.endsWith(u"._googlecast._tcp.local")) {
+            qsizetype target = at + 6;
+            instances[name].insert({{"port", word(at + 4)}, {"target", readName(data, target)}});
+        } else if (type == 16 && name.endsWith(u"._googlecast._tcp.local")) {
+            for (qsizetype entry = at; entry < at + length; entry += 1 + quint8(data[entry])) {
+                const QString text = QString::fromUtf8(data.mid(entry + 1, quint8(data[entry])));
+                if (text.startsWith(u"fn=") || text.startsWith(u"id="))
+                    instances[name].insert(text.left(2), text.mid(3));
+            }
+        } else if (type == 1 && length == 4) {
+            addresses.insert(name, QHostAddress(qFromBigEndian<quint32>(data.constData() + at)));
+        }
+        at += length;
+    }
+    QList<QVariantMap> devices;
+    for (auto it = instances.cbegin(); it != instances.cend(); ++it) {
+        if (!it->contains("port"))
+            continue;
+        const QString id = it->value("id").toString();
+        const QString name = it->value("fn").toString();
+        devices.append({{"id", "cast:" + (id.isEmpty() ? it.key() : id)},
+                        {"name", name.isEmpty() ? it.key().section('.', 0, 0) : name},
+                        {"kind", "Chromecast"},
+                        {"host", addresses.value(it->value("target").toString(), sender).toString()},
+                        {"port", it->value("port")}});
+    }
+    return devices;
+}
+
 } // namespace
 
 SpeakerController::SpeakerController(StreamingController *streaming, QObject *parent)
@@ -138,6 +230,7 @@ SpeakerController::SpeakerController(StreamingController *streaming, QObject *pa
     m_searchTimer.setInterval(kSearchMs);
     connect(&m_searchTimer, &QTimer::timeout, this, &SpeakerController::searchingChanged);
     connect(&m_discovery, &QUdpSocket::readyRead, this, &SpeakerController::readDiscovery);
+    connect(&m_castDiscovery, &QUdpSocket::readyRead, this, &SpeakerController::readCastDiscovery);
     connect(&m_server, &QTcpServer::newConnection, this, [this] {
         while (QTcpSocket *socket = m_server.nextPendingConnection())
             serve(socket);
@@ -170,9 +263,13 @@ void SpeakerController::search() {
     emit speakersChanged();
     const QByteArray request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
                                "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
+    if (m_castDiscovery.state() != QAbstractSocket::BoundState)
+        m_castDiscovery.bind(QHostAddress::AnyIPv4, 0);
     // Sent twice, as these datagrams can be lost.
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; i < 2; ++i) {
         m_discovery.writeDatagram(request, QHostAddress(QStringLiteral("239.255.255.250")), kSsdpPort);
+        m_castDiscovery.writeDatagram(castQuery(), QHostAddress(QStringLiteral("224.0.0.251")), kMdnsPort);
+    }
     m_searchTimer.start();
     emit searchingChanged();
 }
@@ -191,6 +288,21 @@ void SpeakerController::readDiscovery() {
                 !m_described.contains(location.toString())) {
                 m_described.insert(location.toString());
                 describe(location);
+            }
+        }
+    }
+}
+
+void SpeakerController::readCastDiscovery() {
+    while (m_castDiscovery.hasPendingDatagrams()) {
+        const QNetworkDatagram datagram = m_castDiscovery.receiveDatagram();
+        if (!isLocalPeer(datagram.senderAddress()))
+            continue;
+        for (const QVariantMap &device : castDevicesFrom(datagram.data(), datagram.senderAddress())) {
+            if (isLocalPeer(QHostAddress(device.value("host").toString())) &&
+                !m_found.contains(device.value("id").toString())) {
+                m_found.insert(device.value("id").toString(), device);
+                emit speakersChanged();
             }
         }
     }
@@ -215,10 +327,24 @@ void SpeakerController::describe(const QUrl &location) {
 void SpeakerController::choose(const QString &id) {
     if (id == activeId() || (!id.isEmpty() && (!m_found.contains(id) || offline())))
         return;
-    if (active())
+    if (m_cast) {
+        m_cast->stop();
+        m_cast->deleteLater();
+        m_cast = nullptr;
+    } else if (active()) {
         soap("av", "Stop", {});
+    }
     m_pollTimer.stop();
     m_active = id.isEmpty() ? QVariantMap() : m_found.value(id);
+    if (m_active.value("kind").toString() == u"Chromecast") {
+        m_cast = new CastSession(QHostAddress(m_active.value("host").toString()),
+                                 quint16(m_active.value("port").toUInt()), this);
+        connect(m_cast, &CastSession::status, this, &SpeakerController::castStatus);
+        connect(m_cast, &CastSession::closed, this, [this](bool takenOver) {
+            dropSpeaker(takenOver ? tr("%1 is playing something else now").arg(activeName())
+                                  : tr("Lost connection to %1").arg(activeName()));
+        });
+    }
     m_failedPolls = 0;
     m_failedSongs = 0;
     m_served = {};
@@ -232,6 +358,10 @@ void SpeakerController::choose(const QString &id) {
 void SpeakerController::dropSpeaker(const QString &text) {
     emit message(text);
     m_pollTimer.stop();
+    if (m_cast) {
+        m_cast->deleteLater();
+        m_cast = nullptr;
+    }
     m_active.clear();
     m_served = {};
     m_server.close();
@@ -271,10 +401,19 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         // Internet radio is public, so the speaker fetches it itself.
         return source;
     }
-    served.token = QString::number(QRandomGenerator::system()->generate64(), 16) +
-                   QString::number(QRandomGenerator::system()->generate64(), 16) + '.' + suffix;
+    const QString stem = QString::number(QRandomGenerator::system()->generate64(), 16) +
+                         QString::number(QRandomGenerator::system()->generate64(), 16);
+    served.token = stem + '.' + suffix;
+    const QString base = QStringLiteral("http://%1:%2/").arg(ip).arg(m_server.serverPort());
+    const QUrl cover(track.value("artworkUrl").toString());
+    m_coverUrl.clear();
+    if (cover.isLocalFile() && QFileInfo::exists(cover.toLocalFile())) {
+        served.coverPath = cover.toLocalFile();
+        served.coverToken = stem + "-cover." + QFileInfo(served.coverPath).suffix().toLower();
+        m_coverUrl = base + served.coverToken;
+    }
     m_served = served;
-    return QUrl(QStringLiteral("http://%1:%2/%3").arg(ip).arg(m_server.serverPort()).arg(served.token));
+    return QUrl(base + served.token);
 }
 
 bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play) {
@@ -287,9 +426,18 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_pendingSeekMs = startMs;
     m_positionMs = startMs;
     m_loadClock.start();
+    if (m_cast) {
+        m_cast->load(url, m_served.contentType.isEmpty() ? QByteArrayLiteral("audio/mpeg") : m_served.contentType,
+                     {{"title", track.value("title").toString().isEmpty() ? track.value("fileName") : track.value("title")},
+                      {"artist", track.value("artist")},
+                      {"album", track.value("album")},
+                      {"image", m_coverUrl}},
+                     startMs, play);
+        return true;
+    }
     const QString arguments = QStringLiteral("<CurrentURI>%1</CurrentURI><CurrentURIMetaData>%2</CurrentURIMetaData>")
                                   .arg(m_trackUrl.toHtmlEscaped(),
-                                       didl(track, m_trackUrl, m_served.contentType).toHtmlEscaped());
+                                       didl(track, m_trackUrl, m_served.contentType, m_coverUrl).toHtmlEscaped());
     soap("av", "SetAVTransportURI", arguments, [this](bool ok, const QByteArray &) {
         if (ok && m_wantPlaying)
             soap("av", "Play", "<Speed>1</Speed>");
@@ -301,16 +449,28 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
 void SpeakerController::play() {
     m_wantPlaying = true;
     m_loadClock.start();
+    if (m_cast) {
+        m_cast->play();
+        return;
+    }
     soap("av", "Play", "<Speed>1</Speed>");
 }
 
 void SpeakerController::pause() {
     m_wantPlaying = false;
+    if (m_cast) {
+        m_cast->pause();
+        return;
+    }
     soap("av", "Pause", {});
 }
 
 void SpeakerController::seek(qint64 positionMs) {
     m_positionMs = positionMs;
+    if (m_cast) {
+        m_cast->seek(positionMs);
+        return;
+    }
     // Most renderers only seek once a song is playing; until then the seek waits.
     if (!m_seenPlaying) {
         m_pendingSeekMs = positionMs;
@@ -320,6 +480,10 @@ void SpeakerController::seek(qint64 positionMs) {
 }
 
 void SpeakerController::setVolume(float volume) {
+    if (m_cast) {
+        m_cast->setVolume(volume);
+        return;
+    }
     if (m_active.contains("rendering"))
         soap("rendering", "SetVolume",
              "<Channel>Master</Channel><DesiredVolume>" + QString::number(qRound(volume * 100)) + "</DesiredVolume>");
@@ -383,16 +547,43 @@ void SpeakerController::poll() {
                 m_wantPlaying = false;
                 emit ended();
             } else if (m_wantPlaying && m_loadClock.elapsed() > kStartTimeoutMs) {
-                m_wantPlaying = false;
-                if (++m_failedSongs >= kFailedSongsBeforeStop) {
-                    dropSpeaker(tr("%1 couldn't play the last few songs").arg(activeName()));
-                    return;
-                }
-                emit message(tr("%1 couldn't play this song, so it was skipped").arg(activeName()));
-                emit ended();
+                songFailed();
             }
         }
     });
+}
+
+void SpeakerController::songFailed() {
+    m_wantPlaying = false;
+    m_seenPlaying = false;
+    if (++m_failedSongs >= kFailedSongsBeforeStop) {
+        dropSpeaker(tr("%1 couldn't play the last few songs").arg(activeName()));
+        return;
+    }
+    emit message(tr("%1 couldn't play this song, so it was skipped").arg(activeName()));
+    emit ended();
+}
+
+void SpeakerController::castStatus(const QString &state, const QString &idleReason, qint64 positionMs,
+                                   qint64 durationMs) {
+    if (state == u"IDLE") {
+        if (idleReason == u"FINISHED" && m_seenPlaying) {
+            m_seenPlaying = false;
+            m_wantPlaying = false;
+            emit ended();
+        } else if (idleReason == u"ERROR" && m_wantPlaying) {
+            songFailed();
+        }
+        return;
+    }
+    if (state == u"PLAYING" && !m_seenPlaying) {
+        m_seenPlaying = true;
+        m_failedSongs = 0;
+    }
+    if (state == u"PLAYING" || state == u"PAUSED")
+        emit playingChanged(state == u"PLAYING");
+    m_positionMs = positionMs;
+    emit positionChanged(positionMs, durationMs);
 }
 
 void SpeakerController::serve(QTcpSocket *socket) {
@@ -425,7 +616,13 @@ void SpeakerController::serve(QTcpSocket *socket) {
             if (line.toLower().startsWith("range:"))
                 range = line.mid(6).trimmed();
         }
-        if (m_served.token.isEmpty() || requestLine.value(1) != '/' + m_served.token.toLatin1() ||
+        const QByteArray path = requestLine.value(1);
+        if (!m_served.coverToken.isEmpty() && path == '/' + m_served.coverToken.toLatin1() && method == "GET") {
+            streamFile(socket, m_served.coverPath,
+                       m_served.coverPath.endsWith(u".png") ? QByteArray("image/png") : QByteArray("image/jpeg"), {});
+            return;
+        }
+        if (m_served.token.isEmpty() || path != '/' + m_served.token.toLatin1() ||
             (method != "GET" && method != "HEAD")) {
             socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             socket->disconnectFromHost();
@@ -517,12 +714,41 @@ bool SpeakerController::selfCheck() {
                  "finds where to send playback and volume");
     check.expect(rendererFrom(QByteArray(description).replace("MediaRenderer", "MediaServer"), {}).isEmpty(),
                  "leaves out devices that can't play");
-    const QString metadata = didl({{"title", "A & B"}, {"artist", "<C>"}}, "http://x/1.mp3", "audio/mpeg");
+    const QString metadata = didl({{"title", "A & B"}, {"artist", "<C>"}}, "http://x/1.mp3", "audio/mpeg", {});
     check.expect(metadata.contains("A &amp; B") && metadata.contains("&lt;C&gt;") && metadata.contains("audio/mpeg"),
                  "escapes the song's details");
     check.expect(soapValue(R"(<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>)"
                            R"(<u:R xmlns:u="urn:x"><RelTime>0:00:05</RelTime></u:R></s:Body></s:Envelope>)",
                            u"RelTime") == "0:00:05",
                  "reads a speaker's answer");
+    QByteArray answer("\0\0\x84\0\0\0\0\x01\0\0\0\x02", 12);
+    const auto name = [](const QList<QByteArray> &labels) {
+        QByteArray out;
+        for (const QByteArray &label : labels)
+            out += char(label.size()) + label;
+        return out + '\0';
+    };
+    const auto record = [](const QByteArray &owner, quint16 type, const QByteArray &data) {
+        QByteArray out = owner;
+        out += char(type >> 8);
+        out += char(type & 0xff);
+        out += QByteArray("\0\x01\0\0\0\x78", 6);
+        out += char(data.size() >> 8);
+        out += char(data.size() & 0xff);
+        return out + data;
+    };
+    const QByteArray instance = name({"Living-Room-abc", "_googlecast", "_tcp", "local"});
+    const QByteArray host = name({"abc", "local"});
+    answer += record(instance, 33, QByteArray("\0\0\0\0\x1f\x49", 6) + host);
+    answer += record(instance, 16, QByteArray("\x05id=42") + "\x0e" + "fn=Living Room");
+    answer += record(host, 1, QByteArray("\xc0\xa8\x01\x07", 4));
+    const QList<QVariantMap> casts = castDevicesFrom(answer, QHostAddress("192.168.1.99"));
+    check.expect(casts.size() == 1 && casts.value(0).value("name") == "Living Room" &&
+                     casts.value(0).value("id") == "cast:42",
+                 "finds a Chromecast's name");
+    check.expect(casts.value(0).value("host") == "192.168.1.7" && casts.value(0).value("port").toInt() == 8009,
+                 "finds where to reach a Chromecast");
+    check.expect(castDevicesFrom(answer.left(30), {}).isEmpty(), "ignores a cut-off answer");
+    check.expect(CastSession::selfCheck(), "chromecast messages");
     return check.passed();
 }

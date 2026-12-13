@@ -13,6 +13,7 @@
 
 #include <functional>
 
+class CastSession;
 class QNetworkAccessManager;
 class QNetworkReply;
 class QTcpSocket;
@@ -78,9 +79,14 @@ class SpeakerController final : public QObject {
         QString remoteId;
         bool transcode = false;
         QByteArray contentType;
+        QString coverToken;
+        QString coverPath;
     };
 
     void readDiscovery();
+    void readCastDiscovery();
+    void castStatus(const QString &state, const QString &idleReason, qint64 positionMs, qint64 durationMs);
+    void songFailed();
     void describe(const QUrl &location);
     void serve(QTcpSocket *socket);
     void proxy(QTcpSocket *socket, const QByteArray &range);
@@ -93,6 +99,9 @@ class SpeakerController final : public QObject {
     StreamingController *m_streaming;
     QNetworkAccessManager *m_net;
     QUdpSocket m_discovery;
+    QUdpSocket m_castDiscovery;
+    CastSession *m_cast = nullptr;
+    QString m_coverUrl;
     QTimer m_searchTimer;
     QHash<QString, QVariantMap> m_found;
     QSet<QString> m_described;

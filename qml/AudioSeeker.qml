@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Shapes
+import "PlaybackTime.js" as PlaybackTime
 
 Item {
     id: root
@@ -42,21 +43,6 @@ Item {
         }
     }
 
-    function formatTime(ms) {
-        if (!ms || ms <= 0) return "0:00"
-        const totalSec = Math.floor(ms / 1000)
-        const m = Math.floor(totalSec / 60)
-        const s = totalSec % 60
-        return m + ":" + (s < 10 ? "0" : "") + s
-    }
-
-    function formatRemaining(pos, dur) {
-        if (!dur || dur <= 0) return "-0:00"
-        if (pos > dur) return "-0:00"
-        const remMs = dur - pos
-        return "-" + formatTime(remMs)
-    }
-
     readonly property int currentPosMs: isDragging ? dragPositionMs : (pendingSeek ? pendingSeekPos : root.position)
     readonly property real progressFraction: (root.duration > 0) ? Math.min(1.0, Math.max(0.0, currentPosMs / root.duration)) : 0.0
     property real shownFraction: progressFraction
@@ -74,7 +60,7 @@ Item {
         font.family: root.monoFont
         font.pixelSize: 11
         font.weight: Font.Medium
-        text: root.formatTime(root.duration)
+        text: PlaybackTime.formatTime(root.duration)
     }
     TextMetrics {
         id: remainingMetrics
@@ -89,7 +75,7 @@ Item {
         Label {
             Layout.preferredWidth: Math.ceil(durationMetrics.advanceWidth)
             Layout.alignment: Qt.AlignVCenter
-            text: root.formatTime(root.currentPosMs)
+            text: PlaybackTime.formatTime(root.currentPosMs)
             color: root.active ? textPrimary : silverDim
             font.family: root.monoFont
             font.pixelSize: 11
@@ -301,7 +287,7 @@ Item {
                 Label {
                     id: hoverText
                     anchors.centerIn: parent
-                    text: root.formatTime(Math.floor((trackMouse.mouseX / Math.max(1, trackContainer.width)) * root.duration))
+                    text: PlaybackTime.formatTime(Math.floor((trackMouse.mouseX / Math.max(1, trackContainer.width)) * root.duration))
                     color: textPrimary
                     font.family: root.monoFont
                     font.pixelSize: 10
@@ -362,8 +348,8 @@ Item {
             Layout.preferredWidth: Math.ceil(remainingMetrics.advanceWidth)
             Layout.alignment: Qt.AlignVCenter
             text: root.showRemainingTime
-                ? root.formatRemaining(root.currentPosMs, root.duration)
-                : root.formatTime(root.duration)
+                ? PlaybackTime.formatRemaining(root.currentPosMs, root.duration)
+                : PlaybackTime.formatTime(root.duration)
             color: (root.active || timeMouse.containsMouse) ? textPrimary : silverDim
             font.family: root.monoFont
             font.pixelSize: 11

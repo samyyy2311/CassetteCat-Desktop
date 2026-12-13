@@ -25,8 +25,6 @@ class PlayerController final : public QObject {
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
-    Q_PROPERTY(QString formattedPosition READ formattedPosition NOTIFY positionChanged)
-    Q_PROPERTY(QString formattedDuration READ formattedDuration NOTIFY durationChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(QVariantList audioOutputs READ audioOutputs NOTIFY audioOutputsChanged)
     Q_PROPERTY(QString audioDeviceId READ audioDeviceId NOTIFY audioDeviceChanged)
@@ -84,8 +82,6 @@ class PlayerController final : public QObject {
     void setWaveformEnabled(bool enabled);
     qint64 position() const;
     qint64 duration() const;
-    QString formattedPosition() const;
-    QString formattedDuration() const;
     float volume() const;
     QVariantList audioOutputs() const;
     QString audioDeviceId() const;

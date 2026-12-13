@@ -4,7 +4,6 @@
 
 QString settingsFilePath();
 QString debugLogFilePath();
-QString logFilePath();
 QString libraryCacheFilePath();
 QString listeningLogFilePath();
 QString phoneBackupFilePath();

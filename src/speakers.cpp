@@ -137,7 +137,7 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
 // Asks for Chromecasts, with the bit that asks for answers straight back to this socket.
 QByteArray castQuery() {
     QByteArray packet("\0\0\0\0\0\x01\0\0\0\0\0\0", 12);
-    for (const QByteArray label : {QByteArray("_googlecast"), QByteArray("_tcp"), QByteArray("local")})
+    for (const QByteArray &label : {QByteArray("_googlecast"), QByteArray("_tcp"), QByteArray("local")})
         packet += char(label.size()) + label;
     packet.append("\0\0\x0c\x80\x01", 5);
     return packet;

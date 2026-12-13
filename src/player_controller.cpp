@@ -74,8 +74,8 @@ QString outputKey(const QAudioDevice &device) {
 } // namespace
 
 PlayerController::PlayerController(QObject *parent, StreamingController *streaming)
-    : QObject(parent), m_streaming(streaming), m_pipeline(new AudioPipeline(this)),
-      m_mediaDevices(new QMediaDevices(this)), m_player(new QMediaPlayer(this)) {
+    : QObject(parent), m_pipeline(new AudioPipeline(this)), m_mediaDevices(new QMediaDevices(this)),
+      m_player(new QMediaPlayer(this)), m_streaming(streaming) {
     m_player->setAudioBufferOutput(m_pipeline->addSource());
     m_pipeline->setMeteredSource(m_player->audioBufferOutput());
     m_replayGainMode = SettingsController::globalValue("player/replayGainMode", QStringLiteral("off")).toString();
@@ -272,12 +272,6 @@ qint64 PlayerController::position() const {
 }
 qint64 PlayerController::duration() const {
     return m_duration;
-}
-QString PlayerController::formattedPosition() const {
-    return formatDuration(static_cast<int>(m_position / 1000));
-}
-QString PlayerController::formattedDuration() const {
-    return formatDuration(static_cast<int>(m_duration / 1000));
 }
 float PlayerController::volume() const {
     return m_baseVolume;

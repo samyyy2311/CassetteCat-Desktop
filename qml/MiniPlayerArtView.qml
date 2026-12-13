@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "PlaybackTime.js" as PlaybackTime
 
 Item {
     id: root
@@ -261,7 +262,7 @@ Item {
 
                     Label {
                         Layout.preferredWidth: 28
-                        text: root.miniPlayer.formatTime(root.miniPlayer.playerController.position)
+                        text: PlaybackTime.formatTime(root.miniPlayer.playerController.position)
                         color: "#B0FFFFFF"
                         font.family: root.miniPlayer.monoFont
                         font.pixelSize: 9
@@ -335,7 +336,7 @@ Item {
 
                     Label {
                         Layout.preferredWidth: 32
-                        text: root.miniPlayer.showRemainingTime ? root.miniPlayer.formatRemaining(root.miniPlayer.playerController.position, root.miniPlayer.playerController.duration) : root.miniPlayer.formatTime(root.miniPlayer.playerController.duration)
+                        text: root.miniPlayer.showRemainingTime ? PlaybackTime.formatRemaining(root.miniPlayer.playerController.position, root.miniPlayer.playerController.duration) : PlaybackTime.formatTime(root.miniPlayer.playerController.duration)
                         color: "#B0FFFFFF"
                         font.family: root.miniPlayer.monoFont
                         font.pixelSize: 9

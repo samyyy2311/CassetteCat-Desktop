@@ -30,10 +30,6 @@ QString debugLogFilePath() {
     return QDir(logDir).filePath("debug.log");
 }
 
-QString logFilePath() {
-    return debugLogFilePath();
-}
-
 QString libraryCacheFilePath() {
     const QString cacheDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(cacheDir);

@@ -100,16 +100,6 @@ QString trackIdentity(const QVariantMap &track) {
            track.value("album").toString().trimmed().toLower();
 }
 
-QString primaryArtist(const QString &artist) {
-    static const QRegularExpression separator("[,&;/]|\\bfeat\\.?\\b|\\bft\\.?\\b",
-                                              QRegularExpression::CaseInsensitiveOption);
-    const QString value = artist.trimmed();
-    if (value.isEmpty())
-        return "Unknown Artist";
-    const QStringList parts = value.split(separator, Qt::SkipEmptyParts);
-    return parts.isEmpty() ? value : parts.first().trimmed();
-}
-
 QStringList splitArtists(const QString &artist) {
     static const QRegularExpression separator(
         QStringLiteral("\\s*(?:[,&;/]|(?:\\b(?:feat|ft)\\b\\.?)|\\bfeaturing\\b)\\s*"),
@@ -854,7 +844,7 @@ QVariantMap LibraryController::homeRecommendations(const QVariantMap &playCounts
 
 QVariantMap LibraryController::updateTrackMetadata(const QVariantMap &metadata) {
     const QString filePath = metadata.value("filePath").toString();
-    if (filePath.isEmpty() || filePath.contains(':') && !QFileInfo::exists(filePath))
+    if (filePath.isEmpty() || (filePath.contains(':') && !QFileInfo::exists(filePath)))
         return {};
 
     QString error;

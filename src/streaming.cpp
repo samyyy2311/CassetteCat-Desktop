@@ -218,7 +218,7 @@ void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
+    for (const QString &protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
         const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
         const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
         if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
@@ -376,7 +376,7 @@ bool sameServer(const QUrl &a, const QUrl &b) {
 
 // A server is reached at its saved address or at its away address, and shows the same certificate at both.
 bool isServerAddress(const QSettings &settings, const QString &service, const QUrl &url) {
-    for (const QString key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
+    for (const QString &key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
         const QUrl address(settings.value("stream/" + service + key).toString());
         if (address.isValid() && !address.host().isEmpty() && sameServer(address, url))
             return true;
@@ -475,7 +475,7 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
     }
     const QString certDigest = QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex());
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
+    for (const QString &provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
         const QString storedDigest = settings.value("stream/" + provider + "CertDigest").toString();
         if (trustsSavedServer(settings, provider, url) && !storedDigest.isEmpty() &&
             storedDigest.compare(certDigest, Qt::CaseInsensitive) == 0)

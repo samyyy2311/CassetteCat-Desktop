@@ -135,6 +135,7 @@ qt_add_qml_module(CassetteCat
         qml/AppToolTip.qml
         qml/SongRow.qml
         qml/TrackTitles.js
+        qml/PlaybackTime.js
         qml/QueueOrder.js
         qml/ImportedPlaylists.js
         qml/LibraryTidy.js
@@ -257,7 +258,6 @@ qt_add_qml_module(CassetteCat
         qml/icons/refresh-cw.svg
         qml/icons/smartphone.svg
         qml/icons/laptop.svg
-        qml/icons/zap.svg
         qml/icons/a-large-small.svg
         qml/icons/align-left.svg
         qml/icons/bell.svg
@@ -290,7 +290,6 @@ qt_add_qml_module(CassetteCat
         qml/icons/music.svg
         qml/icons/pause.svg
         qml/icons/play.svg
-        qml/icons/play-filled.svg
         qml/icons/radio.svg
         qml/icons/search.svg
         qml/icons/settings.svg

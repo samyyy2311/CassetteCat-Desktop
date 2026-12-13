@@ -45,6 +45,7 @@ constexpr qsizetype kMaxSyncBytes = 16 * 1024 * 1024;
 // The phone's backup holds its whole listening log, about 185 bytes a listen, so a long record needs more room.
 constexpr qsizetype kMaxBackupBytes = 64 * 1024 * 1024;
 constexpr int kMaxFailedAttempts = 10;
+constexpr int kPartySongsPerGuest = 3;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // Same alphabet as the Android listening room codes, without look-alike characters.
 constexpr char kCodeAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -200,6 +201,7 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
         }
         m_pairingRequestId.clear();
         m_pairingRequestName.clear();
+        m_pairingRequestGuest = false;
         m_pairingAnswer = PairingAnswer::Waiting;
     });
     m_addressCheck.setInterval(15 * 1000);
@@ -258,6 +260,7 @@ void RemoteControlServer::setEnabled(bool enabled) {
         m_server.close();
         m_discovery.close();
         m_failedAttempts = 0;
+        setPartyMode(false);
     }
     if (enabled)
         m_addressCheck.start();
@@ -358,6 +361,128 @@ void RemoteControlServer::answerPairing(bool allow) {
     // The asking phone checks every second, so its answer is kept only briefly before the next phone can ask.
     m_pairingTimeout.start(10 * 1000);
     emit pairingRequestChanged();
+}
+
+bool RemoteControlServer::pairingRequestIsGuest() const {
+    return m_pairingRequestGuest;
+}
+
+bool RemoteControlServer::partyMode() const {
+    return m_partyMode;
+}
+
+void RemoteControlServer::setPartyMode(bool on) {
+    if (m_partyMode == on)
+        return;
+    m_partyMode = on;
+    if (!on) {
+        m_partyGuests.clear();
+        m_partySongs.clear();
+        if (m_pairingRequestGuest)
+            answerPairing(false);
+    }
+    emit partyChanged();
+}
+
+QVariantList RemoteControlServer::partyGuests() const {
+    return m_partyGuests;
+}
+
+void RemoteControlServer::removeGuest(const QString &name) {
+    if (m_partyGuests.removeIf([&](const QVariant &guest) { return guest.toMap().value("name") == name; }) > 0)
+        emit partyChanged();
+}
+
+QString RemoteControlServer::guestFor(const QByteArray &code) const {
+    if (!m_partyMode || code.isEmpty())
+        return {};
+    for (const QVariant &value : m_partyGuests) {
+        const QVariantMap guest = value.toMap();
+        if (guest.value("code").toString().toLatin1() == code)
+            return guest.value("name").toString();
+    }
+    return {};
+}
+
+namespace {
+// Guests take turns: a guest's nth waiting song goes after every other guest's nth, so one guest can't fill Up Next.
+// upNext is [{index, filePath}] after the playing song; partySongs maps a waiting guest song's path to its guest.
+// Returns the queue index to insert at, or -1 for right after the playing song.
+int partyInsertIndex(const QVariantList &upNext, const QHash<QString, QString> &partySongs, const QString &guest) {
+    QHash<QString, int> turns;
+    for (const QVariant &item : upNext) {
+        const QString path = item.toMap().value("filePath").toString();
+        if (partySongs.contains(path))
+            ++turns[partySongs.value(path)];
+    }
+    const int turn = turns.value(guest) + 1;
+    turns.clear();
+    int index = -1;
+    for (const QVariant &item : upNext) {
+        const QVariantMap track = item.toMap();
+        const QString path = track.value("filePath").toString();
+        if (partySongs.contains(path) && ++turns[partySongs.value(path)] <= turn)
+            index = track.value("index").toInt() + 1;
+    }
+    return index;
+}
+} // namespace
+
+// ponytail: only the next 30 songs are known here, so a guest song further down stops counting as waiting.
+void RemoteControlServer::forgetPlayedPartySongs() {
+    emit upNextNeeded();
+    QSet<QString> waiting;
+    for (const QVariant &item : std::as_const(m_upNext))
+        waiting.insert(item.toMap().value("filePath").toString());
+    m_partySongs.removeIf([&](const auto &song) { return !waiting.contains(song.first); });
+}
+
+QJsonObject RemoteControlServer::partyStatus(const QString &guest) {
+    forgetPlayedPartySongs();
+    const QHash<QString, QString> guests(m_partySongs.cbegin(), m_partySongs.cend());
+    QJsonArray upNext;
+    for (const QVariant &item : std::as_const(m_upNext)) {
+        const QVariantMap track = item.toMap();
+        upNext.append(QJsonObject{{"title", track.value("title").toString()},
+                                  {"artist", track.value("artist").toString()},
+                                  {"guest", guests.value(track.value("filePath").toString())}});
+    }
+    const QVariantMap playing = m_player->currentTrack();
+    return {{"title", playing.value("title").toString()},
+            {"artist", playing.value("artist").toString()},
+            {"upNext", upNext},
+            {"waiting", int(std::count_if(m_partySongs.cbegin(), m_partySongs.cend(),
+                                          [&](const auto &song) { return song.second == guest; }))},
+            {"limit", kPartySongsPerGuest}};
+}
+
+RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray &method, const QUrl &url,
+                                                               const QByteArray &body, const QString &guest) {
+    const QByteArray path = url.path().toLatin1();
+    if (method == "GET" && path == "/api/library")
+        return libraryPage(QUrlQuery(url));
+    if (method == "GET" && path == "/api/party")
+        return {200, QJsonDocument(partyStatus(guest)).toJson(QJsonDocument::Compact)};
+    if (method != "POST" || path != "/api/party/add")
+        return {403, {}};
+    const QVariantMap track = libraryTrack(QJsonDocument::fromJson(body).object().value("id").toString());
+    if (track.isEmpty())
+        return {400, {}};
+    QJsonObject status = partyStatus(guest);
+    const QString filePath = track.value("filePath").toString();
+    const bool queued = std::any_of(m_upNext.cbegin(), m_upNext.cend(), [&](const QVariant &item) {
+        return item.toMap().value("filePath").toString() == filePath;
+    });
+    if (queued)
+        return {409, QJsonDocument(QJsonObject{{"error", "queued"}}).toJson(QJsonDocument::Compact)};
+    if (status.value("waiting").toInt() >= kPartySongsPerGuest)
+        return {429, QJsonDocument(QJsonObject{{"error", "limit"}}).toJson(QJsonDocument::Compact)};
+    const int index = partyInsertIndex(m_upNext, QHash<QString, QString>(m_partySongs.cbegin(), m_partySongs.cend()),
+                                       guest);
+    m_partySongs.append({filePath, guest});
+    emit partySongRequested(track, index, guest);
+    status = partyStatus(guest);
+    return {200, QJsonDocument(status).toJson(QJsonDocument::Compact)};
 }
 
 void RemoteControlServer::playNextOnPhone(const QString &title, const QString &artist) {
@@ -615,6 +740,8 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     // Asking to pair needs no code: the person at this computer allows or denies it.
     if (path == "/api/pair-request")
         return answerPairRequest(method, url, body);
+    if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty())
+        return answerGuest(method, url, body, guest);
     if (!acceptsCode(requestCode(method, path, url, authorization))) {
         if (++m_failedAttempts >= kMaxFailedAttempts) {
             m_failedAttempts = 0;
@@ -650,12 +777,15 @@ void RemoteControlServer::noteController(const QByteArray &deviceName) {
 RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByteArray &method, const QUrl &url,
                                                                      const QByteArray &body) {
     if (method == "POST") {
-        const QString name =
-            QString::fromUtf8(QJsonDocument::fromJson(body).object().value("name").toString().toUtf8().left(64));
+        const QJsonObject request = QJsonDocument::fromJson(body).object();
+        const QString name = QString::fromUtf8(request.value("name").toString().toUtf8().left(64));
         if (name.trimmed().isEmpty())
             return {400, {}};
+        if (request.value("guest").toBool() && !m_partyMode)
+            return {403, {}};
         if (!m_pairingRequestId.isEmpty())
             return {409, {}};
+        m_pairingRequestGuest = request.value("guest").toBool();
         m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
                              QString::number(QRandomGenerator::system()->generate64(), 16);
         m_pairingRequestName = name.trimmed();
@@ -668,9 +798,13 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
         return {404, {}};
     if (m_pairingAnswer == PairingAnswer::Waiting)
         return {200, R"({"status":"waiting"})"};
-    const bool allowed = m_pairingAnswer == PairingAnswer::Allowed;
+    const bool allowed = m_pairingAnswer == PairingAnswer::Allowed && (!m_pairingRequestGuest || m_partyMode);
     const QString phoneCode = allowed ? randomCode() : QString();
-    if (allowed) {
+    if (allowed && m_pairingRequestGuest) {
+        m_partyGuests.removeIf([&](const QVariant &guest) { return guest.toMap().value("name") == m_pairingRequestName; });
+        m_partyGuests.append(QVariantMap{{"name", m_pairingRequestName}, {"code", phoneCode}});
+        emit partyChanged();
+    } else if (allowed) {
         QVariantList phones = m_pairedPhones;
         phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("name") == m_pairingRequestName; });
         setPairedPhones(phones + QVariantList{QVariantMap{{"name", m_pairingRequestName}, {"code", phoneCode}}});
@@ -679,6 +813,7 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
     m_pairingRequestId.clear();
     m_pairingRequestName.clear();
     m_pairingAnswer = PairingAnswer::Waiting;
+    m_pairingRequestGuest = false;
     return {200, QJsonDocument(allowed ? QJsonObject{{"status", "allowed"}, {"code", phoneCode}}
                                        : QJsonObject{{"status", "denied"}})
                      .toJson(QJsonDocument::Compact)};
@@ -1155,6 +1290,7 @@ bool RemoteControlServer::selfCheck() {
     check.expect(checkPairing(), "pairing");
     check.expect(checkLibraryData(), "library data");
     check.expect(checkConnections(), "connections");
+    check.expect(checkParty(), "party");
     return check.passed();
 }
 
@@ -1445,6 +1581,51 @@ bool RemoteControlServer::checkPairing() {
     check.expect(
         remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", QHostAddress("8.8.8.8")).status == 403,
         "refuses pairing from outside the network");
+    return check.passed();
+}
+
+bool RemoteControlServer::checkParty() {
+    PlayerController player;
+    LibraryController library;
+    RemoteControlServer remote(&player, &library);
+    remote.setCode("ABC234");
+    const QHostAddress lan("192.168.1.20");
+    SelfCheck check("Remote control party mode");
+    const auto join = [&] {
+        const QString id = jsonOf(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Sam","guest":true})", lan).body)
+                               .value("id")
+                               .toString();
+        remote.answerPairing(true);
+        return jsonOf(remote.respond("GET", "/api/pair-request?id=" + id.toLatin1(), {}, {}, lan).body)
+            .value("code")
+            .toString()
+            .toLatin1();
+    };
+
+    check.expect(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Sam","guest":true})", lan).status == 403,
+                 "turns guests away while party mode is off");
+    remote.setPartyMode(true);
+    const QByteArray guest = "Bearer " + join();
+    check.expect(remote.partyGuests().size() == 1 && remote.pairedPhones().isEmpty(), "lists a guest apart from phones");
+    check.expect(remote.respond("GET", "/api/library?q=a", guest, {}, lan).status == 200, "lets a guest search");
+    check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200, "shows a guest the party");
+    check.expect(remote.respond("POST", "/api/playback", guest, R"({"action":"next"})", lan).status == 403,
+                 "keeps a guest away from playback");
+    check.expect(remote.respond("GET", "/api/likes", guest, {}, lan).status == 403, "keeps a guest away from likes");
+    check.expect(remote.respond("POST", "/api/party/add", guest, R"({"id":"missing"})", lan).status == 400,
+                 "refuses a song not in the library");
+    check.expect(remote.respond("POST", "/api/party/add", "Bearer ABC234", R"({"id":"x"})", lan).status != 200,
+                 "adds songs for guests only");
+    remote.setPartyMode(false);
+    check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 401, "ends guest codes with the party");
+
+    const auto song = [](int index, const QString &path) { return QVariantMap{{"index", index}, {"filePath", path}}; };
+    const QVariantList upNext{song(4, "a1"), song(5, "b1"), song(6, "a2"), song(7, "x"), song(8, "y")};
+    const QHash<QString, QString> waiting{{"a1", "Ann"}, {"b1", "Bo"}, {"a2", "Ann"}};
+    check.expect(partyInsertIndex({}, {}, "Ann") == -1, "puts the first guest song next");
+    check.expect(partyInsertIndex(upNext, waiting, "Bo") == 7, "gives a guest's second song its turn after others' second");
+    check.expect(partyInsertIndex(upNext, waiting, "Cy") == 6, "lets a new guest in after everyone's first song");
+    check.expect(partyInsertIndex(upNext, waiting, "Ann") == 7, "puts a guest's third song after the second round");
     return check.passed();
 }
 

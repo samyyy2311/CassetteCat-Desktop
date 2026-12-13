@@ -65,6 +65,61 @@ ColumnLayout {
                 onToggled: val => root.matchPhoneLookSelected(val)
             }
         }
+
+        SettingDivider { visible: root.remoteOn }
+
+        SettingRow {
+            visible: root.remoteOn
+            iconName: "list-music"
+            title: qsTr("Party Mode")
+            subtitle: qsTr("Guests with the CassetteCat app on this Wi-Fi can ask to join. Once you allow them, each can add up to 3 songs at a time to Up Next")
+
+            SettingSwitch {
+                checked: phoneRemote.partyMode
+                onToggled: val => phoneRemote.partyMode = val
+            }
+        }
+    }
+
+    SectionLabel {
+        visible: root.remoteOn && phoneRemote.partyMode
+        text: qsTr("Party Guests")
+    }
+
+    SettingCard {
+        visible: root.remoteOn && phoneRemote.partyMode
+
+        SettingRow {
+            visible: phoneRemote.partyGuests.length === 0
+            iconName: "smartphone"
+            title: qsTr("No Guests Yet")
+            subtitle: qsTr("In the app, guests choose Join a Party and pick %1, then you allow each one here").arg(phoneRemote.computerName)
+        }
+
+        Repeater {
+            model: phoneRemote.partyGuests
+
+            ColumnLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+
+                SettingDivider { visible: index > 0 }
+
+                SettingRow {
+                    iconName: "smartphone"
+                    title: modelData.name
+                    subtitle: qsTr("Can add songs. Their songs stay in Up Next if you remove them")
+
+                    SettingButton {
+                        text: qsTr("Remove")
+                        accessibleName: qsTr("Remove %1 from the party").arg(modelData.name)
+                        onClicked: phoneRemote.removeGuest(modelData.name)
+                    }
+                }
+            }
+        }
     }
 
     SectionLabel {

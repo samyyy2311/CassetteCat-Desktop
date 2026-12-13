@@ -50,6 +50,11 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(QVariantMap look MEMBER m_look NOTIFY lookChanged)
     Q_PROPERTY(bool lookSyncEnabled MEMBER m_lookSyncEnabled)
     Q_PROPERTY(QString pairingRequest READ pairingRequest NOTIFY pairingRequestChanged)
+    Q_PROPERTY(bool pairingRequestIsGuest READ pairingRequestIsGuest NOTIFY pairingRequestChanged)
+    /// While on, phones can ask to join as guests. Guests only search the library and add songs to Up Next.
+    Q_PROPERTY(bool partyMode READ partyMode WRITE setPartyMode NOTIFY partyChanged)
+    /// Guests allowed in this party, as {name, code}; they lose their code when party mode turns off.
+    Q_PROPERTY(QVariantList partyGuests READ partyGuests NOTIFY partyChanged)
 
   public:
     RemoteControlServer(PlayerController *player, LibraryController *library, QObject *parent = nullptr);
@@ -76,6 +81,11 @@ class RemoteControlServer final : public QObject {
     QString pairingRequest() const;
     /// Allows or denies the phone in pairingRequest; once allowed, it receives the pairing code on its next check.
     Q_INVOKABLE void answerPairing(bool allow);
+    bool pairingRequestIsGuest() const;
+    bool partyMode() const;
+    void setPartyMode(bool on);
+    QVariantList partyGuests() const;
+    Q_INVOKABLE void removeGuest(const QString &name);
 
     static bool selfCheck();
 
@@ -106,6 +116,9 @@ class RemoteControlServer final : public QObject {
     void pairingRequestChanged();
     void likesChangeRequested(const QStringList &likePaths, const QStringList &unlikePaths);
     void playlistReceived(const QString &name, const QStringList &trackPaths, int sentCount);
+    void partyChanged();
+    /// A guest's song, to go in at queueIndex, or next when that is -1.
+    void partySongRequested(const QVariantMap &track, int queueIndex, const QString &guest);
 
   private:
     struct Response {
@@ -120,6 +133,7 @@ class RemoteControlServer final : public QObject {
     static bool checkPairing();
     static bool checkLibraryData();
     static bool checkConnections();
+    static bool checkParty();
 
     bool acceptsCode(const QByteArray &code) const;
     void serve(QTcpSocket *socket);
@@ -128,6 +142,10 @@ class RemoteControlServer final : public QObject {
     Response respond(const QByteArray &method, const QByteArray &target, const QByteArray &authorization,
                      const QByteArray &body, const QHostAddress &peer, const QByteArray &deviceName = {});
     Response answerPairRequest(const QByteArray &method, const QUrl &url, const QByteArray &body);
+    QString guestFor(const QByteArray &code) const;
+    Response answerGuest(const QByteArray &method, const QUrl &url, const QByteArray &body, const QString &guest);
+    QJsonObject partyStatus(const QString &guest);
+    void forgetPlayedPartySongs();
     Response answerGet(const QUrl &url, const QByteArray &deviceName);
     Response answerMedia(const QByteArray &path, const QUrlQuery &query);
     Response answerControl(const QByteArray &path, const QJsonObject &request);
@@ -190,5 +208,10 @@ class RemoteControlServer final : public QObject {
     QString m_pairingRequestName;
     PairingAnswer m_pairingAnswer = PairingAnswer::Waiting;
     QTimer m_pairingTimeout;
+    bool m_pairingRequestGuest = false;
+    bool m_partyMode = false;
+    QVariantList m_partyGuests;
+    // Guest songs still in Up Next, as path -> guest, in the order they were added.
+    QList<std::pair<QString, QString>> m_partySongs;
     QString m_lastAddress;
 };

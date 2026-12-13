@@ -147,9 +147,10 @@ Item {
 
                 Label {
                     Layout.fillWidth: true
-                    text: root.compact
+                    text: (root.compact
                         ? (root.entry.artist || qsTr("Unknown Artist"))
-                        : ((root.entry.artist || qsTr("Unknown Artist")) + " • " + (root.entry.album || qsTr("Unknown Album")))
+                        : ((root.entry.artist || qsTr("Unknown Artist")) + " • " + (root.entry.album || qsTr("Unknown Album"))))
+                        + (root.entry.partyGuest ? " • " + qsTr("Added by %1").arg(root.entry.partyGuest) : "")
                     color: textSecondary
                     font.family: bodyFont
                     font.pixelSize: root.compact ? 9 : 11

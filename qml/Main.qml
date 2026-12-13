@@ -739,6 +739,7 @@ ApplicationWindow {
                 artist: track.artist,
                 album: track.album,
                 duration: track.duration,
+                partyGuest: track.partyGuest || "",
                 queueEditable: true,
                 queueIndex: baseOffset + idx
             }))
@@ -1392,6 +1393,25 @@ ApplicationWindow {
         const filtered = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(track))
         playbackQueue = filtered.slice(0, insertAt).concat([track]).concat(filtered.slice(insertAt))
         originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
+        queueRevision++
+        return true
+    }
+
+    // A guest's song goes where the guests' turns put it. Songs playing in library order become a queue first, so the
+    // index the phone remote gave still points at the same place.
+    function insertPartySong(track, index, guest) {
+        const song = Object.assign({}, track, { partyGuest: guest })
+        const playing = player.currentTrack && player.currentTrack.filePath && player.currentTrack.format !== "STREAM"
+        if (playing && !playbackQueue.length) {
+            playbackQueue = activePlaybackQueue()
+            originalPlaybackQueue = playbackQueue
+        }
+        if (!playing || index < 0 || index > playbackQueue.length) return insertTrackNext(song)
+        const earlier = playbackQueue.findIndex(candidate => trackIdentity(candidate) === trackIdentity(song))
+        const at = earlier >= 0 && earlier < index ? index - 1 : index
+        const rest = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+        playbackQueue = rest.slice(0, at).concat([song], rest.slice(at))
+        originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, rest[at - 1], song, trackIdentity)
         queueRevision++
         return true
     }
@@ -3807,6 +3827,7 @@ ApplicationWindow {
             if (likePaths.length) window.setFavorites(likePaths, true)
             if (unlikePaths.length) window.setFavorites(unlikePaths, false)
         }
+        function onPartySongRequested(track, queueIndex, guest) { window.insertPartySong(track, queueIndex, guest) }
         function onPlayNextRequested(title, artist) {
             const wanted = library.matchKey({ title: title, artist: artist })
             const match = window.availableTracks().find(track => library.matchKey(track) === wanted)
@@ -6428,9 +6449,12 @@ ApplicationWindow {
 
     ConfirmPopup {
         id: pairingPrompt
-        title: qsTr("Connect %1?").arg(phoneRemote.pairingRequest)
-        subtitle: qsTr("Only allow phones you own")
-        message: qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
+        title: phoneRemote.pairingRequestIsGuest ? qsTr("Let %1 add songs?").arg(phoneRemote.pairingRequest)
+                                                 : qsTr("Connect %1?").arg(phoneRemote.pairingRequest)
+        subtitle: phoneRemote.pairingRequestIsGuest ? qsTr("Party Mode") : qsTr("Only allow phones you own")
+        message: phoneRemote.pairingRequestIsGuest
+                 ? qsTr("This guest will be able to search your library and add up to 3 songs at a time to Up Next. They can't pause, skip or change anything else.")
+                 : qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
         iconName: "smartphone"
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")

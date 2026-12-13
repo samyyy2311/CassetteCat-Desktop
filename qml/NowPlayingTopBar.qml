@@ -107,6 +107,14 @@ Item {
         }
 
         GlassButton {
+            visible: speakers.activeId !== ""
+            iconName: "speaker"
+            highlighted: true
+            tooltipText: qsTr("Playing on %1").arg(speakers.activeName)
+            onClicked: root.appWindow.openSpeakers()
+        }
+
+        GlassButton {
             visible: phoneRemote.partyMode
             iconName: "list-music"
             highlighted: true

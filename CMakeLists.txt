@@ -74,6 +74,7 @@ qt_add_executable(CassetteCat
     src/streaming_library.cpp
     src/streaming_downloads.cpp
     src/local_http.cpp
+    src/speakers.cpp
     src/remote_track_model.h
     src/remote_track_model.cpp
     src/streaming_protocols.h
@@ -190,6 +191,7 @@ qt_add_qml_module(CassetteCat
         qml/BottomSheet.qml
         qml/AudioDetailsSheet.qml
         qml/PhoneRemoteSheet.qml
+        qml/SpeakersSheet.qml
         qml/SetupSheet.qml
         qml/WhatsNewSheet.qml
         qml/TrackActionSheet.qml

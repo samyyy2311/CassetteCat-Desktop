@@ -449,7 +449,7 @@ ApplicationWindow {
     readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "onThisDay",
         "recentlyAdded", "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
     property var homeSections: defaultHomeSections
-    readonly property var defaultPlayerBarButtons: ["phone", "lyrics", "queue", "miniPlayer", "nowPlaying"]
+    readonly property var defaultPlayerBarButtons: ["phone", "speakers", "lyrics", "queue", "miniPlayer", "nowPlaying"]
         .map(id => ({ id: id, shown: true }))
     property var playerBarButtons: defaultPlayerBarButtons
     property bool svcPhoneRemote: true
@@ -517,7 +517,7 @@ ApplicationWindow {
     Binding {
         target: player
         property: "spectrumEnabled"
-        value: nowPlayingVisualizer !== "off" && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock
+        value: nowPlayingVisualizer !== "off" && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock && speakers.activeId === ""
             && window.visibility !== Window.Minimized
     }
 
@@ -1416,6 +1416,10 @@ ApplicationWindow {
         return true
     }
 
+    function openSpeakers() {
+        speakersSheet.open()
+    }
+
     function requestPlaylistImport() {
         playlistImportDialog.open()
     }
@@ -1806,6 +1810,7 @@ ApplicationWindow {
     }
     onResumeQueueOnLaunchChanged: saveSetting("player/resumeQueueOnLaunch", resumeQueueOnLaunch)
     onOfflineBlackoutChanged: {
+        if (offlineBlackout) speakers.choose("")
         saveSetting("network/offlineBlackout", offlineBlackout)
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
@@ -5489,7 +5494,7 @@ ApplicationWindow {
                                 Loader {
                                     required property var modelData
                                     Layout.alignment: Qt.AlignVCenter
-                                    sourceComponent: ({ phone: phoneButton, lyrics: lyricsButton, queue: queueButton,
+                                    sourceComponent: ({ phone: phoneButton, speakers: speakersButton, lyrics: lyricsButton, queue: queueButton,
                                                         miniPlayer: miniPlayerButton, nowPlaying: nowPlayingButton })[modelData.id]
                                 }
                             }
@@ -5520,6 +5525,21 @@ ApplicationWindow {
                                     border.width: 1.5
                                     border.color: capBottom
                                 }
+                            }
+                        }
+
+                        Component {
+                            id: speakersButton
+
+                            PressDepthIconButton {
+                                boxSize: 34
+                                face: false
+                                borderColor: "transparent"
+                                iconSize: 17
+                                iconName: "speaker"
+                                tint: speakers.activeId !== "" ? recordRed : silverDim
+                                tooltipText: speakers.activeId !== "" ? qsTr("Playing on %1").arg(speakers.activeName) : qsTr("Play On")
+                                onClicked: speakersSheet.open()
                             }
                         }
 
@@ -6599,6 +6619,16 @@ ApplicationWindow {
                 ? Object.assign({}, playlist, { trackPaths: window.smartPlaylistTracks(playlist.rules).map(track => track.filePath) })
                 : playlist)
         }
+    }
+
+    SpeakersSheet {
+        id: speakersSheet
+        offlineBlackout: window.offlineBlackout
+    }
+
+    Connections {
+        target: speakers
+        function onMessage(text) { window.playlistStatus = text }
     }
 
     PhoneRemoteSheet {

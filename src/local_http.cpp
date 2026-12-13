@@ -93,7 +93,8 @@ QString localIpv4() {
     return fallback;
 }
 
-void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &contentType, const QByteArray &range) {
+void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &contentType, const QByteArray &range,
+                const QByteArray &extraHeaders) {
     auto *file = new QFile(path, socket);
     if (!file->open(QIODevice::ReadOnly)) {
         socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
@@ -113,7 +114,7 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
                                       '-' + QByteArray::number(end) + '/' + QByteArray::number(size) + "\r\n"
                                 : QByteArray("HTTP/1.1 200 OK\r\n");
     header += "Content-Type: " + contentType + "\r\nContent-Length: " + QByteArray::number(end - start + 1) +
-              "\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n";
+              "\r\nAccept-Ranges: bytes\r\n" + extraHeaders + "Connection: close\r\n\r\n";
     socket->write(header);
     // Sent in chunks as the socket drains, so a long song never sits in memory at once.
     auto remaining = std::make_shared<qint64>(end - start + 1);

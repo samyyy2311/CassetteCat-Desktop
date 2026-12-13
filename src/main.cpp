@@ -44,6 +44,7 @@
 #include "credential_vault.h"
 #include "discord_presence.h"
 #include "remote_control.h"
+#include "speakers.h"
 #include "image_cache.h"
 #include "library_controller.h"
 #include "library_scanner.h"
@@ -261,6 +262,7 @@ bool runAllSelfChecks() {
     check.expect(MprisController::selfCheck(), "mpris");
     check.expect(DiscordPresence::selfCheck(), "discord presence");
     check.expect(RemoteControlServer::selfCheck(), "remote control");
+    check.expect(SpeakerController::selfCheck(), "speakers");
     QSize labelSize;
     const QString bundledLabel = QStringLiteral("0.5/qrc:/qt/qml/CassetteCat/assets/cassettecat_icon.png");
     check.expect(!CoverImageProvider().requestImage(bundledLabel, &labelSize, QSize(0, 0)).isNull(), "bundled cover");
@@ -627,6 +629,8 @@ int main(int argc, char *argv[]) {
     MprisController mpris(&player, &app);
     DiscordPresence discord(&player, &app);
     RemoteControlServer phoneRemote(&player, &library, &app);
+    SpeakerController speakers(&streaming, &app);
+    player.setSpeakers(&speakers);
     GlobalShortcutController globalShortcuts(&app);
     TrayController tray(trayIconFor(appIcon), &app);
 
@@ -666,6 +670,7 @@ int main(int argc, char *argv[]) {
     engine.rootContext()->setContextProperty("mpris", &mpris);
     engine.rootContext()->setContextProperty("discord", &discord);
     engine.rootContext()->setContextProperty("phoneRemote", &phoneRemote);
+    engine.rootContext()->setContextProperty("speakers", &speakers);
     engine.rootContext()->setContextProperty("globalShortcuts", &globalShortcuts);
     engine.rootContext()->setContextProperty("tray", &tray);
     engine.addImageProvider("cover", new CoverImageProvider);

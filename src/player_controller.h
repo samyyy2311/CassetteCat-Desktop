@@ -15,6 +15,7 @@ class QAudioOutput;
 class QMediaDevices;
 class QQuickWindow;
 class QTimer;
+class SpeakerController;
 class StreamingController;
 
 class PlayerController final : public QObject {
@@ -124,6 +125,8 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void updateCurrentTrackArtwork(const QString &artworkPath);
     Q_INVOKABLE void updateCurrentTrackMetadata(const QVariantMap &track);
     Q_INVOKABLE void requestPlayback(const QVariantList &tracks, int startIndex = 0);
+    /// While \p speakers has one chosen, songs play there; position, pausing and song ends come back from it.
+    void setSpeakers(SpeakerController *speakers);
 
   signals:
     void playbackRequested(const QVariantList &tracks, int startIndex);
@@ -178,6 +181,8 @@ class PlayerController final : public QObject {
     void loadWaveform();
     void useOutputEqualizer();
     void setWaveform(const QVariantList &waveform);
+    bool castTrack(const QVariantMap &track, qint64 startMs, bool play);
+    void followSpeakerChoice();
 
     AudioPipeline *m_pipeline = nullptr;
     QMediaDevices *m_mediaDevices = nullptr;
@@ -221,6 +226,8 @@ class PlayerController final : public QObject {
     // Each decoded buffer's end time and mean square.
     QList<std::pair<qint64, float>> m_waveformLoudness;
     QCache<QString, QVariantList> m_waveforms{48};
+    SpeakerController *m_speakers = nullptr;
+    bool m_casting = false;
 };
 
 // Plays a song from a third of the way in for the Listening Record's cards, apart from the queue and the listening

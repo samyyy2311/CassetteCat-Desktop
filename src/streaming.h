@@ -123,6 +123,10 @@ class StreamingController final : public QObject {
 
     // Carries the server's credentials, so it's never exposed to QML.
     QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
+    /// Opens a server song for a speaker, passing \p range on. With \p transcode the server sends MP3 at 320 kbps.
+    /// Unlike other requests it has no overall time limit, as a speaker reads a song only as fast as it plays it.
+    QNetworkReply *openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
+                                  const QByteArray &range);
     static bool isRemotePath(const QString &filePath);
 
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;

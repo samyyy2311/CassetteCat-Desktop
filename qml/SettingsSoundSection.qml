@@ -23,6 +23,20 @@ ColumnLayout {
     SectionLabel { text: qsTr("Audio Output") }
 
     SettingCard {
+        SettingRow {
+            visible: speakers.activeId !== ""
+            iconName: "speaker"
+            title: qsTr("Playing on %1").arg(speakers.activeName)
+            subtitle: qsTr("Crossfade, the equalizer and ReplayGain only apply on this computer")
+
+            SettingButton {
+                text: qsTr("Play Here")
+                onClicked: speakers.choose("")
+            }
+        }
+
+        SettingDivider { visible: speakers.activeId !== "" }
+
         SettingChoiceGroup {
             iconName: "speaker"
             title: qsTr("Playback Device")
@@ -36,6 +50,7 @@ ColumnLayout {
         SettingDivider {}
 
         SettingChoiceGroup {
+            enabled: speakers.activeId === ""
             iconName: "blend"
             title: qsTr("Crossfade")
             subtitle: qsTr("Fade each song into the next as it ends")
@@ -52,12 +67,13 @@ ColumnLayout {
 
     SectionLabel { text: qsTr("Equalizer") }
 
-    SettingsEqualizerCard {}
+    SettingsEqualizerCard { enabled: speakers.activeId === "" }
 
     SectionLabel { text: qsTr("Loudness & Normalization") }
 
     SettingCard {
         SettingChoiceGroup {
+            enabled: speakers.activeId === ""
             iconName: "audio-lines"
             title: qsTr("Volume Normalization (ReplayGain)")
             subtitle: root.replayGainMode === "off" ? qsTr("Preserve original file loudness") : (root.replayGainMode === "track" ? qsTr("Track gain active: balance volume per song") : qsTr("Album gain active: preserve album dynamic range"))

@@ -33,6 +33,7 @@ ColumnLayout {
     })
     readonly property var playerBarButtonNames: ({
         phone: qsTr("Phone Remote"),
+        speakers: qsTr("Play On"),
         lyrics: qsTr("Lyrics"),
         queue: qsTr("Queue"),
         miniPlayer: qsTr("Mini Player"),

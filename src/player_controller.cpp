@@ -6,6 +6,7 @@
 #include "audio_metadata.h"
 #include "streaming.h"
 #include "self_check.h"
+#include "speakers.h"
 
 #include <QAudioBuffer>
 #include <QAudioDecoder>
@@ -633,6 +634,8 @@ void PlayerController::setVolume(float vol) {
     const bool changed = !qFuzzyCompare(m_baseVolume, clamped);
     m_baseVolume = clamped;
     applyEffectiveVolume();
+    if (m_casting)
+        m_speakers->setVolume(m_baseVolume);
     if (changed) {
         emit volumeChanged();
     }
@@ -815,6 +818,8 @@ void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs)
 }
 
 bool PlayerController::playTrack(const QVariantMap &track) {
+    if (m_casting)
+        return castTrack(track, 0, true);
     // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
     // end, and briefly when the song is changed mid-play so the switch isn't a hard cut.
     constexpr int songChangeFadeMs = 300;
@@ -907,7 +912,9 @@ void PlayerController::openDeferredSource() {
 }
 
 void PlayerController::togglePlay() {
-    if (!m_deferredSource.isEmpty()) {
+    if (m_casting) {
+        m_isPlaying ? pause() : play();
+    } else if (!m_deferredSource.isEmpty()) {
         play();
     } else if (m_player->playbackState() == QMediaPlayer::PlayingState) {
         qInfo().noquote() << "[PLAYER] pause source=toggle positionMs=" << m_player->position();
@@ -923,6 +930,11 @@ void PlayerController::togglePlay() {
 }
 
 void PlayerController::play() {
+    if (m_casting) {
+        m_speakers->play();
+        setPlaying(true);
+        return;
+    }
     if (!m_deferredSource.isEmpty()) {
         m_pauseExpected = false;
         openDeferredSource();
@@ -933,6 +945,12 @@ void PlayerController::play() {
 
 void PlayerController::pause() {
     qInfo().noquote() << "[PLAYER] pause requested positionMs=" << m_player->position();
+    if (m_casting) {
+        m_speakers->pause();
+        setPlaying(false);
+        emit paused();
+        return;
+    }
     m_switchingTrack = false;
     if (m_fadeTimer->isActive())
         finishCrossfade();
@@ -941,6 +959,11 @@ void PlayerController::pause() {
 }
 
 void PlayerController::stop() {
+    if (m_casting) {
+        m_speakers->pause();
+        setPlaying(false);
+        return;
+    }
     if (m_fadeTimer->isActive())
         finishCrossfade();
     m_switchingTrack = false;
@@ -970,6 +993,12 @@ void PlayerController::setPlaying(bool playing) {
 }
 
 void PlayerController::seek(qint64 positionMs) {
+    if (m_casting) {
+        m_speakers->seek(positionMs);
+        m_position = positionMs;
+        emit positionChanged();
+        return;
+    }
     // The backend drops a seek made while the file is still opening, so it is applied once loaded.
     if (!m_deferredSource.isEmpty() || m_player->mediaStatus() == QMediaPlayer::LoadingMedia) {
         m_pendingRestorePositionMs = positionMs;
@@ -995,6 +1024,81 @@ void PlayerController::setWindowAlwaysOnTop(QQuickWindow *win, bool onTop) {
     Q_UNUSED(win);
     Q_UNUSED(onTop);
 #endif
+}
+
+void PlayerController::setSpeakers(SpeakerController *speakers) {
+    m_speakers = speakers;
+    connect(speakers, &SpeakerController::activeChanged, this, &PlayerController::followSpeakerChoice);
+    connect(speakers, &SpeakerController::positionChanged, this, [this](qint64 positionMs, qint64 durationMs) {
+        if (!m_casting)
+            return;
+        m_position = positionMs;
+        emit positionChanged();
+        if (durationMs > 0 && durationMs != m_duration) {
+            m_duration = durationMs;
+            emit durationChanged();
+        }
+    });
+    connect(speakers, &SpeakerController::playingChanged, this, [this](bool playing) {
+        if (m_casting)
+            setPlaying(playing);
+    });
+    connect(speakers, &SpeakerController::ended, this, [this] {
+        if (m_casting)
+            emit trackEnded();
+    });
+    connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
+        m_position = positionMs;
+        emit positionChanged();
+        setPlaying(false);
+        emit paused();
+    });
+}
+
+// Choosing a speaker carries the song over at the same point, playing or paused as it was; choosing this computer
+// brings it back the same way.
+void PlayerController::followSpeakerChoice() {
+    const qint64 positionMs = m_position;
+    const bool playing = m_isPlaying;
+    if (m_speakers->active()) {
+        if (!m_casting) {
+            if (m_fadeTimer->isActive())
+                finishCrossfade();
+            m_pauseExpected = true;
+            m_player->pause();
+            m_pipeline->setPaused(true);
+            m_casting = true;
+        }
+        m_speakers->setVolume(m_baseVolume);
+        if (!m_currentTrack.isEmpty())
+            castTrack(m_currentTrack, positionMs, playing);
+        return;
+    }
+    if (!m_casting)
+        return;
+    m_casting = false;
+    if (m_currentTrack.isEmpty())
+        return;
+    restoreTrack(m_currentTrack, positionMs);
+    setPlaying(false);
+    if (playing)
+        play();
+}
+
+bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool play) {
+    const QUrl source = resolveMediaSource(track);
+    if (!loadTrack(track))
+        return false;
+    m_position = startMs;
+    emit positionChanged();
+    if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
+        // A song the speaker can't play is skipped, as the queue moves on when a song ends.
+        setPlaying(false);
+        QTimer::singleShot(0, this, &PlayerController::trackEnded);
+        return true;
+    }
+    setPlaying(play);
+    return true;
 }
 
 QUrl PlayerController::resolveMediaSource(const QVariantMap &track) const {

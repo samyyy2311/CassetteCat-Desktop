@@ -188,6 +188,27 @@ void StreamingController::downloadNext() {
     emit downloadsChanged();
 }
 
+QNetworkReply *StreamingController::openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
+                                                  const QByteArray &range) {
+    const QUrl url = serverSource(source, remoteId, transcode ? 320 : 0);
+    if (url.isEmpty())
+        return nullptr;
+    QNetworkRequest request(url);
+    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
+    if (!range.isEmpty())
+        request.setRawHeader("Range", range);
+    QNetworkReply *reply = m_net->get(request);
+    m_pendingReplies.append(QPointer<QNetworkReply>(reply));
+    connect(reply, &QNetworkReply::sslErrors, reply, [this, reply, url](const QList<QSslError> &errors) {
+        handleSslErrors(reply, url, false, errors);
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        m_pendingReplies.removeAll(reply);
+        reply->deleteLater();
+    });
+    return reply;
+}
+
 void StreamingController::removeDownloads() {
     m_downloadWanted.clear();
     m_downloadQueue.clear();

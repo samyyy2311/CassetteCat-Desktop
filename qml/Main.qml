@@ -1417,7 +1417,7 @@ ApplicationWindow {
     }
 
     function openSpeakers() {
-        speakersSheet.open()
+        speakersMenu.popup()
     }
 
     function requestPlaylistImport() {
@@ -5539,7 +5539,7 @@ ApplicationWindow {
                                 iconName: "speaker"
                                 tint: speakers.activeId !== "" ? recordRed : silverDim
                                 tooltipText: speakers.activeId !== "" ? qsTr("Playing on %1").arg(speakers.activeName) : qsTr("Play On")
-                                onClicked: speakersSheet.open()
+                                onClicked: speakersMenu.popup()
                             }
                         }
 
@@ -6621,8 +6621,8 @@ ApplicationWindow {
         }
     }
 
-    SpeakersSheet {
-        id: speakersSheet
+    SpeakersMenu {
+        id: speakersMenu
         offlineBlackout: window.offlineBlackout
     }
 

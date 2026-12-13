@@ -166,22 +166,31 @@ AppDialog {
                     }
                 }
 
-                RowLayout {
-                    visible: !root.serverConnected
-                    spacing: 10
+                SettingCard {
+                    visible: !root.serverConnected && root.serverProtocol === ""
 
-                    SettingButton {
-                        text: "Subsonic"
+                    SettingRow {
                         iconName: "server"
-                        primary: root.serverProtocol === "subsonic"
-                        onClicked: root.serverProtocol = "subsonic"
+                        title: "Subsonic"
+                        subtitle: qsTr("Navidrome, gonic or another Subsonic server")
+
+                        SettingButton {
+                            text: qsTr("Sign In")
+                            onClicked: root.serverProtocol = "subsonic"
+                        }
                     }
 
-                    SettingButton {
-                        text: "Jellyfin"
+                    SettingDivider {}
+
+                    SettingRow {
                         iconName: "server"
-                        primary: root.serverProtocol === "jellyfin"
-                        onClicked: root.serverProtocol = "jellyfin"
+                        title: "Jellyfin"
+                        subtitle: qsTr("Your Jellyfin server's music")
+
+                        SettingButton {
+                            text: qsTr("Sign In")
+                            onClicked: root.serverProtocol = "jellyfin"
+                        }
                     }
                 }
 
@@ -214,7 +223,7 @@ AppDialog {
 
             SettingRow {
                 iconName: "folder-input"
-                title: qsTr("Import listening history")
+                title: qsTr("Import Listening History")
                 subtitle: qsTr("Plays from Spotify, Apple Music, YouTube Music or ListenBrainz")
 
                 SettingButton {
@@ -227,11 +236,11 @@ AppDialog {
 
             SettingRow {
                 iconName: "save"
-                title: qsTr("Restore a CassetteCat backup")
+                title: qsTr("Restore a CassetteCat Backup")
                 subtitle: qsTr("Settings, favorites, saved queues and filters from another computer")
 
                 SettingButton {
-                    text: qsTr("Choose file")
+                    text: qsTr("Choose File")
                     onClicked: root.restoreBackupRequested()
                 }
             }
@@ -311,7 +320,10 @@ AppDialog {
 
             SettingButton {
                 text: root.step === 0 ? qsTr("Skip setup") : qsTr("Back")
-                onClicked: root.step === 0 ? root.close() : root.step--
+                // On the server form, Back returns to the choice of server first.
+                onClicked: root.step === 0 ? root.close()
+                    : root.step === 1 && root.serverProtocol !== "" && !root.serverConnected ? root.serverProtocol = ""
+                    : root.step--
             }
 
             Item { Layout.fillWidth: true }

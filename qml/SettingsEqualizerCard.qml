@@ -202,7 +202,8 @@ SettingCard {
     SettingRow {
         iconName: "sliders-horizontal"
         title: qsTr("Equalizer")
-        subtitle: !root.eq.enabled ? qsTr("Shape the sound with ten bands from 31 Hz to 16 kHz")
+        subtitle: speakers.activeId !== "" ? qsTr("Not available while playing on a speaker")
+                  : !root.eq.enabled ? qsTr("Shape the sound with ten bands from 31 Hz to 16 kHz")
                   : root.advanced ? (root.advancedFilters.length === 1 ? qsTr("On · Advanced · 1 filter")
                                                         : qsTr("On · Advanced · %1 filters").arg(root.advancedFilters.length))
                   : qsTr("On · %1").arg(root.eq.preset)
@@ -504,80 +505,40 @@ SettingCard {
         }
     }
 
-    RowLayout {
+    SettingDivider { visible: root.advanced }
+
+    SettingRow {
         id: filterEditor
-        visible: root.advanced && root.advancedFilters.length > 0
-        Layout.fillWidth: true
-        Layout.leftMargin: 20
-        Layout.rightMargin: 20
-        Layout.topMargin: 18
-        spacing: 14
-
         readonly property var filter: root.advancedFilters[root.shownFilter] || null
+        visible: root.advanced && filter !== null
+        iconName: "sliders-horizontal"
+        title: qsTr("Filter %1").arg(root.shownFilter + 1)
+        subtitle: qsTr("Drag its point on the curve, or scroll over the point to make it narrower or wider")
 
-        component FieldLabel: Label {
-            color: textSecondary
-            font.family: displayFont
-            font.pixelSize: 11
+        NumberField {
+            accessibleName: qsTr("Filter %1 frequency in hertz").arg(root.shownFilter + 1)
+            unit: qsTr("Hz")
+            value: filterEditor.filter ? filterEditor.filter.hz : 0
+            decimals: 0
+            onCommitted: value => root.setFilter(root.shownFilter, { hz: value })
         }
 
-        Label {
-            Layout.alignment: Qt.AlignBottom
-            Layout.bottomMargin: 10
-            Layout.minimumWidth: 64
-            text: qsTr("Filter %1").arg(root.shownFilter + 1)
-            color: textPrimary
-            font.family: displayFont
-            font.pixelSize: 14
-            font.bold: true
+        NumberField {
+            accessibleName: qsTr("Filter %1 gain in decibels").arg(root.shownFilter + 1)
+            unit: qsTr("dB")
+            value: filterEditor.filter ? filterEditor.filter.gain : 0
+            onCommitted: value => root.setFilter(root.shownFilter, { gain: value })
         }
 
-        ColumnLayout {
-            spacing: 4
-            FieldLabel { text: qsTr("Type") }
-            SettingSegmentedControl {
-                options: root.filterTypes
-                selectedValue: filterEditor.filter ? filterEditor.filter.type : ""
-                onOptionSelected: value => root.setFilter(root.shownFilter, { type: value })
-            }
+        NumberField {
+            accessibleName: qsTr("Filter %1 width as Q").arg(root.shownFilter + 1)
+            unit: "Q"
+            value: filterEditor.filter ? filterEditor.filter.q : 0
+            decimals: 2
+            onCommitted: value => root.setFilter(root.shownFilter, { q: value })
         }
-
-        ColumnLayout {
-            spacing: 4
-            FieldLabel { text: qsTr("Frequency (Hz)") }
-            NumberField {
-                accessibleName: qsTr("Filter %1 frequency in hertz").arg(root.shownFilter + 1)
-                value: filterEditor.filter ? filterEditor.filter.hz : 0
-                decimals: 0
-                onCommitted: value => root.setFilter(root.shownFilter, { hz: value })
-            }
-        }
-
-        ColumnLayout {
-            spacing: 4
-            FieldLabel { text: qsTr("Gain (dB)") }
-            NumberField {
-                accessibleName: qsTr("Filter %1 gain in decibels").arg(root.shownFilter + 1)
-                value: filterEditor.filter ? filterEditor.filter.gain : 0
-                onCommitted: value => root.setFilter(root.shownFilter, { gain: value })
-            }
-        }
-
-        ColumnLayout {
-            spacing: 4
-            FieldLabel { text: qsTr("Width (Q)") }
-            NumberField {
-                accessibleName: qsTr("Filter %1 width as Q").arg(root.shownFilter + 1)
-                value: filterEditor.filter ? filterEditor.filter.q : 0
-                decimals: 2
-                onCommitted: value => root.setFilter(root.shownFilter, { q: value })
-            }
-        }
-
-        Item { Layout.fillWidth: true }
 
         SettingButton {
-            Layout.alignment: Qt.AlignBottom
             iconName: "x"
             accessibleName: qsTr("Remove filter %1").arg(root.shownFilter + 1)
             onClicked: {
@@ -588,42 +549,28 @@ SettingCard {
         }
     }
 
-    Label {
-        visible: root.advanced
-        Layout.fillWidth: true
-        Layout.leftMargin: 20
-        Layout.rightMargin: 20
-        Layout.topMargin: 10
-        text: root.fileMessage !== "" ? root.fileMessage
-              : root.advancedFilters.length > 0
-                ? qsTr("Drag a point to set its frequency and gain. Scroll over it to make it narrower or wider.")
-                : qsTr("No filters yet. Add one, or import a headphone correction file.")
-        color: textSecondary
-        font.family: displayFont
-        font.pixelSize: 12
-        wrapMode: Text.Wrap
-    }
+    SettingDivider { visible: filterEditor.visible }
 
-    SettingDivider {
-        visible: root.advanced
-        Layout.topMargin: 14
-    }
+    SettingRow {
+        visible: filterEditor.visible
+        iconName: "audio-lines"
+        title: qsTr("Type")
+        subtitle: qsTr("A peak changes the sound around its frequency; a shelf changes everything below or above it")
 
-    RowLayout {
-        visible: root.advanced
-        Layout.fillWidth: true
-        Layout.leftMargin: 20
-        Layout.rightMargin: 20
-        Layout.topMargin: 14
-        Layout.bottomMargin: 16
-        spacing: 10
-
-        Label {
-            text: qsTr("Preamp")
-            color: textPrimary
-            font.family: displayFont
-            font.pixelSize: 14
+        SettingSegmentedControl {
+            options: root.filterTypes
+            selectedValue: filterEditor.filter ? filterEditor.filter.type : ""
+            onOptionSelected: value => root.setFilter(root.shownFilter, { type: value })
         }
+    }
+
+    SettingDivider { visible: filterEditor.visible }
+
+    SettingRow {
+        visible: root.advanced
+        iconName: "volume-2"
+        title: qsTr("Preamp")
+        subtitle: qsTr("Turns everything down so boosts don't distort")
 
         NumberField {
             accessibleName: qsTr("Preamp in decibels")
@@ -640,14 +587,23 @@ SettingCard {
                 root.setAdvanced({ preamp: -Math.ceil(Math.max(0, boost) * 10) / 10 })
             }
         }
+    }
 
-        Item { Layout.fillWidth: true }
+    SettingDivider { visible: root.advanced }
+
+    SettingRow {
+        visible: root.advanced
+        iconName: "list"
+        title: root.advancedFilters.length === 0 ? qsTr("No Filters Yet") : qsTr("Filters")
+        subtitle: root.fileMessage !== "" ? root.fileMessage
+                  : root.advancedFilters.length === 0 ? qsTr("Add one, or import a headphone correction file")
+                  : qsTr("%1 of 10").arg(root.advancedFilters.length)
 
         SettingButton {
             iconName: "plus"
             text: qsTr("Add")
             accessibleName: qsTr("Add filter")
-            visible: root.advancedFilters.length < 10
+            enabled: root.advancedFilters.length < 10
             onClicked: {
                 root.setAdvanced({ filters: root.advancedFilters.concat([{ type: "peak", hz: 1000, gain: 0, q: 1.41 }]) })
                 root.selectedFilter = root.advancedFilters.length - 1
@@ -667,6 +623,7 @@ SettingCard {
 
         SettingButton {
             text: qsTr("Clear")
+            destructive: true
             enabled: root.advancedFilters.length > 0
             onClicked: root.setAdvanced({ preamp: 0, filters: [] })
         }

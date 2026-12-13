@@ -23,24 +23,11 @@ ColumnLayout {
     SectionLabel { text: qsTr("Audio Output") }
 
     SettingCard {
-        SettingRow {
-            visible: speakers.activeId !== ""
-            iconName: "speaker"
-            title: qsTr("Playing on %1").arg(speakers.activeName)
-            subtitle: qsTr("Crossfade, the equalizer and ReplayGain only apply on this computer")
-
-            SettingButton {
-                text: qsTr("Play Here")
-                onClicked: speakers.choose("")
-            }
-        }
-
-        SettingDivider { visible: speakers.activeId !== "" }
-
         SettingChoiceGroup {
             iconName: "speaker"
             title: qsTr("Playback Device")
-            subtitle: qsTr("Choose where CassetteCat sends audio output")
+            subtitle: speakers.activeId !== "" ? qsTr("Playing on %1 for now. Choose This Computer in Play On to come back.").arg(speakers.activeName)
+                                               : qsTr("Choose where CassetteCat sends audio output")
             forceMenu: true
             options: root.audioOutputs
             selectedValue: root.audioDeviceId
@@ -53,7 +40,8 @@ ColumnLayout {
             enabled: speakers.activeId === ""
             iconName: "blend"
             title: qsTr("Crossfade")
-            subtitle: qsTr("Fade each song into the next as it ends")
+            subtitle: speakers.activeId !== "" ? qsTr("Not available while playing on a speaker")
+                                               : qsTr("Fade each song into the next as it ends")
             options: [
                 { value: 0, label: qsTr("Off") },
                 { value: 3, label: "3s" },
@@ -76,7 +64,8 @@ ColumnLayout {
             enabled: speakers.activeId === ""
             iconName: "audio-lines"
             title: qsTr("Volume Normalization (ReplayGain)")
-            subtitle: root.replayGainMode === "off" ? qsTr("Preserve original file loudness") : (root.replayGainMode === "track" ? qsTr("Track gain active: balance volume per song") : qsTr("Album gain active: preserve album dynamic range"))
+            subtitle: speakers.activeId !== "" ? qsTr("Not available while playing on a speaker")
+                      : root.replayGainMode === "off" ? qsTr("Preserve original file loudness") : (root.replayGainMode === "track" ? qsTr("Track gain active: balance volume per song") : qsTr("Album gain active: preserve album dynamic range"))
             options: [
                 { value: "off", label: qsTr("Off") },
                 { value: "track", label: qsTr("Track") },

@@ -192,7 +192,7 @@ qt_add_qml_module(CassetteCat
         qml/BottomSheet.qml
         qml/AudioDetailsSheet.qml
         qml/PhoneRemoteSheet.qml
-        qml/SpeakersSheet.qml
+        qml/SpeakersMenu.qml
         qml/SetupSheet.qml
         qml/WhatsNewSheet.qml
         qml/TrackActionSheet.qml

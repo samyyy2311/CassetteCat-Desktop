@@ -12,8 +12,8 @@
 #include <QNetworkDatagram>
 #include <QNetworkReply>
 #include <QNetworkRequest>
-#include <QRandomGenerator>
 #include <QTcpSocket>
+#include <QUuid>
 #include <QXmlStreamReader>
 #include <QtEndian>
 
@@ -401,8 +401,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         // Internet radio is public, so the speaker fetches it itself.
         return source;
     }
-    const QString stem = QString::number(QRandomGenerator::system()->generate64(), 16) +
-                         QString::number(QRandomGenerator::system()->generate64(), 16);
+    const QString stem = QUuid::createUuid().toString(QUuid::Id128);
     served.token = stem + '.' + suffix;
     const QString base = QStringLiteral("http://%1:%2/").arg(ip).arg(m_server.serverPort());
     const QUrl cover(track.value("artworkUrl").toString());

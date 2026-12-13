@@ -1,4 +1,5 @@
 #include "remote_control.h"
+#include "local_http.h"
 
 #include "app_paths.h"
 #include "audio_metadata.h"
@@ -16,7 +17,6 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkInformation>
-#include <QNetworkInterface>
 #include <QNetworkDatagram>
 #include <QRandomGenerator>
 #include <QRegularExpression>
@@ -31,7 +31,6 @@
 #include <QUrlQuery>
 
 #include <algorithm>
-#include <memory>
 #include <utility>
 #include <cmath>
 
@@ -69,33 +68,11 @@ QString libraryId(const QVariantMap &track) {
             .left(16));
 }
 
-QByteArray audioContentType(const QString &path) {
-    const QString suffix = QFileInfo(path).suffix().toLower();
-    if (suffix == "mp3")
-        return "audio/mpeg";
-    if (suffix == "flac")
-        return "audio/flac";
-    if (suffix == "m4a" || suffix == "mp4" || suffix == "alac" || suffix == "aac")
-        return "audio/mp4";
-    if (suffix == "ogg" || suffix == "opus")
-        return "audio/ogg";
-    if (suffix == "wav")
-        return "audio/wav";
-    return "application/octet-stream";
-}
-
 QString randomCode() {
     QString code;
     for (int i = 0; i < 6; ++i)
         code += QChar(kCodeAlphabet[QRandomGenerator::system()->bounded(int(sizeof(kCodeAlphabet) - 1))]);
     return code;
-}
-
-bool isLocalPeer(const QHostAddress &peer) {
-    bool isV4 = false;
-    const QHostAddress address(peer.toIPv4Address(&isV4));
-    const QHostAddress &checked = isV4 ? address : peer;
-    return checked.isLoopback() || checked.isPrivateUse() || checked.isLinkLocal();
 }
 
 // Commands to the phone where only the latest of a kind matters: a dragged slider sends many values, and play and
@@ -104,34 +81,6 @@ QString settledKind(const QString &command) {
     if (command == "play" || command == "pause")
         return "play";
     return command.contains(':') ? command.section(':', 0, 0) : QString();
-}
-
-QString localIpv4() {
-    // The adapter holding the default route is the one on the home network; a hotspot or VM adapter can also have a
-    // 192.168 address. Connecting a UDP socket only picks the route and sends nothing.
-    QUdpSocket route;
-    route.connectToHost(QHostAddress(QStringLiteral("192.0.2.1")), 9);
-    if (route.waitForConnected(100) && route.localAddress().isPrivateUse())
-        return route.localAddress().toString();
-
-    QString fallback;
-    for (const QNetworkInterface &interface : QNetworkInterface::allInterfaces()) {
-        const auto flags = interface.flags();
-        if (!flags.testFlag(QNetworkInterface::IsUp) || !flags.testFlag(QNetworkInterface::IsRunning) ||
-            flags.testFlag(QNetworkInterface::IsLoopBack) || interface.type() == QNetworkInterface::Virtual)
-            continue;
-        for (const QNetworkAddressEntry &entry : interface.addressEntries()) {
-            const QHostAddress ip = entry.ip();
-            if (ip.protocol() != QAbstractSocket::IPv4Protocol || !ip.isPrivateUse())
-                continue;
-            // Home routers hand out 192.168.x; 172.x is usually a VM or WSL adapter.
-            if (ip.toString().startsWith("192.168."))
-                return ip.toString();
-            if (fallback.isEmpty())
-                fallback = ip.toString();
-        }
-    }
-    return fallback;
 }
 
 QString artworkKey(const QVariantMap &track) {
@@ -593,37 +542,6 @@ QByteArray httpReply(int status, const QByteArray &contentType, QByteArray body)
            "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
 }
 
-struct ByteRange {
-    qint64 start;
-    qint64 end;
-    bool partial;
-};
-
-// A single range only: "bytes=start-", "bytes=start-end", or "bytes=-length" for the end of the file. An unreadable
-// bound is ignored, as HTTP asks.
-ByteRange byteRange(const QByteArray &range, qint64 size) {
-    ByteRange result{0, size - 1, range.startsWith("bytes=") && !range.contains(',')};
-    if (!result.partial)
-        return result;
-    const QList<QByteArray> bounds = range.mid(6).split('-');
-    bool startOk = false;
-    bool endOk = false;
-    const qint64 first = bounds.value(0).trimmed().toLongLong(&startOk);
-    const qint64 last = bounds.value(1).trimmed().toLongLong(&endOk);
-    if (bounds.size() != 2) {
-        result.partial = false;
-    } else if (bounds.value(0).trimmed().isEmpty() && endOk && last > 0) {
-        result.start = qMax<qint64>(0, size - last);
-    } else if (startOk) {
-        result.start = first;
-        if (endOk)
-            result.end = qMin(result.end, last);
-    } else {
-        result.partial = false;
-    }
-    return result;
-}
-
 // The phone's image loader and media player cannot send headers, so artwork and audio streams also take the code in
 // the query, the way Jellyfin artwork URLs carry their key.
 QByteArray requestCode(const QByteArray &method, const QByteArray &path, const QUrl &url,
@@ -682,50 +600,11 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     socket->readAll();
     if (!response.filePath.isEmpty()) {
         deadline->stop();
-        streamFile(socket, response, head.range);
+        streamFile(socket, response.filePath, response.contentType, head.range);
         return;
     }
     socket->write(httpReply(response.status, response.contentType, response.body));
     socket->disconnectFromHost();
-}
-
-void RemoteControlServer::streamFile(QTcpSocket *socket, const Response &response, const QByteArray &range) {
-    auto *file = new QFile(response.filePath, socket);
-    if (!file->open(QIODevice::ReadOnly)) {
-        socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        socket->disconnectFromHost();
-        return;
-    }
-    const qint64 size = file->size();
-    const auto [start, end, partial] = byteRange(range, size);
-    if (start < 0 || start > end || start >= size) {
-        socket->write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + QByteArray::number(size) +
-                      "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        socket->disconnectFromHost();
-        return;
-    }
-    file->seek(start);
-    QByteArray header = partial ? "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes " + QByteArray::number(start) +
-                                      '-' + QByteArray::number(end) + '/' + QByteArray::number(size) + "\r\n"
-                                : QByteArray("HTTP/1.1 200 OK\r\n");
-    header += "Content-Type: " + response.contentType + "\r\nContent-Length: " + QByteArray::number(end - start + 1) +
-              "\r\nAccept-Ranges: bytes\r\nConnection: close\r\n\r\n";
-    socket->write(header);
-    // Sent in chunks as the socket drains, so a long song never sits in memory at once.
-    auto remaining = std::make_shared<qint64>(end - start + 1);
-    const auto pump = [socket, file, remaining] {
-        while (*remaining > 0 && socket->bytesToWrite() < 256 * 1024) {
-            const QByteArray chunk = file->read(qMin<qint64>(64 * 1024, *remaining));
-            if (chunk.isEmpty())
-                break;
-            *remaining -= chunk.size();
-            socket->write(chunk);
-        }
-        if (*remaining <= 0 || file->atEnd())
-            socket->disconnectFromHost();
-    };
-    connect(socket, &QTcpSocket::bytesWritten, socket, pump);
-    pump();
 }
 
 RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &method, const QByteArray &target,
@@ -1782,7 +1661,7 @@ bool RemoteControlServer::checkConnections() {
         connect(&server, &QTcpServer::newConnection, &server, [&] {
             Response response{200, {}, "audio/wav"};
             response.filePath = streamPath;
-            remote.streamFile(server.nextPendingConnection(), response, range);
+            streamFile(server.nextPendingConnection(), response.filePath, response.contentType, range);
         });
         QTcpSocket client;
         QByteArray streamedReply;

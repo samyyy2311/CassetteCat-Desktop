@@ -138,7 +138,6 @@ class RemoteControlServer final : public QObject {
     bool acceptsCode(const QByteArray &code) const;
     void serve(QTcpSocket *socket);
     void readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes);
-    void streamFile(QTcpSocket *socket, const Response &response, const QByteArray &range);
     Response respond(const QByteArray &method, const QByteArray &target, const QByteArray &authorization,
                      const QByteArray &body, const QHostAddress &peer, const QByteArray &deviceName = {});
     Response answerPairRequest(const QByteArray &method, const QUrl &url, const QByteArray &body);

@@ -255,12 +255,7 @@ void SpeakerController::search() {
         return;
     if (m_discovery.state() != QAbstractSocket::BoundState)
         m_discovery.bind(QHostAddress::AnyIPv4, 0);
-    const QVariantMap active = m_active;
-    m_found.clear();
-    if (!active.isEmpty())
-        m_found.insert(active.value("id").toString(), active);
     m_described.clear();
-    emit speakersChanged();
     const QByteArray request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
                                "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
     if (m_castDiscovery.state() != QAbstractSocket::BoundState)
@@ -328,6 +323,7 @@ void SpeakerController::choose(const QString &id) {
     if (id == activeId() || (!id.isEmpty() && (!m_found.contains(id) || offline())))
         return;
     if (m_cast) {
+        m_cast->disconnect(this);
         m_cast->stop();
         m_cast->deleteLater();
         m_cast = nullptr;
@@ -359,6 +355,7 @@ void SpeakerController::dropSpeaker(const QString &text) {
     emit message(text);
     m_pollTimer.stop();
     if (m_cast) {
+        m_cast->disconnect(this);
         m_cast->deleteLater();
         m_cast = nullptr;
     }
@@ -374,14 +371,20 @@ void SpeakerController::dropSpeaker(const QString &text) {
 QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     const QString ip = localIpv4();
     if (ip.isEmpty()) {
-        emit message(tr("Connect this computer to Wi-Fi to play on %1").arg(activeName()));
+        dropSpeaker(tr("Connect this computer to Wi-Fi to play on %1").arg(activeName()));
         return {};
     }
+    m_served = {};
+    m_coverUrl.clear();
     Served served;
     QString suffix;
     if (source.isLocalFile()) {
         suffix = QFileInfo(source.toLocalFile()).suffix().toLower();
         if (!kSpeakerFormats.contains(suffix)) {
+            if (++m_failedSongs >= kFailedSongsBeforeStop) {
+                dropSpeaker(tr("%1 couldn't play the last few songs").arg(activeName()));
+                return {};
+            }
             const QString title = track.value("title").toString();
             emit message(tr("Skipped %1: the speaker can't play this format")
                              .arg(title.isEmpty() ? track.value("fileName").toString() : title));
@@ -405,7 +408,6 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     served.token = stem + '.' + suffix;
     const QString base = QStringLiteral("http://%1:%2/").arg(ip).arg(m_server.serverPort());
     const QUrl cover(track.value("artworkUrl").toString());
-    m_coverUrl.clear();
     if (cover.isLocalFile() && QFileInfo::exists(cover.toLocalFile())) {
         served.coverPath = cover.toLocalFile();
         served.coverToken = stem + "-cover." + QFileInfo(served.coverPath).suffix().toLower();
@@ -416,6 +418,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
 }
 
 bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play) {
+    m_positionMs = startMs;
     const QUrl url = publish(track, source);
     if (url.isEmpty())
         return false;

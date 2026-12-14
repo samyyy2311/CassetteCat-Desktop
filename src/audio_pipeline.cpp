@@ -168,6 +168,8 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
         emit levelReceived(std::sqrt(sum / double(count)));
     }
     if (metered && m_spectrumOn) {
+        // Two players' threads can both get here as the metered player changes over at a crossfade.
+        QMutexLocker spectrumLock(&m_spectrumMutex);
         for (qint64 i = 0; i + 1 < count; i += kChannels)
             m_spectrumSamples.push_back((data[i] + data[i + 1]) / 2);
         while (m_spectrumSamples.size() > size_t(kSpectrumSize))

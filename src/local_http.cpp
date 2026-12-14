@@ -51,7 +51,7 @@ QByteArray audioContentType(const QString &path) {
         return "audio/flac";
     if (suffix == "m4a" || suffix == "mp4" || suffix == "alac" || suffix == "aac")
         return "audio/mp4";
-    if (suffix == "ogg" || suffix == "opus")
+    if (suffix == "ogg" || suffix == "oga" || suffix == "opus")
         return "audio/ogg";
     if (suffix == "wav")
         return "audio/wav";

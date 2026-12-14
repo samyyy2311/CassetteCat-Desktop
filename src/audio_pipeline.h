@@ -103,7 +103,7 @@ class AudioPipeline final : public QObject {
     bool m_equalizerOn = false;
     QAudioBufferOutput *m_metered = nullptr;
     std::atomic<bool> m_spectrumOn = false;
-    // Only the metered source's buffers touch these, and they arrive one at a time.
+    QMutex m_spectrumMutex;
     std::deque<float> m_spectrumSamples;
     QElapsedTimer m_spectrumClock;
     QAudioDevice m_device;

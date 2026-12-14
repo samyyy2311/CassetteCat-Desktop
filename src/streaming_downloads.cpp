@@ -30,7 +30,7 @@ QString extensionFor(const QString &contentType) {
     static const QHash<QString, QString> extensions{
         {"audio/mpeg", "mp3"}, {"audio/flac", "flac"}, {"audio/x-flac", "flac"}, {"audio/mp4", "m4a"},
         {"audio/aac", "aac"},  {"audio/ogg", "ogg"},   {"audio/opus", "opus"},   {"audio/wav", "wav"},
-        {"audio/x-wav", "wav"}};
+        {"audio/x-wav", "wav"}, {"audio/x-m4a", "m4a"}, {"audio/x-aac", "aac"}};
     return extensions.value(contentType.section(';', 0, 0).trimmed().toLower(), QStringLiteral("audio"));
 }
 
@@ -97,9 +97,9 @@ void StreamingController::planDownloads() {
         }
         const qint64 size = QFileInfo(file).size();
         if (used + size > m_downloadLimit) {
-            // A song bigger than all the space left is skipped for this session, rather than fetched again each time.
-            if (size > m_downloadLimit)
-                m_downloadTooLarge.insert(path);
+            // A song that doesn't fit in the space left is skipped for this session, rather than fetched and
+            // deleted again at each plan.
+            m_downloadTooLarge.insert(path);
             full = true;
             continue;
         }
@@ -193,8 +193,8 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
     const QUrl url = serverSource(source, remoteId, transcode ? 320 : 0);
     if (url.isEmpty())
         return nullptr;
+    // No transfer timeout: a paused speaker stops reading for as long as it likes, and its leaving aborts the reply.
     QNetworkRequest request(url);
-    request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     if (!range.isEmpty())
         request.setRawHeader("Range", range);
     QNetworkReply *reply = m_net->get(request);

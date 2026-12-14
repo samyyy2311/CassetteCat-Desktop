@@ -91,8 +91,12 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
     m_pipeline->setGain(m_fadingPlayer->audioBufferOutput(), 0.0f);
     connectPlayer(m_player);
     connectPlayer(m_fadingPlayer);
-    setEqualizer(SettingsController::globalValue("player/equalizer").toMap());
-    useOutputEqualizer();
+    m_equalizer = SettingsController::globalValue("player/equalizer").toMap();
+    // The curve saved for this output wins, so the one used last doesn't overwrite it.
+    if (equalizerPerOutput())
+        useOutputEqualizer();
+    else
+        setEqualizer(m_equalizer);
     connect(this, &PlayerController::audioDeviceChanged, this, &PlayerController::useOutputEqualizer);
 
     connect(m_pipeline, &AudioPipeline::levelReceived, this, [this](double rms) {
@@ -1063,7 +1067,6 @@ void PlayerController::followSpeakerChoice() {
             m_pipeline->setPaused(true);
             m_casting = true;
         }
-        m_speakers->setVolume(m_baseVolume);
         if (!m_currentTrack.isEmpty())
             castTrack(m_currentTrack, positionMs, playing);
         return;
@@ -1086,9 +1089,12 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
     m_position = startMs;
     emit positionChanged();
     if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
-        // A song the speaker can't play is skipped, as the queue moves on when a song ends.
-        setPlaying(false);
-        QTimer::singleShot(0, this, &PlayerController::trackEnded);
+        // A song the speaker can't play is skipped, as the queue moves on when a song ends. A speaker given up on has
+        // already handed playback back here.
+        if (m_casting) {
+            setPlaying(false);
+            QTimer::singleShot(0, this, &PlayerController::trackEnded);
+        }
         return true;
     }
     setPlaying(play);

@@ -621,6 +621,9 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
         return answerPairRequest(method, url, body);
     if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty())
         return answerGuest(method, url, body, guest);
+    // A guest's phone keeps asking after the party ends or they're removed; that isn't someone guessing codes.
+    if (path.startsWith("/api/party"))
+        return {401, {}};
     if (!acceptsCode(requestCode(method, path, url, authorization))) {
         if (++m_failedAttempts >= kMaxFailedAttempts) {
             m_failedAttempts = 0;
@@ -680,8 +683,13 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
     const bool allowed = m_pairingAnswer == PairingAnswer::Allowed && (!m_pairingRequestGuest || m_partyMode);
     const QString phoneCode = allowed ? randomCode() : QString();
     if (allowed && m_pairingRequestGuest) {
-        m_partyGuests.removeIf([&](const QVariant &guest) { return guest.toMap().value("name") == m_pairingRequestName; });
-        m_partyGuests.append(QVariantMap{{"name", m_pairingRequestName}, {"code", phoneCode}});
+        // Guests' phones often share a name, and the name keeps their songs apart, so a repeat gets a number.
+        QString name = m_pairingRequestName;
+        for (int n = 2; std::any_of(m_partyGuests.cbegin(), m_partyGuests.cend(),
+                                    [&](const QVariant &guest) { return guest.toMap().value("name") == name; });
+             ++n)
+            name = QStringLiteral("%1 %2").arg(m_pairingRequestName).arg(n);
+        m_partyGuests.append(QVariantMap{{"name", name}, {"code", phoneCode}});
         emit partyChanged();
     } else if (allowed) {
         QVariantList phones = m_pairedPhones;

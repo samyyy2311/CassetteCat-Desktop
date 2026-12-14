@@ -185,7 +185,16 @@ void CastSession::media(QJsonObject payload) {
     if (statuses.isEmpty())
         return;
     const QJsonObject current = statuses.first().toObject();
-    m_mediaSessionId = current.value("mediaSessionId").toInt(m_mediaSessionId);
+    const int mediaSessionId = current.value("mediaSessionId").toInt();
+    if (mediaSessionId != 0 && m_mediaSessionId == 0) {
+        m_mediaSessionId = mediaSessionId;
+        // Asked for before the song had loaded.
+        if (!m_queuedCommand.isEmpty())
+            send(m_transportId, kMedia,
+                 {{"type", std::exchange(m_queuedCommand, {})}, {"mediaSessionId", m_mediaSessionId}});
+        if (m_queuedSeekMs >= 0)
+            seek(std::exchange(m_queuedSeekMs, -1));
+    }
     emit status(current.value("playerState").toString(), current.value("idleReason").toString(),
                 qint64(current.value("currentTime").toDouble() * 1000),
                 qint64(current.value("media").toObject().value("duration").toDouble() * 1000));
@@ -207,6 +216,8 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
                               {"autoplay", play},
                               {"currentTime", double(startMs) / 1000}};
     m_mediaSessionId = 0;
+    m_queuedCommand.clear();
+    m_queuedSeekMs = -1;
     if (m_transportId.isEmpty())
         m_pendingLoad = request;
     else
@@ -215,7 +226,7 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
 
 void CastSession::play() {
     if (m_mediaSessionId == 0) {
-        m_pendingLoad.insert("autoplay", true);
+        m_queuedCommand = QStringLiteral("PLAY");
         return;
     }
     send(m_transportId, kMedia, {{"type", "PLAY"}, {"mediaSessionId", m_mediaSessionId}});
@@ -223,7 +234,7 @@ void CastSession::play() {
 
 void CastSession::pause() {
     if (m_mediaSessionId == 0) {
-        m_pendingLoad.insert("autoplay", false);
+        m_queuedCommand = QStringLiteral("PAUSE");
         return;
     }
     send(m_transportId, kMedia, {{"type", "PAUSE"}, {"mediaSessionId", m_mediaSessionId}});
@@ -231,7 +242,7 @@ void CastSession::pause() {
 
 void CastSession::seek(qint64 positionMs) {
     if (m_mediaSessionId == 0) {
-        m_pendingLoad.insert("currentTime", double(positionMs) / 1000);
+        m_queuedSeekMs = positionMs;
         return;
     }
     send(m_transportId, kMedia,
@@ -249,6 +260,7 @@ void CastSession::setVolume(float volume) {
 void CastSession::stop() {
     if (!m_sessionId.isEmpty())
         send(kReceiver, kReceiverNamespace, {{"type", "STOP"}, {"sessionId", m_sessionId}});
+    m_socket.flush();
     m_closed = true;
     m_heartbeat.stop();
     m_statusTimer.stop();

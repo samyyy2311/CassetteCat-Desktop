@@ -82,6 +82,8 @@ Canvas {
         const half = height / 2, points = Math.max(2, Math.round(width / 3))
         for (let i = 0; i < 3; ++i) {
             const first = groups[i][0], last = Math.min(groups[i][1], shown.length - 1)
+            if (last <= first)
+                continue
             ctx.strokeStyle = Qt.alpha(accent, strokes[i][1])
             ctx.lineWidth = strokes[i][0]
             ctx.beginPath()

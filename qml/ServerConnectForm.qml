@@ -61,13 +61,15 @@ ColumnLayout {
         const username = serverUser.text.trim()
         const password = serverPassword.text
         const appKey = serverAppKey.text.trim()
-        if (root.useAppKey ? !url || !appKey : !url || !username || !password) {
-            setError(root.useAppKey ? qsTr("Enter server URL and app key.") : qsTr("Enter server URL, username, and password."))
+        // Only Subsonic signs in with an app key; the flag can be left on from it after switching to Jellyfin.
+        const withAppKey = root.useAppKey && protocol === "subsonic"
+        if (withAppKey ? !url || !appKey : !url || !username || !password) {
+            setError(withAppKey ? qsTr("Enter server URL and app key.") : qsTr("Enter server URL, username, and password."))
             return
         }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
         if (!saveAwayUrl()) return
-        if (root.useAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, root.trustCert); return }
+        if (withAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, root.trustCert); return }
         if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
         else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
     }
@@ -348,7 +350,11 @@ ColumnLayout {
     }
 
     Component.onCompleted: root.loadSavedConnection()
-    onProtocolChanged: root.loadSavedConnection()
+    // Each service has its own server and sign-in, so nothing typed for the other one is kept.
+    onProtocolChanged: {
+        for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
+        root.loadSavedConnection()
+    }
 
     ConfirmPopup {
         id: unencryptedConfirm

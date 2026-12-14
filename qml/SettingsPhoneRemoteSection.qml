@@ -61,6 +61,7 @@ ColumnLayout {
             subtitle: qsTr("Theme and accent follow the paired phone, and the phone follows this computer, when it has the same setting on")
 
             SettingSwitch {
+                Accessible.name: qsTr("Match Phone's Look")
                 checked: root.matchPhoneLook
                 onToggled: val => root.matchPhoneLookSelected(val)
             }

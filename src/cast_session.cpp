@@ -130,6 +130,9 @@ CastSession::CastSession(const QHostAddress &host, quint16 port, QObject *parent
 void CastSession::send(const QString &destination, const QString &nameSpace, QJsonObject payload) {
     if (nameSpace != kConnection && nameSpace != kHeartbeat)
         payload.insert("requestId", ++m_requestId);
+    // A failure reply for a song already replaced by a newer one is ignored.
+    if (payload.value("type").toString() == u"LOAD")
+        m_loadRequestId = m_requestId;
     m_socket.write(castFrame(kSender, destination, nameSpace, QJsonDocument(payload).toJson(QJsonDocument::Compact)));
 }
 
@@ -171,11 +174,13 @@ void CastSession::receive(const QString &source, const QString &nameSpace, const
                 send(m_transportId, kMedia, std::exchange(m_pendingLoad, {}));
             m_statusTimer.start();
         } else if (!m_sessionId.isEmpty() && app.value("sessionId").toString() != m_sessionId) {
-            close(true);
+            // With no media app left the session just ended; another one means someone else took the speaker.
+            close(!app.isEmpty());
         }
     } else if (nameSpace == kMedia && type == u"MEDIA_STATUS") {
         media(payload);
-    } else if (nameSpace == kMedia && (type == u"LOAD_FAILED" || type == u"LOAD_CANCELLED")) {
+    } else if (nameSpace == kMedia && (type == u"LOAD_FAILED" || type == u"LOAD_CANCELLED") &&
+               payload.value("requestId").toInt() == m_loadRequestId) {
         emit status("IDLE", "ERROR", 0, 0);
     }
 }

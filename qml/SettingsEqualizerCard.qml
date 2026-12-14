@@ -102,11 +102,11 @@ SettingCard {
             target: field
             property: "text"
             value: field.value.toFixed(field.decimals)
-            when: !field.activeFocus
+            when: !field.editing
             restoreMode: Binding.RestoreNone
         }
         onSubmitted: field.commit()
-        onActiveFocusChanged: if (!activeFocus) field.commit()
+        onEditingChanged: if (!editing) field.commit()
     }
 
     component BandSlider: Item {
@@ -275,7 +275,7 @@ SettingCard {
             if (profile)
                 root.applyCurve(value, profile.bands)
             else
-                root.applyCurve("Flat", root.presets[0].bands)
+                root.applyCurve(root.presets[0].label, root.presets[0].bands)
         }
     }
 
@@ -330,7 +330,7 @@ SettingCard {
 
         SettingButton {
             text: qsTr("Reset")
-            onClicked: root.apply({ preset: "Flat", bands: root.presets[0].bands, preamp: 0 })
+            onClicked: root.apply({ preset: root.presets[0].label, bands: root.presets[0].bands, preamp: 0 })
         }
     }
 
@@ -470,8 +470,8 @@ SettingCard {
                 onActiveFocusChanged: if (activeFocus) root.selectedFilter = index
                 Keys.onLeftPressed: root.setFilter(index, { hz: root.roundHz(filter.hz / Math.pow(2, 1 / 6)) })
                 Keys.onRightPressed: root.setFilter(index, { hz: root.roundHz(filter.hz * Math.pow(2, 1 / 6)) })
-                Keys.onUpPressed: root.setFilter(index, { gain: Math.round((filter.gain + 0.5) * 2) / 2 })
-                Keys.onDownPressed: root.setFilter(index, { gain: Math.round((filter.gain - 0.5) * 2) / 2 })
+                Keys.onUpPressed: root.setFilter(index, { gain: Math.min(15, Math.round((filter.gain + 0.5) * 2) / 2) })
+                Keys.onDownPressed: root.setFilter(index, { gain: Math.max(-15, Math.round((filter.gain - 0.5) * 2) / 2) })
 
                 Label {
                     anchors.centerIn: parent
@@ -487,7 +487,7 @@ SettingCard {
                     anchors.margins: -6
                     cursorShape: Qt.SizeAllCursor
                     preventStealing: true
-                    onPressed: root.selectedFilter = handle.index
+                    onPressed: handle.forceActiveFocus()
                     onPositionChanged: mouse => {
                         if (!pressed)
                             return
@@ -583,8 +583,9 @@ SettingCard {
             text: qsTr("Prevent Clipping")
             accessibleName: qsTr("Lower the preamp so the loudest boost can't distort")
             onClicked: {
-                const boost = Math.max(...root.curve) - root.advancedPreamp
-                root.setAdvanced({ preamp: -Math.ceil(Math.max(0, boost) * 10) / 10 })
+                // Sampled far finer than the drawn curve, so a narrow peak between its points isn't missed.
+                const boost = Math.max(...player.equalizerCurve(root.eq.advanced, 4000)) - root.advancedPreamp
+                root.setAdvanced({ preamp: Math.min(root.advancedPreamp, -Math.ceil(Math.max(0, boost) * 10) / 10) })
             }
         }
     }

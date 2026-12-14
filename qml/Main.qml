@@ -132,6 +132,8 @@ ApplicationWindow {
     // The app can be open since the day before, so this is asked again whenever the window comes back, and at midnight.
     function offerRewind() {
         const now = new Date()
+        if (onThisDayDate.toDateString() !== now.toDateString())
+            refreshOnThisDay()
         rewindMidnight.interval = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now + 1000
         rewindMidnight.restart()
         const due = RecordPeriods.dueRewind(now)
@@ -518,7 +520,7 @@ ApplicationWindow {
         target: player
         property: "spectrumEnabled"
         value: nowPlayingVisualizer !== "off" && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock && speakers.activeId === ""
-            && window.visibility !== Window.Minimized
+            && window.visible && window.visibility !== Window.Minimized
     }
 
     Binding {
@@ -1861,6 +1863,8 @@ ApplicationWindow {
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
     function visualizerStyle(value) {
+        // Settings and backups from before the styles stored a plain on/off switch.
+        if (value === true || value === "true") return "meter"
         return ["meter", "dots", "lines"].includes(String(value)) ? String(value) : "off"
     }
 
@@ -2287,7 +2291,11 @@ ApplicationWindow {
     }
 
     function setBackupStatus(message, failed) {
-        if (!settingsLoader.item) return
+        // A restore started from the setup sheet has no Settings page to show its result on.
+        if (!settingsLoader.item) {
+            playlistStatus = message
+            return
+        }
         settingsLoader.item.backupStatus = message
         settingsLoader.item.backupFailed = !!failed
     }
@@ -2829,6 +2837,8 @@ ApplicationWindow {
     property var recentlyAdded: []
     property var forgottenFavs: []
     property var onThisDay: []
+    // The day On This Day was picked for; the midnight check above picks again on a new day.
+    property date onThisDayDate: new Date()
     property int artistCount: 0
     property int albumCount: 0
     property var artists: []
@@ -2846,7 +2856,12 @@ ApplicationWindow {
         recentlyPlayed = home.recentlyPlayed
         recentlyAdded = home.recentlyAdded
         forgottenFavs = home.forgottenFavs
-        onThisDay = library.onThisDay(Date.now())
+        refreshOnThisDay()
+    }
+
+    function refreshOnThisDay() {
+        onThisDayDate = new Date()
+        onThisDay = library.onThisDay(onThisDayDate.getTime())
     }
 
     // Listening updates the activity rows only, so the picks don't reshuffle mid-session.
@@ -4647,6 +4662,7 @@ ApplicationWindow {
                                 recentlyAdded: window.recentlyAdded
                                 forgottenFavs: window.forgottenFavs
                                 onThisDay: window.onThisDay
+                                onThisDayDate: window.onThisDayDate
                                 albumsRotation: window.albumsRotation
                                 artistsRotation: window.artistsRotation
                                 greeting: window.greeting

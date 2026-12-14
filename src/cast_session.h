@@ -46,6 +46,7 @@ class CastSession final : public QObject {
     QTimer m_statusTimer;
     QElapsedTimer m_lastHeard;
     int m_requestId = 0;
+    int m_loadRequestId = 0;
     QString m_transportId;
     QString m_sessionId;
     int m_mediaSessionId = 0;

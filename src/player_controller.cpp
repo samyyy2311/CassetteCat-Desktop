@@ -632,8 +632,9 @@ void PlayerController::setVolume(float vol) {
     const bool changed = !qFuzzyCompare(m_baseVolume, clamped);
     m_baseVolume = clamped;
     applyEffectiveVolume();
+    // The volume limit caps speakers too; ReplayGain is left to the speaker.
     if (m_casting)
-        m_speakers->setVolume(m_baseVolume);
+        m_speakers->setVolume(m_baseVolume * volumeLimit());
     if (changed) {
         emit volumeChanged();
     }
@@ -733,7 +734,8 @@ void PlayerController::setEqualizerPerOutput(bool enabled) {
     if (enabled == equalizerPerOutput())
         return;
     SettingsController::setGlobalValue("player/equalizerPerOutput", enabled);
-    setEqualizer(m_equalizer);
+    // Turning it back on brings back this output's own curve rather than saving the shared one over it.
+    useOutputEqualizer();
     emit equalizerChanged();
 }
 
@@ -784,8 +786,8 @@ QString PlayerController::equalizerText(const QVariantMap &advanced) {
         text += QStringLiteral("Filter %1: ON %2 Fc %3 Hz Gain %4 dB Q %5\n")
                     .arg(++number)
                     .arg(codes.value(filter.value("type").toString()))
-                    .arg(filter.value("hz").toDouble(), 0, 'f', 0)
-                    .arg(filter.value("gain").toDouble(), 0, 'f', 1)
+                    .arg(filter.value("hz").toDouble(), 0, 'f', 1)
+                    .arg(filter.value("gain").toDouble(), 0, 'f', 2)
                     .arg(filter.value("q").toDouble(), 0, 'f', 2);
     }
     return text;
@@ -1046,6 +1048,8 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
             emit trackEnded();
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
+        if (!m_casting)
+            return;
         m_position = positionMs;
         emit positionChanged();
         setPlaying(false);
@@ -1086,12 +1090,17 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
     const QUrl source = resolveMediaSource(track);
     if (!loadTrack(track))
         return false;
+    // A new song starts where its track-change handler sought to, such as a saved audiobook place.
+    if (startMs == 0)
+        startMs = m_position;
     m_position = startMs;
     emit positionChanged();
     if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
         // A song the speaker can't play is skipped, as the queue moves on when a song ends. A speaker given up on has
         // already handed playback back here.
         if (m_casting) {
+            // The speaker still has the last song, which mustn't keep playing under this one's name.
+            m_speakers->pause();
             setPlaying(false);
             QTimer::singleShot(0, this, &PlayerController::trackEnded);
         }

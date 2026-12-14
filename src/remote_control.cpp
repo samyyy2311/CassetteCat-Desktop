@@ -1013,19 +1013,23 @@ void RemoteControlServer::takePhoneLook(const QJsonObject &phoneLook) {
         return;
     static const QStringList themes{"system", "black", "dark", "light"};
     static const QStringList accents{"recordRed", "amber", "cyan", "emerald", "magenta", "silver"};
-    static const QRegularExpression hexColor("^#[0-9A-Fa-f]{6}$");
+    // Anchored as a whole, as "$" alone also matches before a trailing newline.
+    static const QRegularExpression hexColor(QRegularExpression::anchoredPattern("#[0-9A-Fa-f]{6}"));
     const QString theme = phoneLook.value("theme").toString();
     const QString accent = phoneLook.value("accent").toString();
     const QString customColor = phoneLook.value("customColor").toString();
+    const bool takesTheme = themes.contains(theme);
+    const bool takesCustom = accent == "custom" && hexColor.match(customColor).hasMatch();
+    // A look with nothing this computer can show leaves the time alone, so a later valid change still counts.
+    if (!takesTheme && !accents.contains(accent) && !takesCustom)
+        return;
     // A phone sends no accent when it has one this computer lacks, so only its theme is taken.
-    if (themes.contains(theme))
+    if (takesTheme)
         m_look["theme"] = theme;
-    if (accents.contains(accent)) {
+    if (accents.contains(accent) || takesCustom)
         m_look["accent"] = accent;
-    } else if (accent == "custom" && hexColor.match(customColor).hasMatch()) {
-        m_look["accent"] = accent;
+    if (takesCustom)
         m_look["customColor"] = customColor;
-    }
     m_look["changedAt"] = changedAt;
     emit lookChanged();
 }
@@ -1318,7 +1322,10 @@ bool RemoteControlServer::checkPhone() {
                  "takes a phone's newer theme without an accent");
     checkIn(R"({"look":{"theme":"pink","accent":"custom","customColor":"red","changedAt":3000}})");
     look = remote.property("look").toMap();
-    check.expect(look.value("theme") == "light" && look.value("accent") == "amber", "ignores an unknown look");
+    check.expect(look.value("theme") == "light" && look.value("accent") == "amber" && look.value("changedAt") == 2000,
+                 "ignores an unknown look");
+    checkIn(R"({"look":{"accent":"custom","customColor":"#112233\n","changedAt":3500}})");
+    check.expect(remote.property("look").toMap().value("accent") == "amber", "refuses a color with more after it");
     checkIn(R"({"look":{"accent":"custom","customColor":"#112233","changedAt":4000}})");
     look = remote.property("look").toMap();
     check.expect(look.value("accent") == "custom" && look.value("customColor") == "#112233",

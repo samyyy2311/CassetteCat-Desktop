@@ -195,7 +195,8 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
         return nullptr;
     // No transfer timeout: a paused speaker stops reading for as long as it likes, and its leaving aborts the reply.
     QNetworkRequest request(url);
-    if (!range.isEmpty())
+    // A range counts bytes of the original file, which don't line up with the transcoded stream.
+    if (!range.isEmpty() && !transcode)
         request.setRawHeader("Range", range);
     QNetworkReply *reply = m_net->get(request);
     m_pendingReplies.append(QPointer<QNetworkReply>(reply));

@@ -127,8 +127,13 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
     if (!isRenderer || udn.isEmpty() || !renderer.contains("avTransport"))
         return {};
     for (const char *key : {"avTransport", "rendering"}) {
-        if (renderer.contains(key))
-            renderer.insert(key, base.resolved(QUrl(renderer.value(key).toString())));
+        if (!renderer.contains(key))
+            continue;
+        const QUrl control = base.resolved(QUrl(renderer.value(key).toString()));
+        // Playback requests carry the song's address, so they only go to the device that answered discovery.
+        if (control.host() != location.host())
+            return {};
+        renderer.insert(key, control);
     }
     renderer.insert({{"id", udn}, {"name", name.isEmpty() ? location.host() : name}, {"kind", "DLNA"}});
     return renderer;
@@ -306,6 +311,8 @@ void SpeakerController::readCastDiscovery() {
 void SpeakerController::describe(const QUrl &location) {
     QNetworkRequest request(location);
     request.setTransferTimeout(5000);
+    // Not followed, so a redirect can't lead off the device that answered discovery.
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_net->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
@@ -497,6 +504,7 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
         return;
     const QString serviceType = m_active.value(service == u"av" ? "avService" : "renderingService").toString();
     QNetworkRequest request(m_active.value(service == u"av" ? "avTransport" : "rendering").toUrl());
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     request.setHeader(QNetworkRequest::ContentTypeHeader, QByteArrayLiteral("text/xml; charset=\"utf-8\""));
     request.setRawHeader("SOAPACTION", ('"' + serviceType + '#' + action + '"').toUtf8());
     request.setTransferTimeout(4000);
@@ -621,7 +629,7 @@ void SpeakerController::serve(QTcpSocket *socket) {
         const QByteArray path = requestLine.value(1);
         if (!m_served.coverToken.isEmpty() && path == '/' + m_served.coverToken.toLatin1() && method == "GET") {
             streamFile(socket, m_served.coverPath,
-                       m_served.coverPath.endsWith(u".png") ? QByteArray("image/png") : QByteArray("image/jpeg"), {});
+                       m_served.coverPath.endsWith(u".png", Qt::CaseInsensitive) ? QByteArray("image/png") : QByteArray("image/jpeg"), {});
             return;
         }
         if (m_served.token.isEmpty() || path != '/' + m_served.token.toLatin1() ||
@@ -714,6 +722,9 @@ bool SpeakerController::selfCheck() {
     check.expect(renderer.value("avTransport").toUrl() == QUrl("http://192.168.1.9:1400/av/control") &&
                      renderer.value("rendering").toUrl() == QUrl("http://192.168.1.9:1400/rc/control"),
                  "finds where to send playback and volume");
+    check.expect(rendererFrom(QByteArray(description).replace("/av/control", "http://10.0.0.5/av"),
+                              QUrl("http://192.168.1.9:1400/desc.xml")).isEmpty(),
+                 "refuses a speaker that sends playback to another device");
     check.expect(rendererFrom(QByteArray(description).replace("MediaRenderer", "MediaServer"), {}).isEmpty(),
                  "leaves out devices that can't play");
     const QString metadata = didl({{"title", "A & B"}, {"artist", "<C>"}}, "http://x/1.mp3", "audio/mpeg", {});

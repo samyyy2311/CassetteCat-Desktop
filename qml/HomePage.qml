@@ -16,6 +16,7 @@ Item {
     property var recentlyAdded: []
     property var forgottenFavs: []
     property var onThisDay: []
+    property date onThisDayDate: new Date()
     property var albumsRotation: []
     property var artistsRotation: []
     property string greeting: ""
@@ -437,7 +438,7 @@ Item {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
                                     title: qsTr("On This Day")
-                                    subtitle: qsTr("Played on %1 in earlier years").arg(new Date().toLocaleDateString(Qt.locale(), "d MMMM"))
+                                    subtitle: qsTr("Played on %1 in earlier years").arg(root.onThisDayDate.toLocaleDateString(Qt.locale(), "d MMMM"))
                                     tracks: root.onThisDay
                                     onTrackSelected: track => root.appWindow.playTrack(track)
                                     onShuffleSelected: root.appWindow.shufflePlayback(root.onThisDay)

@@ -250,7 +250,7 @@ ColumnLayout {
         SettingDivider {}
 
         SettingRow {
-            iconName: "audio-lines"
+            iconName: "fast-forward"
             title: qsTr("Seek Bar")
             subtitle: qsTr("Waveform shows the song's loud and quiet parts, for songs on this computer; others show a line")
 

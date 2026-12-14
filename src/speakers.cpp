@@ -514,7 +514,10 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
         reply->deleteLater();
         // An answer from a speaker no longer chosen changes nothing.
         if (answered && speakerId == activeId())
-            answered(reply->error() == QNetworkReply::NoError, reply->readAll());
+            // Redirects aren't followed, so a redirect answer means the command wasn't carried out.
+            answered(reply->error() == QNetworkReply::NoError &&
+                         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() / 100 == 2,
+                     reply->readAll());
     });
 }
 

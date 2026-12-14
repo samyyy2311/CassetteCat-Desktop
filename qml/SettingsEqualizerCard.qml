@@ -103,6 +103,8 @@ SettingCard {
             property: "text"
             value: field.value.toFixed(field.decimals)
             when: !field.editing
+            // Applied after the focus change is handled, so leaving the field commits what was typed first.
+            delayed: true
             restoreMode: Binding.RestoreNone
         }
         onSubmitted: field.commit()

@@ -76,6 +76,7 @@ ColumnLayout {
             subtitle: qsTr("Guests with the CassetteCat app on this Wi-Fi can ask to join. Once you allow them, each can add up to 3 songs at a time to Up Next")
 
             SettingSwitch {
+                Accessible.name: qsTr("Party Mode")
                 checked: phoneRemote.partyMode
                 onToggled: val => phoneRemote.partyMode = val
             }

@@ -1410,6 +1410,13 @@ ApplicationWindow {
             playbackQueue = activePlaybackQueue()
             originalPlaybackQueue = playbackQueue
         }
+        // With nothing loaded the song waits in the queue, rather than starting playback on the host.
+        if (!player.currentTrack || !player.currentTrack.filePath) {
+            playbackQueue = playbackQueue.concat([song])
+            originalPlaybackQueue = originalPlaybackQueue.concat([song])
+            queueRevision++
+            return true
+        }
         if (!playing || index < 0 || index > playbackQueue.length) return insertTrackNext(song)
         const earlier = playbackQueue.findIndex(candidate => trackIdentity(candidate) === trackIdentity(song))
         const at = earlier >= 0 && earlier < index ? index - 1 : index

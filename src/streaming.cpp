@@ -80,6 +80,7 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     // A server that stops answering may still be reachable at its other address.
     connect(this, &StreamingController::serverFailed, this, &StreamingController::checkServerAddresses);
     checkServerAddresses();
+    countDownloads();
 }
 
 QString StreamingController::serverBase(const QString &protocol) const {

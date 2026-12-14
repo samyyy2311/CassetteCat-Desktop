@@ -35,9 +35,10 @@ ColumnLayout {
         downloadRulesSelected(rules)
     }
 
+    // Switches to GB from 1000 MB, so a size just under 1 GB never rounds to "1024 MB".
     function sizeText(bytes) {
-        return bytes >= 1024 * 1024 * 1024 ? qsTr("%1 GB").arg((bytes / (1024 * 1024 * 1024)).toFixed(1))
-                                           : qsTr("%1 MB").arg(Math.round(bytes / (1024 * 1024)))
+        const mb = bytes / (1024 * 1024)
+        return mb >= 1000 ? qsTr("%1 GB").arg((mb / 1024).toFixed(1)) : qsTr("%1 MB").arg(mb.toFixed(mb < 10 ? 1 : 0))
     }
 
     Layout.fillWidth: true
@@ -197,7 +198,8 @@ ColumnLayout {
                 text: qsTr("Remove All")
                 destructive: true
                 accessibleName: qsTr("Remove all downloaded songs and turn off downloading")
-                enabled: streaming.downloadedCount > 0 || streaming.downloadsWaiting > 0
+                enabled: streaming.downloadedCount > 0 || streaming.downloadsWaiting > 0 || root.downloadRules.liked === true
+                         || root.downloadRules.mostPlayed > 0 || root.downloadRules.recent > 0
                 onClicked: root.downloadsRemoveRequested()
             }
         }

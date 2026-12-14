@@ -247,7 +247,8 @@ class StreamingController final : public QObject {
     QHash<QString, QString> m_pendingCertDigests;
     QStringList m_downloadWanted;
     QStringList m_downloadQueue;
-    QSet<QString> m_downloadTooLarge;
+    // Too large for the space, or refused by the server; tried again when the space or quality changes.
+    QSet<QString> m_downloadSkipped;
     QPointer<QNetworkReply> m_download;
     QString m_downloadPath;
     qint64 m_downloadLimit = 0;

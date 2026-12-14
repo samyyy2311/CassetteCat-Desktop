@@ -31,6 +31,10 @@ Rectangle {
         event.accepted = true
         root.toggled(!root.checked)
     }
+    Keys.onEnterPressed: event => {
+        event.accepted = true
+        root.toggled(!root.checked)
+    }
 
     Behavior on color { ColorAnimation { duration: 140 } }
     Behavior on border.color { ColorAnimation { duration: 140 } }

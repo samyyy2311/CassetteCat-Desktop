@@ -70,6 +70,8 @@ void StreamingController::syncDownloads(const QStringList &filePaths, qint64 lim
         if (!downloadStem(path).isEmpty() && !m_downloadWanted.contains(path))
             m_downloadWanted.append(path);
     }
+    if (limitBytes != m_downloadLimit || kbps != m_downloadKbps)
+        m_downloadSkipped.clear();
     m_downloadLimit = limitBytes;
     m_downloadKbps = kbps;
     planDownloads();
@@ -91,7 +93,7 @@ void StreamingController::planDownloads() {
             break;
         const QString file = downloadedFile(path);
         if (file.isEmpty()) {
-            if (!m_downloadTooLarge.contains(path))
+            if (!m_downloadSkipped.contains(path))
                 m_downloadQueue.append(path);
             continue;
         }
@@ -99,7 +101,7 @@ void StreamingController::planDownloads() {
         if (used + size > m_downloadLimit) {
             // A song that doesn't fit in the space left is skipped for this session, rather than fetched and
             // deleted again at each plan.
-            m_downloadTooLarge.insert(path);
+            m_downloadSkipped.insert(path);
             full = true;
             continue;
         }
@@ -135,15 +137,18 @@ void StreamingController::countDownloads() {
 }
 
 void StreamingController::downloadNext() {
-    if (m_download || m_downloadQueue.isEmpty() || !downloadsHeldBy().isEmpty()) {
-        emit downloadsChanged();
-        return;
+    // Going metered stops the song in progress too; planning puts it back in the queue for later.
+    if (m_download && !downloadsHeldBy().isEmpty())
+        m_download->abort();
+    QString path;
+    QUrl url;
+    while (!m_download && url.isEmpty() && !m_downloadQueue.isEmpty() && downloadsHeldBy().isEmpty()) {
+        path = m_downloadQueue.takeFirst();
+        const qsizetype colon = path.indexOf(':');
+        url = serverSource(path.left(colon), path.mid(colon + 1), m_downloadKbps);
     }
-    const QString path = m_downloadQueue.takeFirst();
-    const qsizetype colon = path.indexOf(':');
-    const QUrl url = serverSource(path.left(colon), path.mid(colon + 1), m_downloadKbps);
     if (url.isEmpty()) {
-        downloadNext();
+        emit downloadsChanged();
         return;
     }
     const QDir dir(downloadsDir());
@@ -164,15 +169,20 @@ void StreamingController::downloadNext() {
     connect(reply, &QNetworkReply::sslErrors, reply, [this, reply, url](const QList<QSslError> &errors) {
         handleSslErrors(reply, url, false, errors);
     });
-    connect(reply, &QNetworkReply::readyRead, reply, [reply, part] {
-        if (part->write(reply->readAll()) < 0)
+    // A short write would leave a song that looks whole but is cut off.
+    const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
+    connect(reply, &QNetworkReply::readyRead, reply, [this, reply, part, path, write] {
+        // A full disk, or a song bigger than all the space, isn't tried again until something changes.
+        if (!write(reply->readAll()) || part->size() > m_downloadLimit) {
+            m_downloadSkipped.insert(path);
             reply->abort();
+        }
     });
     // Queued, as abort() can finish a reply at once, in the middle of planning what to keep.
-    connect(reply, &QNetworkReply::finished, this, [this, reply, part, dir, stem] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, part, dir, stem, path, write] {
         m_pendingReplies.removeAll(reply);
         reply->deleteLater();
-        const bool written = part->write(reply->readAll()) >= 0 && part->flush();
+        const bool written = write(reply->readAll()) && part->flush();
         part->close();
         const bool ok = written && reply->error() == QNetworkReply::NoError &&
                         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 && part->size() > 0;
@@ -180,6 +190,10 @@ void StreamingController::downloadNext() {
             dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
         if (!ok || !part->rename(finalPath))
             part->remove();
+        // A song the server refused waits for the next change instead of being asked for again at once, ahead of
+        // the rest. One stopped here, by planning or a metered connection, is simply queued again.
+        if (!ok && reply->error() != QNetworkReply::OperationCanceledError)
+            m_downloadSkipped.insert(path);
         m_download = nullptr;
         m_downloadPath.clear();
         planDownloads();
@@ -213,7 +227,7 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
 void StreamingController::removeDownloads() {
     m_downloadWanted.clear();
     m_downloadQueue.clear();
-    m_downloadTooLarge.clear();
+    m_downloadSkipped.clear();
     if (m_download)
         m_download->abort();
     QDir(downloadsDir()).removeRecursively();

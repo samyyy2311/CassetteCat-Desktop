@@ -169,6 +169,7 @@ ApplicationWindow {
         }
         // Listens synced from the phone can make the period's Rewind due.
         function onListensChanged() {
+            downloadSync.restart()
             if (!window.homeRewind) window.offerRewind()
         }
     }
@@ -570,6 +571,7 @@ ApplicationWindow {
         }
         function onRemoteLibraryLoadingChanged() {
             if (!streaming.remoteLibraryLoading) {
+                downloadSync.restart()
                 restoreLastPlayedTrack()
                 restorePlaybackQueue()
                 restorePlaybackHistory()
@@ -1901,7 +1903,8 @@ ApplicationWindow {
                 .sort((a, b) => playCounts[b] - playCounts[a]).slice(0, downloadRules.mostPlayed).forEach(add)
         if (downloadRules.recent > 0) {
             const recent = []
-            for (const listen of library.recentListens(downloadRules.recent * 4)) {
+            // Wide enough to find the songs from a server among local ones and repeats.
+            for (const listen of library.recentListens(2000)) {
                 const path = listen.track.filePath
                 if (remotePaths.has(path) && !recent.includes(path)) recent.push(path)
                 if (recent.length === downloadRules.recent) break

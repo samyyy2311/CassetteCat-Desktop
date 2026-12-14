@@ -103,7 +103,8 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     }
     const qint64 size = file->size();
     const auto [start, end, partial] = byteRange(range, size);
-    if (start < 0 || start > end || start >= size) {
+    // An empty file has no byte to start at, so it is sent whole rather than refused.
+    if (partial && (start < 0 || start > end || start >= size)) {
         socket->write("HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" + QByteArray::number(size) +
                       "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         socket->disconnectFromHost();

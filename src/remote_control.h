@@ -185,8 +185,12 @@ class RemoteControlServer final : public QObject {
     int m_repeatMode = 0;
     int m_queueRevision = 0;
     QVariantList m_upNext;
-    int m_failedAttempts = 0;
-    QElapsedTimer m_lockedSince;
+    struct FailedCodes {
+        int attempts = 0;
+        QElapsedTimer lockedSince;
+    };
+    // Kept per device, so one guessing device can't lock the paired phone out.
+    QHash<QHostAddress, FailedCodes> m_failedCodes;
     QString m_controllerName;
     // A controlling phone polls every couple of seconds; when it stops, it is no longer shown.
     QTimer m_controllerTimeout;

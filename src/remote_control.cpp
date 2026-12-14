@@ -208,7 +208,7 @@ void RemoteControlServer::setEnabled(bool enabled) {
     } else {
         m_server.close();
         m_discovery.close();
-        m_failedAttempts = 0;
+        m_failedCodes.clear();
         setPartyMode(false);
     }
     if (enabled)
@@ -572,9 +572,12 @@ void RemoteControlServer::serve(QTcpSocket *socket) {
 }
 
 void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes) {
-    // A backup arrives in many chunks; wait for all of it instead of re-reading what is buffered each time.
-    if (socket->bytesAvailable() < requestBytes)
+    // A backup arrives in many chunks; wait for all of it instead of re-reading what is buffered each time. Each chunk
+    // restarts the deadline, so it ends only a stalled transfer: a large one on slow Wi-Fi takes longer in all.
+    if (socket->bytesAvailable() < requestBytes) {
+        deadline->start();
         return;
+    }
     const QByteArray data = socket->peek(socket->bytesAvailable());
     const qsizetype headerEnd = data.indexOf("\r\n\r\n");
     if (headerEnd < 0) {
@@ -603,6 +606,7 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
         streamFile(socket, response.filePath, response.contentType, head.range);
         return;
     }
+    connect(socket, &QTcpSocket::bytesWritten, deadline, qOverload<>(&QTimer::start));
     socket->write(httpReply(response.status, response.contentType, response.body));
     socket->disconnectFromHost();
 }
@@ -614,7 +618,8 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     const QByteArray path = url.path().toLatin1();
     if (!isLocalPeer(peer))
         return {403, {}};
-    if (m_lockedSince.isValid() && m_lockedSince.elapsed() < kLockoutMs)
+    if (const auto failed = m_failedCodes.constFind(peer);
+        failed != m_failedCodes.cend() && failed->lockedSince.isValid() && failed->lockedSince.elapsed() < kLockoutMs)
         return {429, {}};
     // Asking to pair needs no code: the person at this computer allows or denies it.
     if (path == "/api/pair-request")
@@ -625,13 +630,14 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     if (path.startsWith("/api/party"))
         return {401, {}};
     if (!acceptsCode(requestCode(method, path, url, authorization))) {
-        if (++m_failedAttempts >= kMaxFailedAttempts) {
-            m_failedAttempts = 0;
-            m_lockedSince.start();
+        FailedCodes &failed = m_failedCodes[peer];
+        if (++failed.attempts >= kMaxFailedAttempts) {
+            failed.attempts = 0;
+            failed.lockedSince.start();
         }
         return {401, {}};
     }
-    m_failedAttempts = 0;
+    m_failedCodes.remove(peer);
     const bool control = controlsPlayback(path);
     if (control)
         noteController(deviceName);
@@ -682,19 +688,21 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
         return {200, R"({"status":"waiting"})"};
     const bool allowed = m_pairingAnswer == PairingAnswer::Allowed && (!m_pairingRequestGuest || m_partyMode);
     const QString phoneCode = allowed ? randomCode() : QString();
-    if (allowed && m_pairingRequestGuest) {
-        // Guests' phones often share a name, and the name keeps their songs apart, so a repeat gets a number.
+    // Phones of the same model share a name, and a guest's name keeps their songs apart, so a repeat gets a number.
+    const auto unusedName = [this](const QVariantList &taken) {
         QString name = m_pairingRequestName;
-        for (int n = 2; std::any_of(m_partyGuests.cbegin(), m_partyGuests.cend(),
-                                    [&](const QVariant &guest) { return guest.toMap().value("name") == name; });
+        for (int n = 2; std::any_of(taken.cbegin(), taken.cend(),
+                                    [&](const QVariant &entry) { return entry.toMap().value("name") == name; });
              ++n)
             name = QStringLiteral("%1 %2").arg(m_pairingRequestName).arg(n);
-        m_partyGuests.append(QVariantMap{{"name", name}, {"code", phoneCode}});
+        return name;
+    };
+    if (allowed && m_pairingRequestGuest) {
+        m_partyGuests.append(QVariantMap{{"name", unusedName(m_partyGuests)}, {"code", phoneCode}});
         emit partyChanged();
     } else if (allowed) {
-        QVariantList phones = m_pairedPhones;
-        phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("name") == m_pairingRequestName; });
-        setPairedPhones(phones + QVariantList{QVariantMap{{"name", m_pairingRequestName}, {"code", phoneCode}}});
+        setPairedPhones(m_pairedPhones +
+                        QVariantList{QVariantMap{{"name", unusedName(m_pairedPhones)}, {"code", phoneCode}}});
     }
     m_pairingTimeout.stop();
     m_pairingRequestId.clear();
@@ -1261,6 +1269,8 @@ bool RemoteControlServer::checkRequests() {
     for (int i = 0; i < kMaxFailedAttempts; ++i)
         remote.respond("GET", "/api/playback", "Bearer WRONG1", {}, lan);
     check.expect(remote.respond("GET", "/api/playback", auth, {}, lan).status == 429, "locks out guessing");
+    check.expect(remote.respond("GET", "/api/playback", auth, {}, QHostAddress("192.168.1.21")).status == 200,
+                 "locks out only the guessing device");
     return check.passed();
 }
 
@@ -1454,6 +1464,14 @@ bool RemoteControlServer::checkPairing() {
     check.expect(playbackStatus("Bearer " + phoneCode) == 200, "accepts the phone's code");
     check.expect(remote.respond("GET", "/api/pair-request?id=" + allowedId.toLatin1(), {}, {}, lan).status == 404,
                  "hands the code over once");
+
+    const QString secondId = pairingId();
+    remote.answerPairing(true);
+    const QByteArray secondCode = pairingStatus(secondId).value("code").toString().toLatin1();
+    check.expect(remote.pairedPhones().value(1).toMap().value("name") == "Pixel 2" &&
+                     playbackStatus("Bearer " + phoneCode) == 200 && playbackStatus("Bearer " + secondCode) == 200,
+                 "keeps a phone of the same name paired");
+    remote.unpairPhone(QString::fromLatin1(secondCode));
 
     remote.unpairPhone(QString::fromLatin1(phoneCode));
     check.expect(remote.pairedPhones().isEmpty(), "unpairs the phone");

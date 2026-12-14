@@ -31,6 +31,15 @@ MenuItem {
             font.pixelSize: 12
             font.weight: Font.Medium
         }
+
+        LucideIcon {
+            visible: item.checked
+            width: 14
+            height: 14
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "check"
+            color: recordRedHover
+        }
     }
 
     background: MenuHighlight {

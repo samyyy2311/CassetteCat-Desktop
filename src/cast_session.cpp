@@ -247,7 +247,7 @@ void CastSession::pause() {
 
 void CastSession::seek(qint64 positionMs) {
     if (m_mediaSessionId == 0) {
-        m_queuedSeekMs = positionMs;
+        m_queuedSeekMs = std::max<qint64>(0, positionMs);
         return;
     }
     send(m_transportId, kMedia,

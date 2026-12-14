@@ -65,13 +65,15 @@ QString StreamingController::downloadsHeldBy() const {
 }
 
 void StreamingController::syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps) {
-    m_downloadWanted.clear();
+    QStringList wanted;
     for (const QString &path : filePaths) {
-        if (!downloadStem(path).isEmpty() && !m_downloadWanted.contains(path))
-            m_downloadWanted.append(path);
+        if (!downloadStem(path).isEmpty() && !wanted.contains(path))
+            wanted.append(path);
     }
-    if (limitBytes != m_downloadLimit || kbps != m_downloadKbps)
+    // Songs that missed out may fit once the space, quality or wanted songs change.
+    if (limitBytes != m_downloadLimit || kbps != m_downloadKbps || m_downloadWanted != wanted)
         m_downloadSkipped.clear();
+    m_downloadWanted = wanted;
     m_downloadLimit = limitBytes;
     m_downloadKbps = kbps;
     planDownloads();

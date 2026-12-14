@@ -197,7 +197,8 @@ Item {
                 : ""
             if (root.friendMessage !== "") return
             root.friendYear = friend
-            if (friend.year !== root.recap.year) root.showYear(friend.year)
+            // The comparison is of whole years, so a month or range being shown gives way to the year.
+            root.showYear(friend.year)
         }
     }
 

@@ -381,8 +381,6 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         dropSpeaker(tr("Connect this computer to Wi-Fi to play on %1").arg(activeName()));
         return {};
     }
-    m_served = {};
-    m_coverUrl.clear();
     Served served;
     QString suffix;
     if (source.isLocalFile()) {
@@ -409,6 +407,8 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         served.contentType = audioContentType("song." + suffix);
     } else {
         // Internet radio is public, so the speaker fetches it itself.
+        m_served = {};
+        m_coverUrl.clear();
         return source;
     }
     const QString stem = QUuid::createUuid().toString(QUuid::Id128);
@@ -418,14 +418,14 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     if (cover.isLocalFile() && QFileInfo::exists(cover.toLocalFile())) {
         served.coverPath = cover.toLocalFile();
         served.coverToken = stem + "-cover." + QFileInfo(served.coverPath).suffix().toLower();
-        m_coverUrl = base + served.coverToken;
     }
+    // Replaced only once the new song is accepted, so a skipped one leaves the playing song reachable.
+    m_coverUrl = served.coverToken.isEmpty() ? QString() : base + served.coverToken;
     m_served = served;
     return QUrl(base + served.token);
 }
 
 bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play) {
-    m_positionMs = startMs;
     const QUrl url = publish(track, source);
     if (url.isEmpty())
         return false;

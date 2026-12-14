@@ -338,8 +338,10 @@ QVariantList RemoteControlServer::partyGuests() const {
 }
 
 void RemoteControlServer::removeGuest(const QString &name) {
-    if (m_partyGuests.removeIf([&](const QVariant &guest) { return guest.toMap().value("name") == name; }) > 0)
-        emit partyChanged();
+    if (m_partyGuests.removeIf([&](const QVariant &guest) { return guest.toMap().value("name") == name; }) == 0)
+        return;
+    m_partySongs.removeIf([&](const auto &song) { return song.second == name; });
+    emit partyChanged();
 }
 
 QString RemoteControlServer::guestFor(const QByteArray &code) const {

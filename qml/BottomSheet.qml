@@ -68,6 +68,7 @@ Item {
 
         MouseArea {
             anchors.fill: parent
+            onWheel: wheel => wheel.accepted = true
         }
 
         ColumnLayout {

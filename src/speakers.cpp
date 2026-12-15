@@ -299,8 +299,9 @@ void SpeakerController::readCastDiscovery() {
         if (!isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QVariantMap &device : castDevicesFrom(datagram.data(), datagram.senderAddress())) {
+            // A speaker already listed is updated too, as its address can change.
             if (isLocalPeer(QHostAddress(device.value("host").toString())) &&
-                !m_found.contains(device.value("id").toString())) {
+                m_found.value(device.value("id").toString()) != device) {
                 m_found.insert(device.value("id").toString(), device);
                 emit speakersChanged();
             }
@@ -319,7 +320,7 @@ void SpeakerController::describe(const QUrl &location) {
         if (reply->error() != QNetworkReply::NoError)
             return;
         const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
-        if (renderer.isEmpty() || m_found.contains(renderer.value("id").toString()))
+        if (renderer.isEmpty() || m_found.value(renderer.value("id").toString()) == renderer)
             return;
         m_found.insert(renderer.value("id").toString(), renderer);
         emit speakersChanged();
@@ -426,6 +427,8 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
 }
 
 bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play) {
+    // Set first, so a speaker dropped while loading hands this song back at its own start.
+    m_positionMs = startMs;
     const QUrl url = publish(track, source);
     if (url.isEmpty())
         return false;

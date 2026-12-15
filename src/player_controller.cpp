@@ -1070,8 +1070,9 @@ void PlayerController::followSpeakerChoice() {
             m_player->pause();
             m_pipeline->setPaused(true);
             m_casting = true;
-            m_speakers->setVolume(m_baseVolume * volumeLimit());
         }
+        // Each speaker chosen, including a switch from another speaker, starts at this app's volume.
+        m_speakers->setVolume(m_baseVolume * volumeLimit());
         if (!m_currentTrack.isEmpty())
             castTrack(m_currentTrack, positionMs, playing);
         return;

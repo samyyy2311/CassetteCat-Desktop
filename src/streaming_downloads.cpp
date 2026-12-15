@@ -73,6 +73,7 @@ void StreamingController::syncDownloads(const QStringList &filePaths, qint64 lim
     // Songs that missed out may fit once the space, quality or wanted songs change.
     if (limitBytes != m_downloadLimit || kbps != m_downloadKbps || m_downloadWanted != wanted)
         m_downloadSkipped.clear();
+    m_downloadFailed.clear();
     m_downloadWanted = wanted;
     m_downloadLimit = limitBytes;
     m_downloadKbps = kbps;
@@ -95,7 +96,7 @@ void StreamingController::planDownloads() {
             break;
         const QString file = downloadedFile(path);
         if (file.isEmpty()) {
-            if (!m_downloadSkipped.contains(path))
+            if (!m_downloadSkipped.contains(path) && !m_downloadFailed.contains(path))
                 m_downloadQueue.append(path);
             continue;
         }
@@ -174,8 +175,9 @@ void StreamingController::downloadNext() {
     // A short write would leave a song that looks whole but is cut off.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
     connect(reply, &QNetworkReply::readyRead, reply, [this, reply, part, path, write] {
-        // A full disk, or a song bigger than the space left, isn't tried again until something changes.
-        if (!write(reply->readAll()) || part->size() > m_downloadLimit - m_downloadedBytes) {
+        // A full disk, or a song bigger than all the space, isn't tried again until something changes. Lower songs
+        // are only let go once this one is whole, so it's measured against all the space.
+        if (!write(reply->readAll()) || part->size() > m_downloadLimit) {
             m_downloadSkipped.insert(path);
             reply->abort();
         }
@@ -192,10 +194,10 @@ void StreamingController::downloadNext() {
             dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
         if (!ok || !part->rename(finalPath))
             part->remove();
-        // A song the server refused waits for the next change instead of being asked for again at once, ahead of
-        // the rest. One stopped here, by planning or a metered connection, is simply queued again.
+        // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
+        // stopped here, by planning or a metered connection, is simply queued again.
         if (!ok && reply->error() != QNetworkReply::OperationCanceledError)
-            m_downloadSkipped.insert(path);
+            m_downloadFailed.insert(path);
         m_download = nullptr;
         m_downloadPath.clear();
         planDownloads();
@@ -230,6 +232,7 @@ void StreamingController::removeDownloads() {
     m_downloadWanted.clear();
     m_downloadQueue.clear();
     m_downloadSkipped.clear();
+    m_downloadFailed.clear();
     if (m_download)
         m_download->abort();
     QDir(downloadsDir()).removeRecursively();

@@ -628,9 +628,6 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
         return answerPairRequest(method, url, body);
     if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty())
         return answerGuest(method, url, body, guest);
-    // A guest's phone keeps asking after the party ends or they're removed; that isn't someone guessing codes.
-    if (path.startsWith("/api/party"))
-        return {401, {}};
     if (!acceptsCode(requestCode(method, path, url, authorization))) {
         FailedCodes &failed = m_failedCodes[peer];
         if (++failed.attempts >= kMaxFailedAttempts) {

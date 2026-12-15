@@ -162,7 +162,8 @@ void CastSession::receive(const QString &source, const QString &nameSpace, const
         close(true);
     } else if (nameSpace == kReceiverNamespace && type == u"RECEIVER_STATUS") {
         QJsonObject app;
-        for (const QJsonValue &value : payload.value("status").toObject().value("applications").toArray()) {
+        const QJsonArray applications = payload.value("status").toObject().value("applications").toArray();
+        for (const QJsonValue &value : applications) {
             if (value.toObject().value("appId").toString() == kMediaReceiverApp)
                 app = value.toObject();
         }
@@ -175,7 +176,7 @@ void CastSession::receive(const QString &source, const QString &nameSpace, const
             m_statusTimer.start();
         } else if (!m_sessionId.isEmpty() && app.value("sessionId").toString() != m_sessionId) {
             // With no media app left the session just ended; another one means someone else took the speaker.
-            close(!app.isEmpty());
+            close(!applications.isEmpty());
         }
     } else if (nameSpace == kMedia && type == u"MEDIA_STATUS") {
         media(payload);
@@ -191,7 +192,8 @@ void CastSession::media(QJsonObject payload) {
         return;
     const QJsonObject current = statuses.first().toObject();
     const int mediaSessionId = current.value("mediaSessionId").toInt();
-    if (mediaSessionId != 0 && m_mediaSessionId == 0) {
+    // Followed on every status, as one already in flight when a song was loaded can carry the previous song's id.
+    if (mediaSessionId != 0 && m_mediaSessionId != mediaSessionId) {
         m_mediaSessionId = mediaSessionId;
         // Asked for before the song had loaded.
         if (!m_queuedCommand.isEmpty())
@@ -232,6 +234,9 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
 void CastSession::play() {
     if (m_mediaSessionId == 0) {
         m_queuedCommand = QStringLiteral("PLAY");
+        // A LOAD not sent yet starts the way the last press asked.
+        if (!m_pendingLoad.isEmpty())
+            m_pendingLoad.insert("autoplay", true);
         return;
     }
     send(m_transportId, kMedia, {{"type", "PLAY"}, {"mediaSessionId", m_mediaSessionId}});
@@ -240,6 +245,8 @@ void CastSession::play() {
 void CastSession::pause() {
     if (m_mediaSessionId == 0) {
         m_queuedCommand = QStringLiteral("PAUSE");
+        if (!m_pendingLoad.isEmpty())
+            m_pendingLoad.insert("autoplay", false);
         return;
     }
     send(m_transportId, kMedia, {{"type", "PAUSE"}, {"mediaSessionId", m_mediaSessionId}});

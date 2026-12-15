@@ -472,8 +472,8 @@ SettingCard {
                 onActiveFocusChanged: if (activeFocus) root.selectedFilter = index
                 Keys.onLeftPressed: root.setFilter(index, { hz: root.roundHz(filter.hz / Math.pow(2, 1 / 6)) })
                 Keys.onRightPressed: root.setFilter(index, { hz: root.roundHz(filter.hz * Math.pow(2, 1 / 6)) })
-                Keys.onUpPressed: root.setFilter(index, { gain: Math.min(15, Math.round((filter.gain + 0.5) * 2) / 2) })
-                Keys.onDownPressed: root.setFilter(index, { gain: Math.max(-15, Math.round((filter.gain - 0.5) * 2) / 2) })
+                Keys.onUpPressed: root.setFilter(index, { gain: Math.min(20, Math.round((filter.gain + 0.5) * 2) / 2) })
+                Keys.onDownPressed: root.setFilter(index, { gain: Math.max(-20, Math.round((filter.gain - 0.5) * 2) / 2) })
 
                 Label {
                     anchors.centerIn: parent
@@ -489,7 +489,10 @@ SettingCard {
                     anchors.margins: -6
                     cursorShape: Qt.SizeAllCursor
                     preventStealing: true
-                    onPressed: handle.forceActiveFocus()
+                    onPressed: {
+                        root.selectedFilter = handle.index
+                        handle.forceActiveFocus()
+                    }
                     onPositionChanged: mouse => {
                         if (!pressed)
                             return

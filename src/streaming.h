@@ -249,6 +249,8 @@ class StreamingController final : public QObject {
     QStringList m_downloadQueue;
     // Too large for the space, or refused by the server; tried again when the space or quality changes.
     QSet<QString> m_downloadSkipped;
+    // Failed on the server or network; asked for again at the next sync, so one failure doesn't hold up the rest.
+    QSet<QString> m_downloadFailed;
     QPointer<QNetworkReply> m_download;
     QString m_downloadPath;
     qint64 m_downloadLimit = 0;

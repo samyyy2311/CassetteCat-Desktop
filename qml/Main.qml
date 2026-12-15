@@ -1410,9 +1410,10 @@ ApplicationWindow {
             playbackQueue = activePlaybackQueue()
             originalPlaybackQueue = playbackQueue
         }
-        // With nothing loaded the song waits in the queue, rather than starting playback on the host.
+        // With nothing loaded the song waits in the queue in its guest's turn, rather than starting playback.
         if (!player.currentTrack || !player.currentTrack.filePath) {
-            playbackQueue = playbackQueue.concat([song])
+            const at = index >= 0 && index <= playbackQueue.length ? index : playbackQueue.length
+            playbackQueue = playbackQueue.slice(0, at).concat([song], playbackQueue.slice(at))
             originalPlaybackQueue = originalPlaybackQueue.concat([song])
             queueRevision++
             return true
@@ -2413,7 +2414,7 @@ ApplicationWindow {
             if (lyricsTapSyncing) {
                 stampLyricLine()
             } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                shuffleAll()
+                playFromIdle()
             } else {
                 player.togglePlay()
             }
@@ -3406,6 +3407,12 @@ ApplicationWindow {
         const currentIndex = currentQueueIndex(queue)
         if (currentIndex > 0) playQueuedTrack(queue[currentIndex - 1])
         else player.seek(0)
+    }
+
+    // Play with nothing loaded starts a queue the party guests built, or else shuffles the library.
+    function playFromIdle() {
+        if (playbackQueue.length) playQueuedTrack(playbackQueue[0])
+        else shuffleAll()
     }
 
     function shuffleAll() {
@@ -5448,7 +5455,7 @@ ApplicationWindow {
                                 if (phoneInDock) {
                                     phonePlayer.togglePlay()
                                 } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                                    shuffleAll()
+                                    playFromIdle()
                                 } else {
                                     player.togglePlay()
                                 }

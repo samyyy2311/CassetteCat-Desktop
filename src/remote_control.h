@@ -45,8 +45,8 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(QVariantList upNext MEMBER m_upNext)
     Q_PROPERTY(QStringList favoritePaths MEMBER m_favoritePaths NOTIFY favoritePathsChanged)
     Q_PROPERTY(QVariantList playlists MEMBER m_playlists)
-    /// This computer's theme and accent, as { theme, accent, customColor, changedAt }, swapped with a phone that matches
-    /// looks with it; the newer change wins, and a phone's newer look replaces this one.
+    /// This computer's theme and accent, as { theme, accent, customColor, changedAt }, swapped with a phone that
+    /// matches looks with it; the newer change wins, and a phone's newer look replaces this one.
     Q_PROPERTY(QVariantMap look MEMBER m_look NOTIFY lookChanged)
     Q_PROPERTY(bool lookSyncEnabled MEMBER m_lookSyncEnabled)
     Q_PROPERTY(QString pairingRequest READ pairingRequest NOTIFY pairingRequestChanged)

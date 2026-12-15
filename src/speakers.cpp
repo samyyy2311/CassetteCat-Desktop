@@ -477,9 +477,9 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_positionMs = startMs;
     const QUrl url = publish(track, source);
     if (url.isEmpty()) {
-        // The speaker still holds the last song, so Play mustn't resume it under this one's name.
+        // The speaker still holds the last song, so Play mustn't resume it under this one's name. It can still be
+        // paused, which the caller does.
         ++m_generation;
-        m_uriSet = false;
         m_loadRefused = true;
         m_wantPlaying = false;
         return false;
@@ -622,6 +622,10 @@ void SpeakerController::poll() {
     });
     soap("av", "GetTransportInfo", {},
          [this, revision = m_commandRevision, number = ++m_transportPolls](bool ok, const QByteArray &answer) {
+             // A reply older than one already handled says nothing new, whether it failed or not.
+             if (number < m_transportApplied)
+                 return;
+             m_transportApplied = number;
              // Counted apart from position polls, which can keep answering while these fail.
              if (!ok) {
                  if (++m_failedTransportPolls >= kFailedPollsBeforeLost)
@@ -629,9 +633,8 @@ void SpeakerController::poll() {
                  return;
              }
              m_failedTransportPolls = 0;
-             if (revision != m_commandRevision || number < m_transportApplied)
+             if (revision != m_commandRevision)
                  return;
-             m_transportApplied = number;
              const QString state = soapValue(answer, u"CurrentTransportState");
              if (state == u"PLAYING") {
                  m_playConfirmed = true;

@@ -1344,12 +1344,18 @@ QStringList LibraryController::recentServerPaths(int count) const {
 }
 
 QVariantList LibraryController::onThisDay(qint64 now) const {
+    const QList<QJsonObject> entries = listeningLog().entries();
+    // Only a phone listen with no path needs the library's songs by title and artist.
     QHash<QString, QString> pathBySong;
-    for (const QVariant &value : std::as_const(m_tracks)) {
-        const QVariantMap track = value.toMap();
-        pathBySong.insert(matchKey(track), track.value("filePath").toString());
+    if (std::any_of(entries.cbegin(), entries.cend(), [](const QJsonObject &entry) {
+            return !isMonthTotal(entry) && entry.value("path").toString().isEmpty();
+        })) {
+        for (const QVariant &value : std::as_const(m_tracks)) {
+            const QVariantMap track = value.toMap();
+            pathBySong.insert(matchKey(track), track.value("filePath").toString());
+        }
     }
-    const QStringList paths = playedOnThisDay(listeningLog().entries(), now, pathBySong);
+    const QStringList paths = playedOnThisDay(entries, now, pathBySong);
     QVariantList songs;
     for (const QVariant &track : tracksForPaths(QVariantList(paths.cbegin(), paths.cend()))) {
         if (!track.toMap().isEmpty())

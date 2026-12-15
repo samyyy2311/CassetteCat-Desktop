@@ -1425,9 +1425,9 @@ ApplicationWindow {
             const others = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
             const at = index >= 0 && index <= others.length ? index : others.length
             playbackQueue = others.slice(0, at).concat([song], others.slice(at))
-            const originals = originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
-            const originalAt = Math.min(at, originals.length)
-            originalPlaybackQueue = originals.slice(0, originalAt).concat([song], originals.slice(originalAt))
+            // Placed after the same song in the original order, which can differ from the queue's.
+            originalPlaybackQueue = at > 0 ? QueueOrder.withNext(originalPlaybackQueue, others[at - 1], song, trackIdentity)
+                                           : [song].concat(originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song)))
             queueRevision++
             return true
         }

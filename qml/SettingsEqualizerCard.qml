@@ -84,7 +84,9 @@ SettingCard {
 
     // Buttons don't take focus, so a number still being typed is saved to its own filter before the list changes.
     function finishEdit() {
-        forceActiveFocus()
+        // Only while typing, so a switch or button reached with the keyboard keeps its focus.
+        if (Window.activeFocusItem instanceof TextInput)
+            forceActiveFocus()
     }
 
     function setBand(index, value) {
@@ -611,7 +613,7 @@ SettingCard {
 
         SettingButton {
             text: qsTr("Prevent Clipping")
-            accessibleName: qsTr("Lower the preamp by the loudest boost, so loud songs are less likely to distort")
+            Accessible.description: qsTr("Lowers the preamp by the loudest boost, so loud songs are less likely to distort")
             onClicked: {
                 root.finishEdit()
                 const needed = -Math.ceil(player.equalizerPeakDb(root.eq.advanced) * 10) / 10

@@ -518,7 +518,8 @@ QByteArray deviceNamePrefix(const QByteArray &name) {
     qsizetype end = std::min<qsizetype>(64, name.size());
     while (end > 0 && end < name.size() && (quint8(name[end]) & 0xc0) == 0x80)
         --end;
-    return name.left(end);
+    // Trimmed after cutting, as the cut can leave a space at the end.
+    return name.left(end).trimmed();
 }
 
 struct RequestHead {

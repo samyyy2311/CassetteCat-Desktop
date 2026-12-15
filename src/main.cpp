@@ -3,6 +3,7 @@
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QDebug>
+#include <QBasicTimer>
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
@@ -13,6 +14,7 @@
 #include <QMutex>
 #include <QMutexLocker>
 #include <QQmlApplicationEngine>
+#include <QQmlIncubationController>
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -572,6 +574,26 @@ void logQmlWarnings(const QList<QQmlError> &warnings) {
         qWarning() << "QML warning:" << w.toString();
 }
 
+// Builds pages in the background. The window's own controller gives this so little of each frame that a page needing
+// 0.4 s of work took 6 s to appear.
+class PageIncubator : public QObject, public QQmlIncubationController {
+  protected:
+    void incubatingObjectCountChanged(int count) override {
+        if (count == 0)
+            m_timer.stop();
+        else if (!m_timer.isActive())
+            m_timer.start(kFrameMs, Qt::PreciseTimer, this);
+    }
+    void timerEvent(QTimerEvent *) override {
+        incubateFor(kSliceMs);
+    }
+
+  private:
+    static constexpr int kFrameMs = 16;
+    static constexpr int kSliceMs = 8;
+    QBasicTimer m_timer;
+};
+
 QQuickWindow *firstWindow(const QQmlApplicationEngine &engine) {
     for (QObject *root : engine.rootObjects()) {
         if (auto *window = qobject_cast<QQuickWindow *>(root))
@@ -689,7 +711,9 @@ int main(int argc, char *argv[]) {
     });
     // Declared before the engine so it outlives the QML that binds to it while the app quits.
     WindowFrame windowFrame;
+    PageIncubator pageIncubator;
     QQmlApplicationEngine engine;
+    engine.setIncubationController(&pageIncubator);
     engine.rootContext()->setContextProperty("displayFontFamily", fonts.display);
     engine.rootContext()->setContextProperty("bodyFontFamily", fonts.body);
     engine.rootContext()->setContextProperty("monoFontFamily", fonts.mono);

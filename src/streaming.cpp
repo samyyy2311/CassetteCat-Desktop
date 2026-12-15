@@ -56,6 +56,8 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     m_subsonicConnected = settings.value("stream/subsonicConnected", false).toBool();
     m_jellyfinConnected = settings.value("stream/jellyfinConnected", false).toBool();
+    const QStringList stale = settings.value("stream/staleDownloads").toStringList();
+    m_staleDownloads = QSet<QString>(stale.cbegin(), stale.cend());
     if (m_subsonicConnected && settings.value("stream/subsonicUrl").toString().isEmpty()) {
         m_subsonicConnected = false;
     }

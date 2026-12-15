@@ -8,6 +8,7 @@
 #include <QNetworkInformation>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSettings>
 #include <QTemporaryDir>
 
 #include <memory>
@@ -125,11 +126,14 @@ void StreamingController::planDownloads() {
             stopDownload();
     }
     const QString partName = downloadStem(m_downloadPath) + ".part";
+    bool staleRemoved = false;
     for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
         if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName) &&
             QFile::remove(entry.filePath()))
-            m_staleDownloads.remove(entry.fileName());
+            staleRemoved |= m_staleDownloads.remove(entry.fileName());
     }
+    if (staleRemoved)
+        saveStaleDownloads();
     countDownloads();
 }
 
@@ -247,6 +251,15 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
     return reply;
 }
 
+// Kept across restarts, as the file can still be there and would otherwise be taken for the new server's song.
+void StreamingController::saveStaleDownloads() {
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    if (m_staleDownloads.isEmpty())
+        settings.remove("stream/staleDownloads");
+    else
+        settings.setValue("stream/staleDownloads", QStringList(m_staleDownloads.cbegin(), m_staleDownloads.cend()));
+}
+
 // Offline Blackout keeps only the server songs that can still play.
 QVariantList StreamingController::downloadedTracks() const {
     QVariantList kept;
@@ -271,6 +284,7 @@ void StreamingController::removeProviderDownloads(const QString &prefix) {
         if (!dir.remove(name))
             m_staleDownloads.insert(name);
     }
+    saveStaleDownloads();
     countDownloads();
 }
 
@@ -310,6 +324,10 @@ bool runDownloadSelfChecks() {
     check(controller.streamSourceFor("subsonic", "a").isLocalFile(), "downloads-play-from-disk");
     check(controller.streamSourceFor("subsonic", "c").isEmpty(), "downloads-drop-past-limit");
     check(controller.downloadsWaiting() == 0, "downloads-queue-nothing-past-limit");
+    QSettings(dir.filePath("settings.ini"), QSettings::IniFormat)
+        .setValue("stream/staleDownloads", QStringList{downloadStem("subsonic:a") + ".mp3"});
+    check(!StreamingController(dir.filePath("settings.ini")).streamSourceFor("subsonic", "a").isLocalFile(),
+          "downloads-skip-undeleted-after-restart");
     controller.removeDownloads();
     check(controller.downloadedCount() == 0 && !QDir(dir.filePath("downloads")).exists(), "downloads-removed");
     return passed;

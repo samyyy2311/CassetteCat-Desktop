@@ -167,6 +167,7 @@ class StreamingController final : public QObject {
     QVariantList downloadedTracks() const;
     QHash<QString, QString> downloadedFiles() const;
     void removeProviderDownloads(const QString &prefix);
+    void saveStaleDownloads();
     void planDownloads();
     void downloadNext();
     void stopDownload();

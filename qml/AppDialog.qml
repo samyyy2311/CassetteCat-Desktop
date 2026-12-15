@@ -13,6 +13,15 @@ Popup {
     padding: 24
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
+    property bool counted: false
+    function countOpen(open) {
+        if (counted === open || typeof window === "undefined") return
+        counted = open
+        window.openDialogs += open ? 1 : -1
+    }
+    onVisibleChanged: countOpen(visible)
+    Component.onDestruction: countOpen(false)
+
     Overlay.modal: Rectangle { color: "#B8000000" }
 
     enter: Transition {

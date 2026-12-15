@@ -97,7 +97,7 @@ Item {
                         to: 62.83185307179586
                         duration: 24000
                         loops: Animation.Infinite
-                        running: player.isPlaying && waveContainer.visible
+                        running: player.isPlaying && waveContainer.visible && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
                     }
 
                     Row {

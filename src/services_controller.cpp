@@ -81,6 +81,9 @@ bool ServicesController::selfCheck() {
         notes == QVariantList{QVariantMap{{"title", QString()}, {"notes", QStringList{"First."}}},
                               QVariantMap{{"title", "Lyrics"}, {"notes", QStringList{"Lyrics: synced.", "Faster."}}}},
         "release notes keep their parts");
+    check.expect(compareVersions("v1.10.0", "1.9.2") == 1 && compareVersions("1.3.0-beta.1", "1.3.0") == -1 &&
+                     compareVersions("1.3.0", "v1.3.0") == 0,
+                 "puts versions in order");
     class PendingReply final : public QNetworkReply {
       public:
         void abort() override {
@@ -306,7 +309,7 @@ int ServicesController::compareVersions(const QString &v1, const QString &v2) {
     const auto parseVersion = [](QString v) -> QList<int> {
         if (v.startsWith('v', Qt::CaseInsensitive))
             v = v.mid(1);
-        const QStringList parts = v.split('.');
+        const QStringList parts = v.section('-', 0, 0).split('.');
         QList<int> numbers;
         for (const QString &part : parts) {
             numbers.append(part.toInt());
@@ -326,7 +329,8 @@ int ServicesController::compareVersions(const QString &v1, const QString &v2) {
         if (n1 < n2)
             return -1;
     }
-    return 0;
+    // A test version such as 1.3.0-beta.1 comes before 1.3.0.
+    return int(v2.contains('-')) - int(v1.contains('-'));
 }
 
 QVariantList ServicesController::releaseNotes(const QString &version) const {

@@ -302,7 +302,7 @@ Item {
     readonly property var artistRanks: (allArtistRanks || []).slice(0, 30)
 
     readonly property var allAlbumRanks: {
-        const groups = {}
+        const groups = Object.create(null)
         playedTracks.forEach(row => {
             if (!row.track) return
             const album = row.track.album ? row.track.album : "Unknown Album"

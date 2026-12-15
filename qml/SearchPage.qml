@@ -102,7 +102,7 @@ Item {
     // The twelve most common names in a catalog group, merging names that differ only in case and leaving out
     // the unknown placeholders. Lists from C++ arrive as sequence objects, which Array.isArray() does not accept.
     function topGroups(raw, unknownNames) {
-        const seen = {}
+        const seen = Object.create(null)
         const list = []
         for (let i = 0; i < (raw || []).length; ++i) {
             const group = raw[i]
@@ -128,11 +128,11 @@ Item {
         const history = root.appWindow.playbackHistory
         if (!history || !Array.isArray(history) || !history.length) return []
         const currentPath = (root.playerController && root.playerController.currentTrack) ? root.playerController.currentTrack.filePath : ""
-        const seenTrack = {}
+        const seenTrack = Object.create(null)
         if (currentPath) {
             seenTrack[currentPath] = true
         }
-        const seenArtist = {}
+        const seenArtist = Object.create(null)
         const list = []
 
         function getArtistTokens(str) {
@@ -285,8 +285,8 @@ Item {
 
                     LucideIcon {
                         anchors.centerIn: parent
-                        Layout.preferredWidth: 14
-                        Layout.preferredHeight: 14
+                        width: 14
+                        height: 14
                         icon: "x"
                         color: clearMouse.containsMouse ? textPrimary : silverDim
                     }
@@ -521,6 +521,7 @@ Item {
             EmptyState {
                 anchors.centerIn: parent
                 visible: root.libraryModel.visibleTrackCount === 0 && root.lyricHits.length === 0
+                         && root.matchingArtists.length === 0 && root.matchingAlbums.length === 0
                 catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
                 title: qsTr("No matching tracks")
                 subtitle: qsTr("Try a different search or clear the format filter")

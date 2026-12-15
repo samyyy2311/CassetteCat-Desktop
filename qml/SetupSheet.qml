@@ -255,6 +255,7 @@ AppDialog {
                     : qsTr("On your phone, open CassetteCat on the same Wi-Fi, tap the devices button in Now Playing and choose %1. Then click Allow here.").arg(phoneRemote.computerName)
 
                 SettingSwitch {
+                    enabled: !root.appWindow.offlineBlackout
                     checked: root.appWindow.svcPhoneRemote
                     Accessible.name: qsTr("Phone Remote")
                     onToggled: val => root.appWindow.svcPhoneRemote = val

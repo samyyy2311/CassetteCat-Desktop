@@ -83,7 +83,7 @@ Item {
             displaced: Transition { NumberAnimation { property: "y"; duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }
 
             delegate: QueueTrackRow {
-                width: ListView.view.width - 24
+                width: ListView.view ? ListView.view.width - 24 : 0
                 entry: queueModel.entryByKey[model.key] || ({})
                 removeEnabled: entry.queueEditable === true
                 playNextEnabled: entry.queueEditable === true

@@ -115,6 +115,7 @@ AppDialog {
             SettingButton {
                 text: qsTr("Apply")
                 primary: true
+                enabled: root.isValidHex(root.normalizeHex(hexInput.text))
                 onClicked: {
                     const hex = root.normalizeHex(hexInput.text)
                     if (root.isValidHex(hex)) {

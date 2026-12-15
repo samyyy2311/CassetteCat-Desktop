@@ -63,7 +63,7 @@ Item {
                                 to: 62.83185307179586
                                 duration: 24000
                                 loops: Animation.Infinite
-                                running: root.miniPlayer.playerController.isPlaying && waveContainer.visible
+                                running: root.miniPlayer.playerController.isPlaying && waveContainer.visible && root.miniPlayer.visible
                             }
 
                             Row {

@@ -195,10 +195,14 @@ void PlayerController::followPlaybackState(bool playing, bool naturalEnd) {
 
 // The audio backend sometimes stops or pauses on its own; playback carries on unless the app asked for it.
 void PlayerController::resumeIfUnexpected(QMediaPlayer::PlaybackState state, bool wasPlaying) {
+    // A file that can't be played stops every time, so it isn't tried again and again.
+    if (m_casting || m_player->mediaStatus() == QMediaPlayer::InvalidMedia)
+        return;
     if (state == QMediaPlayer::StoppedState && !m_pauseExpected && !m_currentTrack.isEmpty()) {
         const QString stoppedTrackPath = m_currentTrack.value("filePath").toString();
         QTimer::singleShot(75, this, [this, stoppedTrackPath] {
-            if (m_pauseExpected || m_currentTrack.value("filePath").toString() != stoppedTrackPath ||
+            if (m_casting || m_pauseExpected || m_currentTrack.value("filePath").toString() != stoppedTrackPath ||
+                m_player->mediaStatus() == QMediaPlayer::InvalidMedia ||
                 m_player->playbackState() == QMediaPlayer::PlayingState ||
                 m_player->mediaStatus() == QMediaPlayer::EndOfMedia)
                 return;

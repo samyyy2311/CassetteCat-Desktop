@@ -12,6 +12,7 @@ Item {
     property color sheetBorderColor: root.appWindow.borderVariant
 
     signal closed()
+    onIsOpenChanged: if (typeof window !== "undefined") window.openDialogs += isOpen ? 1 : -1
 
     function open() {
         isOpen = true

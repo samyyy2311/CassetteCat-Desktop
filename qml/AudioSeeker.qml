@@ -190,7 +190,7 @@ Item {
                             to: -wavy.wavelength
                             duration: 1600
                             loops: Animation.Infinite
-                            running: wavy.visible && root.playing && !root.isDragging
+                            running: wavy.visible && root.playing && !root.isDragging && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
                         }
 
                         ShapePath {

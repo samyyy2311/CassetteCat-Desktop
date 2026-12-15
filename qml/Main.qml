@@ -288,6 +288,7 @@ ApplicationWindow {
     property double historyAccumulatedMs: 0
     property double historyPlayingSince: 0
     property double historyStartedAt: 0
+    property int openDialogs: 0
     property bool historyRecordedForTrack: false
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
@@ -677,7 +678,7 @@ ApplicationWindow {
     }
 
     function uniqueTracks(source) {
-        const seen = {}
+        const seen = Object.create(null)
         return (source || []).filter(track => {
             const key = trackIdentity(track)
             if (!key || seen[key]) return false
@@ -2417,7 +2418,8 @@ ApplicationWindow {
         miniPlayerWindow.visible = true
         player.setWindowAlwaysOnTop(miniPlayerWindow, miniPlayerAlwaysOnTop)
         miniPlayerWindow.requestActivate()
-        window.showMinimized()
+        // Hidden in the tray it stays there; minimizing would put it back on the taskbar.
+        if (window.visible) window.showMinimized()
     }
 
     function toggleFullScreen() {
@@ -2479,8 +2481,9 @@ ApplicationWindow {
 
     Shortcut {
         sequence: inAppShortcut("closePlayerView")
-        // An open sheet handles Escape itself; two enabled shortcuts on one key would both be ignored as ambiguous.
-        enabled: shortcutAllowed(sequence) && !refineSheetOpen && !radioRefineOpen && !trackActionSheet.isOpen
+        // An open sheet or dialog handles Escape itself; two enabled shortcuts on one key would both be ignored as
+        // ambiguous.
+        enabled: shortcutAllowed(sequence) && openDialogs === 0
         onActivated: {
             if (visibility === Window.FullScreen) toggleFullScreen()
             else goBack()
@@ -2494,11 +2497,12 @@ ApplicationWindow {
 
     Shortcut {
         sequences: [StandardKey.Back]
-        enabled: shortcutAllowed("Alt+Left") && !refineSheetOpen && !radioRefineOpen && !trackActionSheet.isOpen
+        enabled: shortcutAllowed("Alt+Left") && openDialogs === 0
         onActivated: goBack()
     }
 
     TapHandler {
+        enabled: openDialogs === 0
         acceptedButtons: Qt.BackButton
         onTapped: goBack()
     }
@@ -2692,10 +2696,20 @@ ApplicationWindow {
     }
 
     function removeCustomRadioStation(streamUrl) {
-        if (!streamUrl) return
-        const custom = (radioCustomStations || []).filter(s => s.streamUrl !== streamUrl)
-        radioCustomStations = custom
-        if (settingsInitialized) appSettings.setValue("radio/customStations", JSON.stringify(custom))
+        const index = (radioCustomStations || []).findIndex(s => s.streamUrl === streamUrl)
+        if (!streamUrl || index < 0) return
+        const removed = radioCustomStations[index]
+        const keep = stations => {
+            radioCustomStations = stations
+            if (settingsInitialized) appSettings.setValue("radio/customStations", JSON.stringify(stations))
+        }
+        keep(radioCustomStations.filter(s => s.streamUrl !== streamUrl))
+        showUndoable(qsTr("Deleted %1").arg(removed.name || qsTr("Live Station")), () => {
+            if (radioCustomStations.some(s => s.streamUrl === streamUrl)) return
+            const restored = radioCustomStations.slice()
+            restored.splice(index, 0, removed)
+            keep(restored)
+        })
     }
 
     function toggleRepeat() {
@@ -3398,7 +3412,10 @@ ApplicationWindow {
         nextQueue.splice(index, 1)
         nextQueue.splice(currentIndex + 1, 0, track)
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
-        else playbackQueue = nextQueue
+        else {
+            playbackQueue = nextQueue
+            originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
+        }
         queueRevision++
     }
 
@@ -4485,7 +4502,7 @@ ApplicationWindow {
     }
 
     Item {
-        visible: window.visibility !== Window.Maximized
+        visible: window.visibility !== Window.Maximized && window.visibility !== Window.FullScreen
         anchors.fill: parent
         z: 300
 
@@ -5651,6 +5668,7 @@ ApplicationWindow {
                             id: lyricsButton
 
                             PressDepthIconButton {
+                                enabled: !phoneInDock
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5674,6 +5692,7 @@ ApplicationWindow {
                             id: queueButton
 
                             PressDepthIconButton {
+                                enabled: !phoneInDock
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -6341,7 +6360,7 @@ ApplicationWindow {
                         ScrollBar.vertical: AutoHideScrollBar {}
 
                         delegate: Item {
-                            width: ListView.view.width
+                            width: ListView.view ? ListView.view.width : 0
                             height: 82
 
                             Rectangle {

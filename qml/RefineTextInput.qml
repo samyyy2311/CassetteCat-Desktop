@@ -29,6 +29,7 @@ Rectangle {
         anchors.leftMargin: 12
         anchors.rightMargin: root.showPasswordToggle ? 38 : 12
         verticalAlignment: TextInput.AlignVCenter
+        clip: true
         echoMode: root.showPasswordToggle ? (root.passwordVisible ? TextInput.Normal : TextInput.Password) : root.echoMode
         color: textPrimary
         font.family: displayFont

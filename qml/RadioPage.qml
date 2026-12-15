@@ -475,7 +475,7 @@ Item {
 
             LoadingBar {
                 anchors.fill: parent
-                visible: root.appWindow.radioLoading && root.displayedStations.length === 0
+                visible: root.appWindow.radioLoading && root.displayedStations.length === 0 && !root.ownLists.includes(root.appWindow.radioActiveTag)
             }
 
             EmptyState {

@@ -167,7 +167,7 @@ Item {
     }
 
     function groups(field) {
-        const result = {}
+        const result = Object.create(null)
         const q = searchQuery.toLowerCase()
         collectTracks().forEach(track => {
             if (!matchesFormatFilter(track)) return

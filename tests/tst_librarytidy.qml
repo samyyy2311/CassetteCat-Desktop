@@ -46,7 +46,9 @@ TestCase {
         compare(LibraryTidy.movedCounts({ "a.mp3": 4, "b.flac": 2, "d.mp3": 1 }, keptBy), { "b.flac": 6, "d.mp3": 1 })
         const smart = { id: "s", rules: [] }
         compare(LibraryTidy.movedInPlaylists([{ id: "1", trackPaths: ["d.mp3", "a.mp3", "c.m4a"] },
-                                              { id: "2", trackPaths: ["a.mp3", "b.flac"] }, smart], keptBy),
-                [{ id: "1", trackPaths: ["d.mp3", "b.flac"] }, { id: "2", trackPaths: ["b.flac"] }, smart])
+                                              { id: "2", trackPaths: ["A.mp3", "b.flac"] },
+                                              { id: "3", trackPaths: ["a.mp3", "d.mp3", "a.mp3"] }, smart], keptBy, path => path.toLowerCase()),
+                [{ id: "1", trackPaths: ["d.mp3", "b.flac"] }, { id: "2", trackPaths: ["b.flac"] },
+                 { id: "3", trackPaths: ["b.flac", "d.mp3", "b.flac"] }, smart])
     }
 }

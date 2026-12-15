@@ -1380,7 +1380,8 @@ ApplicationWindow {
         })
         favoriteTracks = likes
         playCounts = LibraryTidy.movedCounts(playCounts, keptBy)
-        playlists = LibraryTidy.movedInPlaylists(playlists, keptBy)
+        playlists = LibraryTidy.movedInPlaylists(playlists, keptBy,
+            path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path)
     }
 
     function playPlaylist(playlist) {
@@ -2343,10 +2344,11 @@ ApplicationWindow {
             return
         }
         settingsLoader.item.backupStatus = message
-        if ("backupFailed" in settingsLoader.item) settingsLoader.item.backupFailed = !!failed
+        settingsLoader.item.backupFailed = !!failed
     }
 
-    // data comes from Backup.read, which leaves out anything damaged.
+    // data comes from Backup.read, which leaves out anything damaged. False when the play counts or the dates songs were
+    // added couldn't be saved.
     function restoreBackup(data) {
         Object.keys(Backup.settings).filter(name => data[name] !== undefined).forEach(name => window[name] = data[name])
         if (data.nowPlayingVisualizer !== undefined) nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
@@ -2359,7 +2361,7 @@ ApplicationWindow {
         }
         if (data.globalShortcutsEnabled !== undefined) chooseGlobalShortcuts(data.globalShortcutsEnabled)
         for (const action in data.globalShortcutBindings || {}) {
-            if (globalShortcuts.setShortcut(action, String(data.globalShortcutBindings[action])))
+            if (globalShortcuts.setShortcut(action, data.globalShortcutBindings[action]))
                 appSettings.setValue("ui/globalShortcut/" + action, globalShortcuts.shortcuts[action])
         }
         if (data.inAppShortcutBindings) {
@@ -2384,6 +2386,8 @@ ApplicationWindow {
         if (data.seenAt) seenAt = Backup.combined(seenAt, numberMap(data.seenAt), Math.min)
         reconcileLibraryMaps()
         appSettings.sync()
+        return appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
+            && appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
     }
 
     function toggleMiniPlayer() {
@@ -3772,8 +3776,10 @@ ApplicationWindow {
         iconName: "save"
         confirmText: qsTr("Restore")
         onConfirmed: {
-            window.restoreBackup(backup)
-            window.setBackupStatus(qsTr("Backup restored successfully"))
+            if (window.restoreBackup(backup))
+                window.setBackupStatus(qsTr("Backup restored successfully"))
+            else
+                window.setBackupStatus(qsTr("Play counts couldn't be saved. Restart CassetteCat, then restore the backup again."), true)
         }
     }
 

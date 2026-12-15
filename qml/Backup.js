@@ -10,7 +10,7 @@ const between = (low, high) => value => typeof value === "number" && value >= lo
 // appTheme, since changing the theme sets it too.
 const settings = {
     accentName: isText,
-    customAccentColor: value => /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value),
+    customAccentColor: value => isText(value) && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value),
     albumArtRadius: between(0, 64),
     nowPlayingBackdrop: oneOf("tinted", "moving", "clean"),
     matchPhoneLook: isSwitch,
@@ -76,7 +76,13 @@ const otherFields = {
 
 function isPlaylist(item) {
     return isObject(item) && !!item.id && isText(item.name) && !!item.name
-        && (Array.isArray(item.rules) || (Array.isArray(item.trackPaths) && item.trackPaths.every(isText)))
+        && (Array.isArray(item.rules) || Array.isArray(item.trackPaths))
+}
+
+function entries(map, isGood) {
+    const result = {}
+    Object.keys(map).filter(key => isGood(map[key])).forEach(key => result[key] = map[key])
+    return result
 }
 
 // A backup's usable fields, so a damaged one can't break the app part way through a restore. Null when there are none.
@@ -93,7 +99,13 @@ function read(text) {
     Object.keys(fields).forEach(name => {
         if (data[name] !== undefined && fields[name](data[name])) result[name] = data[name]
     })
-    if (result.playlists) result.playlists = result.playlists.filter(isPlaylist)
+    if (result.playlists) {
+        result.playlists = result.playlists.filter(isPlaylist).map(playlist => Array.isArray(playlist.trackPaths)
+            ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.filter(isText) }) : playlist)
+    }
+    if (result.favoriteTracks) result.favoriteTracks = entries(result.favoriteTracks, value => value === true)
+    for (const name of ["globalShortcutBindings", "inAppShortcutBindings"])
+        if (result[name]) result[name] = entries(result[name], isText)
     const isStation = station => isObject(station) && isText(station.streamUrl)
     if (result.radioFavorites) result.radioFavorites = result.radioFavorites.filter(isStation)
     if (result.radioCustomStations) result.radioCustomStations = result.radioCustomStations.filter(isStation)

@@ -254,10 +254,11 @@ Fonts loadBundledFonts() {
 
 QString fileToOpen(const QStringList &arguments) {
     for (const QString &argument : arguments.mid(1)) {
-        const QUrl url(argument);
-        const QFileInfo candidate(url.isLocalFile() ? url.toLocalFile() : argument);
-        if (candidate.exists())
-            return candidate.absoluteFilePath();
+        for (const QString &path : {argument, QUrl(argument).toLocalFile()}) {
+            const QFileInfo candidate(path);
+            if (!path.isEmpty() && candidate.exists())
+                return candidate.absoluteFilePath();
+        }
     }
     return {};
 }
@@ -602,8 +603,7 @@ int main(int argc, char *argv[]) {
     // Set before a scan, which finds the library's saved details by them.
     QCoreApplication::setOrganizationName("CassetteCat");
     QCoreApplication::setApplicationName(kApplicationName);
-    const QStringList arguments = commandLineArguments(argc, argv);
-    if (const std::optional<int> result = scanLibraryCommand(arguments))
+    if (const std::optional<int> result = scanLibraryCommand(commandLineArguments(argc, argv)))
         return *result;
 
     prepareProcess();
@@ -625,7 +625,7 @@ int main(int argc, char *argv[]) {
     if (const std::optional<int> result = runSelfCheck(argc, argv))
         return *result;
 
-    const QString openPath = fileToOpen(arguments);
+    const QString openPath = fileToOpen(QCoreApplication::arguments());
 
     QLocalServer instanceServer;
 #ifdef _WIN32

@@ -68,18 +68,24 @@ function movedCounts(counts, keptBy) {
 }
 
 // Playlists with each removed copy replaced by the copy kept, or left out where the playlist already has that one.
-function movedInPlaylists(playlists, keptBy) {
+// identity turns a path into what makes two spellings of it the same file.
+function movedInPlaylists(playlists, keptBy, identity) {
+    const keptFor = {}
+    Object.keys(keptBy).forEach(path => keptFor[identity(path)] = keptBy[path])
     return playlists.map(playlist => {
         const paths = playlist.trackPaths
-        if (!Array.isArray(paths) || !paths.some(path => keptBy[path])) return playlist
-        const seen = new Set(paths.filter(path => !keptBy[path]))
-        const moved = []
-        paths.forEach(path => {
-            const kept = keptBy[path]
-            if (kept && seen.has(kept)) return
-            seen.add(kept || path)
-            moved.push(kept || path)
+        if (!Array.isArray(paths) || !paths.some(path => keptFor[identity(path)])) return playlist
+        // Which song of the playlist stands for each kept copy, so one listed twice stays listed twice.
+        const standsFor = {}
+        paths.map(identity).filter(key => !keptFor[key]).forEach(key => standsFor[key] = key)
+        const moved = paths.map(path => {
+            const key = identity(path)
+            const kept = keptFor[key]
+            if (!kept) return path
+            const keptKey = identity(kept)
+            if (!standsFor[keptKey]) standsFor[keptKey] = key
+            return standsFor[keptKey] === key ? kept : ""
         })
-        return Object.assign({}, playlist, { trackPaths: moved })
+        return Object.assign({}, playlist, { trackPaths: moved.filter(path => path !== "") })
     })
 }

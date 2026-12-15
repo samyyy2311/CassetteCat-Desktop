@@ -343,8 +343,8 @@ qint64 lyricsFilesModified(const QFileInfo &song) {
     qint64 modified = 0;
     for (const char *extension : kLyricsExtensions) {
         const QFileInfo file(song.absolutePath() + "/" + song.completeBaseName() + extension);
-        if (file.exists())
-            modified += file.lastModified().toMSecsSinceEpoch();
+        // Ordered, so swapping the two files counts as a change too.
+        modified = modified * 31 + (file.exists() ? file.lastModified().toMSecsSinceEpoch() : 0);
     }
     return modified;
 }

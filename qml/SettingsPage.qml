@@ -63,6 +63,7 @@ Item {
     property bool svcPhoneRemote: false
     property bool matchPhoneLook: false
     property string backupStatus: ""
+    property bool backupFailed: false
     // How the last listening record export went, shown on its own row: {listenBrainz, message}.
     property var recordExport: ({})
     property string currentSection: "library"
@@ -654,6 +655,7 @@ Item {
                                 sourceComponent: Component {
                                     SettingsBackupSection {
                                         backupStatus: root.backupStatus
+                                        backupFailed: root.backupFailed
                                         recordExport: root.recordExport
                                         onExportBackupRequested: root.exportBackupRequested()
                                         onExportListeningRecordRequested: listenBrainz => root.exportListeningRecordRequested(listenBrainz)

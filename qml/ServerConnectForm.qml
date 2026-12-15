@@ -327,7 +327,7 @@ ColumnLayout {
             onClicked: {
                 const start = () => {
                     if (!root.signingIn && root.saveAwayUrl())
-                        root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                        root.streamingController.startJellyfinQuickConnect(serverUrl.text.trim(), root.trustCert)
                 }
                 if (root.confirmUnencrypted(start)) start()
             }

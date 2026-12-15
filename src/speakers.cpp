@@ -331,8 +331,11 @@ void SpeakerController::describe(const QUrl &location) {
     QNetworkReply *reply = m_net->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
-        if (offline() || reply->error() != QNetworkReply::NoError)
+        // A failed read is tried again at the device's next answer in this search.
+        if (offline() || reply->error() != QNetworkReply::NoError) {
+            m_described.remove(location.toString());
             return;
+        }
         const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
         if (renderer.isEmpty())
             return;

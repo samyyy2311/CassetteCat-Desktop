@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <iterator>
 #include <numbers>
 
 namespace {
@@ -153,7 +154,9 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
     for (Source &s : m_sources) {
         if (s.output != output)
             continue;
-        s.samples.insert(s.samples.end(), data, data + count);
+        // One sample that isn't a number would stay in the equalizer's filters and silence everything after it.
+        std::transform(data, data + count, std::back_inserter(s.samples),
+                       [](float sample) { return std::isfinite(sample) ? sample : 0.0f; });
         const qint64 excess = qint64(s.samples.size()) - kMaxBufferedFrames * kChannels;
         if (excess > 0)
             s.samples.erase(s.samples.begin(), s.samples.begin() + excess);

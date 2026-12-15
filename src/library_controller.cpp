@@ -32,6 +32,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <numeric>
 #include <utility>
@@ -325,6 +326,16 @@ bool LibraryController::checkSortKeys() {
                  "sorts accented letters as letters");
     check.expect(compareSortKeys(QStringLiteral("Кино"), QStringLiteral("#1 Hits")) > 0,
                  "sorts other alphabets as letters");
+    const auto song = [](const char *title, int disc, int track) {
+        return QVariantMap{
+            {"filePath", title}, {"title", title}, {"album", "A"}, {"discNumber", disc}, {"trackNumber", track}};
+    };
+    library.m_tracks = {song("b", 0, 0), song("a", 1, 2), song("d", 2, 1), song("c", 0, 1)};
+    library.setLibraryFilter({}, "ALL", {}, "album", true, {}, false);
+    QString order;
+    for (const int row : std::as_const(library.m_visibleRows))
+        order += library.m_tracks.at(row).toMap().value("title").toString();
+    check.expect(order == "cabd", "sorts an album by disc and number, with unnumbered songs last on their disc");
     check.expect(indexLetter(QStringLiteral("The Beatles")) == QStringLiteral("B"), "indexes without \"The\"");
     check.expect(indexLetter(QStringLiteral("émile")) == QStringLiteral("E"), "indexes accented letters");
     check.expect(indexLetter(QStringLiteral("1989")) == QStringLiteral("#"), "indexes numbers under #");
@@ -1602,10 +1613,13 @@ int compareField(const QVariantMap &a, const QVariantMap &b, const char *field) 
 int compareByAlbum(const QVariantMap &a, const QVariantMap &b) {
     if (const int album = compareField(a, b, "album"); album != 0)
         return album;
-    const int trackA = a.value("trackNumber").toInt();
-    const int trackB = b.value("trackNumber").toInt();
-    if (trackA > 0 && trackB > 0 && trackA != trackB)
-        return trackA - trackB;
+    // A song without a disc number counts as on the first, and one without a track number goes last on its disc.
+    const auto place = [](const QVariantMap &track) {
+        const int number = track.value("trackNumber").toInt();
+        return std::pair(std::max(1, track.value("discNumber").toInt()), number > 0 ? number : INT_MAX);
+    };
+    if (place(a) != place(b))
+        return place(a) < place(b) ? -1 : 1;
     return compareField(a, b, "title");
 }
 

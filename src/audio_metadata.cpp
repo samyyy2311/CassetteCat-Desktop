@@ -184,14 +184,14 @@ QByteArray pictureFromBlock(const QByteArray &block, bool &png) {
     if (mimeLen >= 128 || block.size() <= (int)(8 + mimeLen + 4))
         return {};
     png = block.mid(8, mimeLen).contains("png");
-    int offset = 8 + mimeLen;
+    qsizetype offset = 8 + mimeLen;
     const quint32 descLen = qFromBigEndian<quint32>(block.constData() + offset);
-    offset += 4 + descLen + 16;
+    offset += 4 + qsizetype(descLen) + 16;
     if (offset + 4 > block.size())
         return {};
     const quint32 picLen = qFromBigEndian<quint32>(block.constData() + offset);
     offset += 4;
-    if (offset + picLen > (quint32)block.size())
+    if (qsizetype(picLen) > block.size() - offset)
         return {};
     return block.mid(offset, picLen);
 }

@@ -27,6 +27,8 @@ namespace listening_import {
 namespace {
 
 constexpr qint64 hourMs = 3'600'000;
+// A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
+constexpr qint64 kMaxHistoryFile = qint64(1) << 30;
 // Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
 constexpr qint64 slotMs = 180'000;
 // Plays of the same song this close together are one play, however each file timed it.
@@ -151,7 +153,7 @@ class Reader {
             return;
         }
         QFile file(path);
-        if (file.open(QIODevice::ReadOnly))
+        if (file.size() <= kMaxHistoryFile && file.open(QIODevice::ReadOnly))
             readFile(file.readAll());
     }
 
@@ -269,9 +271,7 @@ class Reader {
             const bool innerZip = path.endsWith(".zip") && depth < 2;
             if (!innerZip && !isHistoryFile(path))
                 continue;
-            // A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
-            constexpr qint64 memberLimit = qint64(1) << 30;
-            if (info.size > memberLimit || m_unzipped + info.size > m_unzipLimit)
+            if (info.size > kMaxHistoryFile || m_unzipped + info.size > m_unzipLimit)
                 continue;
             m_unzipped += info.size;
             if (innerZip) {
@@ -438,7 +438,8 @@ class Reader {
                 const QString described = cell(row, description);
                 const qsizetype dash = described.indexOf(" - ");
                 const QDate day = QDate::fromString(cell(row, date), "yyyyMMdd");
-                const int plays = cell(row, count).toInt();
+                // No song is played more than once a minute all day; a damaged count would take forever to time.
+                const int plays = std::min(cell(row, count).toInt(), 24 * 60);
                 const qint64 ms = cellNumber(cell(row, played));
                 if (dash < 0 || !day.isValid() || (plays <= 0 && ms <= 0))
                     continue;
@@ -872,6 +873,12 @@ void checkApple(SelfCheck &check) {
                                                 write("second/Apple Music - Play History Daily Tracks.csv", daily)},
                                                library);
     check.expect(twice.size() == 1, "counts a day two downloads share once");
+    check.expect(readFiles({write("Apple Music - Play History Daily Tracks.csv",
+                                  "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                                  "\"Ann - Known\",20240307,9,200000,2000000000\n")},
+                           library)
+                         .size() <= 24 * 60,
+                 "limits a damaged play count");
 
     const QList<QJsonObject> sharedTitle =
         readFiles({write("Apple Music - Play History Daily Tracks.csv",

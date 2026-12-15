@@ -29,7 +29,12 @@ QtObject {
     readonly property bool hasResults: details.length > 0 || covers.length > 0
 
     Component.onCompleted: {
-        const saved = JSON.parse(appSettings.loadData("tag-scan", "libraryHealth/tagScan") || "{}")
+        let saved = {}
+        try {
+            saved = JSON.parse(appSettings.loadData("tag-scan", "libraryHealth/tagScan") || "{}") || {}
+        } catch (e) {
+            console.warn("The saved library check couldn't be read")
+        }
         songPaths = saved.songPaths || []
         checkedCount = saved.checkedCount || 0
         details = saved.details || []

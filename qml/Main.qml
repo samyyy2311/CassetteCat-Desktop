@@ -2880,6 +2880,7 @@ ApplicationWindow {
         } else {
             // Any queue rows it showed were built while open and are kept for the next one.
             queueRowsPrimed = true
+            lyricsTapSyncing = false
         }
     }
 
@@ -2896,6 +2897,8 @@ ApplicationWindow {
         if (nowPlayingMode === "lyrics") {
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
+        } else {
+            lyricsTapSyncing = false
         }
     }
 
@@ -4075,7 +4078,7 @@ ApplicationWindow {
             onToggleRepeat: window.toggleRepeat()
             onToggleFavorite: filePath => window.toggleFavorite(filePath)
             onToggleShuffle: window.toggleQueueShuffle()
-            onPlayTrack: track => window.playTrack(track)
+            onPlayTrack: track => window.playFromQueue(track)
             onToggleAlwaysOnTop: {
                 miniPlayerAlwaysOnTop = !miniPlayerAlwaysOnTop
                 player.setWindowAlwaysOnTop(miniPlayerWindow, miniPlayerAlwaysOnTop)

@@ -20,7 +20,16 @@ Item {
     readonly property string query: appWindow.searchQuery.trim().toLowerCase()
     readonly property var formatCounts: (cachedGroups && cachedGroups.formats) || ({})
 
-    property var recentSearches: JSON.parse(appSettings.value("search/recent", "[]"))
+    property var recentSearches: savedSearches()
+
+    function savedSearches() {
+        try {
+            const saved = JSON.parse(appSettings.value("search/recent", "[]"))
+            return Array.isArray(saved) ? saved.filter(item => typeof item === "string") : []
+        } catch (e) {
+            return []
+        }
+    }
 
     function rememberSearch() {
         const text = appWindow.searchQuery.trim()

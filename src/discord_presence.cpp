@@ -81,11 +81,11 @@ bool takeFrame(QByteArray &buffer, quint32 &opcode, QJsonObject &payload) {
     if (buffer.size() < 8)
         return false;
     const quint32 length = qFromLittleEndian<quint32>(buffer.constData() + 4);
-    if (static_cast<quint64>(buffer.size()) < 8 + static_cast<quint64>(length))
+    if (buffer.size() - 8 < static_cast<qsizetype>(length))
         return false;
     opcode = qFromLittleEndian<quint32>(buffer.constData());
     payload = QJsonDocument::fromJson(buffer.mid(8, length)).object();
-    buffer.remove(0, 8 + length);
+    buffer.remove(0, 8 + static_cast<qsizetype>(length));
     return true;
 }
 
@@ -218,6 +218,12 @@ void DiscordPresence::connectToNextCandidate() {
 
 void DiscordPresence::readFrames() {
     m_buffer += m_socket.readAll();
+    // Discord's frames are a few kilobytes, so anything this long isn't one.
+    if (m_buffer.size() > 1024 * 1024) {
+        m_buffer.clear();
+        m_socket.abort();
+        return;
+    }
     quint32 opcode = 0;
     QJsonObject payload;
     while (takeFrame(m_buffer, opcode, payload)) {

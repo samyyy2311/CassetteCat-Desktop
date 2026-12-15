@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QSslServer>
 #include <QTimer>
@@ -196,6 +197,13 @@ class RemoteControlServer final : public QObject {
     };
     // Kept per device, so one guessing device can't lock the paired phone out.
     QHash<QHostAddress, FailedCodes> m_failedCodes;
+    // Wrong codes from every address in the last minute, as a guessing device can change its own. Once there are too
+    // many, only addresses that gave a right code before are answered.
+    int m_recentFailures = 0;
+    QElapsedTimer m_failuresSince;
+    QSet<QHostAddress> m_knownPeers;
+    bool lockedOut(const QHostAddress &peer) const;
+    void noteFailedCode(const QHostAddress &peer);
     QString m_controllerName;
     // A controlling phone polls every couple of seconds; when it stops, it is no longer shown.
     QTimer m_controllerTimeout;

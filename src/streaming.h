@@ -164,6 +164,7 @@ class StreamingController final : public QObject {
     QString downloadedFile(const QString &filePath) const;
     void planDownloads();
     void downloadNext();
+    void stopDownload();
     void countDownloads();
     /// The address requests for the server go to: its away address when only that answers.
     QString serverBase(const QString &protocol) const;

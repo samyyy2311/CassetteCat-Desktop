@@ -68,6 +68,8 @@ class SpeakerController final : public QObject {
     void positionChanged(qint64 positionMs, qint64 durationMs);
     void playingChanged(bool playing);
     void ended();
+    /// The speaker couldn't play the song, so it should be skipped rather than repeated.
+    void songRefused();
     /// The speaker stopped answering or was taken over; playback comes back here, paused, at \p positionMs.
     void lost(qint64 positionMs);
 
@@ -105,6 +107,8 @@ class SpeakerController final : public QObject {
     QTimer m_searchTimer;
     QHash<QString, QVariantMap> m_found;
     QSet<QString> m_described;
+    // Speakers that answered the current search; the rest are dropped when it ends.
+    QSet<QString> m_seen;
     QVariantMap m_active;
     QTcpServer m_server;
     Served m_served;
@@ -117,4 +121,6 @@ class SpeakerController final : public QObject {
     int m_failedPolls = 0;
     int m_failedSongs = 0;
     QElapsedTimer m_loadClock;
+    // Changes with every speaker choice and song, so an answer to an earlier one is ignored.
+    quint64 m_generation = 0;
 };

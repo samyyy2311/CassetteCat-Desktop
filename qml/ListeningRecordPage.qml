@@ -970,7 +970,7 @@ Item {
 
                     Label {
                         visible: meters.modelData.before > 0
-                        text: meters.change >= 0 ? "+" + meters.change + "%" : "−" + (-meters.change) + "%"
+                        text: meters.change > 0 ? "+" + meters.change + "%" : meters.change < 0 ? "−" + (-meters.change) + "%" : "0%"
                         color: meters.change >= 0 ? root.appWindow.accentText : root.appWindow.textSecondary
                         font.family: root.appWindow.monoFont
                         font.pixelSize: 13

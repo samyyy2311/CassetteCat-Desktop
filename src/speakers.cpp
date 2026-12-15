@@ -234,7 +234,15 @@ SpeakerController::SpeakerController(StreamingController *streaming, QObject *pa
     : QObject(parent), m_streaming(streaming), m_net(new QNetworkAccessManager(this)) {
     m_searchTimer.setSingleShot(true);
     m_searchTimer.setInterval(kSearchMs);
-    connect(&m_searchTimer, &QTimer::timeout, this, &SpeakerController::searchingChanged);
+    connect(&m_searchTimer, &QTimer::timeout, this, [this] {
+        const qsizetype before = m_found.size();
+        m_found.removeIf([this](QHash<QString, QVariantMap>::iterator it) {
+            return !m_seen.contains(it.key()) && it.key() != activeId();
+        });
+        if (m_found.size() != before)
+            emit speakersChanged();
+        emit searchingChanged();
+    });
     connect(&m_discovery, &QUdpSocket::readyRead, this, &SpeakerController::readDiscovery);
     connect(&m_castDiscovery, &QUdpSocket::readyRead, this, &SpeakerController::readCastDiscovery);
     connect(&m_server, &QTcpServer::newConnection, this, [this] {
@@ -262,6 +270,7 @@ void SpeakerController::search() {
     if (m_discovery.state() != QAbstractSocket::BoundState)
         m_discovery.bind(QHostAddress::AnyIPv4, 0);
     m_described.clear();
+    m_seen.clear();
     const QByteArray request =
         "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
         "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
@@ -301,9 +310,11 @@ void SpeakerController::readCastDiscovery() {
         if (!isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QVariantMap &device : castDevicesFrom(datagram.data(), datagram.senderAddress())) {
+            if (!isLocalPeer(QHostAddress(device.value("host").toString())))
+                continue;
+            m_seen.insert(device.value("id").toString());
             // A speaker already listed is updated too, as its address can change.
-            if (isLocalPeer(QHostAddress(device.value("host").toString())) &&
-                m_found.value(device.value("id").toString()) != device) {
+            if (m_found.value(device.value("id").toString()) != device) {
                 m_found.insert(device.value("id").toString(), device);
                 emit speakersChanged();
             }
@@ -322,7 +333,10 @@ void SpeakerController::describe(const QUrl &location) {
         if (reply->error() != QNetworkReply::NoError)
             return;
         const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
-        if (renderer.isEmpty() || m_found.value(renderer.value("id").toString()) == renderer)
+        if (renderer.isEmpty())
+            return;
+        m_seen.insert(renderer.value("id").toString());
+        if (m_found.value(renderer.value("id").toString()) == renderer)
             return;
         m_found.insert(renderer.value("id").toString(), renderer);
         emit speakersChanged();
@@ -341,6 +355,7 @@ void SpeakerController::choose(const QString &id) {
         soap("av", "Stop", {});
     }
     m_pollTimer.stop();
+    ++m_generation;
     m_active = id.isEmpty() ? QVariantMap() : m_found.value(id);
     if (m_active.value("kind").toString() == u"Chromecast") {
         m_cast = new CastSession(QHostAddress(m_active.value("host").toString()),
@@ -440,6 +455,7 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_pendingSeekMs = startMs;
     m_positionMs = startMs;
     m_loadClock.start();
+    ++m_generation;
     if (m_cast) {
         m_cast->load(
             url, m_served.contentType.isEmpty() ? QByteArrayLiteral("audio/mpeg") : m_served.contentType,
@@ -454,7 +470,10 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
         QStringLiteral("<CurrentURI>%1</CurrentURI><CurrentURIMetaData>%2</CurrentURIMetaData>")
             .arg(m_trackUrl.toHtmlEscaped(), didl(track, m_trackUrl, m_served.contentType, m_coverUrl).toHtmlEscaped());
     soap("av", "SetAVTransportURI", arguments, [this](bool ok, const QByteArray &) {
-        if (ok && m_wantPlaying)
+        // One loaded paused fails at its start timeout once Play is pressed.
+        if (!ok && m_wantPlaying)
+            songFailed();
+        else if (ok && m_wantPlaying)
             soap("av", "Play", "<Speed>1</Speed>");
     });
     m_pollTimer.start();
@@ -515,11 +534,11 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
     request.setRawHeader("SOAPACTION", ('"' + serviceType + '#' + action + '"').toUtf8());
     request.setTransferTimeout(4000);
     QNetworkReply *reply = m_net->post(request, soapEnvelope(serviceType, action, arguments));
-    const QString speakerId = activeId();
-    connect(reply, &QNetworkReply::finished, this, [this, reply, speakerId, answered] {
+    const quint64 generation = m_generation;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, generation, answered] {
         reply->deleteLater();
-        // An answer from a speaker no longer chosen changes nothing.
-        if (answered && speakerId == activeId())
+        // An answer about a speaker or song no longer current changes nothing.
+        if (answered && generation == m_generation)
             // Redirects aren't followed, so a redirect answer means the command wasn't carried out.
             answered(reply->error() == QNetworkReply::NoError &&
                          reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() / 100 == 2,
@@ -543,7 +562,7 @@ void SpeakerController::poll() {
         const qint64 position = dlnaMs(soapValue(answer, u"RelTime"));
         if (m_seenPlaying && position >= 0) {
             m_positionMs = position;
-            emit positionChanged(position, std::max<qint64>(0, dlnaMs(soapValue(answer, u"TrackDuration"))));
+            emit positionChanged(position, dlnaMs(soapValue(answer, u"TrackDuration")));
         }
     });
     soap("av", "GetTransportInfo", {}, [this](bool ok, const QByteArray &answer) {
@@ -565,10 +584,12 @@ void SpeakerController::poll() {
                 m_seenPlaying = false;
                 m_wantPlaying = false;
                 emit ended();
-            } else if (m_wantPlaying && m_loadClock.elapsed() > kStartTimeoutMs) {
-                songFailed();
+                return;
             }
         }
+        // A song that hasn't started in time won't, whether the speaker stopped or is still getting ready.
+        if (state != u"PLAYING" && !m_seenPlaying && m_wantPlaying && m_loadClock.elapsed() > kStartTimeoutMs)
+            songFailed();
     });
 }
 
@@ -580,7 +601,7 @@ void SpeakerController::songFailed() {
         return;
     }
     emit message(tr("%1 couldn't play this song, so it was skipped").arg(activeName()));
-    emit ended();
+    emit songRefused();
 }
 
 void SpeakerController::castStatus(const QString &state, const QString &idleReason, qint64 positionMs,

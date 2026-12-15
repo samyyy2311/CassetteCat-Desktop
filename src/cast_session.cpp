@@ -254,7 +254,10 @@ void CastSession::pause() {
 
 void CastSession::seek(qint64 positionMs) {
     if (m_mediaSessionId == 0) {
-        m_queuedSeekMs = std::max<qint64>(0, positionMs);
+        if (!m_pendingLoad.isEmpty())
+            m_pendingLoad.insert("currentTime", double(std::max<qint64>(0, positionMs)) / 1000);
+        else
+            m_queuedSeekMs = std::max<qint64>(0, positionMs);
         return;
     }
     send(m_transportId, kMedia,

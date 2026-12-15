@@ -379,12 +379,9 @@ int partyInsertIndex(const QVariantList &upNext, const QHash<QString, QString> &
 }
 } // namespace
 
-// ponytail: only the next 30 songs are known here, so a guest song further down stops counting as waiting.
 void RemoteControlServer::forgetPlayedPartySongs() {
     emit upNextNeeded();
-    QSet<QString> waiting;
-    for (const QVariant &item : std::as_const(m_upNext))
-        waiting.insert(item.toMap().value("filePath").toString());
+    const QSet<QString> waiting(m_partyWaiting.cbegin(), m_partyWaiting.cend());
     m_partySongs.removeIf([&](const auto &song) { return !waiting.contains(song.first); });
 }
 
@@ -433,6 +430,9 @@ RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray 
     m_partySongs.append({filePath, guest});
     emit partySongRequested(track, index, guest);
     status = partyStatus(guest);
+    // The queue can refuse it, as while radio plays.
+    if (!m_partyWaiting.contains(filePath))
+        return {409, QJsonDocument(QJsonObject{{"error", "unavailable"}}).toJson(QJsonDocument::Compact)};
     return {200, QJsonDocument(status).toJson(QJsonDocument::Compact)};
 }
 

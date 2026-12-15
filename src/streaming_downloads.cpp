@@ -65,9 +65,12 @@ QString StreamingController::downloadsHeldBy() const {
 
 void StreamingController::syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps) {
     QStringList wanted;
+    QSet<QString> seen;
     for (const QString &path : filePaths) {
-        if (!downloadStem(path).isEmpty() && !wanted.contains(path))
+        if (!downloadStem(path).isEmpty() && !seen.contains(path)) {
+            seen.insert(path);
             wanted.append(path);
+        }
     }
     // Songs that missed out may fit once the space, quality or wanted songs change.
     if (limitBytes != m_downloadLimit || kbps != m_downloadKbps || m_downloadWanted != wanted)
@@ -114,7 +117,7 @@ void StreamingController::planDownloads() {
         if (m_downloadQueue.contains(m_downloadPath))
             m_downloadQueue.removeAll(m_downloadPath);
         else
-            m_download->abort();
+            stopDownload();
     }
     const QString partName = downloadStem(m_downloadPath) + ".part";
     for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
@@ -138,10 +141,15 @@ void StreamingController::countDownloads() {
     emit downloadsChanged();
 }
 
+void StreamingController::stopDownload() {
+    m_download->setProperty("stopped", true);
+    m_download->abort();
+}
+
 void StreamingController::downloadNext() {
     // Going metered stops the song in progress too; planning puts it back in the queue for later.
     if (m_download && !downloadsHeldBy().isEmpty())
-        m_download->abort();
+        stopDownload();
     QString path;
     QUrl url;
     while (!m_download && url.isEmpty() && !m_downloadQueue.isEmpty() && downloadsHeldBy().isEmpty()) {
@@ -157,6 +165,7 @@ void StreamingController::downloadNext() {
     const QString stem = downloadStem(path);
     auto part = std::make_shared<QFile>(dir.filePath(stem + ".part"));
     if (!part->open(QIODevice::WriteOnly)) {
+        m_downloadFailed.insert(path);
         m_downloadQueue.clear();
         emit downloadsChanged();
         return;
@@ -188,16 +197,18 @@ void StreamingController::downloadNext() {
             reply->deleteLater();
             const bool written = write(reply->readAll()) && part->flush();
             part->close();
+            const QString type = reply->header(QNetworkRequest::ContentTypeHeader).toString().toLower();
+            // A server answering with a sign-in or error page instead of the song.
+            const bool document = type.startsWith(u"text/") || type.contains(u"json") || type.contains(u"xml");
             const bool ok = written && reply->error() == QNetworkReply::NoError &&
                             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
-                            part->size() > 0;
-            const QString finalPath =
-                dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
-            if (!ok || !part->rename(finalPath))
+                            part->size() > 0 && !document;
+            const bool installed = ok && part->rename(dir.filePath(stem + '.' + extensionFor(type)));
+            if (!installed)
                 part->remove();
             // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
             // stopped here, by planning or a metered connection, is simply queued again.
-            if (!ok && reply->error() != QNetworkReply::OperationCanceledError)
+            if (!installed && !reply->property("stopped").toBool())
                 m_downloadFailed.insert(path);
             m_download = nullptr;
             m_downloadPath.clear();
@@ -235,7 +246,7 @@ void StreamingController::removeDownloads() {
     m_downloadSkipped.clear();
     m_downloadFailed.clear();
     if (m_download)
-        m_download->abort();
+        stopDownload();
     QDir(downloadsDir()).removeRecursively();
     countDownloads();
 }

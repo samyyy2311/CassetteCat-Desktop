@@ -43,6 +43,8 @@ class RemoteControlServer final : public QObject {
     /// The next few queued tracks as {index, title, artist, durationMs, filePath, artworkUrl}; QML sets it on
     /// upNextNeeded.
     Q_PROPERTY(QVariantList upNext MEMBER m_upNext)
+    /// Every guest song still waiting in the queue, however far down; set with upNext.
+    Q_PROPERTY(QStringList partyWaiting MEMBER m_partyWaiting)
     Q_PROPERTY(QStringList favoritePaths MEMBER m_favoritePaths NOTIFY favoritePathsChanged)
     Q_PROPERTY(QVariantList playlists MEMBER m_playlists)
     /// This computer's theme and accent, as { theme, accent, customColor, changedAt }, swapped with a phone that
@@ -185,6 +187,7 @@ class RemoteControlServer final : public QObject {
     int m_repeatMode = 0;
     int m_queueRevision = 0;
     QVariantList m_upNext;
+    QStringList m_partyWaiting;
     struct FailedCodes {
         int attempts = 0;
         QElapsedTimer lockedSince;

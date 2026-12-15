@@ -1412,9 +1412,11 @@ ApplicationWindow {
         }
         // With nothing loaded the song waits in the queue in its guest's turn, rather than starting playback.
         if (!player.currentTrack || !player.currentTrack.filePath) {
-            const at = index >= 0 && index <= playbackQueue.length ? index : playbackQueue.length
-            playbackQueue = playbackQueue.slice(0, at).concat([song], playbackQueue.slice(at))
-            originalPlaybackQueue = originalPlaybackQueue.concat([song])
+            const others = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+            const at = index >= 0 && index <= others.length ? index : others.length
+            playbackQueue = others.slice(0, at).concat([song], others.slice(at))
+            originalPlaybackQueue = originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+                .concat([song])
             queueRevision++
             return true
         }
@@ -1423,7 +1425,8 @@ ApplicationWindow {
         const at = earlier >= 0 && earlier < index ? index - 1 : index
         const rest = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
         playbackQueue = rest.slice(0, at).concat([song], rest.slice(at))
-        originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, rest[at - 1], song, trackIdentity)
+        originalPlaybackQueue = at > 0 ? QueueOrder.withNext(originalPlaybackQueue, rest[at - 1], song, trackIdentity)
+                                       : [song].concat(originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song)))
         queueRevision++
         return true
     }
@@ -1902,24 +1905,24 @@ ApplicationWindow {
         const remote = streaming.remoteTracks
         if (!settingsInitialized || streaming.remoteLibraryLoading || remote.length === 0) return
         const remotePaths = new Set(remote.map(track => track.filePath))
-        const wanted = []
-        const add = path => { if (remotePaths.has(path) && !wanted.includes(path)) wanted.push(path) }
+        const wanted = new Set()
+        const add = path => { if (remotePaths.has(path)) wanted.add(path) }
         if (downloadRules.liked)
             remote.filter(track => isFavorite(track.filePath)).forEach(track => add(track.filePath))
         if (downloadRules.mostPlayed > 0)
             remote.map(track => track.filePath).filter(path => (playCounts[path] || 0) > 0)
                 .sort((a, b) => playCounts[b] - playCounts[a]).slice(0, downloadRules.mostPlayed).forEach(add)
         if (downloadRules.recent > 0) {
-            const recent = []
+            const recent = new Set()
             // Wide enough to find the songs from a server among local ones and repeats.
-            for (const listen of library.recentListens(2000)) {
+            for (const listen of library.recentListens(downloadRules.recent * 20)) {
                 const path = listen.track.filePath
-                if (remotePaths.has(path) && !recent.includes(path)) recent.push(path)
-                if (recent.length === downloadRules.recent) break
+                if (remotePaths.has(path)) recent.add(path)
+                if (recent.size === downloadRules.recent) break
             }
             recent.forEach(add)
         }
-        streaming.syncDownloads(wanted, downloadRules.limitGb * 1024 * 1024 * 1024, downloadRules.kbps)
+        streaming.syncDownloads([...wanted], downloadRules.limitGb * 1024 * 1024 * 1024, downloadRules.kbps)
     }
 
     function removeDownloads() {
@@ -3197,6 +3200,12 @@ ApplicationWindow {
         return playbackQueue.length ? playbackQueue : uniqueTracks(availableTracks())
     }
 
+    function partySongsWaiting() {
+        if (activePlaybackQueue() !== playbackQueue) return []
+        return playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).filter(track => track.partyGuest)
+            .map(track => track.filePath)
+    }
+
     function remoteUpNext() {
         const queue = activePlaybackQueue()
         const start = currentQueueIndex(queue) + 1
@@ -3465,6 +3474,7 @@ ApplicationWindow {
                 playNext()
             }
         }
+        function onTrackUnplayable() { playNext() }
         function onPositionChanged() {
             updateActiveLyric()
             playerStateDirty = true
@@ -3852,7 +3862,10 @@ ApplicationWindow {
         function onRepeatCycleRequested() { window.toggleRepeat() }
         function onVolumeRequested(volume) { window.setPlayerVolume(volume) }
         function onSeekRequested(positionMs) { player.seek(positionMs) }
-        function onUpNextNeeded() { phoneRemote.upNext = remoteUpNext() }
+        function onUpNextNeeded() {
+            phoneRemote.upNext = remoteUpNext()
+            phoneRemote.partyWaiting = partySongsWaiting()
+        }
         // Indexes come from the phone's last poll, so the queue may have changed since.
         function onQueueTrackRequested(index) {
             const queue = window.activePlaybackQueue()

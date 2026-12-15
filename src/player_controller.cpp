@@ -819,7 +819,7 @@ void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs)
 
 bool PlayerController::playTrack(const QVariantMap &track) {
     if (m_casting)
-        return castTrack(track, 0, true);
+        return castTrack(track, -1, true);
     // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
     // end, and briefly when the song is changed mid-play so the switch isn't a hard cut.
     constexpr int songChangeFadeMs = 300;
@@ -1047,6 +1047,10 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
         if (m_casting)
             emit trackEnded();
     });
+    connect(speakers, &SpeakerController::songRefused, this, [this] {
+        if (m_casting)
+            emit trackUnplayable();
+    });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)
             return;
@@ -1092,8 +1096,8 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
     const QUrl source = resolveMediaSource(track);
     if (!loadTrack(track))
         return false;
-    // A new song starts where its track-change handler sought to, such as a saved audiobook place.
-    if (startMs == 0)
+    // A new song (start -1) starts where its track-change handler sought to, such as a saved audiobook place.
+    if (startMs < 0)
         startMs = m_position;
     m_position = startMs;
     emit positionChanged();
@@ -1104,7 +1108,7 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
             // The speaker still has the last song, which mustn't keep playing under this one's name.
             m_speakers->pause();
             setPlaying(false);
-            QTimer::singleShot(0, this, &PlayerController::trackEnded);
+            QTimer::singleShot(0, this, &PlayerController::trackUnplayable);
         }
         return true;
     }

@@ -147,6 +147,8 @@ class PlayerController final : public QObject {
     void replayGainModeChanged();
     void equalizerChanged();
     void trackEnded();
+    /// The speaker refused the current song before playing it, so the queue moves past it without Repeat Track.
+    void trackUnplayable();
     void crossfadeReady();
 
   private:

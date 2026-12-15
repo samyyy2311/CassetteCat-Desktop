@@ -411,7 +411,7 @@ std::optional<QList<QSslError>> ignorableErrors(const QList<QSslError> &errors) 
 }
 } // namespace
 
-QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowSelfSigned) {
+QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowSelfSigned, bool deadline) {
     if (!reply) {
         return nullptr;
     }
@@ -425,15 +425,20 @@ QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowS
                 });
     }
     m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    QTimer::singleShot(streaming::detail::requestTimeoutMs, reply, [reply] {
-        if (reply && reply->isRunning()) {
-            reply->abort();
-        }
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        m_pendingReplies.removeAll(reply);
-        reply->deleteLater();
-    });
+    if (deadline) {
+        QTimer::singleShot(streaming::detail::requestTimeoutMs, reply, [reply] {
+            if (reply && reply->isRunning()) {
+                reply->abort();
+            }
+        });
+    }
+    connect(
+        reply, &QNetworkReply::finished, this,
+        [this, reply] {
+            m_pendingReplies.removeAll(reply);
+            reply->deleteLater();
+        },
+        Qt::QueuedConnection);
     return reply;
 }
 

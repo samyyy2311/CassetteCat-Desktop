@@ -33,7 +33,8 @@ class SettingsController final : public QObject {
     Q_INVOKABLE bool saveData(const QString &name, const QString &text, const QString &legacyKey);
 
     Q_INVOKABLE bool exportTextFile(const QUrl &url, const QString &text);
-    Q_INVOKABLE QString readTextFile(const QUrl &url) const;
+    /// Empty for a file over \p maxBytes, so picking a large unrelated file can't stall the app.
+    Q_INVOKABLE QString readTextFile(const QUrl &url, qint64 maxBytes = 64 * 1024 * 1024) const;
     Q_INVOKABLE bool saveImage(const QUrl &url, const QImage &image);
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE bool copyImageToClipboard(const QImage &image);

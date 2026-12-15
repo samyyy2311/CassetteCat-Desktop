@@ -804,6 +804,16 @@ QVariantList PlayerController::equalizerCurve(const QVariantMap &advanced, int p
     return curve;
 }
 
+// Up to just below half the pipeline's 48 kHz, past the drawn 20 kHz, as a resonant shelf can peak up there; sampled
+// finely so a narrow peak between points isn't missed.
+double PlayerController::equalizerPeakDb(const QVariantMap &advanced) {
+    const std::vector<Filter> filters = normalizedAdvanced(advanced).first;
+    double peak = 0;
+    for (int i = 0; i < 8000; ++i)
+        peak = std::max(peak, AudioPipeline::responseDb(filters, 10 * std::pow(2390.0, i / 7999.0)));
+    return peak;
+}
+
 void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs) {
     // Opening media costs tens of MB in the backend, so a restored track waits until playback is requested.
     if (!loadTrack(track))

@@ -1409,6 +1409,9 @@ ApplicationWindow {
     // index the phone remote gave still points at the same place.
     function insertPartySong(track, index, guest) {
         const song = Object.assign({}, track, { partyGuest: guest })
+        // Matched as the queue matches songs, so another copy of the playing song can't take its place.
+        if (player.currentTrack && player.currentTrack.filePath && trackIdentity(player.currentTrack) === trackIdentity(song))
+            return false
         const playing = player.currentTrack && player.currentTrack.filePath && player.currentTrack.format !== "STREAM"
         if (playing && !playbackQueue.length) {
             playbackQueue = activePlaybackQueue()
@@ -1832,6 +1835,7 @@ ApplicationWindow {
     onResumeQueueOnLaunchChanged: saveSetting("player/resumeQueueOnLaunch", resumeQueueOnLaunch)
     onOfflineBlackoutChanged: {
         if (offlineBlackout) speakers.choose("")
+        else downloadSync.restart()
         saveSetting("network/offlineBlackout", offlineBlackout)
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
@@ -1909,7 +1913,8 @@ ApplicationWindow {
     // out. An empty server list, as while offline, leaves the downloads alone.
     function syncDownloads() {
         const remote = streaming.remoteTracks
-        if (!settingsInitialized || streaming.remoteLibraryLoading || remote.length === 0) return
+        // Offline Blackout lists only downloaded songs, so planning then would drop the ones still to fetch.
+        if (!settingsInitialized || offlineBlackout || streaming.remoteLibraryLoading || remote.length === 0) return
         const remotePaths = new Set(remote.map(track => track.filePath))
         const wanted = new Set()
         const add = path => { if (remotePaths.has(path)) wanted.add(path) }
@@ -1918,16 +1923,8 @@ ApplicationWindow {
         if (downloadRules.mostPlayed > 0)
             remote.map(track => track.filePath).filter(path => (playCounts[path] || 0) > 0)
                 .sort((a, b) => playCounts[b] - playCounts[a]).slice(0, downloadRules.mostPlayed).forEach(add)
-        if (downloadRules.recent > 0) {
-            const recent = new Set()
-            // Wide enough to find the songs from a server among local ones and repeats.
-            for (const listen of library.recentListens(downloadRules.recent * 20)) {
-                const path = listen.track.filePath
-                if (remotePaths.has(path)) recent.add(path)
-                if (recent.size === downloadRules.recent) break
-            }
-            recent.forEach(add)
-        }
+        if (downloadRules.recent > 0)
+            library.recentServerPaths(downloadRules.recent).forEach(add)
         streaming.syncDownloads([...wanted], downloadRules.limitGb * 1024 * 1024 * 1024, downloadRules.kbps)
     }
 
@@ -2904,7 +2901,8 @@ ApplicationWindow {
         heavyRotation = fresh(heavyRotation)
         recentlyPlayed = fresh(recentlyPlayed)
         forgottenFavs = fresh(forgottenFavs)
-        onThisDay = fresh(onThisDay)
+        // Worked out again, as songs added since can now be shown.
+        refreshOnThisDay()
         if (spotlightTrack) spotlightTrack = fresh([spotlightTrack])[0] || null
     }
 

@@ -141,7 +141,7 @@ void StreamingController::countDownloads() {
     int count = 0;
     qint64 bytes = 0;
     for (const QFileInfo &entry : QDir(downloadsDir()).entryInfoList(QDir::Files)) {
-        if (entry.suffix() != u"part") {
+        if (entry.suffix() != u"part" && !m_staleDownloads.contains(entry.fileName())) {
             ++count;
             bytes += entry.size();
         }
@@ -183,12 +183,9 @@ void StreamingController::downloadNext() {
     QNetworkRequest request(url);
     // Times out only when no data arrives for this long, so a large song on a slow connection still finishes.
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
-    QNetworkReply *reply = m_net->get(request);
+    QNetworkReply *reply = trackReply(m_net->get(request), false, false);
     m_download = reply;
     m_downloadPath = path;
-    m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    connect(reply, &QNetworkReply::sslErrors, reply,
-            [this, reply, url](const QList<QSslError> &errors) { handleSslErrors(reply, url, false, errors); });
     // A short write would leave a song that looks whole but is cut off.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
     connect(reply, &QNetworkReply::readyRead, reply, [this, reply, part, path, write] {
@@ -203,8 +200,6 @@ void StreamingController::downloadNext() {
     connect(
         reply, &QNetworkReply::finished, this,
         [this, reply, part, dir, stem, path, write] {
-            m_pendingReplies.removeAll(reply);
-            reply->deleteLater();
             const bool written = write(reply->readAll()) && part->flush();
             part->close();
             const QString type = reply->header(QNetworkRequest::ContentTypeHeader).toString().toLower();
@@ -240,15 +235,7 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
     // A range counts bytes of the original file, which don't line up with the transcoded stream.
     if (!range.isEmpty() && !transcode)
         request.setRawHeader("Range", range);
-    QNetworkReply *reply = m_net->get(request);
-    m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    connect(reply, &QNetworkReply::sslErrors, reply,
-            [this, reply, url](const QList<QSslError> &errors) { handleSslErrors(reply, url, false, errors); });
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        m_pendingReplies.removeAll(reply);
-        reply->deleteLater();
-    });
-    return reply;
+    return trackReply(m_net->get(request), false, false);
 }
 
 // Kept across restarts, as the file can still be there and would otherwise be taken for the new server's song.
@@ -295,7 +282,13 @@ void StreamingController::removeDownloads() {
     m_downloadFailed.clear();
     if (m_download)
         stopDownload();
-    QDir(downloadsDir()).removeRecursively();
+    QDir dir(downloadsDir());
+    if (!dir.removeRecursively()) {
+        // Left by a file still in use, such as the song playing; it's never used again and goes at the next plan.
+        for (const QString &name : dir.entryList(QDir::Files))
+            m_staleDownloads.insert(name);
+        saveStaleDownloads();
+    }
     countDownloads();
 }
 

@@ -80,6 +80,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void loadRewindOffer(int year, int month);
     /// The latest \p count single listens, newest first, as {track, at}.
     Q_INVOKABLE QVariantList recentListens(int count) const;
+    /// The latest distinct server songs played, newest first, however many local plays came since.
+    Q_INVOKABLE QStringList recentServerPaths(int count) const;
     Q_INVOKABLE QVariantList onThisDay(qint64 now) const;
     /// Reads listening history downloaded from other music services, off the main thread, and adds the plays not
     /// already in the log, then emits listeningHistoryImported with how many were added (-1 when saving failed) and

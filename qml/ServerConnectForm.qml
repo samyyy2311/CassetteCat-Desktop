@@ -55,8 +55,11 @@ ColumnLayout {
         return saved
     }
 
+    // Both sign-ins stage the away address in the same place, so only one runs at a time.
+    readonly property bool signingIn: connecting || quickConnecting
+
     function doConnect(confirmed) {
-        if (connecting) return
+        if (signingIn) return
         const url = serverUrl.text.trim()
         const username = serverUser.text.trim()
         const password = serverPassword.text
@@ -315,6 +318,7 @@ ColumnLayout {
 
         SettingButton {
             visible: root.protocol === "jellyfin" && !root.quickConnecting
+            enabled: !root.connecting
             Layout.preferredWidth: 142
             Layout.preferredHeight: 40
             text: qsTr("Quick Connect")
@@ -322,7 +326,8 @@ ColumnLayout {
             accessibleName: qsTr("Connect with Jellyfin Quick Connect")
             onClicked: {
                 const start = () => {
-                    if (root.saveAwayUrl()) root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
+                    if (!root.signingIn && root.saveAwayUrl())
+                        root.streamingController.startJellyfinQuickConnect(serverUrl.text, root.trustCert)
                 }
                 if (root.confirmUnencrypted(start)) start()
             }

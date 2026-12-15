@@ -109,6 +109,8 @@ class PlayerController final : public QObject {
     /// The advanced settings' gain in dB, preamp included, at \p points frequencies spaced evenly in octaves from
     /// 20 Hz to 20 kHz.
     Q_INVOKABLE static QVariantList equalizerCurve(const QVariantMap &advanced, int points);
+    /// The filters' largest boost anywhere the pipeline plays, before the preamp.
+    Q_INVOKABLE static double equalizerPeakDb(const QVariantMap &advanced);
     Q_INVOKABLE void setAudioDevice(const QString &id);
     Q_INVOKABLE void restoreTrack(const QVariantMap &track, qint64 positionMs = 0);
     Q_INVOKABLE bool playTrack(const QVariantMap &track);

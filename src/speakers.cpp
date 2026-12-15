@@ -347,6 +347,11 @@ void SpeakerController::describe(const QUrl &location) {
 void SpeakerController::choose(const QString &id) {
     if (id == activeId() || (!id.isEmpty() && (!m_found.contains(id) || offline())))
         return;
+    // Checked before leaving the current output, so a speaker that can't be served leaves playback where it is.
+    if (!id.isEmpty() && !m_server.isListening() && !m_server.listen(QHostAddress::AnyIPv4)) {
+        emit message(tr("Couldn't start sharing songs with %1").arg(m_found.value(id).value("name").toString()));
+        return;
+    }
     if (m_cast) {
         m_cast->disconnect(this);
         m_cast->stop();
@@ -371,23 +376,21 @@ void SpeakerController::choose(const QString &id) {
     m_failedSongs = 0;
     m_served = {};
     closeMediaConnections();
-    if (active() && !m_server.isListening())
-        m_server.listen(QHostAddress::AnyIPv4);
-    else if (!active())
+    if (!active())
         m_server.close();
     emit activeChanged();
 }
 
 // The event loop no longer runs once the app is quitting, so the Stop request would otherwise never be sent.
 void SpeakerController::leaveBeforeQuit() {
-    const bool dlna = active() && !m_cast;
-    QEventLoop loop;
-    connect(m_net, &QNetworkAccessManager::finished, &loop, &QEventLoop::quit);
+    if (active() && !m_cast) {
+        QEventLoop loop;
+        soap("av", "Stop", {}, [&loop](bool, const QByteArray &) { loop.quit(); });
+        QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+        loop.exec();
+    }
+    // Moves the generation on, so the Stop's answer can't reach the loop once it's gone.
     choose("");
-    if (!dlna)
-        return;
-    QTimer::singleShot(1500, &loop, &QEventLoop::quit);
-    loop.exec();
 }
 
 void SpeakerController::dropSpeaker(const QString &text) {
@@ -419,7 +422,10 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     }
     Served served;
     QString suffix;
-    if (source.isLocalFile()) {
+    // A downloaded server song in a format the speaker can't take goes through the server, which converts it.
+    const bool serverSong = !track.value("remoteId").toString().isEmpty();
+    if (source.isLocalFile() &&
+        (!serverSong || kSpeakerFormats.contains(QFileInfo(source.toLocalFile()).suffix().toLower()))) {
         suffix = QFileInfo(source.toLocalFile()).suffix().toLower();
         if (!kSpeakerFormats.contains(suffix)) {
             if (++m_failedSongs >= kFailedSongsBeforeStop) {
@@ -433,7 +439,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         }
         served.filePath = source.toLocalFile();
         served.contentType = audioContentType(served.filePath);
-    } else if (!track.value("remoteId").toString().isEmpty()) {
+    } else if (serverSong) {
         suffix = track.value("format").toString().toLower();
         // A chosen stream quality is kept on a speaker too, which means converting to MP3 as for this computer.
         served.transcode = !kSpeakerFormats.contains(suffix) || m_streaming->streamLimitKbps() > 0;
@@ -473,6 +479,7 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_seenPlaying = false;
     m_loadRefused = false;
     m_uriSet = false;
+    m_playConfirmed = false;
     m_pendingSeekMs = startMs;
     m_positionMs = startMs;
     m_loadClock.start();
@@ -511,23 +518,28 @@ void SpeakerController::play() {
         return;
     }
     m_wantPlaying = true;
+    m_playConfirmed = false;
+    ++m_commandRevision;
     m_loadClock.start();
-    if (!m_seenPlaying)
-        checkStartLater();
+    checkStartLater();
     if (m_cast) {
         m_cast->play();
         return;
     }
-    soap("av", "Play", "<Speed>1</Speed>");
+    // Until the speaker takes the new song, Play would act on the old one; taking it starts the new one instead.
+    if (m_uriSet)
+        soap("av", "Play", "<Speed>1</Speed>");
 }
 
 void SpeakerController::pause() {
     m_wantPlaying = false;
+    ++m_commandRevision;
     if (m_cast) {
         m_cast->pause();
         return;
     }
-    soap("av", "Pause", {});
+    if (m_uriSet)
+        soap("av", "Pause", {});
 }
 
 void SpeakerController::seek(qint64 positionMs) {
@@ -598,11 +610,12 @@ void SpeakerController::poll() {
             emit positionChanged(position, dlnaMs(soapValue(answer, u"TrackDuration")));
         }
     });
-    soap("av", "GetTransportInfo", {}, [this](bool ok, const QByteArray &answer) {
-        if (!ok)
+    soap("av", "GetTransportInfo", {}, [this, revision = m_commandRevision](bool ok, const QByteArray &answer) {
+        if (!ok || revision != m_commandRevision)
             return;
         const QString state = soapValue(answer, u"CurrentTransportState");
         if (state == u"PLAYING") {
+            m_playConfirmed = true;
             if (!m_seenPlaying) {
                 m_seenPlaying = true;
                 m_failedSongs = 0;
@@ -616,6 +629,8 @@ void SpeakerController::poll() {
             if (m_seenPlaying && m_wantPlaying) {
                 m_seenPlaying = false;
                 m_wantPlaying = false;
+                // Before ended(), so a next song's playing state isn't overwritten.
+                emit playingChanged(false);
                 emit ended();
                 return;
             }
@@ -627,7 +642,7 @@ void SpeakerController::poll() {
 // with errors. Play restarts the clock, so an earlier deadline from before a pause lets it be.
 void SpeakerController::checkStartLater() {
     QTimer::singleShot(kStartTimeoutMs, Qt::PreciseTimer, this, [this, generation = m_generation] {
-        if (generation == m_generation && m_wantPlaying && !m_seenPlaying && m_loadClock.elapsed() >= kStartTimeoutMs)
+        if (generation == m_generation && m_wantPlaying && !m_playConfirmed && m_loadClock.elapsed() >= kStartTimeoutMs)
             songFailed();
     });
 }
@@ -649,6 +664,7 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
         if (idleReason == u"FINISHED" && m_seenPlaying) {
             m_seenPlaying = false;
             m_wantPlaying = false;
+            emit playingChanged(false);
             emit ended();
         } else if (idleReason == u"ERROR") {
             if (m_wantPlaying)
@@ -658,6 +674,8 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
         }
         return;
     }
+    if (state == u"PLAYING")
+        m_playConfirmed = true;
     if (state == u"PLAYING" && !m_seenPlaying) {
         m_seenPlaying = true;
         m_failedSongs = 0;
@@ -718,6 +736,11 @@ void SpeakerController::serve(QTcpSocket *socket) {
             socket->disconnectFromHost();
             return;
         }
+        if (!m_served.filePath.isEmpty() && !QFileInfo(m_served.filePath).isReadable()) {
+            socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            socket->disconnectFromHost();
+            return;
+        }
         if (method == "HEAD") {
             const QByteArray length =
                 m_served.filePath.isEmpty()
@@ -773,6 +796,15 @@ void SpeakerController::proxy(QTcpSocket *socket, const QByteArray &range) {
         while (*headerSent && reply->bytesAvailable() > 0 && socket->bytesToWrite() < 512 * 1024)
             socket->write(reply->read(64 * 1024));
     };
+    // An error status is passed on at once, rather than after a body that may never finish arriving.
+    connect(reply, &QNetworkReply::metaDataChanged, socket, [socket, reply] {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400)
+            return;
+        reply->disconnect(socket);
+        socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        socket->disconnectFromHost();
+        reply->abort();
+    });
     connect(reply, &QNetworkReply::readyRead, socket, pump);
     connect(socket, &QTcpSocket::bytesWritten, reply, pump);
     connect(reply, &QNetworkReply::finished, socket, [socket, reply, pump, headerSent] {

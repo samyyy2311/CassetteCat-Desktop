@@ -16,8 +16,8 @@ struct ByteRange {
     bool partial;
 };
 
-// A single range only: "bytes=start-", "bytes=start-end", or "bytes=-length" for the end of the file. An unreadable
-// bound is ignored, as HTTP asks.
+// A single range only: "bytes=start-", "bytes=start-end", or "bytes=-length" for the end of the file. A range that
+// can't be read is ignored and the whole file sent, as HTTP asks.
 ByteRange byteRange(const QByteArray &range, qint64 size) {
     ByteRange result{0, size - 1, range.startsWith("bytes=") && !range.contains(',')};
     if (!result.partial)
@@ -31,7 +31,7 @@ ByteRange byteRange(const QByteArray &range, qint64 size) {
         result.partial = false;
     } else if (bounds.value(0).trimmed().isEmpty() && endOk && last > 0) {
         result.start = qMax<qint64>(0, size - last);
-    } else if (startOk) {
+    } else if (startOk && (endOk || bounds.value(1).trimmed().isEmpty())) {
         result.start = first;
         if (endOk)
             result.end = qMin(result.end, last);

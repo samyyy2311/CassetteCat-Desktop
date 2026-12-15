@@ -237,7 +237,7 @@ AppDialog {
             SettingRow {
                 iconName: "save"
                 title: qsTr("Restore a CassetteCat Backup")
-                subtitle: qsTr("Settings, favorites, saved queues and filters from another computer")
+                subtitle: qsTr("Settings, favorites and filters from another computer")
 
                 SettingButton {
                     text: qsTr("Choose File")

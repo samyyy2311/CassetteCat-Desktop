@@ -148,9 +148,12 @@ void CastSession::readMessages() {
             return;
         const CastMessage message = parseMessage(m_buffer.mid(4, length));
         m_buffer.remove(0, 4 + length);
+        // Only a message that reads as one shows the receiver is still there.
+        const QJsonDocument payload = message.ok ? QJsonDocument::fromJson(message.payload) : QJsonDocument();
+        if (!payload.isObject())
+            continue;
         m_lastHeard.start();
-        if (message.ok)
-            receive(message.source, message.nameSpace, QJsonDocument::fromJson(message.payload).object());
+        receive(message.source, message.nameSpace, payload.object());
     }
 }
 
@@ -164,8 +167,10 @@ void CastSession::receive(const QString &source, const QString &nameSpace, const
         QJsonObject app;
         const QJsonArray applications = payload.value("status").toObject().value("applications").toArray();
         for (const QJsonValue &value : applications) {
-            if (value.toObject().value("appId").toString() == kMediaReceiverApp)
+            if (value.toObject().value("appId").toString() == kMediaReceiverApp) {
                 app = value.toObject();
+                break;
+            }
         }
         if (m_sessionId.isEmpty() && !app.isEmpty()) {
             m_sessionId = app.value("sessionId").toString();
@@ -321,15 +326,17 @@ bool CastSession::selfCheck() {
         status.insert("requestId", requestId);
         return status;
     };
+    int statuses = 0;
+    QObject::connect(&cast, &CastSession::status, [&statuses] { ++statuses; });
     cast.m_mediaSessionId = 5;
     cast.load(QUrl("http://192.168.1.2/a"), "audio/mpeg", {}, 0, true);
     cast.m_loadRequestId = 7;
     cast.media(statusFor(5));
     cast.media(answer(6, 3));
-    check.expect(cast.m_mediaSessionId == 0, "ignores statuses that don't answer the song's LOAD");
+    check.expect(cast.m_mediaSessionId == 0 && statuses == 0, "ignores statuses that don't answer the song's LOAD");
     cast.media(answer(8, 7));
-    check.expect(cast.m_mediaSessionId == 8, "takes the session from the answer to its LOAD");
+    check.expect(cast.m_mediaSessionId == 8 && statuses == 1, "takes the session from the answer to its LOAD");
     cast.media(statusFor(6));
-    check.expect(cast.m_mediaSessionId == 8, "ignores an earlier song's session after that");
+    check.expect(cast.m_mediaSessionId == 8 && statuses == 1, "passes on nothing from an earlier song's session");
     return check.passed();
 }

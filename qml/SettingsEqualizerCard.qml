@@ -58,9 +58,10 @@ SettingCard {
     function setFilter(index, changes) {
         const filters = advancedFilters.slice()
         const filter = Object.assign({}, filters[index], changes)
-        // Kept to what the curve can show and the filters can play.
+        // Kept to what the filters can play.
         filter.hz = Math.max(20, Math.min(20000, filter.hz))
-        filter.gain = Math.max(-curveView.rangeDb, Math.min(curveView.rangeDb, filter.gain))
+        // Gain keeps the player's ±20 dB, as an imported filter can go past the ±15 dB the curve draws.
+        filter.gain = Math.max(-20, Math.min(20, filter.gain))
         filter.q = Math.max(0.1, Math.min(10, filter.q))
         filters[index] = filter
         setAdvanced({ filters: filters })
@@ -77,6 +78,11 @@ SettingCard {
         } else {
             apply({ mode: mode })
         }
+    }
+
+    // Buttons don't take focus, so a number still being typed is saved to its own filter before the list changes.
+    function finishEdit() {
+        forceActiveFocus()
     }
 
     function setBand(index, value) {
@@ -104,6 +110,8 @@ SettingCard {
         }
 
         function commit() {
+            // Only typing changes the value; leaving the field must not round a finer stored value to what's shown.
+            if (field.text === field.value.toFixed(field.decimals)) return
             const number = Number(field.text)
             const rounded = Number(number.toFixed(field.decimals))
             if (field.text.trim() !== "" && isFinite(number) && rounded !== field.value)
@@ -461,7 +469,7 @@ SettingCard {
                 height: width
                 radius: width / 2
                 x: curveView.xFor(filter.hz) - width / 2
-                y: curveView.yFor(filter.gain) - height / 2
+                y: curveView.yFor(Math.max(-curveView.rangeDb, Math.min(curveView.rangeDb, filter.gain))) - height / 2
                 z: selected ? 2 : 1
                 color: surfaceCard
                 border.width: selected ? 3 : 1.5
@@ -548,6 +556,7 @@ SettingCard {
             iconName: "x"
             accessibleName: qsTr("Remove filter %1").arg(root.shownFilter + 1)
             onClicked: {
+                root.finishEdit()
                 const filters = root.advancedFilters.slice()
                 filters.splice(root.shownFilter, 1)
                 root.setAdvanced({ filters: filters })
@@ -589,9 +598,7 @@ SettingCard {
             text: qsTr("Prevent Clipping")
             accessibleName: qsTr("Lower the preamp so the loudest boost can't distort")
             onClicked: {
-                // Sampled far finer than the drawn curve, so a narrow peak between its points isn't missed.
-                const boost = Math.max(...player.equalizerCurve(root.eq.advanced, 4000)) - root.advancedPreamp
-                const needed = -Math.ceil(Math.max(0, boost) * 10) / 10
+                const needed = -Math.ceil(player.equalizerPeakDb(root.eq.advanced) * 10) / 10
                 // The preamp goes down to -30 dB, which some stacks of boosts need more than.
                 root.fileMessage = needed < -30 ? qsTr("These boosts need more than 30 dB less preamp, so loud songs can still distort. Lower some filters.") : ""
                 root.setAdvanced({ preamp: Math.min(root.advancedPreamp, Math.max(-30, needed)) })
@@ -615,6 +622,7 @@ SettingCard {
             accessibleName: qsTr("Add filter")
             enabled: root.advancedFilters.length < 10
             onClicked: {
+                root.finishEdit()
                 root.setAdvanced({ filters: root.advancedFilters.concat([{ type: "peak", hz: 1000, gain: 0, q: 1.41 }]) })
                 root.selectedFilter = root.advancedFilters.length - 1
             }
@@ -645,7 +653,7 @@ SettingCard {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Text files (*.txt)"), qsTr("All files (*.*)")]
         onAccepted: {
-            const advanced = player.equalizerFromText(appSettings.readTextFile(selectedFile))
+            const advanced = player.equalizerFromText(appSettings.readTextFile(selectedFile, 64 * 1024))
             if (!advanced.filters) {
                 root.fileMessage = qsTr("That file has no Filter lines to import.")
                 return

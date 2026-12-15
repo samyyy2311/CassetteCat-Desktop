@@ -196,7 +196,9 @@ class StreamingController final : public QObject {
     bool blackoutEnabled() const;
     QString deviceId();
     /// Tracks \p reply and optionally accepts only its self-signed trust errors.
-    QNetworkReply *trackReply(QNetworkReply *reply, bool allowSelfSigned = false);
+    /// Registers \p reply for cancelling and trusted-certificate handling, and deletes it once its own queued
+    /// handlers have run. Without \p deadline it has no overall time limit, for a song download or a speaker stream.
+    QNetworkReply *trackReply(QNetworkReply *reply, bool allowSelfSigned = false, bool deadline = true);
     void pollJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert, int count);
     void authenticateJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert);
     void handleSslErrors(QNetworkReply *reply, const QUrl &originalUrl, bool allowSelfSigned,

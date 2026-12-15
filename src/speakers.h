@@ -122,6 +122,10 @@ class SpeakerController final : public QObject {
     bool m_seenPlaying = false;
     // The speaker refused the song while it was loaded paused, so Play skips it rather than waiting.
     bool m_loadRefused = false;
+    // Whether the speaker has played since Play was last pressed; m_seenPlaying covers the whole song.
+    bool m_playConfirmed = false;
+    // Bumped by Play and Pause, so a transport state read before one can't undo it.
+    quint64 m_commandRevision = 0;
     // A DLNA speaker reports the previous song until it has taken the new address.
     bool m_uriSet = false;
     qint64 m_pendingSeekMs = 0;

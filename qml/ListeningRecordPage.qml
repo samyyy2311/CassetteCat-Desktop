@@ -119,6 +119,7 @@ Item {
     }
 
     function showYear(year) {
+        friendMessage = ""
         recapDays = null
         recapMonth = -1
         recapYear = year
@@ -193,7 +194,7 @@ Item {
         title: qsTr("Open a Friend's Year")
         nameFilters: [qsTr("CassetteCat year (*.json)"), qsTr("All files (*.*)")]
         onAccepted: {
-            const friend = root.friendFromText(appSettings.readTextFile(selectedFile))
+            const friend = root.friendFromText(appSettings.readTextFile(selectedFile, 1024 * 1024))
             root.friendMessage = !friend ? qsTr("That file isn't a year saved from CassetteCat")
                 : !root.recapYears.includes(friend.year) ? qsTr("Their file is for %1, and you have no listening from that year").arg(friend.year)
                 : ""

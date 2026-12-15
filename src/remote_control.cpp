@@ -443,8 +443,10 @@ RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray 
     emit partySongRequested(track, index, guest);
     status = partyStatus(guest);
     // The queue can refuse it, as while radio plays.
-    if (!partySongWaiting(filePath))
+    if (!partySongWaiting(filePath)) {
+        m_partySongs.removeOne({filePath, guest});
         return {409, QJsonDocument(QJsonObject{{"error", "unavailable"}}).toJson(QJsonDocument::Compact)};
+    }
     return {200, QJsonDocument(status).toJson(QJsonDocument::Compact)};
 }
 
@@ -586,10 +588,12 @@ void RemoteControlServer::serve(QTcpSocket *socket) {
 }
 
 void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes) {
-    // A backup arrives in many chunks; wait for all of it instead of re-reading what is buffered each time. Each chunk
-    // restarts the deadline, so it ends only a stalled transfer: a large one on slow Wi-Fi takes longer in all.
+    // A backup arrives in many chunks; wait for all of it instead of re-reading what is buffered each time. For a
+    // paired phone each chunk restarts the deadline, so it ends only a stalled transfer; anyone else keeps the fixed
+    // one, so a trickled body can't hold the connection.
     if (socket->bytesAvailable() < requestBytes) {
-        deadline->start();
+        if (socket->property("paired").toBool())
+            deadline->start();
         return;
     }
     const QByteArray data = socket->peek(socket->bytesAvailable());
@@ -607,6 +611,8 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
         response = respond(head.method, head.target, head.authorization, {}, socket->peerAddress(), head.deviceName);
     } else if (head.contentLength >= 0 && head.contentLength <= maxBodyBytes(head.target)) {
         requestBytes = headerEnd + 4 + head.contentLength;
+        socket->setProperty("paired",
+                            head.authorization.startsWith("Bearer ") && acceptsCode(head.authorization.mid(7)));
         if (data.size() < requestBytes)
             return;
         response = head.complete
@@ -1730,8 +1736,11 @@ bool RemoteControlServer::checkConnections() {
     const QByteArray tail = streamed("bytes=-3");
     check.expect(tail.contains("Content-Range: bytes 7-9/10"), "reads a range from the end");
     check.expect(tail.endsWith("\r\n\r\n789"), "sends the end of the file");
-    const QByteArray openEnd = streamed("bytes=5-x");
+    const QByteArray openEnd = streamed("bytes=5-");
     check.expect(openEnd.contains("Content-Range: bytes 5-9/10"), "reads an open-ended range");
     check.expect(openEnd.endsWith("\r\n\r\n56789"), "sends to the end of the file");
+    const QByteArray badEnd = streamed("bytes=5-x");
+    check.expect(badEnd.startsWith("HTTP/1.1 200") && badEnd.endsWith("\r\n\r\n0123456789"),
+                 "sends the whole file for a range it can't read");
     return check.passed();
 }

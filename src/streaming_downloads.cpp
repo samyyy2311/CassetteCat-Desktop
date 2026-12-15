@@ -293,7 +293,9 @@ void StreamingController::removeProviderDownloads(const QString &prefix) {
     QDir dir(downloadsDir());
     for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files)) {
         m_setAsideDownloads.remove(name);
-        if (!dir.remove(name))
+        if (dir.remove(name))
+            m_staleDownloads.remove(name);
+        else
             m_staleDownloads.insert(name);
     }
     saveStaleDownloads();

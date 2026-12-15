@@ -5030,9 +5030,16 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.bottom: floatingPlayerBar ? parent.bottom : miniPlayerDock.top
             z: 350
-            active: (catalogDetailOpen || detailExit.running) && !inTray
+            // Held until the exit animation ends: going by detailExit.running alone unloads the page for a moment when
+            // it closes, before that animation starts, and loading it again flashes.
+            property bool kept: false
+            active: (catalogDetailOpen || kept) && !inTray
             transform: Translate { id: detailShift }
-            onLoaded: detailEnter.restart()
+            onLoaded: {
+                kept = true
+                detailEnter.restart()
+            }
+            onActiveChanged: if (!active) kept = false
 
             EnterAnimation {
                 id: detailEnter
@@ -5044,6 +5051,7 @@ ApplicationWindow {
 
             ParallelAnimation {
                 id: detailExit
+                onFinished: catalogDetailLoader.kept = false
                 NumberAnimation { target: catalogDetailLoader; property: "opacity"; to: 0; duration: UiConstants.durationFast; easing.type: Easing.InCubic }
                 NumberAnimation { target: detailShift; property: "x"; to: 24; duration: UiConstants.durationFast; easing.type: Easing.InCubic }
             }
@@ -5291,15 +5299,17 @@ ApplicationWindow {
             RowLayout {
                 id: dockRow
                 // Too narrow for everything: the volume slider gives way, as volume is also in the Now Playing deck.
-                readonly property bool compact: width < 860
+                // 158 is the divider and slider beside the buttons; both sides match so the transport stays centred.
+                readonly property real sideWidth: Math.max(340, dockToolsFace.implicitWidth + (compact ? 0 : 158))
+                readonly property bool compact: width < 2 * Math.max(340, dockToolsFace.implicitWidth + 158) + 180
                 anchors.fill: parent
                 anchors.leftMargin: 24
                 anchors.rightMargin: 20
                 spacing: compact ? 12 : 20
 
                 RowLayout {
-                    Layout.preferredWidth: 340
-                    Layout.maximumWidth: 360
+                    Layout.preferredWidth: dockRow.sideWidth
+                    Layout.maximumWidth: dockRow.sideWidth
                     spacing: 12
 
                     Rectangle {
@@ -5536,8 +5546,8 @@ ApplicationWindow {
                 }
 
                 RowLayout {
-                    Layout.preferredWidth: 340
-                    Layout.maximumWidth: 360
+                    Layout.preferredWidth: dockRow.sideWidth
+                    Layout.maximumWidth: dockRow.sideWidth
                     Layout.alignment: Qt.AlignRight
                     spacing: 8
 
@@ -5605,7 +5615,7 @@ ApplicationWindow {
                                 iconName: "speaker"
                                 tint: speakers.activeId !== "" ? recordRed : silverDim
                                 tooltipText: speakers.activeId !== "" ? qsTr("Playing on %1").arg(speakers.activeName) : qsTr("Play On")
-                                onClicked: speakersMenu.popup()
+                                onClicked: speakersMenu.popupAbove(this)
                             }
                         }
 
@@ -5922,22 +5932,22 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.leftMargin: 56
             anchors.rightMargin: 56
-            anchors.bottomMargin: 32
             clip: true
 
             Item {
                 id: npLeftColumn
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
+                anchors.bottomMargin: 32
                 anchors.left: parent.left
                 width: Math.min(420, Math.round(parent.width * 0.38))
 
-                readonly property int normalArtSize: Math.min(width - 20, Math.min(parent.height * 0.58, 360))
+                readonly property int normalArtSize: Math.min(width - 20, Math.min(height * 0.58, 360))
                 readonly property int lyricsArtSize: Math.min(width - 20, 320)
                 readonly property bool compactPlayerMode: nowPlayingMode === "lyrics" || nowPlayingMode === "queue"
                 readonly property int currentArtSize: compactPlayerMode ? lyricsArtSize : normalArtSize
-                readonly property int normalArtY: Math.round((parent.height - normalArtSize) / 2)
-                readonly property int lyricsArtY: Math.max(10, Math.round((parent.height - (lyricsArtSize + 16 + 160)) / 2))
+                readonly property int normalArtY: Math.round((height - normalArtSize) / 2)
+                readonly property int lyricsArtY: Math.max(10, Math.round((height - (lyricsArtSize + 16 + 160)) / 2))
                 readonly property int targetArtY: compactPlayerMode ? lyricsArtY : normalArtY
 
                 // Resized with scale, a GPU transform, so the artwork and its mask are drawn once instead of

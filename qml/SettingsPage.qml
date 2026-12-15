@@ -177,21 +177,23 @@ Item {
     readonly property bool sectionsSearchable: Object.values(searchableSections).every(item => !!item)
     onSearchQueryChanged: if (searchQuery.trim()) buildAllSections = true
 
-    // Only the open section is built with the page, so Settings opens quickly. The rest follow in the background, for
-    // switching sections and searching.
+    // Only the open section is built with the page, so Settings opens quickly. The rest follow in the background once
+    // it's on screen, for switching sections and searching; started sooner, they hold up the open one.
     property bool buildAllSections: false
+    property bool shownSectionBuilt: false
     component SectionLoader: Loader {
         property string section
         readonly property bool shown: root.shownSection === section
         visible: shown
         active: shown || root.buildAllSections
         asynchronous: !shown
+        onLoaded: if (shown) root.shownSectionBuilt = true
         Layout.fillWidth: true
         Layout.preferredHeight: visible && item ? item.implicitHeight : 0
     }
     Timer {
         interval: 600
-        running: true
+        running: root.shownSectionBuilt
         onTriggered: root.buildAllSections = true
     }
 

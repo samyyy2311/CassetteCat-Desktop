@@ -989,6 +989,15 @@ void PlayerController::stop() {
     m_pipeline->setPaused(true);
 }
 
+// Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none does, so
+// nothing claims to play.
+void PlayerController::skipUnplayableCast() {
+    const quint64 loaded = m_tracksLoaded;
+    emit trackUnplayable();
+    if (m_tracksLoaded == loaded)
+        setPlaying(false);
+}
+
 void PlayerController::setPlaying(bool playing) {
     if (!playing) {
         setAudioLevel(0.0);
@@ -1062,14 +1071,8 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
             emit trackEnded();
     });
     connect(speakers, &SpeakerController::songRefused, this, [this] {
-        if (!m_casting)
-            return;
-        // Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none
-        // does, so nothing claims to play.
-        const quint64 loaded = m_tracksLoaded;
-        emit trackUnplayable();
-        if (m_tracksLoaded == loaded)
-            setPlaying(false);
+        if (m_casting)
+            skipUnplayableCast();
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)
@@ -1127,8 +1130,10 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
         if (m_casting) {
             // The speaker still has the last song, which mustn't keep playing under this one's name.
             m_speakers->pause();
-            setPlaying(false);
-            QTimer::singleShot(0, this, &PlayerController::trackUnplayable);
+            QTimer::singleShot(0, this, [this] {
+                if (m_casting)
+                    skipUnplayableCast();
+            });
         }
         return true;
     }

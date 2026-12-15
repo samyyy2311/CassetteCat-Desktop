@@ -11,6 +11,15 @@ Menu {
     background: MenuSurface {}
     onAboutToShow: if (!offlineBlackout) speakers.search()
 
+    // Opened from the player bar, it sits above its button and grows upward as speakers are found.
+    property real bottomEdge: -1
+    onClosed: bottomEdge = -1
+    onHeightChanged: if (bottomEdge >= 0) y = Math.max(8, bottomEdge - height)
+    function popupAbove(item) {
+        popup(item, item.width - implicitWidth, -implicitHeight - 8)
+        bottomEdge = y + implicitHeight
+    }
+
     AppMenuItem {
         text: qsTr("This Computer")
         icon.name: "laptop"

@@ -186,7 +186,7 @@ void PlayerController::followPlaybackState(bool playing, bool naturalEnd) {
     }
     // At a song's natural end the queued audio plays out while the next song opens.
     QTimer::singleShot(1500, this, [this] {
-        if (m_player->playbackState() != QMediaPlayer::PlayingState && !m_fadeTimer->isActive()) {
+        if (!m_casting && m_player->playbackState() != QMediaPlayer::PlayingState && !m_fadeTimer->isActive()) {
             setPlaying(false);
             m_pipeline->setPaused(true);
         }
@@ -748,10 +748,10 @@ void PlayerController::useOutputEqualizer() {
 }
 
 QVariantMap PlayerController::equalizerFromText(const QString &text) {
-    static const QRegularExpression preampLine(R"(^\s*Preamp:\s*(-?[\d.]+)\s*dB)",
+    static const QRegularExpression preampLine(R"(^\s*Preamp:\s*([+-]?[\d.]+)\s*dB\s*$)",
                                                QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression filterLine(
-        R"(^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?)",
+        R"(^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+([+-]?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?\s*$)",
         QRegularExpression::CaseInsensitiveOption);
     static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},     {"LS", "lowShelf"},
                                                {"LSC", "lowShelf"},  {"LSQ", "lowShelf"}, {"HS", "highShelf"},
@@ -931,8 +931,11 @@ void PlayerController::togglePlay() {
 
 void PlayerController::play() {
     if (m_casting) {
-        m_speakers->play();
+        if (m_currentTrack.isEmpty())
+            return;
+        // Set first, as a refused song clears it straight away.
         setPlaying(true);
+        m_speakers->play();
         return;
     }
     if (!m_deferredSource.isEmpty()) {
@@ -1048,8 +1051,11 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
             emit trackEnded();
     });
     connect(speakers, &SpeakerController::songRefused, this, [this] {
-        if (m_casting)
-            emit trackUnplayable();
+        if (!m_casting)
+            return;
+        // Cleared before moving on, so with no next song nothing claims to play.
+        setPlaying(false);
+        emit trackUnplayable();
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)

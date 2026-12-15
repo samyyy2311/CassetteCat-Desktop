@@ -9,10 +9,10 @@ AppDialog {
     property int step: 0
     readonly property var steps: [
         { icon: "", title: qsTr("Welcome to CassetteCat") },
-        { icon: "folder", title: qsTr("Where's your music?") },
-        { icon: "folder-input", title: qsTr("Bring your history") },
-        { icon: "pencil", title: qsTr("Make it yours") },
-        { icon: "smartphone", title: qsTr("Use your phone as a remote") }
+        { icon: "folder", title: qsTr("Where's Your Music?") },
+        { icon: "folder-input", title: qsTr("Bring Your History") },
+        { icon: "pencil", title: qsTr("Make It Yours") },
+        { icon: "smartphone", title: qsTr("Use Your Phone as a Remote") }
     ]
     readonly property bool serverConnected: streaming.subsonicConnected || streaming.jellyfinConnected
     property string serverProtocol: ""
@@ -119,7 +119,7 @@ AppDialog {
                     text: qsTr("Play music from folders on this computer, from a server, or both. You can change this later in Settings.")
                 }
 
-                SectionLabel { text: qsTr("On this computer") }
+                SectionLabel { text: qsTr("On This Computer") }
 
                 SettingCard {
 
@@ -128,10 +128,10 @@ AppDialog {
                         title: qsTr("Music Folders")
                         subtitle: library.folders.length > 0
                                   ? (qsTr("%n folder(s)", "", library.folders.length) + "  •  " + qsTr("%n song(s)", "", library.trackCount))
-                                  : qsTr("No folders yet")
+                                  : qsTr("No Folders Yet")
 
                         SettingButton {
-                            text: qsTr("Add folder")
+                            text: qsTr("Add Folder")
                             onClicked: root.addFolderRequested()
                         }
                     }
@@ -154,7 +154,7 @@ AppDialog {
                     }
                 }
 
-                SectionLabel { text: qsTr("On a server") }
+                SectionLabel { text: qsTr("On a Server") }
 
                 SettingCard {
                     visible: root.serverConnected
@@ -203,7 +203,7 @@ AppDialog {
                         streamingController: streaming
                         protocol: root.serverProtocol
                         serviceLabel: root.serverProtocol === "jellyfin" ? "JELLYFIN" : "SUBSONIC"
-                        serviceColor: root.serverProtocol === "jellyfin" ? "#00A4DC" : "#FF8500"
+                        serviceColor: root.serverProtocol === "jellyfin" ? jellyfinColor : subsonicColor
                         description: root.serverProtocol === "jellyfin" ? qsTr("Stream music from your Jellyfin server")
                                                                         : qsTr("Connect to Navidrome, gonic, or another Subsonic server")
                         urlPlaceholder: root.serverProtocol === "jellyfin" ? qsTr("Server URL (for example, 192.168.1.112:8096)")
@@ -319,7 +319,7 @@ AppDialog {
             spacing: 10
 
             SettingButton {
-                text: root.step === 0 ? qsTr("Skip setup") : qsTr("Back")
+                text: root.step === 0 ? qsTr("Skip Setup") : qsTr("Back")
                 // On the server form, Back returns to the choice of server first.
                 onClicked: root.step === 0 ? root.close()
                     : root.step === 1 && root.serverProtocol !== "" && !root.serverConnected ? root.serverProtocol = ""

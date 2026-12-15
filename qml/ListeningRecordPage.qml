@@ -177,11 +177,13 @@ Item {
 
     FileDialog {
         id: friendSaveDialog
+        // Taken when Save is clicked, so a month loading meanwhile can't be saved as the year.
+        property string text: ""
         title: qsTr("Save My Year")
         fileMode: FileDialog.SaveFile
         nameFilters: [qsTr("CassetteCat year (*.json)")]
         defaultSuffix: "json"
-        onAccepted: root.friendMessage = appSettings.exportTextFile(selectedFile, root.yearFile())
+        onAccepted: root.friendMessage = appSettings.exportTextFile(selectedFile, text)
                     ? qsTr("Saved. Send the file to a friend so they can open it in CassetteCat")
                     : qsTr("Couldn't save the file there. Try another folder")
     }
@@ -2146,7 +2148,10 @@ Item {
                                 text: qsTr("Save My Year")
                                 iconName: "share-2"
                                 accessibleName: qsTr("Save your %1 totals and top artists as a file").arg(root.recap.year)
-                                onClicked: friendSaveDialog.open()
+                                onClicked: {
+                                    friendSaveDialog.text = root.yearFile()
+                                    friendSaveDialog.open()
+                                }
                             }
 
                             SettingButton {

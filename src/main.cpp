@@ -632,7 +632,7 @@ int main(int argc, char *argv[]) {
     SpeakerController speakers(&streaming, &app);
     player.setSpeakers(&speakers);
     // Otherwise the speaker carries on with a song this computer no longer serves.
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &speakers, [&speakers] { speakers.choose(""); });
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &speakers, [&speakers] { speakers.leaveBeforeQuit(); });
     GlobalShortcutController globalShortcuts(&app);
     TrayController tray(trayIconFor(appIcon), &app);
 

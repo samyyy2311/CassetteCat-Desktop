@@ -50,8 +50,6 @@ class CastSession final : public QObject {
     QString m_transportId;
     QString m_sessionId;
     int m_mediaSessionId = 0;
-    // The previous song's session, whose late statuses are ignored until the receiver answers the new LOAD.
-    int m_staleSessionId = 0;
     double m_volume = -1;
     QJsonObject m_pendingLoad;
     // PLAY or PAUSE, and a seek, asked for before the Chromecast reported the song loaded.

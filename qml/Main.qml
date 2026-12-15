@@ -93,6 +93,9 @@ ApplicationWindow {
     readonly property color silver: themeColors.silver
     readonly property color silverDim: themeColors.silverDim
     readonly property color textPrimary: themeColors.text
+    // The servers' own brand colours, shown on their sign-in labels.
+    readonly property color jellyfinColor: "#00A4DC"
+    readonly property color subsonicColor: "#FF8500"
     readonly property color textStrong: themeColors.textStrong
     readonly property color textSecondary: themeColors.textSecondary
     readonly property color danger: "#FF6B6B"
@@ -170,6 +173,7 @@ ApplicationWindow {
         // Listens synced from the phone can make the period's Rewind due.
         function onListensChanged() {
             downloadSync.restart()
+            refreshOnThisDay()
             if (!window.homeRewind) window.offerRewind()
         }
     }
@@ -1543,7 +1547,9 @@ ApplicationWindow {
         const refreshTrack = track => {
             if (!track || !track.filePath) return track
             const replacement = tracksByPath[snapshotKey(track.filePath)]
-            return replacement && snapshotChanged(track, replacement) ? replacement : track
+            if (!replacement || !snapshotChanged(track, replacement)) return track
+            // Who asked for a party song belongs to the queue entry, not the library.
+            return track.partyGuest ? Object.assign({}, replacement, { partyGuest: track.partyGuest }) : replacement
         }
 
         let changed = false
@@ -3202,8 +3208,9 @@ ApplicationWindow {
 
     function partySongsWaiting() {
         if (activePlaybackQueue() !== playbackQueue) return []
-        return playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).filter(track => track.partyGuest)
-            .map(track => track.filePath)
+        const start = currentQueueIndex(playbackQueue) + 1
+        return playbackQueue.slice(start).map((track, offset) => ({ index: start + offset, filePath: track.filePath, guest: track.partyGuest }))
+            .filter(entry => entry.guest)
     }
 
     function remoteUpNext() {
@@ -4988,6 +4995,11 @@ ApplicationWindow {
                                 onSectionSelected: section => {
                                     window.settingsSection = section
                                     appSettings.setValue("ui/settingsSection", section)
+                                }
+                                // The page stays alive under Now Playing, where choosing a section only changes the setting.
+                                Connections {
+                                    target: window
+                                    function onSettingsSectionChanged() { settingsRoot.chooseSection(window.settingsSection) }
                                 }
                             }
                         }

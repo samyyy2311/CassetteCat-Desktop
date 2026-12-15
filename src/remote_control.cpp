@@ -327,8 +327,12 @@ void RemoteControlServer::setPartyMode(bool on) {
     if (!on) {
         m_partyGuests.clear();
         m_partySongs.clear();
-        if (m_pairingRequestGuest)
-            answerPairing(false);
+        // Also takes back an approval the guest hasn't collected yet, so it can't be used in a later party.
+        if (m_pairingRequestGuest && !m_pairingRequestId.isEmpty()) {
+            m_pairingAnswer = PairingAnswer::Denied;
+            m_pairingTimeout.start(10 * 1000);
+            emit pairingRequestChanged();
+        }
     }
     emit partyChanged();
 }
@@ -357,11 +361,11 @@ QString RemoteControlServer::guestFor(const QByteArray &code) const {
 
 namespace {
 // Guests take turns: a guest's nth waiting song goes after every other guest's nth, so one guest can't fill Up Next.
-// upNext is [{index, filePath}] after the playing song; partySongs maps a waiting guest song's path to its guest.
+// waiting is [{index, filePath}] of the guest songs after the playing one; partySongs maps their paths to guests.
 // Returns the queue index to insert at, or -1 for right after the playing song.
-int partyInsertIndex(const QVariantList &upNext, const QHash<QString, QString> &partySongs, const QString &guest) {
+int partyInsertIndex(const QVariantList &waiting, const QHash<QString, QString> &partySongs, const QString &guest) {
     QHash<QString, int> turns;
-    for (const QVariant &item : upNext) {
+    for (const QVariant &item : waiting) {
         const QString path = item.toMap().value("filePath").toString();
         if (partySongs.contains(path))
             ++turns[partySongs.value(path)];
@@ -369,7 +373,7 @@ int partyInsertIndex(const QVariantList &upNext, const QHash<QString, QString> &
     const int turn = turns.value(guest) + 1;
     turns.clear();
     int index = -1;
-    for (const QVariant &item : upNext) {
+    for (const QVariant &item : waiting) {
         const QVariantMap track = item.toMap();
         const QString path = track.value("filePath").toString();
         if (partySongs.contains(path) && ++turns[partySongs.value(path)] <= turn)
@@ -379,10 +383,17 @@ int partyInsertIndex(const QVariantList &upNext, const QHash<QString, QString> &
 }
 } // namespace
 
+bool RemoteControlServer::partySongWaiting(const QString &filePath) const {
+    return std::any_of(m_partyWaiting.cbegin(), m_partyWaiting.cend(),
+                       [&](const QVariant &item) { return item.toMap().value("filePath").toString() == filePath; });
+}
+
 void RemoteControlServer::forgetPlayedPartySongs() {
     emit upNextNeeded();
-    const QSet<QString> waiting(m_partyWaiting.cbegin(), m_partyWaiting.cend());
-    m_partySongs.removeIf([&](const auto &song) { return !waiting.contains(song.first); });
+    // While radio plays, the music queue and its guest songs wait for it to end.
+    if (m_player->currentTrack().value("format").toString() == u"STREAM")
+        return;
+    m_partySongs.removeIf([&](const auto &song) { return !partySongWaiting(song.first); });
 }
 
 QJsonObject RemoteControlServer::partyStatus(const QString &guest) {
@@ -418,20 +429,21 @@ RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray 
         return {400, {}};
     QJsonObject status = partyStatus(guest);
     const QString filePath = track.value("filePath").toString();
-    const bool queued = std::any_of(m_upNext.cbegin(), m_upNext.cend(), [&](const QVariant &item) {
-        return item.toMap().value("filePath").toString() == filePath;
-    });
+    const bool queued =
+        m_player->currentTrack().value("filePath").toString() == filePath || partySongWaiting(filePath) ||
+        std::any_of(m_upNext.cbegin(), m_upNext.cend(),
+                    [&](const QVariant &item) { return item.toMap().value("filePath").toString() == filePath; });
     if (queued)
         return {409, QJsonDocument(QJsonObject{{"error", "queued"}}).toJson(QJsonDocument::Compact)};
     if (status.value("waiting").toInt() >= kPartySongsPerGuest)
         return {429, QJsonDocument(QJsonObject{{"error", "limit"}}).toJson(QJsonDocument::Compact)};
     const int index =
-        partyInsertIndex(m_upNext, QHash<QString, QString>(m_partySongs.cbegin(), m_partySongs.cend()), guest);
+        partyInsertIndex(m_partyWaiting, QHash<QString, QString>(m_partySongs.cbegin(), m_partySongs.cend()), guest);
     m_partySongs.append({filePath, guest});
     emit partySongRequested(track, index, guest);
     status = partyStatus(guest);
     // The queue can refuse it, as while radio plays.
-    if (!m_partyWaiting.contains(filePath))
+    if (!partySongWaiting(filePath))
         return {409, QJsonDocument(QJsonObject{{"error", "unavailable"}}).toJson(QJsonDocument::Compact)};
     return {200, QJsonDocument(status).toJson(QJsonDocument::Compact)};
 }

@@ -125,6 +125,8 @@ class StreamingController final : public QObject {
     QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
     /// Opens a server song for a speaker, passing \p range on. With \p transcode the server sends MP3 at 320 kbps.
     /// Unlike other requests it has no overall time limit, as a speaker reads a song only as fast as it plays it.
+    /// The chosen stream quality for the current connection, or 0 for the original file.
+    int streamLimitKbps() const;
     QNetworkReply *openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
                                   const QByteArray &range);
     static bool isRemotePath(const QString &filePath);
@@ -163,6 +165,7 @@ class StreamingController final : public QObject {
     /// The downloaded copy of a server song, or empty when there is none.
     QString downloadedFile(const QString &filePath) const;
     QVariantList downloadedTracks() const;
+    QHash<QString, QString> downloadedFiles() const;
     void removeProviderDownloads(const QString &prefix);
     void planDownloads();
     void downloadNext();
@@ -176,7 +179,6 @@ class StreamingController final : public QObject {
     void signInSubsonic(const QString &base, const QString &endpoint, const streaming::protocol::SubsonicAuth &auth,
                         const QString &secretName, const QString &secret, const QString &username, bool trustCert);
     QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
-    int streamLimitKbps() const;
     void saveAwayUrl(const QString &protocol, QSettings &settings);
     void probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check);
     QHash<QString, QString> m_activeBase;
@@ -254,6 +256,7 @@ class StreamingController final : public QObject {
     QSet<QString> m_downloadSkipped;
     // Failed on the server or network; asked for again at the next sync, so one failure doesn't hold up the rest.
     QSet<QString> m_downloadFailed;
+    QSet<QString> m_staleDownloads;
     QPointer<QNetworkReply> m_download;
     QString m_downloadPath;
     qint64 m_downloadLimit = 0;

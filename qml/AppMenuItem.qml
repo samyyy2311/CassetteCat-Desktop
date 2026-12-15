@@ -25,6 +25,9 @@ MenuItem {
 
         Label {
             anchors.verticalCenter: parent.verticalCenter
+            // Leaves room for the icon and checkmark, so a long name is cut short instead of pushing them out.
+            width: Math.min(implicitWidth, parent.width - (item.icon.name.length > 0 ? 24 : 0) - (item.checked ? 24 : 0))
+            elide: Text.ElideRight
             text: item.text
             color: item.highlighted || item.checked ? recordRedHover : textPrimary
             font.family: displayFont

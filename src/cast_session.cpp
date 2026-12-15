@@ -192,13 +192,11 @@ void CastSession::media(QJsonObject payload) {
         return;
     const QJsonObject current = statuses.first().toObject();
     const int mediaSessionId = current.value("mediaSessionId").toInt();
-    // A status still in flight for the previous song says nothing about this one. The receiver's answer to the LOAD
-    // counts even if it reuses the old id.
-    const bool answersLoad = m_loadRequestId != 0 && payload.value("requestId").toInt() == m_loadRequestId;
-    if (m_staleSessionId != 0 && mediaSessionId == m_staleSessionId && !answersLoad)
-        return;
-    if (mediaSessionId != 0 && m_mediaSessionId != mediaSessionId) {
-        m_staleSessionId = 0;
+    // Statuses for earlier songs can still be in flight, so a song's session is taken only from the receiver's answer
+    // to its LOAD, and after that only its own statuses count.
+    if (m_mediaSessionId == 0) {
+        if (m_loadRequestId == 0 || payload.value("requestId").toInt() != m_loadRequestId || mediaSessionId == 0)
+            return;
         m_mediaSessionId = mediaSessionId;
         // Asked for before the song had loaded.
         if (!m_queuedCommand.isEmpty())
@@ -206,6 +204,8 @@ void CastSession::media(QJsonObject payload) {
                  {{"type", std::exchange(m_queuedCommand, {})}, {"mediaSessionId", m_mediaSessionId}});
         if (m_queuedSeekMs >= 0)
             seek(std::exchange(m_queuedSeekMs, -1));
+    } else if (mediaSessionId != 0 && mediaSessionId != m_mediaSessionId) {
+        return;
     }
     emit status(current.value("playerState").toString(), current.value("idleReason").toString(),
                 qint64(current.value("currentTime").toDouble() * 1000),
@@ -227,9 +227,8 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
                                                     {"metadata", metadata}}},
                               {"autoplay", play},
                               {"currentTime", double(startMs) / 1000}};
-    if (m_mediaSessionId != 0)
-        m_staleSessionId = m_mediaSessionId;
     m_mediaSessionId = 0;
+    m_loadRequestId = 0;
     m_queuedCommand.clear();
     m_queuedSeekMs = -1;
     if (m_transportId.isEmpty())
@@ -317,11 +316,20 @@ bool CastSession::selfCheck() {
     const auto statusFor = [](int id) {
         return QJsonObject{{"status", QJsonArray{QJsonObject{{"mediaSessionId", id}, {"playerState", "PLAYING"}}}}};
     };
+    const auto answer = [&](int id, int requestId) {
+        QJsonObject status = statusFor(id);
+        status.insert("requestId", requestId);
+        return status;
+    };
     cast.m_mediaSessionId = 5;
     cast.load(QUrl("http://192.168.1.2/a"), "audio/mpeg", {}, 0, true);
+    cast.m_loadRequestId = 7;
     cast.media(statusFor(5));
-    check.expect(cast.m_mediaSessionId == 0, "ignores a late status from the previous song");
+    cast.media(answer(6, 3));
+    check.expect(cast.m_mediaSessionId == 0, "ignores statuses that don't answer the song's LOAD");
+    cast.media(answer(8, 7));
+    check.expect(cast.m_mediaSessionId == 8, "takes the session from the answer to its LOAD");
     cast.media(statusFor(6));
-    check.expect(cast.m_mediaSessionId == 6, "follows the new song's session");
+    check.expect(cast.m_mediaSessionId == 8, "ignores an earlier song's session after that");
     return check.passed();
 }

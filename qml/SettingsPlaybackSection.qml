@@ -116,6 +116,7 @@ ColumnLayout {
             subtitle: qsTr("Keep the server songs you like on this computer")
 
             SettingSwitch {
+                Accessible.name: qsTr("Download Liked Songs")
                 checked: root.downloadRules.liked === true
                 onToggled: val => root.setDownloadRule("liked", val)
             }

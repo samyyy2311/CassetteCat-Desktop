@@ -6,6 +6,7 @@
 #include "self_check.h"
 #include "streaming.h"
 
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkAccessManager>
@@ -288,7 +289,7 @@ void SpeakerController::search() {
 void SpeakerController::readDiscovery() {
     while (m_discovery.hasPendingDatagrams()) {
         const QNetworkDatagram datagram = m_discovery.receiveDatagram();
-        if (!isLocalPeer(datagram.senderAddress()))
+        if (offline() || !isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QByteArray &line : datagram.data().split('\n')) {
             if (!line.toLower().startsWith("location:"))
@@ -307,7 +308,7 @@ void SpeakerController::readDiscovery() {
 void SpeakerController::readCastDiscovery() {
     while (m_castDiscovery.hasPendingDatagrams()) {
         const QNetworkDatagram datagram = m_castDiscovery.receiveDatagram();
-        if (!isLocalPeer(datagram.senderAddress()))
+        if (offline() || !isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QVariantMap &device : castDevicesFrom(datagram.data(), datagram.senderAddress())) {
             if (!isLocalPeer(QHostAddress(device.value("host").toString())))
@@ -330,7 +331,7 @@ void SpeakerController::describe(const QUrl &location) {
     QNetworkReply *reply = m_net->get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError)
+        if (offline() || reply->error() != QNetworkReply::NoError)
             return;
         const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
         if (renderer.isEmpty())
@@ -369,6 +370,7 @@ void SpeakerController::choose(const QString &id) {
     m_failedPolls = 0;
     m_failedSongs = 0;
     m_served = {};
+    closeMediaConnections();
     if (active() && !m_server.isListening())
         m_server.listen(QHostAddress::AnyIPv4);
     else if (!active())
@@ -376,9 +378,22 @@ void SpeakerController::choose(const QString &id) {
     emit activeChanged();
 }
 
+// The event loop no longer runs once the app is quitting, so the Stop request would otherwise never be sent.
+void SpeakerController::leaveBeforeQuit() {
+    const bool dlna = active() && !m_cast;
+    QEventLoop loop;
+    connect(m_net, &QNetworkAccessManager::finished, &loop, &QEventLoop::quit);
+    choose("");
+    if (!dlna)
+        return;
+    QTimer::singleShot(1500, &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
 void SpeakerController::dropSpeaker(const QString &text) {
     emit message(text);
     m_pollTimer.stop();
+    ++m_generation;
     if (m_cast) {
         m_cast->disconnect(this);
         m_cast->deleteLater();
@@ -387,6 +402,7 @@ void SpeakerController::dropSpeaker(const QString &text) {
     m_active.clear();
     m_served = {};
     m_server.close();
+    closeMediaConnections();
     emit lost(m_positionMs);
     emit activeChanged();
 }
@@ -419,7 +435,8 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         served.contentType = audioContentType(served.filePath);
     } else if (!track.value("remoteId").toString().isEmpty()) {
         suffix = track.value("format").toString().toLower();
-        served.transcode = !kSpeakerFormats.contains(suffix);
+        // A chosen stream quality is kept on a speaker too, which means converting to MP3 as for this computer.
+        served.transcode = !kSpeakerFormats.contains(suffix) || m_streaming->streamLimitKbps() > 0;
         if (served.transcode)
             suffix = QStringLiteral("mp3");
         served.source = track.value("source").toString();
@@ -609,7 +626,7 @@ void SpeakerController::poll() {
 // A song that hasn't started in time won't, whether the speaker stopped, is still getting ready or keeps answering
 // with errors. Play restarts the clock, so an earlier deadline from before a pause lets it be.
 void SpeakerController::checkStartLater() {
-    QTimer::singleShot(kStartTimeoutMs, this, [this, generation = m_generation] {
+    QTimer::singleShot(kStartTimeoutMs, Qt::PreciseTimer, this, [this, generation = m_generation] {
         if (generation == m_generation && m_wantPlaying && !m_seenPlaying && m_loadClock.elapsed() >= kStartTimeoutMs)
             songFailed();
     });
@@ -649,6 +666,12 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
         emit playingChanged(state == u"PLAYING");
     m_positionMs = positionMs;
     emit positionChanged(positionMs, durationMs);
+}
+
+// A speaker left behind can hold its connection open, and mustn't go on receiving the song.
+void SpeakerController::closeMediaConnections() {
+    for (QTcpSocket *socket : m_server.findChildren<QTcpSocket *>())
+        socket->abort();
 }
 
 void SpeakerController::serve(QTcpSocket *socket) {

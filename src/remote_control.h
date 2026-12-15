@@ -44,7 +44,7 @@ class RemoteControlServer final : public QObject {
     /// upNextNeeded.
     Q_PROPERTY(QVariantList upNext MEMBER m_upNext)
     /// Every guest song still waiting in the queue, however far down; set with upNext.
-    Q_PROPERTY(QStringList partyWaiting MEMBER m_partyWaiting)
+    Q_PROPERTY(QVariantList partyWaiting MEMBER m_partyWaiting)
     Q_PROPERTY(QStringList favoritePaths MEMBER m_favoritePaths NOTIFY favoritePathsChanged)
     Q_PROPERTY(QVariantList playlists MEMBER m_playlists)
     /// This computer's theme and accent, as { theme, accent, customColor, changedAt }, swapped with a phone that
@@ -147,6 +147,7 @@ class RemoteControlServer final : public QObject {
     Response answerGuest(const QByteArray &method, const QUrl &url, const QByteArray &body, const QString &guest);
     QJsonObject partyStatus(const QString &guest);
     void forgetPlayedPartySongs();
+    bool partySongWaiting(const QString &filePath) const;
     Response answerGet(const QUrl &url, const QByteArray &deviceName);
     Response answerMedia(const QByteArray &path, const QUrlQuery &query);
     Response answerControl(const QByteArray &path, const QJsonObject &request);
@@ -187,7 +188,8 @@ class RemoteControlServer final : public QObject {
     int m_repeatMode = 0;
     int m_queueRevision = 0;
     QVariantList m_upNext;
-    QStringList m_partyWaiting;
+    // Every guest song after the playing one, as [{index, filePath, guest}].
+    QVariantList m_partyWaiting;
     struct FailedCodes {
         int attempts = 0;
         QElapsedTimer lockedSince;

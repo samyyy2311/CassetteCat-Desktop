@@ -435,18 +435,6 @@ SettingCard {
             preferredRendererType: Shape.CurveRenderer
 
             ShapePath {
-                strokeColor: "transparent"
-                fillColor: Qt.alpha(recordRed, 0.08)
-
-                PathPolyline {
-                    path: [Qt.point(0, curveView.yFor(0))]
-                          .concat(root.curve.map((db, i) => Qt.point(i / Math.max(1, root.curve.length - 1) * curveView.width,
-                                                                     curveView.yFor(db - root.advancedPreamp))))
-                          .concat([Qt.point(curveView.width, curveView.yFor(0))])
-                }
-            }
-
-            ShapePath {
                 strokeColor: recordRed
                 strokeWidth: 2.5
                 fillColor: "transparent"
@@ -501,9 +489,10 @@ SettingCard {
                     anchors.margins: -6
                     cursorShape: Qt.SizeAllCursor
                     preventStealing: true
+                    // Focus moves first, so a number being typed is saved to the filter it was typed for.
                     onPressed: {
-                        root.selectedFilter = handle.index
                         handle.forceActiveFocus()
+                        root.selectedFilter = handle.index
                     }
                     onPositionChanged: mouse => {
                         if (!pressed)
@@ -602,7 +591,10 @@ SettingCard {
             onClicked: {
                 // Sampled far finer than the drawn curve, so a narrow peak between its points isn't missed.
                 const boost = Math.max(...player.equalizerCurve(root.eq.advanced, 4000)) - root.advancedPreamp
-                root.setAdvanced({ preamp: Math.min(root.advancedPreamp, -Math.ceil(Math.max(0, boost) * 10) / 10) })
+                const needed = -Math.ceil(Math.max(0, boost) * 10) / 10
+                // The preamp goes down to -30 dB, which some stacks of boosts need more than.
+                root.fileMessage = needed < -30 ? qsTr("These boosts need more than 30 dB less preamp, so loud songs can still distort. Lower some filters.") : ""
+                root.setAdvanced({ preamp: Math.min(root.advancedPreamp, Math.max(-30, needed)) })
             }
         }
     }

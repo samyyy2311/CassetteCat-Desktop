@@ -620,6 +620,9 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
         downloadNext();
         return;
     }
+    // Stopped rather than failed, so the song is fetched once Blackout ends.
+    if (m_download)
+        stopDownload();
 
     cancelPendingRequests();
     m_remoteArt.clear();

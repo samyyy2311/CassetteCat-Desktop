@@ -45,14 +45,18 @@ QString StreamingController::downloadsDir() const {
 
 QString StreamingController::downloadedFile(const QString &filePath) const {
     const QString stem = downloadStem(filePath);
-    if (stem.isEmpty())
-        return {};
+    return stem.isEmpty() ? QString() : downloadedFiles().value(stem);
+}
+
+// Finished downloads by name stem, listed once for callers that look up many songs.
+QHash<QString, QString> StreamingController::downloadedFiles() const {
+    QHash<QString, QString> files;
     const QDir dir(downloadsDir());
-    for (const QString &name : dir.entryList({stem + ".*"}, QDir::Files)) {
-        if (!name.endsWith(u".part"))
-            return dir.filePath(name);
+    for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
+        if (entry.suffix() != u"part" && !m_staleDownloads.contains(entry.fileName()))
+            files.insert(entry.completeBaseName(), entry.filePath());
     }
-    return {};
+    return files;
 }
 
 QString StreamingController::downloadsHeldBy() const {
@@ -93,10 +97,11 @@ void StreamingController::planDownloads() {
     qint64 used = 0;
     bool full = m_downloadLimit <= 0;
     m_downloadQueue.clear();
+    const QHash<QString, QString> files = downloadedFiles();
     for (const QString &path : std::as_const(m_downloadWanted)) {
         if (full)
             break;
-        const QString file = downloadedFile(path);
+        const QString file = files.value(downloadStem(path));
         if (file.isEmpty()) {
             if (!m_downloadSkipped.contains(path) && !m_downloadFailed.contains(path))
                 m_downloadQueue.append(path);
@@ -121,8 +126,9 @@ void StreamingController::planDownloads() {
     }
     const QString partName = downloadStem(m_downloadPath) + ".part";
     for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
-        if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName))
-            QFile::remove(entry.filePath());
+        if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName) &&
+            QFile::remove(entry.filePath()))
+            m_staleDownloads.remove(entry.fileName());
     }
     countDownloads();
 }
@@ -221,7 +227,8 @@ void StreamingController::downloadNext() {
 
 QNetworkReply *StreamingController::openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
                                                    const QByteArray &range) {
-    const QUrl url = serverSource(source, remoteId, transcode ? 320 : 0);
+    const int limit = streamLimitKbps();
+    const QUrl url = serverSource(source, remoteId, transcode ? (limit > 0 ? limit : 320) : 0);
     if (url.isEmpty())
         return nullptr;
     // No transfer timeout: a paused speaker stops reading for as long as it likes, and its leaving aborts the reply.
@@ -243,8 +250,9 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
 // Offline Blackout keeps only the server songs that can still play.
 QVariantList StreamingController::downloadedTracks() const {
     QVariantList kept;
+    const QHash<QString, QString> files = downloadedFiles();
     for (const QVariant &track : m_remoteTracks) {
-        if (!downloadedFile(track.toMap().value("filePath").toString()).isEmpty())
+        if (files.contains(downloadStem(track.toMap().value("filePath").toString())))
             kept.append(track);
     }
     return kept;
@@ -257,9 +265,12 @@ void StreamingController::removeProviderDownloads(const QString &prefix) {
     m_downloadQueue.removeIf(fromProvider);
     if (m_download && fromProvider(m_downloadPath))
         stopDownload();
+    // A file that can't go yet, such as one still playing, is never used again and is retried at the next plan.
     QDir dir(downloadsDir());
-    for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files))
-        dir.remove(name);
+    for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files)) {
+        if (!dir.remove(name))
+            m_staleDownloads.insert(name);
+    }
     countDownloads();
 }
 

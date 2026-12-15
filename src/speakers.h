@@ -50,6 +50,8 @@ class SpeakerController final : public QObject {
     Q_INVOKABLE void search();
     /// Moves playback to the speaker with \p id, or back to this computer when it's empty.
     Q_INVOKABLE void choose(const QString &id);
+    /// Leaves the speaker, waiting briefly for a DLNA speaker to take its Stop before the app exits.
+    void leaveBeforeQuit();
 
     /// Sends \p track, opened at \p source, to the chosen speaker from \p startMs. False when the speaker can't play
     /// it, after saying why.
@@ -92,6 +94,7 @@ class SpeakerController final : public QObject {
     void checkStartLater();
     void describe(const QUrl &location);
     void serve(QTcpSocket *socket);
+    void closeMediaConnections();
     void proxy(QTcpSocket *socket, const QByteArray &range);
     QUrl publish(const QVariantMap &track, const QUrl &source);
     void soap(const QString &service, const QString &action, const QString &arguments,

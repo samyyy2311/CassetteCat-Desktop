@@ -7,8 +7,8 @@ Canvas {
     property string style: "meter"
     property var levels: []
     property bool playing: false
-    property color accent: "red"
-    property color peakColor: "white"
+    property color accent: recordRed
+    property color peakColor: textPrimary
 
     property var shown: []
     property var peaks: []

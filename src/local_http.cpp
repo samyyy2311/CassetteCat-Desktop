@@ -49,8 +49,10 @@ QByteArray audioContentType(const QString &path) {
         return "audio/mpeg";
     if (suffix == "flac")
         return "audio/flac";
-    if (suffix == "m4a" || suffix == "mp4" || suffix == "alac" || suffix == "aac")
+    if (suffix == "m4a" || suffix == "mp4" || suffix == "alac")
         return "audio/mp4";
+    if (suffix == "aac")
+        return "audio/aac";
     if (suffix == "ogg" || suffix == "oga" || suffix == "opus")
         return "audio/ogg";
     if (suffix == "wav")
@@ -124,8 +126,11 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     const auto pump = [socket, file, remaining] {
         while (*remaining > 0 && socket->bytesToWrite() < 256 * 1024) {
             const QByteArray chunk = file->read(qMin<qint64>(64 * 1024, *remaining));
-            if (chunk.isEmpty())
-                break;
+            // A failed read sends nothing more, so the listener is told the song ended rather than left waiting.
+            if (chunk.isEmpty()) {
+                socket->disconnectFromHost();
+                return;
+            }
             *remaining -= chunk.size();
             socket->write(chunk);
         }

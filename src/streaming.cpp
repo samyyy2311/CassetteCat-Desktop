@@ -525,7 +525,7 @@ QString StreamingController::friendlyError(QNetworkReply *reply, const QString &
 
 void StreamingController::beginRefresh() {
     if (blackoutEnabled()) {
-        setRemoteTracks({});
+        setRemoteTracks(downloadedTracks());
         return;
     }
     CredentialVault vault;
@@ -627,7 +627,7 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     m_remoteArtFailedAt.clear();
     m_remoteArtPending.clear();
     m_remoteArtDownloads = 0;
-    setRemoteTracks({});
+    setRemoteTracks(downloadedTracks());
     emit downloadsChanged();
 }
 
@@ -645,6 +645,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         if (m_subsonicRefreshActive)
             finishRefreshStage("subsonic");
         removeProviderTracks("subsonic:");
+        removeProviderDownloads("subsonic:");
     } else if (protocol == "jellyfin") {
         cancelJellyfinQuickConnect();
         ++m_jellyConnectToken;
@@ -656,6 +657,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         if (m_jellyfinRefreshActive)
             finishRefreshStage("jellyfin");
         removeProviderTracks("jellyfin:");
+        removeProviderDownloads("jellyfin:");
     }
     settings.sync();
 }

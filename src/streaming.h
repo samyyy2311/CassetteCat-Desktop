@@ -162,6 +162,8 @@ class StreamingController final : public QObject {
     QString downloadsDir() const;
     /// The downloaded copy of a server song, or empty when there is none.
     QString downloadedFile(const QString &filePath) const;
+    QVariantList downloadedTracks() const;
+    void removeProviderDownloads(const QString &prefix);
     void planDownloads();
     void downloadNext();
     void stopDownload();

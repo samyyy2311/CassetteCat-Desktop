@@ -240,6 +240,29 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
     return reply;
 }
 
+// Offline Blackout keeps only the server songs that can still play.
+QVariantList StreamingController::downloadedTracks() const {
+    QVariantList kept;
+    for (const QVariant &track : m_remoteTracks) {
+        if (!downloadedFile(track.toMap().value("filePath").toString()).isEmpty())
+            kept.append(track);
+    }
+    return kept;
+}
+
+// Downloads are named by the server's song id, which a different server can reuse for another song.
+void StreamingController::removeProviderDownloads(const QString &prefix) {
+    const auto fromProvider = [&prefix](const QString &path) { return path.startsWith(prefix); };
+    m_downloadWanted.removeIf(fromProvider);
+    m_downloadQueue.removeIf(fromProvider);
+    if (m_download && fromProvider(m_downloadPath))
+        stopDownload();
+    QDir dir(downloadsDir());
+    for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files))
+        dir.remove(name);
+    countDownloads();
+}
+
 void StreamingController::removeDownloads() {
     m_downloadWanted.clear();
     m_downloadQueue.clear();

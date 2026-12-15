@@ -89,6 +89,7 @@ class SpeakerController final : public QObject {
     void readCastDiscovery();
     void castStatus(const QString &state, const QString &idleReason, qint64 positionMs, qint64 durationMs);
     void songFailed();
+    void checkStartLater();
     void describe(const QUrl &location);
     void serve(QTcpSocket *socket);
     void proxy(QTcpSocket *socket, const QByteArray &range);
@@ -116,6 +117,10 @@ class SpeakerController final : public QObject {
     QString m_trackUrl;
     bool m_wantPlaying = false;
     bool m_seenPlaying = false;
+    // The speaker refused the song while it was loaded paused, so Play skips it rather than waiting.
+    bool m_loadRefused = false;
+    // A DLNA speaker reports the previous song until it has taken the new address.
+    bool m_uriSet = false;
     qint64 m_pendingSeekMs = 0;
     qint64 m_positionMs = 0;
     int m_failedPolls = 0;

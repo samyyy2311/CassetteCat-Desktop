@@ -11,11 +11,11 @@ SettingCard {
     readonly property var eq: player.equalizer
     readonly property var bandLabels: ["31", "62", "125", "250", "500", "1K", "2K", "4K", "8K", "16K"]
     readonly property var presets: [
-        { label: qsTr("Flat"), bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-        { label: qsTr("Bass Boost"), bands: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
-        { label: qsTr("Treble Boost"), bands: [0, 0, 0, 0, 0, 0, 1, 3, 5, 6] },
-        { label: qsTr("Vocal"), bands: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
-        { label: qsTr("Loudness"), bands: [4, 3, 1, 0, -1, -1, 0, 1, 3, 4] }
+        { name: "Flat", label: qsTr("Flat"), bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
+        { name: "Bass Boost", label: qsTr("Bass Boost"), bands: [6, 5, 4, 2, 0, 0, 0, 0, 0, 0] },
+        { name: "Treble Boost", label: qsTr("Treble Boost"), bands: [0, 0, 0, 0, 0, 0, 1, 3, 5, 6] },
+        { name: "Vocal", label: qsTr("Vocal"), bands: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
+        { name: "Loudness", label: qsTr("Loudness"), bands: [4, 3, 1, 0, -1, -1, 0, 1, 3, 4] }
     ]
     readonly property bool advanced: eq.mode === "advanced"
     readonly property var advancedFilters: eq.advanced ? eq.advanced.filters : []
@@ -36,6 +36,12 @@ SettingCard {
         player.setEqualizer(Object.assign({}, eq, changes))
     }
 
+    // Presets are saved by their English name, so a saved one is still found after the language changes.
+    function presetLabel(name) {
+        const preset = presets.find(p => p.name === name)
+        return preset ? preset.label : name === "Custom" ? qsTr("Custom") : name
+    }
+
     // A boost would clip loud songs, so picking a curve lowers the preamp by its largest boost.
     function applyCurve(name, bands) {
         apply({ enabled: true, preset: name, bands: bands, preamp: -Math.max(0, Math.max(...bands)) })
@@ -51,7 +57,12 @@ SettingCard {
 
     function setFilter(index, changes) {
         const filters = advancedFilters.slice()
-        filters[index] = Object.assign({}, filters[index], changes)
+        const filter = Object.assign({}, filters[index], changes)
+        // Kept to what the curve can show and the filters can play.
+        filter.hz = Math.max(20, Math.min(20000, filter.hz))
+        filter.gain = Math.max(-curveView.rangeDb, Math.min(curveView.rangeDb, filter.gain))
+        filter.q = Math.max(0.1, Math.min(10, filter.q))
+        filters[index] = filter
         setAdvanced({ filters: filters })
     }
 
@@ -94,8 +105,9 @@ SettingCard {
 
         function commit() {
             const number = Number(field.text)
-            if (field.text.trim() !== "" && isFinite(number) && number !== field.value)
-                field.committed(number)
+            const rounded = Number(number.toFixed(field.decimals))
+            if (field.text.trim() !== "" && isFinite(number) && rounded !== field.value)
+                field.committed(rounded)
         }
 
         Binding {
@@ -208,7 +220,7 @@ SettingCard {
                   : !root.eq.enabled ? qsTr("Shape the sound with ten bands from 31 Hz to 16 kHz")
                   : root.advanced ? (root.advancedFilters.length === 1 ? qsTr("On · Advanced · 1 filter")
                                                         : qsTr("On · Advanced · %1 filters").arg(root.advancedFilters.length))
-                  : qsTr("On · %1").arg(root.eq.preset)
+                  : qsTr("On · %1").arg(root.presetLabel(root.eq.preset))
 
         SettingSwitch {
             checked: !!root.eq.enabled
@@ -252,13 +264,13 @@ SettingCard {
         title: qsTr("Preset")
         subtitle: qsTr("Starting points you can adjust band by band")
         forceMenu: true
-        options: root.presets.map(p => ({ value: p.label, label: p.label }))
-            .concat(root.presets.some(p => p.label === root.eq.preset) ? [] : [{ value: root.eq.preset, label: root.eq.preset }])
+        options: root.presets.map(p => ({ value: p.name, label: p.label }))
+            .concat(root.presets.some(p => p.name === root.eq.preset) ? [] : [{ value: root.eq.preset, label: root.eq.preset }])
         selectedValue: root.eq.preset
         onOptionSelected: value => {
-            const preset = root.presets.find(p => p.label === value)
+            const preset = root.presets.find(p => p.name === value)
             if (preset)
-                root.applyCurve(preset.label, preset.bands)
+                root.applyCurve(preset.name, preset.bands)
         }
     }
 
@@ -277,7 +289,7 @@ SettingCard {
             if (profile)
                 root.applyCurve(value, profile.bands)
             else
-                root.applyCurve(root.presets[0].label, root.presets[0].bands)
+                root.applyCurve(root.presets[0].name, root.presets[0].bands)
         }
     }
 
@@ -332,7 +344,7 @@ SettingCard {
 
         SettingButton {
             text: qsTr("Reset")
-            onClicked: root.apply({ preset: root.presets[0].label, bands: root.presets[0].bands, preamp: 0 })
+            onClicked: root.apply({ preset: root.presets[0].name, bands: root.presets[0].bands, preamp: 0 })
         }
     }
 
@@ -472,8 +484,8 @@ SettingCard {
                 onActiveFocusChanged: if (activeFocus) root.selectedFilter = index
                 Keys.onLeftPressed: root.setFilter(index, { hz: root.roundHz(filter.hz / Math.pow(2, 1 / 6)) })
                 Keys.onRightPressed: root.setFilter(index, { hz: root.roundHz(filter.hz * Math.pow(2, 1 / 6)) })
-                Keys.onUpPressed: root.setFilter(index, { gain: Math.min(20, Math.round((filter.gain + 0.5) * 2) / 2) })
-                Keys.onDownPressed: root.setFilter(index, { gain: Math.max(-20, Math.round((filter.gain - 0.5) * 2) / 2) })
+                Keys.onUpPressed: root.setFilter(index, { gain: Math.round((filter.gain + 0.5) * 2) / 2 })
+                Keys.onDownPressed: root.setFilter(index, { gain: Math.round((filter.gain - 0.5) * 2) / 2 })
 
                 Label {
                     anchors.centerIn: parent

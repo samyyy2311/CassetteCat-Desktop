@@ -353,6 +353,7 @@ ColumnLayout {
     // Each service has its own server and sign-in, so nothing typed for the other one is kept.
     onProtocolChanged: {
         for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
+        root.awayAddressSaved = true
         root.loadSavedConnection()
     }
 

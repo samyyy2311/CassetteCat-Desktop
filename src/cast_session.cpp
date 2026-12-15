@@ -192,8 +192,13 @@ void CastSession::media(QJsonObject payload) {
         return;
     const QJsonObject current = statuses.first().toObject();
     const int mediaSessionId = current.value("mediaSessionId").toInt();
-    // Followed on every status, as one already in flight when a song was loaded can carry the previous song's id.
+    // A status still in flight for the previous song says nothing about this one. The receiver's answer to the LOAD
+    // counts even if it reuses the old id.
+    const bool answersLoad = m_loadRequestId != 0 && payload.value("requestId").toInt() == m_loadRequestId;
+    if (m_staleSessionId != 0 && mediaSessionId == m_staleSessionId && !answersLoad)
+        return;
     if (mediaSessionId != 0 && m_mediaSessionId != mediaSessionId) {
+        m_staleSessionId = 0;
         m_mediaSessionId = mediaSessionId;
         // Asked for before the song had loaded.
         if (!m_queuedCommand.isEmpty())
@@ -222,6 +227,8 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
                                                     {"metadata", metadata}}},
                               {"autoplay", play},
                               {"currentTime", double(startMs) / 1000}};
+    if (m_mediaSessionId != 0)
+        m_staleSessionId = m_mediaSessionId;
     m_mediaSessionId = 0;
     m_queuedCommand.clear();
     m_queuedSeekMs = -1;
@@ -305,5 +312,16 @@ bool CastSession::selfCheck() {
     const QByteArray longText(300, 'a');
     check.expect(parseMessage(castFrame(longText, kReceiver, kMedia, "{}").mid(4)).source == longText,
                  "reads lengths that take more than one byte");
+
+    CastSession cast(QHostAddress::LocalHost, 9);
+    const auto statusFor = [](int id) {
+        return QJsonObject{{"status", QJsonArray{QJsonObject{{"mediaSessionId", id}, {"playerState", "PLAYING"}}}}};
+    };
+    cast.m_mediaSessionId = 5;
+    cast.load(QUrl("http://192.168.1.2/a"), "audio/mpeg", {}, 0, true);
+    cast.media(statusFor(5));
+    check.expect(cast.m_mediaSessionId == 0, "ignores a late status from the previous song");
+    cast.media(statusFor(6));
+    check.expect(cast.m_mediaSessionId == 6, "follows the new song's session");
     return check.passed();
 }

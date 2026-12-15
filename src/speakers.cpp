@@ -394,7 +394,9 @@ void SpeakerController::dropSpeaker(const QString &text) {
 // Makes the song reachable for the speaker at an address only it is told. A server song goes through this computer,
 // so the server's sign-in never leaves it.
 QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
-    const QString ip = localIpv4();
+    const QString speakerHost =
+        m_cast ? m_active.value("host").toString() : m_active.value("avTransport").toUrl().host();
+    const QString ip = localIpv4(QHostAddress(speakerHost));
     if (ip.isEmpty()) {
         dropSpeaker(tr("Connect this computer to Wi-Fi to play on %1").arg(activeName()));
         return {};
@@ -452,10 +454,14 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_trackUrl = url.toString();
     m_wantPlaying = play;
     m_seenPlaying = false;
+    m_loadRefused = false;
+    m_uriSet = false;
     m_pendingSeekMs = startMs;
     m_positionMs = startMs;
     m_loadClock.start();
     ++m_generation;
+    if (play)
+        checkStartLater();
     if (m_cast) {
         m_cast->load(
             url, m_served.contentType.isEmpty() ? QByteArrayLiteral("audio/mpeg") : m_served.contentType,
@@ -470,10 +476,12 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
         QStringLiteral("<CurrentURI>%1</CurrentURI><CurrentURIMetaData>%2</CurrentURIMetaData>")
             .arg(m_trackUrl.toHtmlEscaped(), didl(track, m_trackUrl, m_served.contentType, m_coverUrl).toHtmlEscaped());
     soap("av", "SetAVTransportURI", arguments, [this](bool ok, const QByteArray &) {
-        // One loaded paused fails at its start timeout once Play is pressed.
+        m_uriSet = ok;
         if (!ok && m_wantPlaying)
             songFailed();
-        else if (ok && m_wantPlaying)
+        else if (!ok)
+            m_loadRefused = true;
+        else if (m_wantPlaying)
             soap("av", "Play", "<Speed>1</Speed>");
     });
     m_pollTimer.start();
@@ -481,8 +489,14 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
 }
 
 void SpeakerController::play() {
+    if (m_loadRefused) {
+        songFailed();
+        return;
+    }
     m_wantPlaying = true;
     m_loadClock.start();
+    if (!m_seenPlaying)
+        checkStartLater();
     if (m_cast) {
         m_cast->play();
         return;
@@ -547,6 +561,8 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
 }
 
 void SpeakerController::poll() {
+    if (!m_uriSet)
+        return;
     soap("av", "GetPositionInfo", {}, [this](bool ok, const QByteArray &answer) {
         if (!ok) {
             if (++m_failedPolls >= kFailedPollsBeforeLost)
@@ -587,8 +603,14 @@ void SpeakerController::poll() {
                 return;
             }
         }
-        // A song that hasn't started in time won't, whether the speaker stopped or is still getting ready.
-        if (state != u"PLAYING" && !m_seenPlaying && m_wantPlaying && m_loadClock.elapsed() > kStartTimeoutMs)
+    });
+}
+
+// A song that hasn't started in time won't, whether the speaker stopped, is still getting ready or keeps answering
+// with errors. Play restarts the clock, so an earlier deadline from before a pause lets it be.
+void SpeakerController::checkStartLater() {
+    QTimer::singleShot(kStartTimeoutMs, this, [this, generation = m_generation] {
+        if (generation == m_generation && m_wantPlaying && !m_seenPlaying && m_loadClock.elapsed() >= kStartTimeoutMs)
             songFailed();
     });
 }
@@ -611,8 +633,11 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
             m_seenPlaying = false;
             m_wantPlaying = false;
             emit ended();
-        } else if (idleReason == u"ERROR" && m_wantPlaying) {
-            songFailed();
+        } else if (idleReason == u"ERROR") {
+            if (m_wantPlaying)
+                songFailed();
+            else
+                m_loadRefused = true;
         }
         return;
     }

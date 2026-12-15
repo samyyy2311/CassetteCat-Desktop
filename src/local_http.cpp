@@ -65,11 +65,11 @@ bool isLocalPeer(const QHostAddress &peer) {
     return checked.isLoopback() || checked.isPrivateUse() || checked.isLinkLocal();
 }
 
-QString localIpv4() {
+QString localIpv4(const QHostAddress &peer) {
     // The adapter holding the default route is the one on the home network; a hotspot or VM adapter can also have a
     // 192.168 address. Connecting a UDP socket only picks the route and sends nothing.
     QUdpSocket route;
-    route.connectToHost(QHostAddress(QStringLiteral("192.0.2.1")), 9);
+    route.connectToHost(peer.isNull() ? QHostAddress(QStringLiteral("192.0.2.1")) : peer, 9);
     if (route.waitForConnected(100) && route.localAddress().isPrivateUse())
         return route.localAddress().toString();
 

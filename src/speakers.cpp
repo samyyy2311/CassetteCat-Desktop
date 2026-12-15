@@ -615,7 +615,7 @@ void SpeakerController::poll() {
             return;
         }
         const qint64 position = dlnaMs(soapValue(answer, u"RelTime"));
-        if (m_seenPlaying && position >= 0) {
+        if (m_seenPlaying && !m_loadRefused && position >= 0) {
             m_positionMs = position;
             emit positionChanged(position, dlnaMs(soapValue(answer, u"TrackDuration")));
         }
@@ -707,6 +707,9 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
     }
     if (state == u"PLAYING" || state == u"PAUSED")
         emit playingChanged(state == u"PLAYING");
+    // A refused song left the last one on the speaker, whose position isn't this song's.
+    if (m_loadRefused)
+        return;
     m_positionMs = positionMs;
     emit positionChanged(positionMs, durationMs);
 }

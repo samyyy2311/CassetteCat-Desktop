@@ -511,11 +511,12 @@ SettingCard {
                     // gain beyond what the curve draws.
                     property real startY: 0
                     property real startGain: 0
-                    // Focus moves first, so a number being typed is saved to the filter it was typed for.
+                    // Mapped before the handle grows on selection, which moves it. Focus moves first, so a number
+                    // being typed is saved to the filter it was typed for.
                     onPressed: mouse => {
+                        startY = mapToItem(curveView, mouse.x, mouse.y).y
                         handle.forceActiveFocus()
                         root.selectedFilter = handle.index
-                        startY = mapToItem(curveView, mouse.x, mouse.y).y
                         startGain = handle.filter.gain
                     }
                     onPositionChanged: mouse => {
@@ -678,7 +679,7 @@ SettingCard {
             const text = appSettings.readTextFile(selectedFile, 64 * 1024)
             const advanced = player.equalizerFromText(text)
             if (!advanced.filters) {
-                root.fileMessage = text === "" ? qsTr("Couldn't read that file. Filter files are under 64 KB.")
+                root.fileMessage = text === "" ? qsTr("That file is empty, or couldn't be read. Filter files are under 64 KB.")
                                                : qsTr("That file has no Filter lines to import.")
                 return
             }

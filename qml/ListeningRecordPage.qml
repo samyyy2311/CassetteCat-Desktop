@@ -197,7 +197,7 @@ Item {
         onAccepted: {
             const text = appSettings.readTextFile(selectedFile, 1024 * 1024)
             const friend = root.friendFromText(text)
-            root.friendMessage = text === "" ? qsTr("Couldn't read that file. A saved year is under 1 MB.")
+            root.friendMessage = text === "" ? qsTr("That file is empty, or couldn't be read. A saved year is under 1 MB.")
                 : !friend ? qsTr("That file isn't a year saved from CassetteCat")
                 : !root.recapYears.includes(friend.year) ? qsTr("Their file is for %1, and you have no listening from that year").arg(friend.year)
                 : ""

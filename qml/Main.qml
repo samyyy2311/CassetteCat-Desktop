@@ -3483,10 +3483,12 @@ ApplicationWindow {
                 playNext()
             }
         }
-        // Cleared first, so the next song can mark itself as starting.
+        // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
         function onTrackUnplayable() {
-            playbackPending = false
+            const revision = queueRevision
             playNext()
+            if (queueRevision === revision)
+                playbackPending = false
         }
         function onPositionChanged() {
             updateActiveLyric()

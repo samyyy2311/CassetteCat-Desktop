@@ -177,6 +177,7 @@ qt_add_qml_module(CassetteCat
         qml/SearchPage.qml
         qml/RadioPage.qml
         qml/RemoteServerPage.qml
+        qml/ServerConnectForm.qml
         qml/JellyfinPage.qml
         qml/SubsonicPage.qml
         qml/NavItem.qml

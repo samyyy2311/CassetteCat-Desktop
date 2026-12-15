@@ -177,13 +177,13 @@ void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, 
             }
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             // Any other answer means this song can't be looked up, so the check moves on without it.
-            if (status != 0 && status != 503) {
+            if (status != 0 && status != 429 && status < 500) {
                 qWarning().noquote() << "[MUSICBRAINZ] lookup refused status=" << status << reply->errorString();
                 emit musicBrainzTagsReady(filePath, {}, {});
                 return;
             }
-            // MusicBrainz answers 503 when it's busy or asked too often, and no answer means the network dropped, so
-            // either gets a few more tries, further apart.
+            // MusicBrainz answers with a server error, mostly 503, when it's busy or asked too often, and no answer
+            // means the network dropped, so either gets a few more tries, further apart.
             if (attempt < 3) {
                 QTimer::singleShot(2000 * (attempt + 1), this, [this, request, track, attempt] {
                     requestMusicBrainzTags(request, track, attempt + 1);

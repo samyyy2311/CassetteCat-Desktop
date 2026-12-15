@@ -27,6 +27,9 @@ class GlobalShortcutController final : public QObject, public QAbstractNativeEve
 
     Q_INVOKABLE void setEnabled(bool enabled);
     Q_INVOKABLE bool setShortcut(const QString &action, const QString &shortcut);
+    // Sets several at once, so two that swapped keys don't clash. One that can't be used gets its earlier key back if
+    // that is still free.
+    Q_INVOKABLE void setShortcuts(const QVariantMap &shortcuts);
     bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
 

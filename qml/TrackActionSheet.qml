@@ -254,6 +254,7 @@ BottomSheet {
             ActionItem {
                 iconName: "pencil"
                 titleText: qsTr("Edit Metadata")
+                visible: !!(root.track && root.track.filePath && !root.track.remoteId && !String(root.track.filePath).startsWith("http"))
                 onClicked: {
                     root.close()
                     root.openMetadataEditor(root.track)
@@ -263,7 +264,7 @@ BottomSheet {
             ActionItem {
                 iconName: "folder"
                 titleText: qsTr("Show in Folder")
-                visible: !!(root.track && root.track.filePath && !String(root.track.filePath).startsWith("http"))
+                visible: !!(root.track && root.track.filePath && !root.track.remoteId && !String(root.track.filePath).startsWith("http"))
                 onClicked: {
                     root.close()
                     appSettings.showInFolder(root.track.filePath)

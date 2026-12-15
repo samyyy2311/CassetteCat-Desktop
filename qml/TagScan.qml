@@ -11,6 +11,8 @@ QtObject {
     property int checkedCount: 0
     property bool running: false
     property string problem: ""
+    // What the last Apply couldn't change.
+    property string applyProblem: ""
     // Lookups in a row that MusicBrainz refused; a few in a row pause the check instead of skipping on.
     property int failuresInARow: 0
     readonly property bool paused: !running && checkedCount > 0 && checkedCount < songPaths.length
@@ -64,7 +66,18 @@ QtObject {
     }
 
     function start(songs) {
-        begin(songs.filter(isCheckable))
+        const checkable = songs.filter(isCheckable)
+        if (!running && !paused && !hasResults) {
+            begin(checkable)
+            return
+        }
+        // A check under way, or results still to review, are kept, and these songs join them.
+        const listed = new Set(songPaths.slice(checkedCount))
+        details.forEach(item => listed.add(item.song.filePath))
+        covers.forEach(item => item.songs.forEach(song => listed.add(song.filePath)))
+        songPaths = songPaths.concat(checkable.map(song => song.filePath).filter(path => !listed.has(path)))
+        if (running) save()
+        else resume()
     }
 
     function checkAllAgain(songs) {
@@ -80,6 +93,7 @@ QtObject {
         skippedDetails = ({})
         skippedCovers = ({})
         problem = ""
+        applyProblem = ""
         failuresInARow = 0
         running = songPaths.length > 0
         save()
@@ -93,6 +107,7 @@ QtObject {
 
     function resume() {
         problem = ""
+        applyProblem = ""
         failuresInARow = 0
         running = true
         lookUpNext()
@@ -145,8 +160,7 @@ QtObject {
         })
         // A check can still be running, so only what was reviewed here leaves the lists; new finds stay.
         const reviewedSongs = details.map(item => item.song.filePath)
-        const reviewedCovers = covers.map(item => item.releaseId)
-        library.updateEachTrackMetadata(updates)
+        const failed = library.updateEachTrackMetadata(updates)
         const pending = {}
         covers.filter(item => !skippedCovers[item.releaseId]).forEach(item => {
             pending[item.songs[0].filePath] = item.songs.map(song => song.filePath)
@@ -157,8 +171,10 @@ QtObject {
         const playing = player.currentTrack && player.currentTrack.filePath
                         ? library.tracksForPaths([player.currentTrack.filePath])[0] : null
         if (playing) player.updateCurrentTrackMetadata(playing)
-        details = details.filter(item => !reviewedSongs.includes(item.song.filePath))
-        covers = covers.filter(item => !reviewedCovers.includes(item.releaseId))
+        details = details.filter(item => !reviewedSongs.includes(item.song.filePath) || failed.includes(item.song.filePath))
+        applyProblem = failed.length > 0 ? qsTr("%n song(s) couldn't be changed. They are still listed here.", "", failed.length) : ""
+        // The others leave the list once their cover is saved, so one that can't be downloaded stays.
+        covers = covers.filter(item => !skippedCovers[item.releaseId])
         skippedDetails = ({})
         skippedCovers = ({})
         save()
@@ -177,7 +193,7 @@ QtObject {
     }
 
     function markChecked(song) {
-        checkedBefore = Object.assign({}, checkedBefore, { [song.filePath]: true })
+        checkedBefore[song.filePath] = true
         checkedCount += 1
         // Saving every few songs keeps a closed app from losing more than a few seconds of the check.
         if (checkedCount % 10 === 0) save()
@@ -193,6 +209,10 @@ QtObject {
             const next = Object.assign({}, root.pendingCovers)
             delete next[filePath]
             root.pendingCovers = next
+            root.covers = root.covers
+                .map(item => Object.assign({}, item, { songs: item.songs.filter(song => !paths.includes(song.filePath)) }))
+                .filter(item => item.songs.length > 0)
+            root.save()
         }
         function onMusicBrainzTagsReady(filePath, tags, problem) {
             const song = root.currentSong

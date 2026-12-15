@@ -45,9 +45,13 @@ std::optional<bool> boolFromText(const QVariant &value, bool acceptDigits) {
 QVariant wholeOrFraction(const QVariant &val) {
     bool isNumber = false;
     const double number = val.toDouble(&isNumber);
-    if (isNumber && std::isfinite(number) && number != std::floor(number))
+    if (isNumber && !std::isfinite(number))
+        return 0;
+    if (isNumber && number != std::floor(number))
         return number;
-    return val.toInt();
+    // A time in milliseconds doesn't fit an int, and toInt() cuts it short without saying so.
+    const qint64 whole = val.toLongLong();
+    return whole == int(whole) ? QVariant(int(whole)) : QVariant(whole);
 }
 
 QVariant coerceTo(const QVariant &val, int typeId) {
@@ -104,6 +108,14 @@ SettingsController::SettingsController(QObject *parent)
     : QObject(parent), m_settings(settingsFilePath(), QSettings::IniFormat) {
     s_instance = this;
     m_settings.sync();
+    const QString path = m_settings.fileName();
+    if (m_settings.status() == QSettings::FormatError) {
+        qWarning() << "Some settings couldn't be read; the file is kept as settings.ini.bad";
+        QFile::remove(path + ".bad");
+        QFile::copy(path, path + ".bad");
+    } else if (m_settings.status() == QSettings::AccessError || !m_settings.isWritable()) {
+        qWarning() << "Settings can't be saved to" << path;
+    }
 }
 
 SettingsController::~SettingsController() {
@@ -353,7 +365,8 @@ void SettingsController::openLogFile() {
 bool SettingsController::selfCheck() {
     const bool keepsTextFraction = coerceSettingsValue(QStringLiteral("0.5"), 1).toDouble() == 0.5;
     const bool keepsNumberFraction = coerceSettingsValue(0.5, 1).toDouble() == 0.5;
-    const bool keepsInteger = coerceSettingsValue(QStringLiteral("3"), 1).toInt() == 3;
+    const bool keepsInteger = coerceSettingsValue(QStringLiteral("3"), 1).toInt() == 3 &&
+                              coerceSettingsValue(QStringLiteral("1765812345678"), 0).toLongLong() == 1765812345678;
     const bool rejectsNaN = coerceSettingsValue(std::nan(""), 1).toInt() == 0;
     const bool readsBool = coerceSettingsValue(QStringLiteral("true"), false).toBool();
     // A folder in the file's place stands in for a file that exists but can't be opened.

@@ -349,6 +349,29 @@ bool GlobalShortcutController::setShortcut(const QString &action, const QString 
 #endif
 }
 
+void GlobalShortcutController::setShortcuts(const QVariantMap &shortcuts) {
+    if (!supported())
+        return;
+    const bool wasEnabled = m_enabled;
+    setEnabled(false);
+    const QVariantMap previous = m_shortcuts;
+    for (auto it = shortcuts.cbegin(); it != shortcuts.cend(); ++it) {
+        if (m_shortcuts.contains(it.key()))
+            m_shortcuts.insert(it.key(), QString());
+    }
+    QStringList refused;
+    for (auto it = shortcuts.cbegin(); it != shortcuts.cend(); ++it) {
+        if (!setShortcut(it.key(), it.value().toString()) && m_shortcuts.contains(it.key()))
+            refused.append(it.key());
+    }
+    for (const QString &action : std::as_const(refused))
+        setShortcut(action, previous.value(action).toString());
+    setEnabled(wasEnabled);
+    if (!wasEnabled)
+        setStatus(tr("Global shortcuts are off"));
+    emit shortcutsChanged();
+}
+
 // Alt shows the letters that open each page, as Windows apps do, on every platform: holding it shows them after a
 // moment and tapping it shows or hides them. They stay up until a letter, Esc, a click or another key.
 bool GlobalShortcutController::eventFilter(QObject *watched, QEvent *event) {
@@ -501,6 +524,12 @@ bool GlobalShortcutController::selfCheck() {
     check.expect(normalizedShortcut(MOD_CONTROL, VK_OEM_PLUS) == "Ctrl+Equal", "names Equal");
     check.expect(normalizedShortcut(MOD_CONTROL | MOD_SHIFT, VK_OEM_PLUS) == "Ctrl+Shift+Plus", "names Plus");
     check.expect(normalizedShortcut(MOD_CONTROL, VK_OEM_MINUS) == "Ctrl+-", "names -");
+    GlobalShortcutController swapped;
+    swapped.setShortcuts({{"previous", "Ctrl+Alt+Right"}, {"next", "Ctrl+Alt+Left"}, {"search", "nonsense"}});
+    check.expect(swapped.shortcuts().value("previous") == "Ctrl+Alt+Right" &&
+                     swapped.shortcuts().value("next") == "Ctrl+Alt+Left",
+                 "lets two actions swap keys");
+    check.expect(swapped.shortcuts().value("search") == "Ctrl+Alt+S", "keeps the earlier key when one can't be used");
 #elif defined(CASSETTECAT_HAVE_DBUS)
     check.expect(PortalShortcuts::portalTrigger("Ctrl+Alt+Space") == "CTRL+ALT+space", "portal space");
     check.expect(PortalShortcuts::portalTrigger("Ctrl+Alt+Left") == "CTRL+ALT+Left", "portal arrow");

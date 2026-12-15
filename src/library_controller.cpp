@@ -519,7 +519,13 @@ bool LibraryController::checkTagEdits() {
     LibraryController tagged;
     tagged.m_tracks = {QVariantMap{{"filePath", wavPath}}};
     writeTrackInfo({{"filePath", wavPath}, {"title", "Keep"}, {"artist", "Old"}});
+    QStandardPaths::setTestModeEnabled(true);
+    const QVariantMap before{{"filePath", wavPath}, {"title", "Tags"}, {"artist", "Old"}, {"album", "Unknown Album"}};
+    tagged.m_tracks = {before};
+    lyrics::save(lyrics::keyFor(before), "La la", "You", true);
     tagged.updateTracksMetadata({wavPath}, {{"artist", "New"}});
+    check.expect(lyrics::load(lyrics::keyFor(tagged.m_tracks.first().toMap())).text == "La la",
+                 "keeps chosen lyrics with a song whose tags change");
     const TrackInfo saved = readTrackInfo(wavPath);
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");
@@ -1045,21 +1051,21 @@ int LibraryController::updateTracksMetadata(const QStringList &filePaths, const 
     return updated;
 }
 
-int LibraryController::updateEachTrackMetadata(const QVariantList &tracks) {
-    int updated = 0;
+QStringList LibraryController::updateEachTrackMetadata(const QVariantList &tracks) {
+    QStringList failed;
     for (const QVariant &value : tracks) {
         const QVariantMap metadata = value.toMap();
         QString error;
         if (!writeTrackInfo(metadata, &error)) {
             qWarning().noquote() << "METADATA_UPDATE_FAILED:" << metadata.value("filePath").toString() << error;
+            failed.append(metadata.value("filePath").toString());
             continue;
         }
         refreshTrack(metadata.value("filePath").toString());
-        ++updated;
     }
-    if (updated > 0)
+    if (failed.size() < tracks.size())
         publishTrackChanges();
-    return updated;
+    return failed;
 }
 
 QStringList LibraryController::moveToTrash(const QStringList &filePaths) {
@@ -1088,11 +1094,13 @@ bool LibraryController::hasEmbeddedArtwork(const QString &filePath) const {
 
 void LibraryController::countMissingArtwork(const QStringList &filePaths) {
     // Opening every file of a large library takes seconds, which would freeze the window.
-    QThreadPool::globalInstance()->start([self = QPointer(this), filePaths] {
+    const int count = ++m_missingArtworkCount;
+    QThreadPool::globalInstance()->start([self = QPointer(this), filePaths, count] {
         const auto missing = std::count_if(filePaths.cbegin(), filePaths.cend(),
                                            [](const QString &path) { return !::hasEmbeddedArtwork(path); });
-        QMetaObject::invokeMethod(qApp, [self, missing] {
-            if (self)
+        QMetaObject::invokeMethod(qApp, [self, missing, count] {
+            // A count asked for since then is the one that's up to date.
+            if (self && count == self->m_missingArtworkCount)
                 emit self->missingArtworkCounted(int(missing));
         });
     });
@@ -1125,6 +1133,7 @@ QVariantMap LibraryController::refreshTrack(const QString &filePath) {
         const QString artwork = existing.value("artworkUrl").toString();
         if (!artwork.isEmpty())
             track.insert("artworkUrl", artwork);
+        lyrics::keepChosen(lyrics::keyFor(existing), lyrics::keyFor(track));
         m_tracks[i] = track;
         break;
     }

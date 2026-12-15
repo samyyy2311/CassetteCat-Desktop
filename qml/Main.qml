@@ -287,6 +287,7 @@ ApplicationWindow {
     property var historyTrackedTrack: null
     property double historyAccumulatedMs: 0
     property double historyPlayingSince: 0
+    property double historyStartedAt: 0
     property bool historyRecordedForTrack: false
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
@@ -940,15 +941,10 @@ ApplicationWindow {
             search: "Ctrl+Alt+S",
             miniPlayer: "Ctrl+Alt+M"
         }
-        for (const action in defaultGlobalShortcuts) {
-            const key = appSettings.value("ui/globalShortcut/" + action, defaultGlobalShortcuts[action])
-            if (!globalShortcuts.supported) continue
-            if (globalShortcuts.setShortcut(action, key)) {
-                appSettings.setValue("ui/globalShortcut/" + action, globalShortcuts.shortcuts[action])
-            } else {
-                appSettings.setValue("ui/globalShortcut/" + action, defaultGlobalShortcuts[action])
-            }
-        }
+        const savedGlobalShortcuts = {}
+        for (const action in defaultGlobalShortcuts)
+            savedGlobalShortcuts[action] = appSettings.value("ui/globalShortcut/" + action, defaultGlobalShortcuts[action])
+        globalShortcuts.setShortcuts(savedGlobalShortcuts)
         globalShortcutsEnabled = appSettings.value("ui/globalShortcutsEnabled", false)
         closeToTray = appSettings.value("ui/closeToTray", false)
         startMinimizedToTray = appSettings.value("ui/startMinimizedToTray", false)
@@ -1339,7 +1335,8 @@ ApplicationWindow {
             total: tracks.length,
             // Songs without a cover file; whether the files hold one is counted separately, in the background.
             withoutCoverFile: tracks.filter(track => !track.artworkUrl).map(track => track.filePath),
-            metadataGaps: tracks.filter(track => !track.title || !track.artist || !track.album).length,
+            metadataGaps: tracks.filter(track => !track.title || !track.artist || track.artist === "Unknown Artist"
+                                                 || !track.album || track.album === "Unknown Album").length,
             duplicateMetadata: LibraryTidy.duplicateGroups(tracks).reduce((total, group) => total + group.length - 1, 0)
         }
     }
@@ -1643,6 +1640,7 @@ ApplicationWindow {
         historyTrackedTrack = track && track.filePath ? track : null
         historyAccumulatedMs = 0
         historyPlayingSince = player.isPlaying && historyTrackedTrack ? Date.now() : 0
+        historyStartedAt = historyPlayingSince
         historyRecordedForTrack = false
         historyScrobbledForTrack = false
         if (track && track.format !== "STREAM") {
@@ -1661,6 +1659,7 @@ ApplicationWindow {
         if (!current || !current.filePath) return
         if (!historyTrackedTrack || historyTrackedTrack.filePath !== current.filePath) resetHistoryTracking(current)
         historyPlayingSince = Date.now()
+        if (historyStartedAt === 0) historyStartedAt = historyPlayingSince
     }
 
     // Plays count like Apple Music, once most of the song (90%) has been heard; without a known length, after
@@ -1678,7 +1677,7 @@ ApplicationWindow {
         if (!historyScrobbledForTrack && historyTrackedTrack.format !== "STREAM" && durationMs > 30000
                 && historyAccumulatedMs >= Math.min(durationMs / 2, 240000)) {
             historyScrobbledForTrack = true
-            services.scrobbleTrack(historyTrackedTrack, Math.floor(Date.now() / 1000))
+            services.scrobbleTrack(historyTrackedTrack, Math.floor((historyStartedAt || Date.now()) / 1000))
         }
     }
 
@@ -2363,8 +2362,9 @@ ApplicationWindow {
             playlists = data.playlists.concat(playlists.filter(playlist => !restoredIds.has(playlist.id)))
         }
         if (data.globalShortcutsEnabled !== undefined) chooseGlobalShortcuts(data.globalShortcutsEnabled)
-        for (const action in data.globalShortcutBindings || {}) {
-            if (globalShortcuts.setShortcut(action, data.globalShortcutBindings[action]))
+        if (data.globalShortcutBindings && globalShortcuts.supported) {
+            globalShortcuts.setShortcuts(data.globalShortcutBindings)
+            for (const action in globalShortcuts.shortcuts)
                 appSettings.setValue("ui/globalShortcut/" + action, globalShortcuts.shortcuts[action])
         }
         if (data.inAppShortcutBindings) {
@@ -2678,32 +2678,7 @@ ApplicationWindow {
     }
 
     function parseLrc(rawLyrics) {
-        if (!rawLyrics || typeof rawLyrics !== "string") return []
-        const lines = rawLyrics.split(/\r?\n/)
-        const result = []
-
-        for (let i = 0; i < lines.length; i++) {
-            const line = lines[i].trim()
-            if (!line) continue
-
-            if (/^\[[a-zA-Z]+:.*\]$/.test(line)) continue
-
-            const m = line.match(/^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\](.*)$/)
-            if (m) {
-                const timeMs = Math.max(0, LyricsText.stampMs(m[1], m[2], m[3]) + lyricsSyncOffsetMs)
-                const timed = LyricsText.timedWords((m[4] || "").trim(), lyricsSyncOffsetMs)
-                if (timed.text.length > 0) {
-                    result.push({ timeMs: timeMs, text: timed.text, words: timed.words, wordsEndMs: timed.endMs })
-                }
-            } else {
-                result.push({ timeMs: -1, text: line })
-            }
-        }
-
-        if (result.length > 0 && result[0].timeMs >= 0) {
-            result.sort(function(a, b) { return a.timeMs - b.timeMs })
-        }
-        return result
+        return LyricsText.parseLrc(rawLyrics, lyricsSyncOffsetMs)
     }
 
     property bool lyricsTapSyncing: false
@@ -4963,7 +4938,6 @@ ApplicationWindow {
                                     else if (name === "archive") window.svcArchive = value
                                     else if (name === "discord") window.svcDiscord = value
                                     else if (name === "phoneRemote") window.svcPhoneRemote = value
-                                    if (!value) services.cancelNetworkRequests()
                                 }
                                 onOpenJellyfinRequested: page = "jellyfin"
                                 onOpenSubsonicRequested: page = "subsonic"

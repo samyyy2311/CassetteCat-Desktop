@@ -64,10 +64,11 @@ QByteArray signedRequestBody(const ScrobbleNetwork &network, QMap<QString, QStri
                   QString::fromLatin1(QCryptographicHash::hash(signature.toUtf8(), QCryptographicHash::Md5).toHex()));
     params.insert("format", "json");
 
-    QUrlQuery query;
+    // Not QUrlQuery, which leaves "+" as it is, and the service reads that as a space.
+    QByteArrayList fields;
     for (auto it = params.cbegin(); it != params.cend(); ++it)
-        query.addQueryItem(it.key(), it.value());
-    return query.toString(QUrl::FullyEncoded).toUtf8();
+        fields.append(QUrl::toPercentEncoding(it.key()) + '=' + QUrl::toPercentEncoding(it.value()));
+    return fields.join('&');
 }
 
 struct ScrobbleFields {
@@ -118,6 +119,7 @@ QString loadScrobbleSecret(CredentialVault &vault, const QString &key, const QSt
         secret = legacy;
     } else if (secret.isEmpty()) {
         qWarning() << "Legacy scrobble credential could not be migrated to secure storage.";
+        return legacy;
     }
     SettingsController::setGlobalValue(legacySetting, QVariant());
     return secret;
@@ -192,6 +194,20 @@ void ServicesController::setListenBrainzProblem(const QString &problem) {
     emit listenBrainzProblemChanged();
 }
 
+QStringList ServicesController::scrobbleSignInNeeded() const {
+    return m_scrobbleSignInNeeded;
+}
+
+void ServicesController::setScrobbleSignInNeeded(const QString &service, bool needed) {
+    if (m_scrobbleSignInNeeded.contains(service) == needed)
+        return;
+    if (needed)
+        m_scrobbleSignInNeeded.append(service);
+    else
+        m_scrobbleSignInNeeded.removeAll(service);
+    emit scrobbleSignInNeededChanged();
+}
+
 QNetworkReply *ServicesController::submitToListenBrainz(const char *listenType, const QString &artist,
                                                         const QString &title, const QString &album, qint64 listenedAt) {
     if (!SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool() ||
@@ -248,6 +264,7 @@ void ServicesController::saveScrobbleSession(const QString &service, const QStri
         return;
     }
     m_scrobbleSessionKeys.insert(service, value);
+    setScrobbleSignInNeeded(service, false);
     SettingsController::setGlobalValue("scrobble/" + service + "_user", username.trimmed());
     SettingsController::setGlobalValue("scrobble/" + service + "_enabled", true);
 }
@@ -256,6 +273,7 @@ void ServicesController::disconnectScrobbleAccount(const QString &service) {
     if (!scrobbleNetwork(service))
         return;
     initScrobbleCredentials();
+    setScrobbleSignInNeeded(service, false);
     m_scrobbleSessionKeys.remove(service);
     CredentialVault vault;
     vault.clearSecret(sessionVaultKey(service));
@@ -419,6 +437,7 @@ void ServicesController::scrobbleNowPlaying(const QVariantMap &track) {
 }
 
 void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
+    initScrobbleCredentials();
     // A choice made while Sync Likes reads the accounts is the newer one, so the sync leaves that song alone.
     if (m_likesSync) {
         const auto [artist, title, album] = scrobbleFields(track);
@@ -562,6 +581,7 @@ void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool love
 
 // Each account's own list of loves is read first, so loves sent from another device or the website aren't sent again.
 void ServicesController::syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks) {
+    initScrobbleCredentials();
     m_likesSync = LikesSync{likedTracks, libraryTracks};
     const quint64 sync = ++m_likesSyncId;
     const QStringList services = onlineEnabled() ? lovingServices() : QStringList();
@@ -789,7 +809,7 @@ void ServicesController::sendScrobbles() {
 // Goes through the waiting scrobbles in order. An account that's switched off or didn't answer keeps its scrobbles
 // for the rest of the pass, so they stay in order while the other accounts still get theirs.
 void ServicesController::sendScrobble(qsizetype index, const QStringList &held) {
-    if (index >= m_scrobbles.size()) {
+    if (index >= m_scrobbles.size() || !onlineEnabled()) {
         m_scrobblesSending = false;
         return;
     }
@@ -841,7 +861,7 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
             continue;
         }
         ++*waiting;
-        connect(sent, &QNetworkReply::finished, this, [this, sent, record, listenBrainz, kept, settle] {
+        connect(sent, &QNetworkReply::finished, this, [this, sent, service, record, listenBrainz, kept, settle] {
             // No answer, a server error or a rate limit is tried again later; a refusal would only be refused again.
             const int status = sent->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (status == 429) {
@@ -850,10 +870,17 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
                 QTimer::singleShot((resetIn > 0 ? resetIn : 60) * 1000, this, &ServicesController::sendScrobbles);
             }
             bool retry = sent->error() != QNetworkReply::NoError && (status == 0 || status == 429 || status >= 500);
-            // Last.fm-style accounts can answer 200 with an error; 11 and 16 mean try again later.
+            // Last.fm-style accounts answer with an error number: 11, 16 and 29 mean try again later, and after 9 the
+            // scrobbles wait for a new sign-in.
             if (!retry && !listenBrainz) {
                 const int error = QJsonDocument::fromJson(sent->readAll()).object().value("error").toInt();
-                retry = error == 11 || error == 16;
+                retry = error == 9 || error == 11 || error == 16 || error == 29;
+                if (error == 9)
+                    setScrobbleSignInNeeded(service, true);
+                else if (error == 29)
+                    QTimer::singleShot(60 * 1000, this, &ServicesController::sendScrobbles);
+                else if (error != 0 && !retry)
+                    qWarning().noquote() << "[SCROBBLE]" << service << "refused a scrobble, error" << error;
             }
             if (retry)
                 kept->append(record);

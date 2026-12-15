@@ -10,6 +10,7 @@ AppDialog {
     property string targetArtist: ""
     property string targetFilePath: ""
     property bool searchLoading: false
+    property string errorText: ""
     property bool applyingCover: false
     property var searchResults: []
 
@@ -32,6 +33,7 @@ AppDialog {
     function triggerSearch() {
         if (!albumInput.text.trim().length) return
         searchLoading = true
+        errorText = ""
         services.searchAlbumCovers(albumInput.text.trim(), artistInput.text.trim())
     }
 
@@ -42,11 +44,15 @@ AppDialog {
             root.searchResults = results
         }
         function onCoverSearchFailed(error) {
+            if (!root.searchLoading && !root.applyingCover) return
             root.searchLoading = false
             root.applyingCover = false
+            root.errorText = error
         }
         function onCoverApplied(album, artist, artworkPath, filePath) {
-            if (root.applyingCover && root.appWindow.embedCoversInFiles) {
+            // A library check applies covers too.
+            if (!root.applyingCover || filePath !== root.targetFilePath) return
+            if (root.appWindow.embedCoversInFiles) {
                 // A chosen cover is the whole album's, so every local song of it gets it in its file.
                 const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase()
                 const paths = root.appWindow.availableTracks()
@@ -206,7 +212,7 @@ AppDialog {
                     anchors.centerIn: parent
                     spacing: 6
                     Label {
-                        text: qsTr("No album covers found")
+                        text: root.errorText || qsTr("No album covers found")
                         color: textPrimary
                         font.family: displayFont
                         font.pixelSize: 14
@@ -349,8 +355,8 @@ AppDialog {
                             onClicked: {
                                 root.applyingCover = true
                                 services.applyAlbumCover(
-                                    modelData.album || root.targetAlbum,
-                                    modelData.artist || root.targetArtist,
+                                    root.targetAlbum || modelData.album,
+                                    root.targetArtist || modelData.artist,
                                     modelData.fullUrl,
                                     root.targetFilePath
                                 )

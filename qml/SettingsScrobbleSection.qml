@@ -57,7 +57,7 @@ ColumnLayout {
                     visible: root.listenBrainzConnected
                     text: qsTr("Disconnect")
                     destructive: true
-                    onClicked: root.disconnectListenBrainzRequested()
+                    onClicked: disconnectConfirm.ask("ListenBrainz", root.disconnectListenBrainzRequested)
                 }
 
                 SettingButton {
@@ -80,7 +80,8 @@ ColumnLayout {
             title: root.libreFmConnected
                    ? ("Libre.fm (@" + root.libreFmUser + ")")
                    : "Libre.fm"
-            subtitle: root.libreFmConnected
+            subtitle: services.scrobbleSignInNeeded.includes("librefm") ? qsTr("Log in again to send what you've played since")
+                      : root.libreFmConnected
                       ? qsTr("Free software music scrobbling powered by GNU FM")
                       : qsTr("Log in with your Libre.fm username and password")
 
@@ -98,11 +99,11 @@ ColumnLayout {
                     visible: root.libreFmConnected
                     text: qsTr("Disconnect")
                     destructive: true
-                    onClicked: root.disconnectLibreFmRequested()
+                    onClicked: disconnectConfirm.ask("Libre.fm", root.disconnectLibreFmRequested)
                 }
 
                 SettingButton {
-                    visible: !root.libreFmConnected
+                    visible: !root.libreFmConnected || services.scrobbleSignInNeeded.includes("librefm")
                     text: qsTr("Connect")
                     primary: true
                     iconName: "plug"
@@ -123,7 +124,8 @@ ColumnLayout {
             title: root.lastFmConnected
                    ? ("Last.fm (@" + root.lastFmUser + ")")
                    : "Last.fm"
-            subtitle: root.lastFmConnected
+            subtitle: services.scrobbleSignInNeeded.includes("lastfm") ? qsTr("Log in again to send what you've played since")
+                      : root.lastFmConnected
                       ? qsTr("Scrobbles what you play to your Last.fm profile")
                       : qsTr("Log in with your Last.fm username and password")
 
@@ -141,11 +143,11 @@ ColumnLayout {
                     visible: root.lastFmConnected
                     text: qsTr("Disconnect")
                     destructive: true
-                    onClicked: root.disconnectLastFmRequested()
+                    onClicked: disconnectConfirm.ask("Last.fm", root.disconnectLastFmRequested)
                 }
 
                 SettingButton {
-                    visible: !root.lastFmConnected
+                    visible: !root.lastFmConnected || services.scrobbleSignInNeeded.includes("lastfm")
                     text: qsTr("Connect")
                     primary: true
                     iconName: "plug"
@@ -172,6 +174,22 @@ ColumnLayout {
                 onClicked: root.loveLikedSongsRequested()
             }
         }
+    }
+
+    ConfirmPopup {
+        id: disconnectConfirm
+        property string account: ""
+        property var disconnectAccount: null
+        function ask(name, action) {
+            account = name
+            disconnectAccount = action
+            open()
+        }
+        iconName: "plug"
+        title: qsTr("Disconnect %1?").arg(account)
+        message: qsTr("Songs still waiting to be sent to this account won't be.")
+        confirmText: qsTr("Disconnect")
+        onConfirmed: disconnectAccount()
     }
 
     AppDialog {
@@ -243,7 +261,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     placeholder: qsTr("User Token")
                     enabled: !accountDialog.isBusy
-                    onSubmitted: submitBtn.clicked()
+                    onSubmitted: if (submitBtn.enabled) submitBtn.clicked()
                 }
 
                 RowLayout {
@@ -294,7 +312,7 @@ ColumnLayout {
                     placeholder: qsTr("Password")
                     isPassword: true
                     enabled: !accountDialog.isBusy
-                    onSubmitted: submitBtn.clicked()
+                    onSubmitted: if (submitBtn.enabled) submitBtn.clicked()
                 }
             }
 

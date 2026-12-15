@@ -111,7 +111,7 @@ Menu {
     AppMenuItem {
         text: qsTr("Show in Folder")
         icon.name: "folder"
-        visible: !!(root.track && root.track.filePath && !String(root.track.filePath).startsWith("http"))
+        visible: !!(root.track && root.track.filePath && !root.track.remoteId && !String(root.track.filePath).startsWith("http"))
         onTriggered: if (root.track && root.track.filePath) appSettings.showInFolder(root.track.filePath)
     }
 

@@ -23,6 +23,12 @@ TestCase {
         compare(TrackTitles.artist(track), "SZA, Kendrick Lamar")
     }
 
+    function test_titles_and_names_that_only_look_like_guests() {
+        compare(TrackTitles.title({ title: "Christmas (With You)", artist: "Ann" }), "Christmas (With You)")
+        compare(TrackTitles.artist({ title: "Song (feat. Drake)", artist: "Drakeo the Ruler" }), "Drakeo the Ruler, Drake")
+        compare(TrackTitles.otherArtists({ title: "Song", artist: "Ann" }, null), "Ann")
+    }
+
     function test_other_artists_leave_out_the_page_artist() {
         const track = { title: "2000 EXCURSION", artist: "Travis Scott, Sheck Wes & Don Toliver" }
         compare(TrackTitles.otherArtists(track, "travis scott"), "Sheck Wes, Don Toliver")

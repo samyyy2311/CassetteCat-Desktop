@@ -90,4 +90,5 @@ TrackInfo readTrackInfo(const QString &filePath);
 bool writeTrackInfo(const QVariantMap &metadata, QString *error = nullptr);
 bool hasEmbeddedArtwork(const QString &filePath);
 bool writeEmbeddedArtwork(const QString &filePath, const QByteArray &image, QString *error = nullptr);
+// Files that aren't on this computer are marked "missing" and carry only what the playlist says about them.
 QVariantList parseM3uPlaylist(const QString &playlistPath);

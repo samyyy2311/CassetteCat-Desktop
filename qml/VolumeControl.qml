@@ -170,9 +170,9 @@ Item {
                 }
 
                 onWheel: wheel => {
-                    const step = wheel.angleDelta.y > 0 ? 0.05 : -0.05
-                    const newVol = Math.max(0.0, Math.min(1.0, root.volume + step))
-                    root.volumeAdjusted(newVol)
+                    // A touchpad sends many small turns, so they follow the finger rather than each counting as a notch.
+                    const newVol = Math.max(0.0, Math.min(1.0, root.volume + wheel.angleDelta.y / 120 * 0.05))
+                    if (newVol !== root.volume) root.volumeAdjusted(newVol)
                 }
             }
         }
@@ -192,16 +192,7 @@ Item {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    if (root.volume >= 0.99) root.volumeAdjusted(0.75)
-                    else if (root.volume >= 0.74) root.volumeAdjusted(0.50)
-                    else if (root.volume >= 0.49) root.volumeAdjusted(0.25)
-                    else if (root.volume >= 0.24) root.volumeAdjusted(0.0)
-                    else root.volumeAdjusted(1.0)
-                }
-                onDoubleClicked: {
-                    root.volumeAdjusted(1.0)
-                }
+                onClicked: root.toggleMute()
             }
         }
     }

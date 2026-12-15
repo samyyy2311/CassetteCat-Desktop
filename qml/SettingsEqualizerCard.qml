@@ -685,9 +685,11 @@ SettingCard {
                                                : qsTr("That file has no Filter lines to import.")
                 return
             }
+            const skipped = advanced.skipped || 0
+            delete advanced.skipped
             root.apply({ enabled: true, mode: "advanced", advanced: advanced })
-            // Cleared here too, as an import that changes nothing doesn't change the filters.
-            root.fileMessage = ""
+            // Set here too, as an import that changes nothing doesn't change the filters.
+            root.fileMessage = skipped > 0 ? qsTr("%n filter(s) in that file can't be used here and were left out.", "", skipped) : ""
         }
     }
 

@@ -323,12 +323,18 @@ void SpeakerController::readCastDiscovery() {
     }
 }
 
+namespace {
+constexpr qint64 maxReplyBytes = 256 * 1024;
+}
+
 void SpeakerController::describe(const QUrl &location) {
     QNetworkRequest request(location);
     request.setTransferTimeout(5000);
     // Not followed, so a redirect can't lead off the device that answered discovery.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_net->get(request);
+    // A longer answer stalls here until it times out.
+    reply->setReadBufferSize(maxReplyBytes);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
         // A failed read is tried again at the device's next answer in this search.
@@ -336,7 +342,7 @@ void SpeakerController::describe(const QUrl &location) {
             m_described.remove(location.toString());
             return;
         }
-        const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
+        const QVariantMap renderer = rendererFrom(reply->readAll(), location);
         if (renderer.isEmpty())
             return;
         m_seen.insert(renderer.value("id").toString());
@@ -587,6 +593,7 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
     request.setRawHeader("SOAPACTION", ('"' + serviceType + '#' + action + '"').toUtf8());
     request.setTransferTimeout(4000);
     QNetworkReply *reply = m_net->post(request, soapEnvelope(serviceType, action, arguments));
+    reply->setReadBufferSize(maxReplyBytes);
     const quint64 generation = m_generation;
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation, answered] {
         reply->deleteLater();

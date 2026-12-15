@@ -95,6 +95,7 @@ Window {
 
     signal restoreRequested()
     signal closeRequested()
+    signal playOrPause()
     signal playPrevious()
     signal playNext()
     signal toggleRepeat()
@@ -113,7 +114,7 @@ Window {
             else root.restoreRequested()
         }
     }
-    Shortcut { sequence: "Space"; onActivated: player.togglePlay() }
+    Shortcut { sequence: "Space"; onActivated: root.playOrPause() }
 
     onClosing: close => {
         close.accepted = false

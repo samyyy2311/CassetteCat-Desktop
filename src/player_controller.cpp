@@ -231,9 +231,16 @@ void PlayerController::onMediaStatusChanged(QMediaPlayer::MediaStatus status) {
 void PlayerController::onPlayerError(const QString &message) {
     qWarning().noquote() << "[PLAYER] error positionMs=" << m_player->position() << message;
     if (m_switchingTrack) {
-        m_switchingTrack = false;
-        setPlaying(false);
-        m_pipeline->setPaused(true);
+        // Still counts as switching until the next song is loaded, so one that won't play either is skipped too.
+        QTimer::singleShot(0, this, [this, loaded = m_tracksLoaded] {
+            if (!m_switchingTrack || m_casting || m_tracksLoaded != loaded)
+                return;
+            skipUnplayable();
+            if (m_tracksLoaded != loaded)
+                return;
+            m_switchingTrack = false;
+            m_pipeline->setPaused(true);
+        });
     }
     if (m_error == message)
         return;
@@ -245,6 +252,8 @@ void PlayerController::onPlayerPosition(qint64 pos) {
     if (m_pendingRestorePositionMs > 0 && pos == 0)
         return;
     m_position = pos;
+    if (pos > 0)
+        m_skippedInARow = 0;
     emit positionChanged();
     if (m_crossfadeMs > 0 && !m_crossfadeReady && m_isPlaying && m_duration > 2 * m_crossfadeMs &&
         pos >= m_duration - m_crossfadeMs && !isNetworkStream(m_player->source())) {
@@ -471,8 +480,23 @@ bool PlayerController::checkSettings() {
                      importedFilters.value(0).toMap().value("q").toDouble() == 0.7,
                  "reads a shelf");
     check.expect(importedFilters.value(1).toMap().value("gain").toDouble() == -20, "keeps a gain in range");
-    check.expect(equalizerFromText(equalizerText(imported)) == imported, "writes a profile it can read back");
+    check.expect(imported.value("skipped").toInt() == 1, "counts the filters it can't use");
+    QVariantMap kept = imported;
+    kept.remove("skipped");
+    check.expect(equalizerFromText(equalizerText(imported)) == kept, "writes a profile it can read back");
     check.expect(equalizerFromText("not a profile").isEmpty(), "finds no profile in other text");
+
+    {
+        PlayerController failing;
+        int skipped = 0;
+        connect(&failing, &PlayerController::trackUnplayable, &failing, [&] { ++skipped; });
+        for (int i = 0; i < 12; ++i) {
+            failing.m_switchingTrack = true;
+            failing.onPlayerError("can't play");
+            QCoreApplication::processEvents();
+        }
+        check.expect(skipped == 10 && !failing.m_switchingTrack, "skips songs that won't play, but not forever");
+    }
 
     emit player.m_pipeline->levelReceived(0.25);
     check.expect(player.audioLevel() == 0.0, "ignores levels while the meter is off");
@@ -760,13 +784,17 @@ QVariantMap PlayerController::equalizerFromText(const QString &text) {
     static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},     {"LS", "lowShelf"},
                                                {"LSC", "lowShelf"},  {"LSQ", "lowShelf"}, {"HS", "highShelf"},
                                                {"HSC", "highShelf"}, {"HSQ", "highShelf"}};
+    static const QRegularExpression anyFilterLine(R"(^\s*Filter\s*\d*\s*:\s*ON\b)",
+                                                  QRegularExpression::CaseInsensitiveOption);
     double preamp = 0;
+    int listed = 0;
     QVariantList filters;
     for (const QString &line : text.split('\n')) {
         if (const QRegularExpressionMatch m = preampLine.match(line); m.hasMatch()) {
             preamp = m.captured(1).toDouble();
             continue;
         }
+        listed += anyFilterLine.match(line).hasMatch();
         const QRegularExpressionMatch m = filterLine.match(line);
         const QString type = types.value(m.captured(1).toUpper());
         if (!m.hasMatch() || type.isEmpty())
@@ -777,7 +805,10 @@ QVariantMap PlayerController::equalizerFromText(const QString &text) {
     }
     if (filters.isEmpty())
         return {};
-    return normalizedAdvanced({{"preamp", preamp}, {"filters", filters}}).second;
+    QVariantMap advanced = normalizedAdvanced({{"preamp", preamp}, {"filters", filters}}).second;
+    if (const qsizetype skipped = listed - advanced.value("filters").toList().size(); skipped > 0)
+        advanced.insert("skipped", skipped);
+    return advanced;
 }
 
 QString PlayerController::equalizerText(const QVariantMap &advanced) {
@@ -841,11 +872,13 @@ bool PlayerController::playTrack(const QVariantMap &track) {
     const bool naturalEnd = m_crossfadeReady && m_crossfadeMs > 0 && m_position >= m_duration - m_crossfadeMs;
     const bool crossfade = playing && !isNetworkStream(m_player->source());
     m_activeFadeMs = naturalEnd ? m_crossfadeMs : songChangeFadeMs;
+    // Read first, as a song changed while still fading in fades out from where it was.
+    const float fadeIn = m_fadeIn;
     if (m_fadeTimer->isActive())
         finishCrossfade();
     if (crossfade) {
         // The outgoing track keeps its own ReplayGain but follows volume changes made during the fade.
-        m_fadingGain = m_baseVolume > 0.0f ? effectiveVolume() * m_fadeIn / m_baseVolume : 1.0f;
+        m_fadingGain = m_baseVolume > 0.0f ? effectiveVolume() * fadeIn / m_baseVolume : 1.0f;
         std::swap(m_player, m_fadingPlayer);
         m_pipeline->setMeteredSource(m_player->audioBufferOutput());
         m_fadeIn = 0.0f;
@@ -995,9 +1028,10 @@ void PlayerController::stop() {
 
 // Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none does, so
 // nothing claims to play.
-void PlayerController::skipUnplayableCast() {
+void PlayerController::skipUnplayable() {
     const quint64 loaded = m_tracksLoaded;
-    emit trackUnplayable();
+    if (++m_skippedInARow <= 10)
+        emit trackUnplayable();
     if (m_tracksLoaded == loaded)
         setPlaying(false);
 }
@@ -1060,6 +1094,8 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
         if (!m_casting)
             return;
         m_position = positionMs;
+        if (positionMs > 0)
+            m_skippedInARow = 0;
         emit positionChanged();
         if (durationMs > 0 && durationMs != m_duration) {
             m_duration = durationMs;
@@ -1076,7 +1112,7 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
     });
     connect(speakers, &SpeakerController::songRefused, this, [this] {
         if (m_casting)
-            skipUnplayableCast();
+            skipUnplayable();
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)
@@ -1136,7 +1172,7 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
             m_speakers->pause();
             QTimer::singleShot(0, this, [this] {
                 if (m_casting)
-                    skipUnplayableCast();
+                    skipUnplayable();
             });
         }
         return true;

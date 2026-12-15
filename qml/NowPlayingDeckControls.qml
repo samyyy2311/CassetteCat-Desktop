@@ -155,7 +155,7 @@ Item {
                 accented: true
                 iconColor: root.appWindow.recordRed
                 tooltipText: root.appWindow.shownPlaying ? qsTr("Pause") : qsTr("Play")
-                onClicked: root.playerController.togglePlay()
+                onClicked: root.appWindow.playOrPause()
             }
 
             TransportButton {

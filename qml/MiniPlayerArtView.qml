@@ -270,6 +270,12 @@ Item {
 
                     Item {
                         id: artSeekItem
+                        property real dragFraction: 0
+                        readonly property real fraction: {
+                            const controller = root.miniPlayer.playerController
+                            if (root.miniPlayer.artSeeking) return dragFraction
+                            return controller.duration > 0 ? Math.min(1.0, Math.max(0.0, controller.position / controller.duration)) : 0
+                        }
                         Layout.fillWidth: true
                         Layout.preferredHeight: 14
 
@@ -292,14 +298,14 @@ Item {
                                 anchors.left: parent.left
                                 anchors.top: parent.top
                                 anchors.bottom: parent.bottom
-                                width: Math.round(artSeekGroove.width * (root.miniPlayer.playerController.duration > 0 ? Math.min(1.0, Math.max(0.0, root.miniPlayer.playerController.position / root.miniPlayer.playerController.duration)) : 0))
+                                width: Math.round(artSeekGroove.width * artSeekItem.fraction)
                                 radius: height / 2
                                 color: root.miniPlayer.recordRed
                             }
 
                             Rectangle {
                                 anchors.verticalCenter: parent.verticalCenter
-                                x: Math.max(0, Math.min(artSeekGroove.width - width, Math.round(artSeekGroove.width * (root.miniPlayer.playerController.duration > 0 ? Math.min(1.0, Math.max(0.0, root.miniPlayer.playerController.position / root.miniPlayer.playerController.duration)) : 0)) - width / 2))
+                                x: Math.max(0, Math.min(artSeekGroove.width - width, Math.round(artSeekGroove.width * artSeekItem.fraction) - width / 2))
                                 width: (artSeekAreaM.containsMouse || artSeekAreaM.pressed) ? 7 : 0
                                 height: width
                                 radius: width / 2
@@ -315,21 +321,23 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             preventStealing: true
 
-                            function applySeek(xPos) {
-                                if (root.miniPlayer.playerController.duration > 0) {
-                                    const frac = Math.max(0.0, Math.min(1.0, xPos / artSeekItem.width));
-                                    root.miniPlayer.playerController.seek(Math.floor(frac * root.miniPlayer.playerController.duration));
-                                }
+                            function dragTo(xPos) {
+                                artSeekItem.dragFraction = Math.max(0.0, Math.min(1.0, xPos / artSeekItem.width));
                             }
                             onPressed: mouse => {
+                                dragTo(mouse.x);
                                 root.miniPlayer.artSeeking = true;
-                                applySeek(mouse.x);
                             }
                             onPositionChanged: mouse => {
                                 if (pressed)
-                                    applySeek(mouse.x);
+                                    dragTo(mouse.x);
                             }
-                            onReleased: root.miniPlayer.artSeeking = false
+                            onReleased: {
+                                const controller = root.miniPlayer.playerController;
+                                if (controller.duration > 0)
+                                    controller.seek(Math.floor(artSeekItem.dragFraction * controller.duration));
+                                root.miniPlayer.artSeeking = false;
+                            }
                             onCanceled: root.miniPlayer.artSeeking = false
                         }
                     }

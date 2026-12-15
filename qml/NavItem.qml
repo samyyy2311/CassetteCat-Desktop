@@ -25,6 +25,7 @@ Item {
 
     function activate() {
         appWindow.nowPlayingOpen = false
+        appWindow.catalogDetailOpen = false
         appWindow.page = destination
     }
 

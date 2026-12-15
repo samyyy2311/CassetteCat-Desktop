@@ -265,13 +265,12 @@ void ServicesController::fetchRadioStations(const QString &searchQuery, const QS
         if (reply == m_radioReply)
             m_radioReply = nullptr;
         reply->deleteLater();
-        if (!onlineEnabled() || !serviceEnabled("radio") || requestToken != m_radioRequestToken)
+        if (requestToken != m_radioRequestToken)
             return;
-        if (reply->error() != QNetworkReply::NoError)
-            return;
-        const auto doc = QJsonDocument::fromJson(reply->readAll());
-        if (doc.isArray())
-            emit radioStationsLoaded(radioStationsFrom(doc.array()));
+        // Nothing found is sent too, so the page stops loading and offers to try again.
+        emit radioStationsLoaded(onlineEnabled() && serviceEnabled("radio") && reply->error() == QNetworkReply::NoError
+                                     ? radioStationsFrom(QJsonDocument::fromJson(reply->readAll()).array())
+                                     : QVariantList());
     });
 }
 
@@ -284,7 +283,10 @@ void ServicesController::cancelRadioRequests() {
 
 void ServicesController::cancelNetworkRequests() {
     ++m_lyricsRequestToken;
+    const bool loadingRadio = m_radioReply;
     cancelRadioRequests();
+    if (loadingRadio)
+        emit radioStationsLoaded({});
     cancelNetworkReplies(m_pendingReplies);
 }
 

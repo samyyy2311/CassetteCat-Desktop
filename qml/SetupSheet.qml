@@ -214,6 +214,10 @@ AppDialog {
                 playerBarBlur: root.appWindow.playerBarBlur
                 appTheme: root.appWindow.appTheme
                 showRemainingTime: root.appWindow.showRemainingTime
+                trackDensity: root.appWindow.trackDensity
+                showFormatBadges: root.appWindow.showFormatBadges
+                onTrackDensitySelected: value => root.appWindow.trackDensity = value
+                onShowFormatBadgesSelected: value => root.appWindow.showFormatBadges = value
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
                 onAppFontSelected: value => root.appWindow.appFont = value

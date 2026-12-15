@@ -92,7 +92,7 @@ Item {
                     name: modelData.name
                     count: modelData.count
                     track: modelData.track
-                    onClicked: root.appWindow.openCatalogDetail(categoryTab.kind, modelData.name, modelData.track)
+                    onClicked: root.appWindow.openCatalogDetail(categoryTab.kind, modelData.name, modelData.track, modelData.path)
                 }
             }
         }

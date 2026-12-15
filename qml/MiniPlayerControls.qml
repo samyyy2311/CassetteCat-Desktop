@@ -99,7 +99,7 @@ ColumnLayout {
                 iconName: (root.miniPlayer.playerController.isPlaying || root.miniPlayer.playerVisuallyPlaying) ? "pause" : "play"
                 accented: true
                 tooltipText: (root.miniPlayer.playerController.isPlaying || root.miniPlayer.playerVisuallyPlaying) ? qsTr("Pause") : qsTr("Play")
-                onClicked: root.miniPlayer.playerController.togglePlay()
+                onClicked: root.miniPlayer.playOrPause()
             }
 
             TransportButton {

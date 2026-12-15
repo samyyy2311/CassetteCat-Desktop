@@ -166,7 +166,7 @@ class PlayerController final : public QObject {
     void openDeferredSource();
     void setAudioLevel(qreal level);
     void setPlaying(bool playing);
-    void skipUnplayableCast();
+    void skipUnplayable();
     void applyEffectiveVolume();
     void applyAudioDevice();
     float effectiveVolume() const;
@@ -197,6 +197,8 @@ class PlayerController final : public QObject {
     StreamingController *m_streaming = nullptr;
     QVariantMap m_currentTrack;
     quint64 m_tracksLoaded = 0;
+    // Songs skipped since one last played, so a queue where nothing plays isn't gone through forever.
+    int m_skippedInARow = 0;
     QVariantMap m_audioFormat;
     QString m_currentLyrics;
     bool m_isPlaying = false;

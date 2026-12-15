@@ -428,8 +428,8 @@ Item {
                 }
                 list.sort((a, b) => {
                     if (m === "duration") {
-                        const da = a.duration || 0
-                        const db = b.duration || 0
+                        const da = a.durationSeconds || 0
+                        const db = b.durationSeconds || 0
                         return asc ? da - db : db - da
                     }
                     const va = (a[m] || "").toLowerCase()

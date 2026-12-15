@@ -639,13 +639,15 @@ int main(int argc, char *argv[]) {
     QTranslator translator;
 #ifdef Q_OS_WIN
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    registerWindowsAppIdentity();
 #endif
 
     const Fonts fonts = loadBundledFonts();
 
     if (const std::optional<int> result = runSelfCheck(argc, argv))
         return *result;
+#ifdef Q_OS_WIN
+    registerWindowsAppIdentity();
+#endif
 
     const QString openPath = fileToOpen(QCoreApplication::arguments());
 

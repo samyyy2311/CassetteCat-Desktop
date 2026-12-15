@@ -313,6 +313,13 @@ bool LibraryController::checkSortKeys() {
                      QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C"), QStringLiteral("D"),
                                  QStringLiteral("E"), QStringLiteral("F")},
                  "splits artists at every delimiter");
+    LibraryController searched;
+    searched.m_tracks = {QVariantMap{{"filePath", "/a.flac"}, {"title", QStringLiteral("Déjà Vu")}, {"artist", "!!!"}}};
+    const auto finds = [&searched](const QString &query) {
+        searched.setSearchFilter(query, "ALL", {}, false);
+        return searched.visibleTracks().size() == 1;
+    };
+    check.expect(finds("deja vu") && finds("!!!") && !finds("dejb"), "finds songs without their accents");
     check.expect(sortKey(QStringLiteral("The Beatles")) == QStringLiteral("beatles"), "sorts without \"The\"");
     check.expect(sortKey(QStringLiteral("\"A\" Hero")) == QStringLiteral("hero"), "sorts without quoted articles");
     check.expect(sortKey(QStringLiteral("(Untitled)\u00a0")) == QStringLiteral("untitled"),
@@ -1599,9 +1606,22 @@ bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     return true;
 }
 
+// Folding every song's fields on each key typed is slow, so each text is folded once.
+const QString &foldedOnce(const QString &text) {
+    static QHash<QString, QString> folded;
+    auto it = folded.constFind(text);
+    if (it == folded.constEnd())
+        it = folded.insert(text, foldedForSearch(text));
+    return *it;
+}
+
 bool matchesQuery(const QVariantMap &track, const QString &query) {
-    return std::any_of(std::begin(kSearchFields), std::end(kSearchFields),
-                       [&](const char *field) { return track.value(field).toString().toLower().contains(query); });
+    const QString folded = foldedForSearch(query);
+    return std::any_of(std::begin(kSearchFields), std::end(kSearchFields), [&](const char *field) {
+        const QString text = track.value(field).toString();
+        // A search for symbols alone, such as "!!!", has nothing left once folded.
+        return folded.isEmpty() ? text.toLower().contains(query) : foldedOnce(text).contains(folded);
+    });
 }
 } // namespace
 

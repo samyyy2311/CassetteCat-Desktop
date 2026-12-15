@@ -43,9 +43,7 @@ CardBase {
     Connections {
         target: typeof services !== "undefined" ? services : null
         function onArtistImageLoaded(artist, imageUrl) {
-            const a = (artist || "").toLowerCase().replace(/[^a-z0-9]/g, "")
-            const b = (root.name || "").toLowerCase().replace(/[^a-z0-9]/g, "")
-            if (a.length > 0 && a === b) {
+            if (artist && services.canonicalArtistName(artist) === services.canonicalArtistName(root.name || "")) {
                 root.artistImageUrl = imageUrl
             }
         }

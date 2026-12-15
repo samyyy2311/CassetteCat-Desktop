@@ -605,7 +605,14 @@ bool writeEmbeddedArtwork(const QString &filePath, const QByteArray &image, QStr
         picture["mimeType"] = TagLib::String(image.startsWith("\x89PNG") ? "image/png" : "image/jpeg");
         picture["pictureType"] = TagLib::String("Front Cover");
         picture["description"] = TagLib::String("");
-        if (!fileRef.setComplexProperties("PICTURE", {picture}) || !fileRef.save()) {
+        // Back covers, booklets and other pictures stay.
+        TagLib::List<TagLib::VariantMap> pictures{picture};
+        for (const TagLib::VariantMap &other : fileRef.complexProperties("PICTURE")) {
+            const TagLib::String type = other.value("pictureType").toString();
+            if (!type.isEmpty() && type != "Front Cover" && type != "Other")
+                pictures.append(other);
+        }
+        if (!fileRef.setComplexProperties("PICTURE", pictures) || !fileRef.save()) {
             if (error)
                 *error = QCoreApplication::translate("AudioMetadata",
                                                      "CassetteCat could not save the cover into this file.");

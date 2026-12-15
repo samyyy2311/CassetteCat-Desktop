@@ -372,7 +372,7 @@ Item {
     }
 
     readonly property var activeTabTracks: {
-        if (root.currentTab === "recap") return root.recapSongs.map(row => row.track)
+        if (root.currentTab === "recap") return root.recapSongs.map(row => row.track).filter(t => t && t.filePath)
         if (root.currentTab === "artists") return root.filteredArtists.map(r => r.track).filter(t => t && t.filePath)
         if (root.currentTab === "albums") return root.filteredAlbums.map(r => r.track).filter(t => t && t.filePath)
         return root.filteredTracks.map(r => r.track).filter(t => t && t.filePath)

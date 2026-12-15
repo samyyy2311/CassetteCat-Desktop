@@ -107,7 +107,7 @@ Item {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: root.miniPlayer.playerController.currentTrack && root.miniPlayer.playerController.currentTrack.filePath ? qsTr("No Lyrics Available") : qsTr("Instrumental")
+                            text: qsTr("No Lyrics Available")
                             color: root.miniPlayer.silverDim
                             font.family: root.miniPlayer.displayFont
                             font.pixelSize: 13

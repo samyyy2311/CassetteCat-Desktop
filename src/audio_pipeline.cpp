@@ -5,6 +5,7 @@
 #include <QAudioSink>
 #include <QDebug>
 #include <QMediaDevices>
+#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
@@ -248,9 +249,22 @@ void AudioPipeline::openSink(const QAudioDevice &device, bool paused) {
         m_feed = new Feed(this);
     m_sink = new QAudioSink(device, format());
     m_sink->setBufferSize(format().bytesForDuration(kBufferUs));
-    connect(m_sink, &QAudioSink::stateChanged, m_sink, [sink = m_sink](QAudio::State state) {
-        if (sink->error() != QAudio::NoError)
-            qWarning().noquote() << "[AUDIO] output state=" << state << "error=" << sink->error();
+    connect(m_sink, &QAudioSink::stateChanged, m_sink, [this, sink = m_sink](QAudio::State state) {
+        if (state == QAudio::ActiveState)
+            m_reopenAttempts = 0;
+        if (sink->error() == QAudio::NoError)
+            return;
+        qWarning().noquote() << "[AUDIO] output state=" << state << "error=" << sink->error();
+        // A device can stop without going away, such as when the sound service restarts.
+        if (state != QAudio::StoppedState || ++m_reopenAttempts > 5)
+            return;
+        QTimer::singleShot(1000, sink, [this, sink] {
+            if (sink->state() == QAudio::StoppedState)
+                QMetaObject::invokeMethod(this, [this] {
+                    if (!m_paused)
+                        restartSink();
+                });
+        });
     });
     m_sink->start(m_feed);
     if (paused)

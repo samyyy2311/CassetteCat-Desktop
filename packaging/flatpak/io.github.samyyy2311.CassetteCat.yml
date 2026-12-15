@@ -15,6 +15,7 @@ finish-args:
   - --talk-name=org.kde.StatusNotifierWatcher
   - --own-name=org.mpris.MediaPlayer2.CassetteCat
   - --filesystem=xdg-run/discord-ipc-0
+  - --filesystem=xdg-run/discord-ipc-1
   - --filesystem=xdg-run/app/com.discordapp.Discord:create
 modules:
   - name: cassettecat

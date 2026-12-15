@@ -531,10 +531,24 @@ install(TARGETS CassetteCat
     COMPONENT runtime
 )
 
+if(UNIX AND NOT APPLE)
+    # Qt's deploy script takes only the default platform plugin, xcb, so Wayland sessions would fall back to XWayland.
+    file(GLOB waylandPlugins "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}/platforms/libqwayland*.so")
+    list(TRANSFORM waylandPlugins REPLACE ".*/lib" "")
+    set(waylandOptions
+        INCLUDE_PLUGINS ${waylandPlugins}
+        INCLUDE_PLUGIN_TYPES
+            wayland-decoration-client
+            wayland-graphics-integration-client
+            wayland-shell-integration
+    )
+endif()
+
 qt_generate_deploy_qml_app_script(
     TARGET CassetteCat
     OUTPUT_SCRIPT deploy_script
     NO_UNSUPPORTED_PLATFORM_ERROR
+    ${waylandOptions}
 )
 
 install(SCRIPT ${deploy_script} COMPONENT runtime)
@@ -547,7 +561,7 @@ if(WIN32)
         message(FATAL_ERROR "No libcrypto DLL in ${opensslRoot}/bin")
     endif()
     add_custom_command(TARGET CassetteCat POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${opensslCryptoDll}" "$<TARGET_FILE_DIR:CassetteCat>"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${opensslCryptoDll} "$<TARGET_FILE_DIR:CassetteCat>"
     )
     install(FILES ${opensslCryptoDll} DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT runtime)
 endif()
@@ -569,12 +583,19 @@ if(UNIX AND NOT APPLE)
         RENAME io.github.samyyy2311.CassetteCat.png
         COMPONENT runtime
     )
-    # Qt's deploy script copies only the default platform plugin, xcb, so Wayland sessions would fall back to XWayland.
-    install(DIRECTORY "${QT6_INSTALL_PREFIX}/${QT6_INSTALL_PLUGINS}/platforms/"
-        DESTINATION plugins/platforms
-        COMPONENT runtime
-        FILES_MATCHING PATTERN "libqwayland*.so"
-    )
+    # The .deb and .rpm keep the app in /opt, so these put it in the menu and on the PATH.
+    install(FILES packaging/linux/io.github.samyyy2311.CassetteCat.desktop
+        DESTINATION /usr/share/applications COMPONENT linux-desktop)
+    install(FILES packaging/linux/io.github.samyyy2311.CassetteCat.metainfo.xml
+        DESTINATION /usr/share/metainfo COMPONENT linux-desktop)
+    install(FILES assets/cassettecat_icon.png
+        DESTINATION /usr/share/icons/hicolor/256x256/apps
+        RENAME io.github.samyyy2311.CassetteCat.png
+        COMPONENT linux-desktop)
+    install(CODE [[
+        file(MAKE_DIRECTORY "$ENV{DESTDIR}/usr/bin")
+        file(CREATE_LINK /opt/cassettecat/bin/CassetteCat "$ENV{DESTDIR}/usr/bin/CassetteCat" SYMBOLIC)
+    ]] COMPONENT linux-desktop)
 endif()
 
 if(UNIX AND NOT APPLE)

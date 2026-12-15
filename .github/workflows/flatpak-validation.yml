@@ -11,6 +11,10 @@ on:
   push:
     branches: [main]
     paths:
+      # The Flatpak is the only build on the KDE runtime's older Qt.
+      - 'src/**'
+      - 'qml/**'
+      - 'CMakeLists.txt'
       - 'packaging/flatpak/**'
       - 'packaging/linux/**'
       - 'assets/cassettecat_icon.png'

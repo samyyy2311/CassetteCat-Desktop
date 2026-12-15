@@ -70,7 +70,7 @@ Filename: "{app}\bin\CassetteCat.exe"; Description: "{cm:LaunchProgram,CassetteC
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "CassetteCat"; ValueData: """{app}\bin\CassetteCat.exe"""; Flags: uninsdeletevalue; Tasks: startAtSignIn
-Root: HKCU; Subkey: "Software\Classes\CassetteCat.Audio"; ValueType: string; ValueName: ""; ValueData: "CassetteCat Audio File"; Flags: uninsdeletekeyifempty; Tasks: associateAudio
+Root: HKCU; Subkey: "Software\Classes\CassetteCat.Audio"; ValueType: string; ValueName: ""; ValueData: "CassetteCat Audio File"; Flags: uninsdeletekey; Tasks: associateAudio
 Root: HKCU; Subkey: "Software\Classes\CassetteCat.Audio\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\bin\CassetteCat.exe,0"; Tasks: associateAudio
 Root: HKCU; Subkey: "Software\Classes\CassetteCat.Audio\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\bin\CassetteCat.exe"" ""%1"""; Tasks: associateAudio
 Root: HKCU; Subkey: "Software\Classes\.aac\OpenWithProgids"; ValueType: none; ValueName: "CassetteCat.Audio"; Flags: uninsdeletevalue; Tasks: associateAudio
@@ -85,11 +85,26 @@ Root: HKCU; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: none; Va
 Root: HKCU; Subkey: "Software\Classes\.wma\OpenWithProgids"; ValueType: none; ValueName: "CassetteCat.Audio"; Flags: uninsdeletevalue; Tasks: associateAudio
 
 [Code]
+procedure DeleteSavedPassword(Name: String);
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:CassetteCat/' + Name, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   // Settings, the library cache and the Listening Record are kept unless the user asks, so a reinstall keeps them.
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent then
-    if MsgBox('Also delete your CassetteCat settings, library cache and Listening Record?' + #13#10#13#10 +
+    if MsgBox('Also delete your CassetteCat settings, saved sign-ins, library cache and Listening Record?' + #13#10#13#10 +
               'Your music files are not affected.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+    begin
       DelTree(ExpandConstant('{localappdata}\CassetteCat'), True, True, True);
+      DeleteSavedPassword('jellyfin');
+      DeleteSavedPassword('subsonic');
+      DeleteSavedPassword('subsonicKey');
+      DeleteSavedPassword('scrobble/listenbrainz_token');
+      DeleteSavedPassword('scrobble/lastfm_session_key');
+      DeleteSavedPassword('scrobble/librefm_session_key');
+    end;
 end;

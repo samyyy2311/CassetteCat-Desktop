@@ -105,6 +105,9 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
             return;
         }
         QSettings settings(m_settingsPath, QSettings::IniFormat);
+        if (settings.value("stream/subsonicUrl").toString() != base ||
+            settings.value("stream/subsonicUsername").toString() != user)
+            removeProviderDownloads("subsonic:");
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);
         settings.setValue("stream/subsonicTrustCert", trustCert);
@@ -312,6 +315,9 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     }
 
     QSettings settings(m_settingsPath, QSettings::IniFormat);
+    if (settings.value("stream/jellyfinUrl").toString() != base ||
+        settings.value("stream/jellyfinUserId").toString() != userId)
+        removeProviderDownloads("jellyfin:");
     settings.setValue("stream/jellyfinUrl", base);
     settings.setValue("stream/jellyfinUsername", user.value("Name").toString());
     settings.setValue("stream/jellyfinUserId", userId);

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <numbers>
 
 namespace {
@@ -23,6 +24,29 @@ constexpr qint64 kMaxBufferedFrames = kRate * 2;
 // The output device's own buffer. Windows' audio engine can briefly fall behind, such as while the system volume
 // changes on Bluetooth headphones, and a short buffer then runs dry and crackles.
 constexpr qint64 kBufferUs = 200'000;
+
+void fft(std::vector<std::complex<float>> &a) {
+    const size_t n = a.size();
+    for (size_t i = 1, j = 0; i < n; ++i) {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(a[i], a[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1) {
+        const std::complex<float> step = std::polar(1.0f, float(-2 * std::numbers::pi / double(len)));
+        for (size_t i = 0; i < n; i += len) {
+            std::complex<float> w = 1;
+            for (size_t k = 0; k < len / 2; ++k, w *= step) {
+                const std::complex<float> u = a[i + k], v = a[i + k + len / 2] * w;
+                a[i + k] = u + v;
+                a[i + k + len / 2] = u - v;
+            }
+        }
+    }
+}
 } // namespace
 
 // The device reads its source on the thread the source lives on, so the mix is read through this device, which
@@ -143,6 +167,54 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
             sum += double(data[i]) * data[i];
         emit levelReceived(std::sqrt(sum / double(count)));
     }
+    if (metered && m_spectrumOn) {
+        // Two players' threads can both get here as the metered player changes over at a crossfade.
+        QMutexLocker spectrumLock(&m_spectrumMutex);
+        for (qint64 i = 0; i + 1 < count; i += kChannels)
+            m_spectrumSamples.push_back((data[i] + data[i + 1]) / 2);
+        while (m_spectrumSamples.size() > size_t(kSpectrumSize))
+            m_spectrumSamples.pop_front();
+        if (m_spectrumSamples.size() == size_t(kSpectrumSize) &&
+            (!m_spectrumClock.isValid() || m_spectrumClock.elapsed() >= 33)) {
+            m_spectrumClock.start();
+            const std::vector<float> mono(m_spectrumSamples.begin(), m_spectrumSamples.end());
+            const auto bands = spectrumOf(mono.data());
+            emit spectrumReceived(QList<float>(bands.begin(), bands.end()));
+        }
+    }
+}
+
+void AudioPipeline::setSpectrumEnabled(bool enabled) {
+    m_spectrumOn = enabled;
+}
+
+std::array<float, AudioPipeline::kSpectrumBands> AudioPipeline::spectrumOf(const float *mono) {
+    std::vector<std::complex<float>> bins(kSpectrumSize);
+    float windowSum = 0;
+    for (int i = 0; i < kSpectrumSize; ++i) {
+        const float hann = 0.5f - 0.5f * float(std::cos(2 * std::numbers::pi * i / (kSpectrumSize - 1)));
+        bins[i] = mono[i] * hann;
+        windowSum += hann;
+    }
+    fft(bins);
+    // Bands widen with frequency, as hearing does, from 40 Hz to 16 kHz.
+    constexpr double low = 40, high = 16000;
+    std::array<float, kSpectrumBands> bands{};
+    for (int band = 0; band < kSpectrumBands; ++band) {
+        const double from = low * std::pow(high / low, double(band) / kSpectrumBands);
+        const double to = low * std::pow(high / low, double(band + 1) / kSpectrumBands);
+        const int first = std::max(1, int(from * kSpectrumSize / kRate));
+        const int last = std::max(first, int(to * kSpectrumSize / kRate));
+        float peak = 0;
+        for (int bin = first; bin <= last; ++bin)
+            peak = std::max(peak, std::abs(bins[bin]));
+        // A full-scale sine reads 0 dB; the bars span the 60 dB below that. Music carries less energy the higher
+        // it goes, so the scale tilts up 3 dB an octave around 1 kHz to keep the high bands from sitting empty.
+        const double centre = std::sqrt(from * to);
+        const float db = 20 * std::log10(std::max(1e-9f, 2 * peak / windowSum)) + float(3 * std::log2(centre / 1000));
+        bands[band] = std::clamp((db + 60) / 60, 0.0f, 1.0f);
+    }
+    return bands;
 }
 
 void AudioPipeline::setMeteredSource(QAudioBufferOutput *source) {
@@ -200,27 +272,63 @@ void AudioPipeline::setPaused(bool paused) {
     });
 }
 
-void AudioPipeline::setEqualizer(bool enabled, const std::array<float, kBandCount> &bandsDb, float preampDb) {
-    std::array<Biquad, kBandCount> bands;
-    for (int i = 0; i < kBandCount; ++i) {
-        // Peaking filters an octave wide (Q 1.41), from the Audio EQ Cookbook.
-        const double a = std::pow(10.0, bandsDb[i] / 40.0);
-        const double w = 2 * std::numbers::pi * std::min(kBandHz[i], kRate / 2 - 1000) / kRate;
-        const double alpha = std::sin(w) / (2 * 1.41);
-        const double a0 = 1 + alpha / a;
-        bands[i].b0 = float((1 + alpha * a) / a0);
-        bands[i].b1 = float(-2 * std::cos(w) / a0);
-        bands[i].b2 = float((1 - alpha * a) / a0);
-        bands[i].a1 = bands[i].b1;
-        bands[i].a2 = float((1 - alpha / a) / a0);
+AudioPipeline::Biquad AudioPipeline::biquadFor(const Filter &filter) {
+    const double a = std::pow(10.0, filter.gainDb / 40.0);
+    const double w = 2 * std::numbers::pi * std::clamp(filter.hz, 10.0, kRate / 2.0 - 1000) / kRate;
+    const double cosW = std::cos(w);
+    const double alpha = std::sin(w) / (2 * filter.q);
+    double b0, b1, b2, a0, a1, a2;
+    if (filter.type == FilterType::Peak) {
+        b0 = 1 + alpha * a;
+        b1 = -2 * cosW;
+        b2 = 1 - alpha * a;
+        a0 = 1 + alpha / a;
+        a1 = -2 * cosW;
+        a2 = 1 - alpha / a;
+    } else {
+        const double shelf = 2 * std::sqrt(a) * alpha;
+        const double sign = filter.type == FilterType::LowShelf ? 1 : -1;
+        b0 = a * ((a + 1) - sign * (a - 1) * cosW + shelf);
+        b1 = sign * 2 * a * ((a - 1) - sign * (a + 1) * cosW);
+        b2 = a * ((a + 1) - sign * (a - 1) * cosW - shelf);
+        a0 = (a + 1) + sign * (a - 1) * cosW + shelf;
+        a1 = -sign * 2 * ((a - 1) + sign * (a + 1) * cosW);
+        a2 = (a + 1) + sign * (a - 1) * cosW - shelf;
     }
+    Biquad biquad;
+    biquad.b0 = float(b0 / a0);
+    biquad.b1 = float(b1 / a0);
+    biquad.b2 = float(b2 / a0);
+    biquad.a1 = float(a1 / a0);
+    biquad.a2 = float(a2 / a0);
+    return biquad;
+}
+
+double AudioPipeline::responseDb(const std::vector<Filter> &filters, double hz) {
+    const std::complex<double> z = std::polar(1.0, -2 * std::numbers::pi * hz / kRate);
+    double db = 0;
+    for (const Filter &filter : filters) {
+        const Biquad f = biquadFor(filter);
+        const std::complex<double> h =
+            (double(f.b0) + double(f.b1) * z + double(f.b2) * z * z) / (1.0 + double(f.a1) * z + double(f.a2) * z * z);
+        db += 20 * std::log10(std::abs(h));
+    }
+    return db;
+}
+
+void AudioPipeline::setEqualizer(bool enabled, const std::vector<Filter> &filters, float preampDb) {
+    std::array<Biquad, kMaxFilters> biquads;
+    const int count = std::min<int>(int(filters.size()), kMaxFilters);
+    for (int i = 0; i < count; ++i)
+        biquads[i] = biquadFor(filters[i]);
     QMutexLocker lock(&m_mutex);
     // Keeping the filter state avoids a click when the curve changes while playing.
-    for (int i = 0; i < kBandCount; ++i) {
-        bands[i].z1 = m_bands[i].z1;
-        bands[i].z2 = m_bands[i].z2;
+    for (int i = 0; i < count; ++i) {
+        biquads[i].z1 = m_filters[i].z1;
+        biquads[i].z2 = m_filters[i].z2;
     }
-    m_bands = bands;
+    m_filters = biquads;
+    m_filterCount = count;
     m_preamp = float(std::pow(10.0, preampDb / 20.0));
     m_equalizerOn = enabled;
 }
@@ -242,8 +350,8 @@ void AudioPipeline::mix(float *out, qint64 frames) {
             float &sample = out[f * kChannels + c];
             if (m_equalizerOn) {
                 sample *= m_preamp;
-                for (Biquad &band : m_bands)
-                    sample = band.process(sample, c);
+                for (int i = 0; i < m_filterCount; ++i)
+                    sample = m_filters[i].process(sample, c);
             }
             sample = std::clamp(sample, -1.0f, 1.0f);
         }
@@ -278,9 +386,7 @@ bool AudioPipeline::selfCheck() {
 
     // A flat equalizer leaves a 1 kHz tone alone; +12 dB at 1 kHz roughly quadruples it.
     const auto toneGain = [&](float bandDb) {
-        std::array<float, kBandCount> bands{};
-        bands[5] = bandDb;
-        pipeline.setEqualizer(true, bands, 0.0f);
+        pipeline.setEqualizer(true, {Filter{FilterType::Peak, 1000, bandDb, 1.41}}, 0.0f);
         pipeline.clear(a);
         pipeline.clear(b);
         pipeline.setGain(a, 0.05f);
@@ -297,5 +403,20 @@ bool AudioPipeline::selfCheck() {
     };
     const bool flatIsUnity = std::abs(toneGain(0.0f) - 1.0f) < 0.02f;
     const bool boostsBand = std::abs(toneGain(12.0f) - 3.98f) < 0.2f;
-    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand;
+
+    // A full-scale 1 kHz tone fills the band holding 1 kHz and leaves the lowest and highest bands near empty.
+    std::vector<float> sine(kSpectrumSize);
+    for (int i = 0; i < kSpectrumSize; ++i)
+        sine[i] = float(std::sin(2 * std::numbers::pi * 1000 * i / kRate));
+    const auto spectrum = spectrumOf(sine.data());
+    const int toneBand = int(std::log(1000.0 / 40) / std::log(16000.0 / 40) * kSpectrumBands);
+    const bool findsTone = spectrum[toneBand] > 0.95f && spectrum.front() < 0.2f && spectrum.back() < 0.2f;
+    // A peak gives its gain at its frequency; shelves give theirs at the far end and nothing at the other.
+    const bool peakResponse = std::abs(responseDb({Filter{FilterType::Peak, 1000, 6, 1}}, 1000) - 6) < 0.05;
+    const std::vector<Filter> shelves{{FilterType::LowShelf, 100, 5, 0.71}, {FilterType::HighShelf, 8000, -4, 0.71}};
+    const bool shelfResponse = std::abs(responseDb(shelves, 20) - 5) < 0.2 &&
+                               std::abs(responseDb(shelves, 20000) + 4) < 0.5 &&
+                               std::abs(responseDb(shelves, 1000)) < 0.5;
+    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand && findsTone &&
+           peakResponse && shelfResponse;
 }

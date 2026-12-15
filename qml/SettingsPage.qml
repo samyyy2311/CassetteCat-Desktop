@@ -19,6 +19,7 @@ Item {
     property string nowPlayingBackdrop: "tinted"
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
+    property string nowPlayingVisualizer: "off"
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     property string appTheme: "black"
@@ -32,6 +33,7 @@ Item {
     property var inAppShortcutActions: []
     property string inAppShortcutStatus: ""
     property string sleepTimerMode: "off"
+    property var downloadRules: ({})
     property string sleepTimerStatus: qsTr("Off")
     property bool sleepFadeOut: true
     property bool autoplayEnabled: false
@@ -59,6 +61,7 @@ Item {
     property bool svcArchive: true
     property bool svcDiscord: false
     property bool svcPhoneRemote: false
+    property bool matchPhoneLook: false
     property string backupStatus: ""
     // How the last listening record export went, shown on its own row: {listenBrainz, message}.
     property var recordExport: ({})
@@ -111,6 +114,7 @@ Item {
     signal nowPlayingBackdropSelected(string value)
     signal seekBarStyleSelected(string value)
     signal floatingPlayerBarSelected(bool value)
+    signal nowPlayingVisualizerSelected(string value)
     signal playerBarGlassSelected(bool value)
     signal playerBarBlurSelected(string value)
     signal appThemeSelected(string value)
@@ -121,6 +125,8 @@ Item {
     signal sleepTimerSelected(string value)
     signal sleepTimerCancelled()
     signal sleepFadeOutSelected(bool value)
+    signal downloadRulesSelected(var value)
+    signal downloadsRemoveRequested()
     signal volumeLimitSelected(bool value)
     signal maxVolumeSelected(int value)
     signal replayGainModeSelected(string value)
@@ -133,6 +139,7 @@ Item {
     signal preferLocalLyricsSelected(bool value)
     signal offlineBlackoutSelected(bool value)
     signal serviceToggleRequested(string service, bool enabled)
+    signal matchPhoneLookSelected(bool value)
     signal openJellyfinRequested()
     signal openSubsonicRequested()
     signal exportBackupRequested()
@@ -430,6 +437,7 @@ Item {
                                         nowPlayingBackdrop: root.nowPlayingBackdrop
                                         seekBarStyle: root.seekBarStyle
                                         floatingPlayerBar: root.floatingPlayerBar
+                                        nowPlayingVisualizer: root.nowPlayingVisualizer
                                         playerBarGlass: root.playerBarGlass
                                         playerBarBlur: root.playerBarBlur
                                         appTheme: root.appTheme
@@ -440,6 +448,8 @@ Item {
                                         showFormatBadges: root.showFormatBadges
                                         homeSections: root.appWindow.homeSections
                                         onHomeSectionsSelected: value => root.appWindow.homeSections = value
+                                        playerBarButtons: root.appWindow.playerBarButtons
+                                        onPlayerBarButtonsSelected: value => root.appWindow.playerBarButtons = value
                                         onAppFontSelected: value => root.appWindow.appFont = value
                                         onTrackDensitySelected: value => root.trackDensitySelected(value)
                                         onShowFormatBadgesSelected: value => root.showFormatBadgesSelected(value)
@@ -449,6 +459,7 @@ Item {
                                         onNowPlayingBackdropSelected: value => root.nowPlayingBackdropSelected(value)
                                         onSeekBarStyleSelected: value => root.seekBarStyleSelected(value)
                                         onFloatingPlayerBarSelected: value => root.floatingPlayerBarSelected(value)
+                                        onNowPlayingVisualizerSelected: value => root.nowPlayingVisualizerSelected(value)
                                         onPlayerBarGlassSelected: value => root.playerBarGlassSelected(value)
                                         onPlayerBarBlurSelected: value => root.playerBarBlurSelected(value)
                                         onAppThemeSelected: value => root.appThemeSelected(value)
@@ -487,6 +498,9 @@ Item {
                                         sleepTimerMode: root.sleepTimerMode
                                         sleepTimerStatus: root.sleepTimerStatus
                                         sleepFadeOut: root.sleepFadeOut
+                                        downloadRules: root.downloadRules
+                                        onDownloadRulesSelected: value => root.downloadRulesSelected(value)
+                                        onDownloadsRemoveRequested: root.downloadsRemoveRequested()
                                         onResumeQueueOnLaunchSelected: value => root.resumeQueueOnLaunchSelected(value)
                                         onAutoplaySelected: value => root.autoplaySelected(value)
                                         onSleepTimerSelected: value => root.sleepTimerSelected(value)
@@ -625,7 +639,9 @@ Item {
                                     SettingsPhoneRemoteSection {
                                         offlineBlackout: root.offlineBlackout
                                         svcPhoneRemote: root.svcPhoneRemote
+                                        matchPhoneLook: root.matchPhoneLook
                                         onServiceToggleRequested: (name, value) => root.serviceToggleRequested(name, value)
+                                        onMatchPhoneLookSelected: value => root.matchPhoneLookSelected(value)
                                     }
                                 }
                             }

@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 ColumnLayout {
@@ -25,6 +24,22 @@ ColumnLayout {
     signal sleepTimerSelected(string value)
     signal sleepTimerCancelled()
     signal sleepFadeOutSelected(bool value)
+    property var downloadRules: ({})
+    readonly property bool serverConnected: streaming.subsonicConnected || streaming.jellyfinConnected
+    signal downloadRulesSelected(var value)
+    signal downloadsRemoveRequested()
+
+    function setDownloadRule(key, value) {
+        const rules = Object.assign({}, downloadRules)
+        rules[key] = value
+        downloadRulesSelected(rules)
+    }
+
+    // Switches to GB from 1000 MB, so a size just under 1 GB never rounds to "1024 MB".
+    function sizeText(bytes) {
+        const mb = bytes / (1024 * 1024)
+        return mb >= 1000 ? qsTr("%1 GB").arg((mb / 1024).toFixed(1)) : qsTr("%1 MB").arg(mb.toFixed(mb < 10 ? 1 : 0))
+    }
 
     Layout.fillWidth: true
     spacing: 16
@@ -83,6 +98,110 @@ ColumnLayout {
             onOptionSelected: val => {
                 root.meteredStreamQuality = Number(val)
                 streaming.setStreamQuality(true, root.meteredStreamQuality)
+            }
+        }
+    }
+
+    SectionLabel {
+        visible: root.serverConnected || streaming.downloadedCount > 0
+        text: qsTr("Downloads")
+    }
+
+    SettingCard {
+        visible: root.serverConnected || streaming.downloadedCount > 0
+
+        SettingRow {
+            iconName: "heart"
+            title: qsTr("Liked Songs")
+            subtitle: qsTr("Keep the server songs you like on this computer")
+
+            SettingSwitch {
+                Accessible.name: qsTr("Download Liked Songs")
+                checked: root.downloadRules.liked === true
+                onToggled: val => root.setDownloadRule("liked", val)
+            }
+        }
+
+        SettingDivider {}
+
+        SettingChoiceGroup {
+            iconName: "list-music"
+            title: qsTr("Most Played")
+            subtitle: qsTr("The server songs you play most")
+            forceMenu: true
+            options: [
+                { value: "0", label: qsTr("Off") },
+                { value: "25", label: qsTr("Top 25") },
+                { value: "50", label: qsTr("Top 50") },
+                { value: "100", label: qsTr("Top 100") },
+                { value: "250", label: qsTr("Top 250") }
+            ]
+            selectedValue: String(root.downloadRules.mostPlayed)
+            onOptionSelected: val => root.setDownloadRule("mostPlayed", Number(val))
+        }
+
+        SettingDivider {}
+
+        SettingChoiceGroup {
+            iconName: "clock"
+            title: qsTr("Recently Played")
+            subtitle: qsTr("The server songs you played last, updated as you listen")
+            forceMenu: true
+            options: [
+                { value: "0", label: qsTr("Off") },
+                { value: "25", label: qsTr("Last 25") },
+                { value: "50", label: qsTr("Last 50") },
+                { value: "100", label: qsTr("Last 100") }
+            ]
+            selectedValue: String(root.downloadRules.recent)
+            onOptionSelected: val => root.setDownloadRule("recent", Number(val))
+        }
+
+        SettingDivider {}
+
+        SettingChoiceGroup {
+            iconName: "audio-lines"
+            title: qsTr("Download Quality")
+            subtitle: qsTr("Lower takes less space. Songs already downloaded keep theirs")
+            options: root.qualityOptions
+            selectedValue: String(root.downloadRules.kbps)
+            onOptionSelected: val => root.setDownloadRule("kbps", Number(val))
+        }
+
+        SettingDivider {}
+
+        SettingChoiceGroup {
+            iconName: "folder"
+            title: qsTr("Space for Downloads")
+            subtitle: qsTr("When it's full, the least wanted songs make room")
+            forceMenu: true
+            options: [1, 2, 5, 10, 20].map(gb => ({ value: String(gb), label: qsTr("%1 GB").arg(gb) }))
+            selectedValue: String(root.downloadRules.limitGb)
+            onOptionSelected: val => root.setDownloadRule("limitGb", Number(val))
+        }
+
+        SettingDivider {}
+
+        SettingRow {
+            iconName: "archive"
+            title: qsTr("On This Computer")
+            subtitle: {
+                const saved = streaming.downloadedCount === 0 ? qsTr("No songs downloaded")
+                    : streaming.downloadedCount === 1 ? qsTr("1 song · %1").arg(root.sizeText(streaming.downloadedBytes))
+                    : qsTr("%1 songs · %2").arg(streaming.downloadedCount).arg(root.sizeText(streaming.downloadedBytes))
+                if (streaming.downloadsWaiting === 0)
+                    return saved
+                return streaming.downloadsHeldBy !== "" ? saved + " · " + streaming.downloadsHeldBy
+                                                        : saved + " · " + qsTr("%1 to download").arg(streaming.downloadsWaiting)
+            }
+
+            SettingButton {
+                text: qsTr("Remove All")
+                destructive: true
+                accessibleName: qsTr("Remove all downloaded songs and turn off downloading")
+                enabled: streaming.downloadedCount > 0 || streaming.downloadsWaiting > 0 || root.downloadRules.liked === true
+                         || root.downloadRules.mostPlayed > 0 || root.downloadRules.recent > 0
+                onClicked: root.downloadsRemoveRequested()
             }
         }
     }

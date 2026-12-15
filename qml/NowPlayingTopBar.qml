@@ -107,6 +107,27 @@ Item {
         }
 
         GlassButton {
+            visible: speakers.activeId !== ""
+            iconName: "speaker"
+            highlighted: true
+            tooltipText: qsTr("Playing on %1").arg(speakers.activeName)
+            onClicked: root.appWindow.openSpeakers()
+        }
+
+        GlassButton {
+            visible: phoneRemote.partyMode
+            iconName: "list-music"
+            highlighted: true
+            tooltipText: phoneRemote.partyGuests.length === 1 ? qsTr("Party Mode · 1 guest")
+                                                               : qsTr("Party Mode · %1 guests").arg(phoneRemote.partyGuests.length)
+            onClicked: {
+                root.appWindow.settingsSection = "phone"
+                root.appWindow.page = "settings"
+                root.appWindow.nowPlayingOpen = false
+            }
+        }
+
+        GlassButton {
             visible: phoneRemote.controllerName !== ""
             iconName: "smartphone"
             highlighted: true

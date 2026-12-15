@@ -6,6 +6,7 @@
 #include "audio_metadata.h"
 #include "streaming.h"
 #include "self_check.h"
+#include "speakers.h"
 
 #include <QAudioBuffer>
 #include <QAudioDecoder>
@@ -20,6 +21,7 @@
 #include <QEventLoop>
 #include <QFile>
 #include <QMediaPlayer>
+#include <QRegularExpression>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -40,11 +42,40 @@ bool isNetworkStream(const QUrl &url) {
     return url.scheme() == QStringLiteral("http") || url.scheme() == QStringLiteral("https");
 }
 
+using Filter = AudioPipeline::Filter;
+using FilterType = AudioPipeline::FilterType;
+
+const QHash<QString, FilterType> kFilterTypes{
+    {"peak", FilterType::Peak}, {"lowShelf", FilterType::LowShelf}, {"highShelf", FilterType::HighShelf}};
+
+// Drops unknown filter types and brings values into range, so a hand-edited or imported setting can't misbehave.
+std::pair<std::vector<Filter>, QVariantMap> normalizedAdvanced(const QVariantMap &advanced) {
+    std::vector<Filter> filters;
+    QVariantList saved;
+    for (const QVariant &value : advanced.value("filters").toList()) {
+        const QVariantMap filter = value.toMap();
+        const QString type = filter.value("type").toString();
+        if (!kFilterTypes.contains(type) || int(filters.size()) == AudioPipeline::kMaxFilters)
+            continue;
+        const Filter f{kFilterTypes.value(type), std::clamp(filter.value("hz").toDouble(), 20.0, 20000.0),
+                       std::clamp(filter.value("gain").toDouble(), -20.0, 20.0),
+                       std::clamp(filter.value("q", 1.0).toDouble(), 0.1, 10.0)};
+        filters.push_back(f);
+        saved.append(QVariantMap{{"type", type}, {"hz", f.hz}, {"gain", f.gainDb}, {"q", f.q}});
+    }
+    const double preamp = std::clamp(advanced.value("preamp").toDouble(), -30.0, 12.0);
+    return {filters, QVariantMap{{"preamp", preamp}, {"filters", saved}}};
+}
+
+QString outputKey(const QAudioDevice &device) {
+    return QString::fromLatin1(device.id().toHex());
+}
+
 } // namespace
 
 PlayerController::PlayerController(QObject *parent, StreamingController *streaming)
-    : QObject(parent), m_streaming(streaming), m_pipeline(new AudioPipeline(this)),
-      m_mediaDevices(new QMediaDevices(this)), m_player(new QMediaPlayer(this)) {
+    : QObject(parent), m_pipeline(new AudioPipeline(this)), m_mediaDevices(new QMediaDevices(this)),
+      m_player(new QMediaPlayer(this)), m_streaming(streaming) {
     m_player->setAudioBufferOutput(m_pipeline->addSource());
     m_pipeline->setMeteredSource(m_player->audioBufferOutput());
     m_replayGainMode = SettingsController::globalValue("player/replayGainMode", QStringLiteral("off")).toString();
@@ -60,11 +91,26 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
     m_pipeline->setGain(m_fadingPlayer->audioBufferOutput(), 0.0f);
     connectPlayer(m_player);
     connectPlayer(m_fadingPlayer);
-    setEqualizer(SettingsController::globalValue("player/equalizer").toMap());
+    m_equalizer = SettingsController::globalValue("player/equalizer").toMap();
+    // The curve saved for this output wins, so the one used last doesn't overwrite it.
+    if (equalizerPerOutput())
+        useOutputEqualizer();
+    else
+        setEqualizer(m_equalizer);
+    connect(this, &PlayerController::audioDeviceChanged, this, &PlayerController::useOutputEqualizer);
 
     connect(m_pipeline, &AudioPipeline::levelReceived, this, [this](double rms) {
         if (m_meterEnabled)
             setAudioLevel(std::clamp(rms * 3.0, 0.0, 1.0));
+    });
+    connect(m_pipeline, &AudioPipeline::spectrumReceived, this, [this](const QList<float> &bands) {
+        if (!m_spectrumEnabled || !m_isPlaying)
+            return;
+        m_spectrum.resize(bands.size());
+        // Bars rise at once and fall back gradually, so they read as movement rather than flicker.
+        for (qsizetype i = 0; i < bands.size(); ++i)
+            m_spectrum[i] = std::max(qreal(bands[i]), m_spectrum[i] * 0.82);
+        emit spectrumChanged();
     });
 
     m_fadeTimer = new QTimer(this);
@@ -140,7 +186,7 @@ void PlayerController::followPlaybackState(bool playing, bool naturalEnd) {
     }
     // At a song's natural end the queued audio plays out while the next song opens.
     QTimer::singleShot(1500, this, [this] {
-        if (m_player->playbackState() != QMediaPlayer::PlayingState && !m_fadeTimer->isActive()) {
+        if (!m_casting && m_player->playbackState() != QMediaPlayer::PlayingState && !m_fadeTimer->isActive()) {
             setPlaying(false);
             m_pipeline->setPaused(true);
         }
@@ -231,12 +277,6 @@ qint64 PlayerController::position() const {
 qint64 PlayerController::duration() const {
     return m_duration;
 }
-QString PlayerController::formattedPosition() const {
-    return formatDuration(static_cast<int>(m_position / 1000));
-}
-QString PlayerController::formattedDuration() const {
-    return formatDuration(static_cast<int>(m_duration / 1000));
-}
 float PlayerController::volume() const {
     return m_baseVolume;
 }
@@ -298,6 +338,18 @@ void PlayerController::setAudioMeterEnabled(bool enabled) {
     if (!enabled)
         setAudioLevel(0.0);
     emit audioMeterEnabledChanged();
+}
+
+void PlayerController::setSpectrumEnabled(bool enabled) {
+    if (enabled == m_spectrumEnabled)
+        return;
+    m_spectrumEnabled = enabled;
+    m_pipeline->setSpectrumEnabled(enabled);
+    if (!enabled && !m_spectrum.isEmpty()) {
+        m_spectrum.clear();
+        emit spectrumChanged();
+    }
+    emit spectrumEnabledChanged();
 }
 
 void PlayerController::setWaveformEnabled(bool enabled) {
@@ -404,6 +456,21 @@ bool PlayerController::checkSettings() {
     check.expect(isNetworkStream(QUrl(QStringLiteral("https://radio.example/live"))), "sees a network stream");
     check.expect(!isNetworkStream(QUrl::fromLocalFile(QStringLiteral("C:/music/track.flac"))), "sees a local file");
     check.expect(AudioPipeline::selfCheck(), "audio pipeline");
+
+    const QVariantMap imported = equalizerFromText("Preamp: -6.4 dB\n"
+                                                   "Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\n"
+                                                   "Filter 2: OFF PK Fc 200 Hz Gain 3.0 dB Q 1.00\n"
+                                                   "Filter 3: ON PK Fc 3000 Hz Gain -40 dB Q 2.00\n"
+                                                   "Filter 4: ON BP Fc 500 Hz\n");
+    const QVariantList importedFilters = imported.value("filters").toList();
+    check.expect(imported.value("preamp").toDouble() == -6.4 && importedFilters.size() == 2,
+                 "reads a profile's preamp and the filters that are on");
+    check.expect(importedFilters.value(0).toMap().value("type") == "lowShelf" &&
+                     importedFilters.value(0).toMap().value("q").toDouble() == 0.7,
+                 "reads a shelf");
+    check.expect(importedFilters.value(1).toMap().value("gain").toDouble() == -20, "keeps a gain in range");
+    check.expect(equalizerFromText(equalizerText(imported)) == imported, "writes a profile it can read back");
+    check.expect(equalizerFromText("not a profile").isEmpty(), "finds no profile in other text");
 
     emit player.m_pipeline->levelReceived(0.25);
     check.expect(player.audioLevel() == 0.0, "ignores levels while the meter is off");
@@ -565,6 +632,9 @@ void PlayerController::setVolume(float vol) {
     const bool changed = !qFuzzyCompare(m_baseVolume, clamped);
     m_baseVolume = clamped;
     applyEffectiveVolume();
+    // The volume limit caps speakers too; ReplayGain is left to the speaker.
+    if (m_casting)
+        m_speakers->setVolume(m_baseVolume * volumeLimit());
     if (changed) {
         emit volumeChanged();
     }
@@ -622,24 +692,126 @@ void PlayerController::setReplayGainMode(const QString &mode) {
 void PlayerController::setEqualizer(const QVariantMap &settings) {
     const auto clampDb = [](const QVariant &value) { return std::clamp(value.toFloat(), -12.0f, 12.0f); };
     const QVariantList requested = settings.value("bands").toList();
-    std::array<float, AudioPipeline::kBandCount> bands{};
+    std::vector<Filter> bandFilters;
     QVariantList saved;
     for (int i = 0; i < AudioPipeline::kBandCount; ++i) {
-        bands[i] = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
-        saved.append(bands[i]);
+        const float gain = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
+        // Peaking filters an octave wide.
+        bandFilters.push_back({FilterType::Peak, double(AudioPipeline::kBandHz[i]), gain, 1.41});
+        saved.append(gain);
     }
     const bool enabled = settings.value("enabled").toBool();
+    const bool advancedMode = settings.value("mode") == QStringLiteral("advanced");
     const float preamp = clampDb(settings.value("preamp"));
-    m_pipeline->setEqualizer(enabled, bands, preamp);
+    const auto [advancedFilters, advanced] = normalizedAdvanced(settings.value("advanced").toMap());
+    if (advancedMode)
+        m_pipeline->setEqualizer(enabled, advancedFilters, advanced.value("preamp").toFloat());
+    else
+        m_pipeline->setEqualizer(enabled, bandFilters, preamp);
     const QVariantMap normalized{{"enabled", enabled},
+                                 {"mode", advancedMode ? QStringLiteral("advanced") : QStringLiteral("simple")},
                                  {"preset", settings.value("preset", QStringLiteral("Flat")).toString()},
                                  {"preamp", preamp},
-                                 {"bands", saved}};
+                                 {"bands", saved},
+                                 {"advanced", advanced}};
+    if (equalizerPerOutput()) {
+        QVariantMap profiles = SettingsController::globalValue("player/equalizerByOutput").toMap();
+        profiles.insert(outputKey(m_pipeline->device()), normalized);
+        SettingsController::setGlobalValue("player/equalizerByOutput", profiles);
+    }
     if (normalized == m_equalizer)
         return;
     m_equalizer = normalized;
     SettingsController::setGlobalValue("player/equalizer", m_equalizer);
     emit equalizerChanged();
+}
+
+bool PlayerController::equalizerPerOutput() const {
+    return SettingsController::globalValue("player/equalizerPerOutput", false).toBool();
+}
+
+void PlayerController::setEqualizerPerOutput(bool enabled) {
+    if (enabled == equalizerPerOutput())
+        return;
+    SettingsController::setGlobalValue("player/equalizerPerOutput", enabled);
+    // Turning it back on brings back this output's own curve rather than saving the shared one over it.
+    useOutputEqualizer();
+    emit equalizerChanged();
+}
+
+void PlayerController::useOutputEqualizer() {
+    if (!equalizerPerOutput())
+        return;
+    const QVariant profile =
+        SettingsController::globalValue("player/equalizerByOutput").toMap().value(outputKey(m_pipeline->device()));
+    setEqualizer(profile.isValid() ? profile.toMap() : m_equalizer);
+}
+
+QVariantMap PlayerController::equalizerFromText(const QString &text) {
+    static const QRegularExpression preampLine(R"(^\s*Preamp:\s*([+-]?[\d.]+)\s*dB\s*$)",
+                                               QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression filterLine(
+        R"(^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+([+-]?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?\s*$)",
+        QRegularExpression::CaseInsensitiveOption);
+    static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},     {"LS", "lowShelf"},
+                                               {"LSC", "lowShelf"},  {"LSQ", "lowShelf"}, {"HS", "highShelf"},
+                                               {"HSC", "highShelf"}, {"HSQ", "highShelf"}};
+    double preamp = 0;
+    QVariantList filters;
+    for (const QString &line : text.split('\n')) {
+        if (const QRegularExpressionMatch m = preampLine.match(line); m.hasMatch()) {
+            preamp = m.captured(1).toDouble();
+            continue;
+        }
+        const QRegularExpressionMatch m = filterLine.match(line);
+        const QString type = types.value(m.captured(1).toUpper());
+        if (!m.hasMatch() || type.isEmpty())
+            continue;
+        const double q = m.captured(4).isEmpty() ? (type == "peak" ? 1.41 : 0.71) : m.captured(4).toDouble();
+        filters.append(QVariantMap{
+            {"type", type}, {"hz", m.captured(2).toDouble()}, {"gain", m.captured(3).toDouble()}, {"q", q}});
+    }
+    if (filters.isEmpty())
+        return {};
+    return normalizedAdvanced({{"preamp", preamp}, {"filters", filters}}).second;
+}
+
+QString PlayerController::equalizerText(const QVariantMap &advanced) {
+    static const QHash<QString, QString> codes{{"peak", "PK"}, {"lowShelf", "LSC"}, {"highShelf", "HSC"}};
+    const QVariantMap settings = normalizedAdvanced(advanced).second;
+    QString text = QStringLiteral("Preamp: %1 dB\n").arg(settings.value("preamp").toDouble(), 0, 'f', 1);
+    int number = 0;
+    for (const QVariant &value : settings.value("filters").toList()) {
+        const QVariantMap filter = value.toMap();
+        text += QStringLiteral("Filter %1: ON %2 Fc %3 Hz Gain %4 dB Q %5\n")
+                    .arg(++number)
+                    .arg(codes.value(filter.value("type").toString()))
+                    .arg(filter.value("hz").toDouble(), 0, 'f', 1)
+                    .arg(filter.value("gain").toDouble(), 0, 'f', 2)
+                    .arg(filter.value("q").toDouble(), 0, 'f', 2);
+    }
+    return text;
+}
+
+QVariantList PlayerController::equalizerCurve(const QVariantMap &advanced, int points) {
+    const auto [filters, settings] = normalizedAdvanced(advanced);
+    const double preamp = settings.value("preamp").toDouble();
+    QVariantList curve;
+    for (int i = 0; i < points; ++i) {
+        const double hz = 20 * std::pow(1000.0, double(i) / std::max(1, points - 1));
+        curve.append(preamp + AudioPipeline::responseDb(filters, hz));
+    }
+    return curve;
+}
+
+// Up to just below half the pipeline's 48 kHz, past the drawn 20 kHz, as a resonant shelf can peak up there; sampled
+// finely so a narrow peak between points isn't missed.
+double PlayerController::equalizerPeakDb(const QVariantMap &advanced) {
+    const std::vector<Filter> filters = normalizedAdvanced(advanced).first;
+    double peak = 0;
+    for (int i = 0; i < 8000; ++i)
+        peak = std::max(peak, AudioPipeline::responseDb(filters, 10 * std::pow(2390.0, i / 7999.0)));
+    return peak;
 }
 
 void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs) {
@@ -656,6 +828,8 @@ void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs)
 }
 
 bool PlayerController::playTrack(const QVariantMap &track) {
+    if (m_casting)
+        return castTrack(track, -1, true);
     // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
     // end, and briefly when the song is changed mid-play so the switch isn't a hard cut.
     constexpr int songChangeFadeMs = 300;
@@ -748,7 +922,9 @@ void PlayerController::openDeferredSource() {
 }
 
 void PlayerController::togglePlay() {
-    if (!m_deferredSource.isEmpty()) {
+    if (m_casting) {
+        m_isPlaying ? pause() : play();
+    } else if (!m_deferredSource.isEmpty()) {
         play();
     } else if (m_player->playbackState() == QMediaPlayer::PlayingState) {
         qInfo().noquote() << "[PLAYER] pause source=toggle positionMs=" << m_player->position();
@@ -764,6 +940,14 @@ void PlayerController::togglePlay() {
 }
 
 void PlayerController::play() {
+    if (m_casting) {
+        if (m_currentTrack.isEmpty())
+            return;
+        // Set first, as a refused song clears it straight away.
+        setPlaying(true);
+        m_speakers->play();
+        return;
+    }
     if (!m_deferredSource.isEmpty()) {
         m_pauseExpected = false;
         openDeferredSource();
@@ -774,6 +958,12 @@ void PlayerController::play() {
 
 void PlayerController::pause() {
     qInfo().noquote() << "[PLAYER] pause requested positionMs=" << m_player->position();
+    if (m_casting) {
+        m_speakers->pause();
+        setPlaying(false);
+        emit paused();
+        return;
+    }
     m_switchingTrack = false;
     if (m_fadeTimer->isActive())
         finishCrossfade();
@@ -782,6 +972,11 @@ void PlayerController::pause() {
 }
 
 void PlayerController::stop() {
+    if (m_casting) {
+        m_speakers->pause();
+        setPlaying(false);
+        return;
+    }
     if (m_fadeTimer->isActive())
         finishCrossfade();
     m_switchingTrack = false;
@@ -794,8 +989,13 @@ void PlayerController::stop() {
 }
 
 void PlayerController::setPlaying(bool playing) {
-    if (!playing)
+    if (!playing) {
         setAudioLevel(0.0);
+        if (!m_spectrum.isEmpty()) {
+            m_spectrum.fill(0.0);
+            emit spectrumChanged();
+        }
+    }
     if (m_isPlaying == playing)
         return;
     m_isPlaying = playing;
@@ -806,6 +1006,12 @@ void PlayerController::setPlaying(bool playing) {
 }
 
 void PlayerController::seek(qint64 positionMs) {
+    if (m_casting) {
+        m_speakers->seek(positionMs);
+        m_position = positionMs;
+        emit positionChanged();
+        return;
+    }
     // The backend drops a seek made while the file is still opening, so it is applied once loaded.
     if (!m_deferredSource.isEmpty() || m_player->mediaStatus() == QMediaPlayer::LoadingMedia) {
         m_pendingRestorePositionMs = positionMs;
@@ -831,6 +1037,99 @@ void PlayerController::setWindowAlwaysOnTop(QQuickWindow *win, bool onTop) {
     Q_UNUSED(win);
     Q_UNUSED(onTop);
 #endif
+}
+
+void PlayerController::setSpeakers(SpeakerController *speakers) {
+    m_speakers = speakers;
+    connect(speakers, &SpeakerController::activeChanged, this, &PlayerController::followSpeakerChoice);
+    connect(speakers, &SpeakerController::positionChanged, this, [this](qint64 positionMs, qint64 durationMs) {
+        if (!m_casting)
+            return;
+        m_position = positionMs;
+        emit positionChanged();
+        if (durationMs > 0 && durationMs != m_duration) {
+            m_duration = durationMs;
+            emit durationChanged();
+        }
+    });
+    connect(speakers, &SpeakerController::playingChanged, this, [this](bool playing) {
+        if (m_casting)
+            setPlaying(playing);
+    });
+    connect(speakers, &SpeakerController::ended, this, [this] {
+        if (m_casting)
+            emit trackEnded();
+    });
+    connect(speakers, &SpeakerController::songRefused, this, [this] {
+        if (!m_casting)
+            return;
+        // Cleared before moving on, so with no next song nothing claims to play.
+        setPlaying(false);
+        emit trackUnplayable();
+    });
+    connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
+        if (!m_casting)
+            return;
+        m_position = positionMs;
+        emit positionChanged();
+        setPlaying(false);
+        emit paused();
+    });
+}
+
+// Choosing a speaker carries the song over at the same point, playing or paused as it was; choosing this computer
+// brings it back the same way.
+void PlayerController::followSpeakerChoice() {
+    const qint64 positionMs = m_position;
+    const bool playing = m_isPlaying;
+    if (m_speakers->active()) {
+        if (!m_casting) {
+            if (m_fadeTimer->isActive())
+                finishCrossfade();
+            m_pauseExpected = true;
+            m_player->pause();
+            m_pipeline->setPaused(true);
+            m_casting = true;
+        }
+        // Each speaker chosen, including a switch from another speaker, starts at this app's volume.
+        m_speakers->setVolume(m_baseVolume * volumeLimit());
+        if (!m_currentTrack.isEmpty())
+            castTrack(m_currentTrack, positionMs, playing);
+        return;
+    }
+    if (!m_casting)
+        return;
+    m_casting = false;
+    if (m_currentTrack.isEmpty())
+        return;
+    restoreTrack(m_currentTrack, positionMs);
+    setPlaying(false);
+    if (playing)
+        play();
+}
+
+bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool play) {
+    const QUrl source = resolveMediaSource(track);
+    if (!loadTrack(track))
+        return false;
+    // A new song (start -1) starts where its track-change handler sought to, such as a saved audiobook place.
+    if (startMs < 0)
+        startMs = m_position;
+    m_position = startMs;
+    emit positionChanged();
+    if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
+        // A song the speaker can't play is skipped, as the queue moves on when a song ends. A speaker given up on has
+        // already handed playback back here.
+        if (m_casting) {
+            // The speaker still has the last song, which mustn't keep playing under this one's name.
+            m_speakers->pause();
+            setPlaying(false);
+            QTimer::singleShot(0, this, &PlayerController::trackUnplayable);
+        }
+        return true;
+    }
+    setPlaying(play);
+    return true;
 }
 
 QUrl PlayerController::resolveMediaSource(const QVariantMap &track) const {

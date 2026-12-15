@@ -72,6 +72,10 @@ qt_add_executable(CassetteCat
     src/streaming.h
     src/streaming.cpp
     src/streaming_library.cpp
+    src/streaming_downloads.cpp
+    src/local_http.cpp
+    src/speakers.cpp
+    src/cast_session.cpp
     src/remote_track_model.h
     src/remote_track_model.cpp
     src/streaming_protocols.h
@@ -109,6 +113,7 @@ qt_add_qml_module(CassetteCat
         qml/Main.qml
         qml/NowPlayingDeckControls.qml
         qml/NowPlayingTopBar.qml
+        qml/NowPlayingVisualizer.qml
         qml/NowPlayingLyricsView.qml
         qml/NowPlayingQueueView.qml
         qml/QueueTrackRow.qml
@@ -130,6 +135,7 @@ qt_add_qml_module(CassetteCat
         qml/AppToolTip.qml
         qml/SongRow.qml
         qml/TrackTitles.js
+        qml/PlaybackTime.js
         qml/QueueOrder.js
         qml/ImportedPlaylists.js
         qml/LibraryTidy.js
@@ -187,6 +193,7 @@ qt_add_qml_module(CassetteCat
         qml/BottomSheet.qml
         qml/AudioDetailsSheet.qml
         qml/PhoneRemoteSheet.qml
+        qml/SpeakersMenu.qml
         qml/SetupSheet.qml
         qml/WhatsNewSheet.qml
         qml/TrackActionSheet.qml
@@ -251,7 +258,6 @@ qt_add_qml_module(CassetteCat
         qml/icons/refresh-cw.svg
         qml/icons/smartphone.svg
         qml/icons/laptop.svg
-        qml/icons/zap.svg
         qml/icons/a-large-small.svg
         qml/icons/align-left.svg
         qml/icons/bell.svg
@@ -284,7 +290,6 @@ qt_add_qml_module(CassetteCat
         qml/icons/music.svg
         qml/icons/pause.svg
         qml/icons/play.svg
-        qml/icons/play-filled.svg
         qml/icons/radio.svg
         qml/icons/search.svg
         qml/icons/settings.svg

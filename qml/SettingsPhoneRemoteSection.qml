@@ -6,10 +6,12 @@ ColumnLayout {
     id: root
     property bool offlineBlackout: false
     property bool svcPhoneRemote: false
+    property bool matchPhoneLook: false
     readonly property bool remoteOn: svcPhoneRemote && !offlineBlackout
     readonly property string phoneName: phoneRemote.controllerName || (phoneRemote.phonePlayback.name || "")
 
     signal serviceToggleRequested(string name, bool value)
+    signal matchPhoneLookSelected(bool value)
 
     spacing: 0
 
@@ -48,6 +50,77 @@ ColumnLayout {
                     : phoneRemote.address !== ""
                       ? qsTr("In the app, tap the devices button in Now Playing and choose %1, then allow it here").arg(phoneRemote.computerName)
                       : qsTr("Connect this computer to Wi-Fi to pair a phone")
+        }
+
+        SettingDivider { visible: root.remoteOn }
+
+        SettingRow {
+            visible: root.remoteOn
+            iconName: "palette"
+            title: qsTr("Match Phone's Look")
+            subtitle: qsTr("Theme and accent follow the paired phone, and the phone follows this computer, when it has the same setting on")
+
+            SettingSwitch {
+                Accessible.name: qsTr("Match Phone's Look")
+                checked: root.matchPhoneLook
+                onToggled: val => root.matchPhoneLookSelected(val)
+            }
+        }
+
+        SettingDivider { visible: root.remoteOn }
+
+        SettingRow {
+            visible: root.remoteOn
+            iconName: "list-music"
+            title: qsTr("Party Mode")
+            subtitle: qsTr("Guests with the CassetteCat app on this Wi-Fi can ask to join. Once you allow them, each can add up to 3 songs at a time to Up Next")
+
+            SettingSwitch {
+                Accessible.name: qsTr("Party Mode")
+                checked: phoneRemote.partyMode
+                onToggled: val => phoneRemote.partyMode = val
+            }
+        }
+    }
+
+    SectionLabel {
+        visible: root.remoteOn && phoneRemote.partyMode
+        text: qsTr("Party Guests")
+    }
+
+    SettingCard {
+        visible: root.remoteOn && phoneRemote.partyMode
+
+        SettingRow {
+            visible: phoneRemote.partyGuests.length === 0
+            iconName: "smartphone"
+            title: qsTr("No Guests Yet")
+            subtitle: qsTr("In the app, guests choose Join a Party and pick %1, then you allow each one here").arg(phoneRemote.computerName)
+        }
+
+        Repeater {
+            model: phoneRemote.partyGuests
+
+            ColumnLayout {
+                required property var modelData
+                required property int index
+                Layout.fillWidth: true
+                spacing: 0
+
+                SettingDivider { visible: index > 0 }
+
+                SettingRow {
+                    iconName: "smartphone"
+                    title: modelData.name
+                    subtitle: qsTr("Can add songs. Their songs stay in Up Next if you remove them")
+
+                    SettingButton {
+                        text: qsTr("Remove")
+                        accessibleName: qsTr("Remove %1 from the party").arg(modelData.name)
+                        onClicked: phoneRemote.removeGuest(modelData.name)
+                    }
+                }
+            }
         }
     }
 

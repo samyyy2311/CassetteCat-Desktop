@@ -15,6 +15,8 @@ Item {
     property var recentlyPlayed: []
     property var recentlyAdded: []
     property var forgottenFavs: []
+    property var onThisDay: []
+    property date onThisDayDate: new Date()
     property var albumsRotation: []
     property var artistsRotation: []
     property string greeting: ""
@@ -295,6 +297,7 @@ Item {
                                         recentlyPlayed: root.recentlyPlayed.length > 0,
                                         recentlyAdded: root.recentlyAdded.length > 0,
                                         forgottenFavorites: root.forgottenFavs.length > 0,
+                                        onThisDay: root.onThisDay.length > 0,
                                         albums: root.albumsRotation.length > 0,
                                         artists: root.artistsRotation.length > 0
                                     })[modelData.id] === true
@@ -304,6 +307,7 @@ Item {
                                         recentlyPlayed: recentlyPlayedSection,
                                         recentlyAdded: recentlyAddedSection,
                                         forgottenFavorites: forgottenFavoritesSection,
+                                        onThisDay: onThisDaySection,
                                         albums: albumsSection,
                                         artists: artistsSection
                                     })[modelData.id] || null
@@ -424,6 +428,20 @@ Item {
                                     tracks: forgottenFavs
                                     onTrackSelected: track => root.appWindow.playTrack(track)
                                     onShuffleSelected: root.appWindow.shufflePlayback(forgottenFavs)
+                                }
+                            }
+
+                            Component {
+                                id: onThisDaySection
+
+                                HomeTrackShelf {
+                                    x: 32
+                                    width: homeScrollView.availableWidth - 64
+                                    title: qsTr("On This Day")
+                                    subtitle: qsTr("Played on %1 in earlier years").arg(root.onThisDayDate.toLocaleDateString(Qt.locale(), "d MMMM"))
+                                    tracks: root.onThisDay
+                                    onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onShuffleSelected: root.appWindow.shufflePlayback(root.onThisDay)
                                 }
                             }
 

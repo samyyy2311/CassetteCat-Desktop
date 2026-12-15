@@ -93,6 +93,9 @@ ApplicationWindow {
     readonly property color silver: themeColors.silver
     readonly property color silverDim: themeColors.silverDim
     readonly property color textPrimary: themeColors.text
+    // The servers' own brand colours, shown on their sign-in labels.
+    readonly property color jellyfinColor: "#00A4DC"
+    readonly property color subsonicColor: "#FF8500"
     readonly property color textStrong: themeColors.textStrong
     readonly property color textSecondary: themeColors.textSecondary
     readonly property color danger: "#FF6B6B"
@@ -132,6 +135,8 @@ ApplicationWindow {
     // The app can be open since the day before, so this is asked again whenever the window comes back, and at midnight.
     function offerRewind() {
         const now = new Date()
+        if (onThisDayDate.toDateString() !== now.toDateString())
+            refreshOnThisDay()
         rewindMidnight.interval = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1) - now + 1000
         rewindMidnight.restart()
         const due = RecordPeriods.dueRewind(now)
@@ -167,6 +172,8 @@ ApplicationWindow {
         }
         // Listens synced from the phone can make the period's Rewind due.
         function onListensChanged() {
+            downloadSync.restart()
+            refreshOnThisDay()
             if (!window.homeRewind) window.offerRewind()
         }
     }
@@ -408,6 +415,9 @@ ApplicationWindow {
     property bool showFormatBadges: true
     property int albumArtRadius: 16
     property string nowPlayingBackdrop: "tinted"
+    property string nowPlayingVisualizer: "off"
+    property var downloadRules: validDownloadRules({})
+    property bool matchPhoneLook: false
     property string seekBarStyle: "line"
     property bool floatingPlayerBar: false
     property bool playerBarGlass: false
@@ -443,9 +453,12 @@ ApplicationWindow {
     property bool svcWiki: true
     property bool svcArchive: true
     property bool svcDiscord: false
-    readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "recentlyAdded",
-        "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
+    readonly property var defaultHomeSections: ["startHere", "heavyRotation", "recentlyPlayed", "onThisDay",
+        "recentlyAdded", "forgottenFavorites", "albums", "artists"].map(id => ({ id: id, shown: true }))
     property var homeSections: defaultHomeSections
+    readonly property var defaultPlayerBarButtons: ["phone", "speakers", "lyrics", "queue", "miniPlayer", "nowPlaying"]
+        .map(id => ({ id: id, shown: true }))
+    property var playerBarButtons: defaultPlayerBarButtons
     property bool svcPhoneRemote: true
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
@@ -487,8 +500,32 @@ ApplicationWindow {
 
     Binding {
         target: phoneRemote
+        property: "lookSyncEnabled"
+        value: matchPhoneLook
+    }
+
+    Connections {
+        target: phoneRemote
+        function onLookChanged() {
+            const look = phoneRemote.look
+            appTheme = look.theme
+            accentName = look.accent
+            customAccentColor = look.customColor
+            saveSetting("phone/lookChangedAt", look.changedAt)
+        }
+    }
+
+    Binding {
+        target: phoneRemote
         property: "enabled"
         value: settingsInitialized && svcPhoneRemote && !offlineBlackout
+    }
+
+    Binding {
+        target: player
+        property: "spectrumEnabled"
+        value: nowPlayingVisualizer !== "off" && nowPlayingOpen && nowPlayingMode === "controls" && !phoneInDock && speakers.activeId === ""
+            && window.visible && window.visibility !== Window.Minimized
     }
 
     Binding {
@@ -527,6 +564,7 @@ ApplicationWindow {
         // Songs liked on the server are liked here too, which also loves them on the scrobbling accounts. Unliking
         // only goes the other way, so a like made here is never taken back by an older copy on the server.
         function onRemoteTracksChanged() {
+            downloadSync.restart()
             if (!settingsInitialized) return
             const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
             if (liked.length === 0) return
@@ -537,6 +575,7 @@ ApplicationWindow {
         }
         function onRemoteLibraryLoadingChanged() {
             if (!streaming.remoteLibraryLoading) {
+                downloadSync.restart()
                 restoreLastPlayedTrack()
                 restorePlaybackQueue()
                 restorePlaybackHistory()
@@ -708,6 +747,7 @@ ApplicationWindow {
                 artist: track.artist,
                 album: track.album,
                 duration: track.duration,
+                partyGuest: track.partyGuest || "",
                 queueEditable: true,
                 queueIndex: baseOffset + idx
             }))
@@ -924,6 +964,9 @@ ApplicationWindow {
         customAccentColor = appSettings.value("ui/customAccentColor", accentPresets[0].base)
         albumArtRadius = appSettings.value("ui/albumArtRadius", 16)
         nowPlayingBackdrop = appSettings.value("player/nowPlayingBackdrop", "tinted")
+        nowPlayingVisualizer = visualizerStyle(appSettings.value("player/nowPlayingVisualizer", "off"))
+        downloadRules = validDownloadRules(appSettings.value("downloads/rules", ({})))
+        matchPhoneLook = appSettings.value("phone/matchLook", false)
         seekBarStyle = appSettings.value("player/seekBarStyle", "line")
         floatingPlayerBar = appSettings.value("ui/floatingPlayerBar", false)
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
@@ -969,7 +1012,8 @@ ApplicationWindow {
         svcWiki = appSettings.value("services/wiki", true)
         svcArchive = appSettings.value("services/archive", true)
         svcDiscord = appSettings.value("services/discord", false)
-        homeSections = savedHomeSections(appSettings.value("home/sections", ""))
+        homeSections = savedChoices(appSettings.value("home/sections", ""), defaultHomeSections)
+        playerBarButtons = savedChoices(appSettings.value("player/barButtons", ""), defaultPlayerBarButtons)
         svcPhoneRemote = appSettings.value("services/phoneRemote", true)
         phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
         try {
@@ -1059,6 +1103,8 @@ ApplicationWindow {
         restorePlaylists()
         playCounts = numberMapFromData("play-counts", "library/playCounts")
         seenAt = numberMapFromData("seen-at", "library/seenAt")
+        phoneRemote.look = { theme: appTheme, accent: accentName, customColor: customAccentColor,
+            changedAt: Number(appSettings.value("phone/lookChangedAt", 0)) }
         settingsInitialized = true
         services.sendScrobbles()
         checkForUpdatesOnLaunch()
@@ -1359,6 +1405,43 @@ ApplicationWindow {
         return true
     }
 
+    // A guest's song goes where the guests' turns put it. Songs playing in library order become a queue first, so the
+    // index the phone remote gave still points at the same place.
+    function insertPartySong(track, index, guest) {
+        const song = Object.assign({}, track, { partyGuest: guest })
+        // Matched as the queue matches songs, so another copy of the playing song can't take its place.
+        if (player.currentTrack && player.currentTrack.filePath && trackIdentity(player.currentTrack) === trackIdentity(song))
+            return false
+        const playing = player.currentTrack && player.currentTrack.filePath && player.currentTrack.format !== "STREAM"
+        if (playing && !playbackQueue.length) {
+            playbackQueue = activePlaybackQueue()
+            originalPlaybackQueue = playbackQueue
+        }
+        // With nothing loaded the song waits in the queue in its guest's turn, rather than starting playback.
+        if (!player.currentTrack || !player.currentTrack.filePath) {
+            const others = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+            const at = index >= 0 && index <= others.length ? index : others.length
+            playbackQueue = others.slice(0, at).concat([song], others.slice(at))
+            originalPlaybackQueue = originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+                .concat([song])
+            queueRevision++
+            return true
+        }
+        if (!playing || index < 0 || index > playbackQueue.length) return insertTrackNext(song)
+        const earlier = playbackQueue.findIndex(candidate => trackIdentity(candidate) === trackIdentity(song))
+        const at = earlier >= 0 && earlier < index ? index - 1 : index
+        const rest = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
+        playbackQueue = rest.slice(0, at).concat([song], rest.slice(at))
+        originalPlaybackQueue = at > 0 ? QueueOrder.withNext(originalPlaybackQueue, rest[at - 1], song, trackIdentity)
+                                       : [song].concat(originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song)))
+        queueRevision++
+        return true
+    }
+
+    function openSpeakers() {
+        speakersMenu.popup()
+    }
+
     function requestPlaylistImport() {
         playlistImportDialog.open()
     }
@@ -1467,7 +1550,9 @@ ApplicationWindow {
         const refreshTrack = track => {
             if (!track || !track.filePath) return track
             const replacement = tracksByPath[snapshotKey(track.filePath)]
-            return replacement && snapshotChanged(track, replacement) ? replacement : track
+            if (!replacement || !snapshotChanged(track, replacement)) return track
+            // Who asked for a party song belongs to the queue entry, not the library.
+            return track.partyGuest ? Object.assign({}, replacement, { partyGuest: track.partyGuest }) : replacement
         }
 
         let changed = false
@@ -1593,6 +1678,16 @@ ApplicationWindow {
 
     function saveSetting(key, value) {
         if (settingsInitialized) appSettings.setValue(key, value)
+    }
+
+    // Called once the theme and accent have all changed: a look taken from the phone then already matches, so it
+    // isn't dated again and sent back.
+    function noteLookChange() {
+        const look = phoneRemote.look
+        if (!settingsInitialized
+            || (look.theme === appTheme && look.accent === accentName && look.customColor === customAccentColor))
+            return
+        phoneRemote.look = { theme: appTheme, accent: accentName, customColor: customAccentColor, changedAt: Date.now() }
     }
 
     function normalizeInAppShortcutBindings(bindings) {
@@ -1739,6 +1834,8 @@ ApplicationWindow {
     }
     onResumeQueueOnLaunchChanged: saveSetting("player/resumeQueueOnLaunch", resumeQueueOnLaunch)
     onOfflineBlackoutChanged: {
+        if (offlineBlackout) speakers.choose("")
+        else downloadSync.restart()
         saveSetting("network/offlineBlackout", offlineBlackout)
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
@@ -1778,16 +1875,78 @@ ApplicationWindow {
         libraryLyricsTimer.restart()
     }
     onLyricsFontWeightChanged: saveSetting("lyrics/fontWeight", lyricsFontWeight)
-    onAccentNameChanged: saveSetting("ui/accentName", accentName)
-    onCustomAccentColorChanged: saveSetting("ui/customAccentColor", customAccentColor)
+    onAccentNameChanged: {
+        saveSetting("ui/accentName", accentName)
+        Qt.callLater(noteLookChange)
+    }
+    onCustomAccentColorChanged: {
+        saveSetting("ui/customAccentColor", customAccentColor)
+        Qt.callLater(noteLookChange)
+    }
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
+    function visualizerStyle(value) {
+        // Settings and backups from before the styles stored a plain on/off switch.
+        if (value === true || value === "true") return "meter"
+        return ["meter", "dots", "lines"].includes(String(value)) ? String(value) : "off"
+    }
+
+    onNowPlayingVisualizerChanged: saveSetting("player/nowPlayingVisualizer", nowPlayingVisualizer)
+
+    function validDownloadRules(value) {
+        const rules = value || {}
+        const pick = (choice, options, fallback) => options.includes(Number(choice)) ? Number(choice) : fallback
+        return {
+            liked: rules.liked === true || rules.liked === "true",
+            mostPlayed: pick(rules.mostPlayed, [0, 25, 50, 100, 250], 0),
+            recent: pick(rules.recent, [0, 25, 50, 100], 0),
+            kbps: pick(rules.kbps, [0, 320, 256, 192, 128], 0),
+            limitGb: pick(rules.limitGb, [1, 2, 5, 10, 20], 5)
+        }
+    }
+    onDownloadRulesChanged: {
+        saveSetting("downloads/rules", downloadRules)
+        downloadSync.restart()
+    }
+
+    // Liked songs first, then the most played, then the latest played, so the least wanted make room when space runs
+    // out. An empty server list, as while offline, leaves the downloads alone.
+    function syncDownloads() {
+        const remote = streaming.remoteTracks
+        // Offline Blackout lists only downloaded songs, so planning then would drop the ones still to fetch.
+        if (!settingsInitialized || offlineBlackout || streaming.remoteLibraryLoading || remote.length === 0) return
+        const remotePaths = new Set(remote.map(track => track.filePath))
+        const wanted = new Set()
+        const add = path => { if (remotePaths.has(path)) wanted.add(path) }
+        if (downloadRules.liked)
+            remote.filter(track => isFavorite(track.filePath)).forEach(track => add(track.filePath))
+        if (downloadRules.mostPlayed > 0)
+            remote.map(track => track.filePath).filter(path => (playCounts[path] || 0) > 0)
+                .sort((a, b) => playCounts[b] - playCounts[a]).slice(0, downloadRules.mostPlayed).forEach(add)
+        if (downloadRules.recent > 0)
+            library.recentServerPaths(downloadRules.recent).forEach(add)
+        streaming.syncDownloads([...wanted], downloadRules.limitGb * 1024 * 1024 * 1024, downloadRules.kbps)
+    }
+
+    function removeDownloads() {
+        downloadRules = Object.assign({}, downloadRules, { liked: false, mostPlayed: 0, recent: 0 })
+        streaming.removeDownloads()
+    }
+
+    // Likes, plays and the server's list change in bursts, so the downloads are planned once they settle.
+    Timer {
+        id: downloadSync
+        interval: 5000
+        onTriggered: syncDownloads()
+    }
+    onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
     onFloatingPlayerBarChanged: saveSetting("ui/floatingPlayerBar", floatingPlayerBar)
     onPlayerBarGlassChanged: saveSetting("ui/playerBarGlass", playerBarGlass)
     onPlayerBarBlurChanged: saveSetting("ui/playerBarBlur", playerBarBlur)
     onAppThemeChanged: {
         saveSetting("ui/appTheme", appTheme)
+        Qt.callLater(noteLookChange)
         if (appTheme === "black" || appTheme === "dark") systemDarkTheme = appTheme
     }
     onSystemDarkThemeChanged: saveSetting("ui/systemDarkTheme", systemDarkTheme)
@@ -1844,18 +2003,20 @@ ApplicationWindow {
     onSvcArchiveChanged: saveSetting("services/archive", svcArchive)
     onSvcDiscordChanged: saveSetting("services/discord", svcDiscord)
     onHomeSectionsChanged: saveSetting("home/sections", JSON.stringify(homeSections))
+    onPlayerBarButtonsChanged: saveSetting("player/barButtons", JSON.stringify(playerBarButtons))
 
-    function savedHomeSections(saved) {
+    // Keeps the saved order and choices, drops ids this version doesn't have, and adds new ones at the end.
+    function savedChoices(saved, defaults) {
         let list = []
         try {
             list = JSON.parse(saved || "[]")
         } catch (e) {
             list = []
         }
-        const known = defaultHomeSections.map(section => section.id)
-        const kept = (Array.isArray(list) ? list : []).filter(section => section && known.includes(section.id))
-            .map(section => ({ id: section.id, shown: section.shown !== false }))
-        const missing = defaultHomeSections.filter(section => !kept.some(other => other.id === section.id))
+        const known = defaults.map(choice => choice.id)
+        const kept = (Array.isArray(list) ? list : []).filter(choice => choice && known.includes(choice.id))
+            .map(choice => ({ id: choice.id, shown: choice.shown !== false }))
+        const missing = defaults.filter(choice => !kept.some(other => other.id === choice.id))
         return kept.concat(missing)
     }
     onSvcPhoneRemoteChanged: saveSetting("services/phoneRemote", svcPhoneRemote)
@@ -1909,6 +2070,7 @@ ApplicationWindow {
 
     onFavoriteTracksChanged: {
         if (settingsInitialized) appSettings.setValue("library/favorites", JSON.stringify(favoriteTracks))
+        downloadSync.restart()
         phoneRemote.favoritePaths = Object.keys(favoriteTracks)
         if (songFilterMode === "FAVORITES") updateVisibleLibrary()
         if (quickPicks.length > 0)
@@ -1919,6 +2081,7 @@ ApplicationWindow {
     }
     onPlayCountsChanged: {
         if (settingsInitialized) appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
+        downloadSync.restart()
         // Play counts, seen times and history change together when a song starts; this refreshes Home once for all.
         Qt.callLater(refreshHomeActivity)
     }
@@ -2087,6 +2250,9 @@ ApplicationWindow {
             "lyrics/fetchLibrary": libraryLyricsEnabled,
             "lyrics/fontWeight": lyricsFontWeight,
             "player/nowPlayingBackdrop": nowPlayingBackdrop,
+            "player/nowPlayingVisualizer": nowPlayingVisualizer,
+            "downloads/rules": downloadRules,
+            "phone/matchLook": matchPhoneLook,
             "player/seekBarStyle": seekBarStyle,
             "ui/floatingPlayerBar": floatingPlayerBar,
             "ui/playerBarGlass": playerBarGlass,
@@ -2112,6 +2278,7 @@ ApplicationWindow {
             "services/archive": svcArchive,
             "services/discord": svcDiscord,
             "home/sections": JSON.stringify(homeSections),
+            "player/barButtons": JSON.stringify(playerBarButtons),
             "services/phoneRemote": svcPhoneRemote,
             "scrobble/listenbrainz_enabled": scrobbleListenBrainzEnabled,
             "scrobble/listenbrainz_user": scrobbleListenBrainzUser,
@@ -2141,7 +2308,11 @@ ApplicationWindow {
     }
 
     function setBackupStatus(message, failed) {
-        if (!settingsLoader.item) return
+        // A restore started from the setup sheet has no Settings page to show its result on.
+        if (!settingsLoader.item) {
+            playlistStatus = message
+            return
+        }
         settingsLoader.item.backupStatus = message
         settingsLoader.item.backupFailed = !!failed
     }
@@ -2249,7 +2420,7 @@ ApplicationWindow {
             if (lyricsTapSyncing) {
                 stampLyricLine()
             } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                shuffleAll()
+                playFromIdle()
             } else {
                 player.togglePlay()
             }
@@ -2682,6 +2853,9 @@ ApplicationWindow {
     property var recentlyPlayed: []
     property var recentlyAdded: []
     property var forgottenFavs: []
+    property var onThisDay: []
+    // The day On This Day was picked for; the midnight check above picks again on a new day.
+    property date onThisDayDate: new Date()
     property int artistCount: 0
     property int albumCount: 0
     property var artists: []
@@ -2699,6 +2873,12 @@ ApplicationWindow {
         recentlyPlayed = home.recentlyPlayed
         recentlyAdded = home.recentlyAdded
         forgottenFavs = home.forgottenFavs
+        refreshOnThisDay()
+    }
+
+    function refreshOnThisDay() {
+        onThisDayDate = new Date()
+        onThisDay = library.onThisDay(onThisDayDate.getTime())
     }
 
     // Listening updates the activity rows only, so the picks don't reshuffle mid-session.
@@ -2721,6 +2901,8 @@ ApplicationWindow {
         heavyRotation = fresh(heavyRotation)
         recentlyPlayed = fresh(recentlyPlayed)
         forgottenFavs = fresh(forgottenFavs)
+        // Worked out again, as songs added since can now be shown.
+        refreshOnThisDay()
         if (spotlightTrack) spotlightTrack = fresh([spotlightTrack])[0] || null
     }
 
@@ -3022,6 +3204,13 @@ ApplicationWindow {
         return playbackQueue.length ? playbackQueue : uniqueTracks(availableTracks())
     }
 
+    function partySongsWaiting() {
+        if (activePlaybackQueue() !== playbackQueue) return []
+        const start = currentQueueIndex(playbackQueue) + 1
+        return playbackQueue.slice(start).map((track, offset) => ({ index: start + offset, filePath: track.filePath, guest: track.partyGuest }))
+            .filter(entry => entry.guest)
+    }
+
     function remoteUpNext() {
         const queue = activePlaybackQueue()
         const start = currentQueueIndex(queue) + 1
@@ -3234,6 +3423,12 @@ ApplicationWindow {
         else player.seek(0)
     }
 
+    // Play with nothing loaded starts a queue the party guests built, or else shuffles the library.
+    function playFromIdle() {
+        if (playbackQueue.length) playQueuedTrack(playbackQueue[0])
+        else shuffleAll()
+    }
+
     function shuffleAll() {
         const queue = uniqueTracks(availableTracks())
         if (!queue.length) return
@@ -3284,6 +3479,7 @@ ApplicationWindow {
                 playNext()
             }
         }
+        function onTrackUnplayable() { playNext() }
         function onPositionChanged() {
             updateActiveLyric()
             playerStateDirty = true
@@ -3414,6 +3610,9 @@ ApplicationWindow {
                 customAccentColor: window.customAccentColor,
                 albumArtRadius: window.albumArtRadius,
                 nowPlayingBackdrop: window.nowPlayingBackdrop,
+                nowPlayingVisualizer: window.nowPlayingVisualizer,
+                downloadRules: window.downloadRules,
+                matchPhoneLook: window.matchPhoneLook,
                 seekBarStyle: window.seekBarStyle,
                 floatingPlayerBar: window.floatingPlayerBar,
                 playerBarGlass: window.playerBarGlass,
@@ -3465,7 +3664,8 @@ ApplicationWindow {
                 seenAt: window.seenAt,
                 radioFavorites: window.radioFavoriteStations,
                 radioCustomStations: window.radioCustomStations,
-                homeSections: window.homeSections
+                homeSections: window.homeSections,
+                playerBarButtons: window.playerBarButtons
             }
             const jsonText = JSON.stringify(backupData, null, 2)
             if (appSettings.exportTextFile(selectedFile, jsonText)) {
@@ -3490,6 +3690,9 @@ ApplicationWindow {
                     if (data.customAccentColor) { window.customAccentColor = data.customAccentColor; appSettings.setValue("ui/customAccentColor", data.customAccentColor) }
                     if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
                     if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
+                    if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
+                    if (data.downloadRules !== undefined) window.downloadRules = validDownloadRules(data.downloadRules)
+                    if (data.matchPhoneLook !== undefined) window.matchPhoneLook = data.matchPhoneLook === true
                     if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
                     if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
                     if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
@@ -3563,7 +3766,9 @@ ApplicationWindow {
                         appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
                     }
                     if (Array.isArray(data.homeSections))
-                        window.homeSections = savedHomeSections(JSON.stringify(data.homeSections))
+                        window.homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
+                    if (Array.isArray(data.playerBarButtons))
+                        window.playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
                     if (data.playCounts !== undefined) window.playCounts = numberMap(data.playCounts)
                     if (data.seenAt !== undefined) window.seenAt = numberMap(data.seenAt)
                     reconcileLibraryMaps()
@@ -3662,7 +3867,10 @@ ApplicationWindow {
         function onRepeatCycleRequested() { window.toggleRepeat() }
         function onVolumeRequested(volume) { window.setPlayerVolume(volume) }
         function onSeekRequested(positionMs) { player.seek(positionMs) }
-        function onUpNextNeeded() { phoneRemote.upNext = remoteUpNext() }
+        function onUpNextNeeded() {
+            phoneRemote.upNext = remoteUpNext()
+            phoneRemote.partyWaiting = partySongsWaiting()
+        }
         // Indexes come from the phone's last poll, so the queue may have changed since.
         function onQueueTrackRequested(index) {
             const queue = window.activePlaybackQueue()
@@ -3674,6 +3882,7 @@ ApplicationWindow {
             if (likePaths.length) window.setFavorites(likePaths, true)
             if (unlikePaths.length) window.setFavorites(unlikePaths, false)
         }
+        function onPartySongRequested(track, queueIndex, guest) { window.insertPartySong(track, queueIndex, guest) }
         function onPlayNextRequested(title, artist) {
             const wanted = library.matchKey({ title: title, artist: artist })
             const match = window.availableTracks().find(track => library.matchKey(track) === wanted)
@@ -4487,6 +4696,8 @@ ApplicationWindow {
                                 recentlyPlayed: window.recentlyPlayed
                                 recentlyAdded: window.recentlyAdded
                                 forgottenFavs: window.forgottenFavs
+                                onThisDay: window.onThisDay
+                                onThisDayDate: window.onThisDayDate
                                 albumsRotation: window.albumsRotation
                                 artistsRotation: window.artistsRotation
                                 greeting: window.greeting
@@ -4641,6 +4852,7 @@ ApplicationWindow {
                                 nowPlayingBackdrop: window.nowPlayingBackdrop
                                 seekBarStyle: window.seekBarStyle
                                 floatingPlayerBar: window.floatingPlayerBar
+                                nowPlayingVisualizer: window.nowPlayingVisualizer
                                 playerBarGlass: window.playerBarGlass
                                 playerBarBlur: window.playerBarBlur
                                 appTheme: window.appTheme
@@ -4648,6 +4860,7 @@ ApplicationWindow {
                                 sleepTimerMode: window.sleepTimerMode
                                 sleepTimerStatus: window.sleepTimerStatus
                                 sleepFadeOut: window.sleepFadeOut
+                                downloadRules: window.downloadRules
                                 autoplayEnabled: window.autoplayEnabled
                                 crossfadeSeconds: window.crossfadeSeconds
                                 volumeLimitEnabled: window.volumeLimitEnabled
@@ -4665,6 +4878,8 @@ ApplicationWindow {
                                 svcArchive: window.svcArchive
                                 svcDiscord: window.svcDiscord
                                 svcPhoneRemote: window.svcPhoneRemote
+                                matchPhoneLook: window.matchPhoneLook
+                                onMatchPhoneLookSelected: value => window.matchPhoneLook = value
                                 scrobbleListenBrainzEnabled: window.scrobbleListenBrainzEnabled
                                 scrobbleListenBrainzUser: window.scrobbleListenBrainzUser
                                 scrobbleListenBrainzConnected: window.scrobbleListenBrainzConnected
@@ -4711,6 +4926,7 @@ ApplicationWindow {
                                 onNowPlayingBackdropSelected: value => window.nowPlayingBackdrop = value
                                 onSeekBarStyleSelected: value => window.seekBarStyle = value
                                 onFloatingPlayerBarSelected: value => window.floatingPlayerBar = value
+                                onNowPlayingVisualizerSelected: value => window.nowPlayingVisualizer = value
                                 onPlayerBarGlassSelected: value => window.playerBarGlass = value
                                 onPlayerBarBlurSelected: value => window.playerBarBlur = value
                                 onAppThemeSelected: value => window.appTheme = value
@@ -4718,6 +4934,8 @@ ApplicationWindow {
                                 onSleepTimerSelected: mode => window.startSleepTimer(mode)
                                 onSleepTimerCancelled: window.cancelSleepTimer()
                                 onSleepFadeOutSelected: value => window.sleepFadeOut = value
+                                onDownloadRulesSelected: value => window.downloadRules = window.validDownloadRules(value)
+                                onDownloadsRemoveRequested: window.removeDownloads()
                                 onAutoplaySelected: value => window.autoplayEnabled = value
                                 onCrossfadeSelected: value => window.crossfadeSeconds = value
                                 onVolumeLimitSelected: value => window.volumeLimitEnabled = value
@@ -4775,6 +4993,11 @@ ApplicationWindow {
                                 onSectionSelected: section => {
                                     window.settingsSection = section
                                     appSettings.setValue("ui/settingsSection", section)
+                                }
+                                // The page stays alive under Now Playing, where choosing a section only changes the setting.
+                                Connections {
+                                    target: window
+                                    function onSettingsSectionChanged() { settingsRoot.chooseSection(window.settingsSection) }
                                 }
                             }
                         }
@@ -5255,7 +5478,7 @@ ApplicationWindow {
                                 if (phoneInDock) {
                                     phonePlayer.togglePlay()
                                 } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                                    shuffleAll()
+                                    playFromIdle()
                                 } else {
                                     player.togglePlay()
                                 }
@@ -5309,7 +5532,10 @@ ApplicationWindow {
                     spacing: 8
 
                     ButtonFace {
+                        id: dockToolsFace
                         Layout.alignment: Qt.AlignVCenter
+                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown)
+                        visible: shownButtons.length > 0
                         implicitWidth: dockTools.implicitWidth + 8
                         implicitHeight: 42
 
@@ -5318,9 +5544,23 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             spacing: 2
 
+                            Repeater {
+                                model: dockToolsFace.shownButtons
+
+                                Loader {
+                                    required property var modelData
+                                    Layout.alignment: Qt.AlignVCenter
+                                    sourceComponent: ({ phone: phoneButton, speakers: speakersButton, lyrics: lyricsButton, queue: queueButton,
+                                                        miniPlayer: miniPlayerButton, nowPlaying: nowPlayingButton })[modelData.id]
+                                }
+                            }
+                        }
+
+                        Component {
+                            id: phoneButton
+
                             PressDepthIconButton {
                                 readonly property bool phoneConnected: phoneRemote.controllerName !== "" || !!phoneRemote.phonePlayback.name
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5342,9 +5582,27 @@ ApplicationWindow {
                                     border.color: capBottom
                                 }
                             }
+                        }
+
+                        Component {
+                            id: speakersButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
+                                boxSize: 34
+                                face: false
+                                borderColor: "transparent"
+                                iconSize: 17
+                                iconName: "speaker"
+                                tint: speakers.activeId !== "" ? recordRed : silverDim
+                                tooltipText: speakers.activeId !== "" ? qsTr("Playing on %1").arg(speakers.activeName) : qsTr("Play On")
+                                onClicked: speakersMenu.popup()
+                            }
+                        }
+
+                        Component {
+                            id: lyricsButton
+
+                            PressDepthIconButton {
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5362,9 +5620,12 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        Component {
+                            id: queueButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5382,9 +5643,12 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        Component {
+                            id: miniPlayerButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5394,9 +5658,12 @@ ApplicationWindow {
                                 tooltipText: qsTr("Mini Player (Ctrl+M)")
                                 onClicked: toggleMiniPlayer()
                             }
+                        }
+
+                        Component {
+                            id: nowPlayingButton
 
                             PressDepthIconButton {
-                                Layout.alignment: Qt.AlignVCenter
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5707,6 +5974,19 @@ ApplicationWindow {
                         }
                         onDoubleClicked: toggleFavorite(shownPlayer.currentTrack.filePath)
                     }
+                }
+
+                NowPlayingVisualizer {
+                    visible: player.spectrumEnabled
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: npLeftColumn.normalArtY + npLeftColumn.normalArtSize + 20
+                    width: npLeftColumn.normalArtSize
+                    height: 52
+                    style: window.nowPlayingVisualizer
+                    levels: player.spectrum
+                    playing: player.isPlaying
+                    accent: recordRed
+                    peakColor: textPrimary
                 }
 
                 Item {
@@ -6245,9 +6525,12 @@ ApplicationWindow {
 
     ConfirmPopup {
         id: pairingPrompt
-        title: qsTr("Connect %1?").arg(phoneRemote.pairingRequest)
-        subtitle: qsTr("Only allow phones you own")
-        message: qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
+        title: phoneRemote.pairingRequestIsGuest ? qsTr("Let %1 add songs?").arg(phoneRemote.pairingRequest)
+                                                 : qsTr("Connect %1?").arg(phoneRemote.pairingRequest)
+        subtitle: phoneRemote.pairingRequestIsGuest ? qsTr("Party Mode") : qsTr("Only allow phones you own")
+        message: phoneRemote.pairingRequestIsGuest
+                 ? qsTr("This guest will be able to search your library and add up to 3 songs at a time to Up Next. They can't pause, skip or change anything else.")
+                 : qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
         iconName: "smartphone"
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")
@@ -6392,6 +6675,16 @@ ApplicationWindow {
                 ? Object.assign({}, playlist, { trackPaths: window.smartPlaylistTracks(playlist.rules).map(track => track.filePath) })
                 : playlist)
         }
+    }
+
+    SpeakersMenu {
+        id: speakersMenu
+        offlineBlackout: window.offlineBlackout
+    }
+
+    Connections {
+        target: speakers
+        function onMessage(text) { window.playlistStatus = text }
     }
 
     PhoneRemoteSheet {

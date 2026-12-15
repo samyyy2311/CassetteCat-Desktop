@@ -4,6 +4,7 @@ Rectangle {
     id: root
     property string placeholder: ""
     property alias text: input.text
+    readonly property alias editing: input.activeFocus
     property int echoMode: TextInput.Normal
     property bool isPassword: false
     readonly property bool showPasswordToggle: isPassword || echoMode === TextInput.Password

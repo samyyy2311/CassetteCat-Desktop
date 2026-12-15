@@ -241,12 +241,12 @@ bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
     return output.open(QIODevice::WriteOnly) && image.save(&output, "PNG") && output.commit();
 }
 
-QString SettingsController::readTextFile(const QUrl &url) const {
+QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const {
     const QString path = url.toLocalFile();
     if (path.isEmpty())
         return {};
     QFile input(path);
-    if (!input.open(QIODevice::ReadOnly | QIODevice::Text))
+    if (input.size() > maxBytes || !input.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
     return QString::fromUtf8(input.readAll());
 }

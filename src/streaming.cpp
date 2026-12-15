@@ -56,6 +56,8 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     m_subsonicConnected = settings.value("stream/subsonicConnected", false).toBool();
     m_jellyfinConnected = settings.value("stream/jellyfinConnected", false).toBool();
+    const QStringList stale = settings.value("stream/staleDownloads").toStringList();
+    m_staleDownloads = QSet<QString>(stale.cbegin(), stale.cend());
     if (m_subsonicConnected && settings.value("stream/subsonicUrl").toString().isEmpty()) {
         m_subsonicConnected = false;
     }
@@ -71,12 +73,16 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
     }
     updateStatusTexts();
     // Which address answers is checked again whenever the network changes, such as leaving home.
-    if (QNetworkInformation::loadDefaultBackend())
+    if (QNetworkInformation::loadDefaultBackend()) {
         connect(QNetworkInformation::instance(), &QNetworkInformation::reachabilityChanged, this,
                 &StreamingController::checkServerAddresses);
+        connect(QNetworkInformation::instance(), &QNetworkInformation::isMeteredChanged, this,
+                &StreamingController::downloadNext);
+    }
     // A server that stops answering may still be reachable at its other address.
     connect(this, &StreamingController::serverFailed, this, &StreamingController::checkServerAddresses);
     checkServerAddresses();
+    countDownloads();
 }
 
 QString StreamingController::serverBase(const QString &protocol) const {
@@ -215,7 +221,7 @@ void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
+    for (const QString &protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
         const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
         const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
         if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
@@ -373,7 +379,7 @@ bool sameServer(const QUrl &a, const QUrl &b) {
 
 // A server is reached at its saved address or at its away address, and shows the same certificate at both.
 bool isServerAddress(const QSettings &settings, const QString &service, const QUrl &url) {
-    for (const QString key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
+    for (const QString &key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
         const QUrl address(settings.value("stream/" + service + key).toString());
         if (address.isValid() && !address.host().isEmpty() && sameServer(address, url))
             return true;
@@ -405,7 +411,7 @@ std::optional<QList<QSslError>> ignorableErrors(const QList<QSslError> &errors) 
 }
 } // namespace
 
-QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowSelfSigned) {
+QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowSelfSigned, bool deadline) {
     if (!reply) {
         return nullptr;
     }
@@ -419,15 +425,20 @@ QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowS
                 });
     }
     m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    QTimer::singleShot(streaming::detail::requestTimeoutMs, reply, [reply] {
-        if (reply && reply->isRunning()) {
-            reply->abort();
-        }
-    });
-    connect(reply, &QNetworkReply::finished, this, [this, reply] {
-        m_pendingReplies.removeAll(reply);
-        reply->deleteLater();
-    });
+    if (deadline) {
+        QTimer::singleShot(streaming::detail::requestTimeoutMs, reply, [reply] {
+            if (reply && reply->isRunning()) {
+                reply->abort();
+            }
+        });
+    }
+    connect(
+        reply, &QNetworkReply::finished, this,
+        [this, reply] {
+            m_pendingReplies.removeAll(reply);
+            reply->deleteLater();
+        },
+        Qt::QueuedConnection);
     return reply;
 }
 
@@ -472,7 +483,7 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
     }
     const QString certDigest = QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex());
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
+    for (const QString &provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
         const QString storedDigest = settings.value("stream/" + provider + "CertDigest").toString();
         if (trustsSavedServer(settings, provider, url) && !storedDigest.isEmpty() &&
             storedDigest.compare(certDigest, Qt::CaseInsensitive) == 0)
@@ -521,7 +532,7 @@ QString StreamingController::friendlyError(QNetworkReply *reply, const QString &
 
 void StreamingController::beginRefresh() {
     if (blackoutEnabled()) {
-        setRemoteTracks({});
+        setRemoteTracks(downloadedTracks());
         return;
     }
     CredentialVault vault;
@@ -612,8 +623,13 @@ void StreamingController::cancelPendingRequests() {
 }
 
 void StreamingController::setBlackoutEnabled(bool enabled) {
-    if (!enabled)
+    if (!enabled) {
+        downloadNext();
         return;
+    }
+    // Stopped rather than failed, so the song is fetched once Blackout ends.
+    if (m_download)
+        stopDownload();
 
     cancelPendingRequests();
     m_remoteArt.clear();
@@ -621,7 +637,8 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     m_remoteArtFailedAt.clear();
     m_remoteArtPending.clear();
     m_remoteArtDownloads = 0;
-    setRemoteTracks({});
+    setRemoteTracks(downloadedTracks());
+    emit downloadsChanged();
 }
 
 void StreamingController::disconnectServer(const QString &protocol) {
@@ -638,6 +655,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         if (m_subsonicRefreshActive)
             finishRefreshStage("subsonic");
         removeProviderTracks("subsonic:");
+        removeProviderDownloads("subsonic:");
     } else if (protocol == "jellyfin") {
         cancelJellyfinQuickConnect();
         ++m_jellyConnectToken;
@@ -649,6 +667,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         if (m_jellyfinRefreshActive)
             finishRefreshStage("jellyfin");
         removeProviderTracks("jellyfin:");
+        removeProviderDownloads("jellyfin:");
     }
     settings.sync();
 }
@@ -877,6 +896,12 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
 }
 
 QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId) const {
+    if (const QString file = downloadedFile(source + ':' + remoteId); !file.isEmpty())
+        return QUrl::fromLocalFile(file);
+    return serverSource(source, remoteId, streamLimitKbps());
+}
+
+QUrl StreamingController::serverSource(const QString &source, const QString &remoteId, int kbps) const {
     if (remoteId.isEmpty() || blackoutEnabled()) {
         return {};
     }
@@ -885,7 +910,7 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
     if (source == "subsonic" && settings.value("stream/subsonicConnected", false).toBool()) {
         QList<QPair<QString, QString>> extra{{"id", remoteId}};
         // Over the chosen quality, the server converts the song to MP3 at that bitrate.
-        if (const int kbps = streamLimitKbps(); kbps > 0)
+        if (kbps > 0)
             extra.append({{"maxBitRate", QString::number(kbps)}, {"format", "mp3"}});
         return signedSubsonicUrl("stream.view", extra);
     }
@@ -906,7 +931,6 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
         q.addQueryItem("audioCodec", "mp3");
         // Without a chosen quality the limit is high enough that lossless files are sent as they are; with one, a
         // song over it is converted to MP3 at that bitrate.
-        const int kbps = streamLimitKbps();
         q.addQueryItem("audioBitRate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("320000"));
         q.addQueryItem("maxStreamingBitrate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("140000000"));
         q.addQueryItem("userId", settings.value("stream/jellyfinUserId").toString());
@@ -1163,6 +1187,7 @@ bool runSelfChecks(bool includeVaultProbe) {
         check(!holdsSecret(snapshot), "snapshot-excludes-secrets");
     }
 
+    check(runDownloadSelfChecks(), "downloads");
     return g_failures == 0;
 }
 

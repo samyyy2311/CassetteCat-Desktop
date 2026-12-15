@@ -166,6 +166,7 @@ class PlayerController final : public QObject {
     void openDeferredSource();
     void setAudioLevel(qreal level);
     void setPlaying(bool playing);
+    void skipUnplayableCast();
     void applyEffectiveVolume();
     void applyAudioDevice();
     float effectiveVolume() const;

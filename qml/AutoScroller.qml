@@ -48,7 +48,7 @@ Item {
             width: 16
             height: 16
             icon: "arrow-up-down"
-            color: "#FFFFFF"
+            color: textPrimary
         }
     }
 

@@ -523,10 +523,12 @@ SettingCard {
                         if (!pressed)
                             return
                         const point = mapToItem(curveView, mouse.x, mouse.y)
-                        const gain = startGain + curveView.dbAt(point.y) - curveView.dbAt(startY)
+                        // Rounded only once the pointer has moved up or down, so a sideways drag keeps the gain exactly.
+                        const gain = point.y === startY ? startGain
+                                                         : Math.round((startGain + curveView.dbAt(point.y) - curveView.dbAt(startY)) * 10) / 10
                         root.setFilter(handle.index, {
                             hz: root.roundHz(curveView.hzAt(point.x)),
-                            gain: Math.round(gain * 10) / 10
+                            gain: gain
                         })
                     }
                     onWheel: wheel => root.setFilter(handle.index, {

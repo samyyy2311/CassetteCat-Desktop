@@ -878,6 +878,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         return false;
 
     m_currentTrack = track;
+    ++m_tracksLoaded;
     m_crossfadeReady = false;
     if (!m_error.isEmpty()) {
         m_error.clear();
@@ -1063,9 +1064,12 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
     connect(speakers, &SpeakerController::songRefused, this, [this] {
         if (!m_casting)
             return;
-        // Cleared before moving on, so with no next song nothing claims to play.
-        setPlaying(false);
+        // Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none
+        // does, so nothing claims to play.
+        const quint64 loaded = m_tracksLoaded;
         emit trackUnplayable();
+        if (m_tracksLoaded == loaded)
+            setPlaying(false);
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)

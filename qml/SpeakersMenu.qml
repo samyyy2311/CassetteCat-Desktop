@@ -11,13 +11,17 @@ Menu {
     background: MenuSurface {}
     onAboutToShow: if (!offlineBlackout) speakers.search()
 
-    // Opened from the player bar, it sits above its button and grows upward as speakers are found.
-    property real bottomEdge: -1
-    onClosed: bottomEdge = -1
-    onHeightChanged: if (bottomEdge >= 0) y = Math.max(8, bottomEdge - height)
+    // Opened from the player bar, it sits above its button and grows upward as speakers are found. Its place is measured
+    // from the button, and stops short of the window's top.
+    property bool aboveButton: false
+    onClosed: aboveButton = false
+    onHeightChanged: if (aboveButton) y = yAbove(parent, height)
+    function yAbove(item, menuHeight) {
+        return Math.max(8 - item.mapToItem(null, 0, 0).y, -menuHeight - 8)
+    }
     function popupAbove(item) {
-        popup(item, item.width - implicitWidth, -implicitHeight - 8)
-        bottomEdge = y + implicitHeight
+        popup(item, item.width - implicitWidth, yAbove(item, implicitHeight))
+        aboveButton = true
     }
 
     AppMenuItem {

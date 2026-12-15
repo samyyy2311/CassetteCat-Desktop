@@ -215,6 +215,9 @@ void StreamingController::downloadNext() {
                             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
                             part->size() > 0 && !document;
             const QString name = stem + '.' + extensionFor(type);
+            // An old file set aside under this name goes first, now that it may no longer be in use.
+            if (ok && m_staleDownloads.contains(name))
+                QFile::remove(dir.filePath(name));
             const bool installed = ok && part->rename(dir.filePath(name));
             if (!installed)
                 part->remove();

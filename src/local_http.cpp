@@ -133,4 +133,3 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     QObject::connect(socket, &QTcpSocket::bytesWritten, socket, pump);
     pump();
 }
-

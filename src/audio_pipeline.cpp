@@ -309,8 +309,8 @@ double AudioPipeline::responseDb(const std::vector<Filter> &filters, double hz) 
     double db = 0;
     for (const Filter &filter : filters) {
         const Biquad f = biquadFor(filter);
-        const std::complex<double> h = (double(f.b0) + double(f.b1) * z + double(f.b2) * z * z) /
-                                       (1.0 + double(f.a1) * z + double(f.a2) * z * z);
+        const std::complex<double> h =
+            (double(f.b0) + double(f.b1) * z + double(f.b2) * z * z) / (1.0 + double(f.a1) * z + double(f.a2) * z * z);
         db += 20 * std::log10(std::abs(h));
     }
     return db;

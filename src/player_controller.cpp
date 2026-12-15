@@ -753,8 +753,8 @@ QVariantMap PlayerController::equalizerFromText(const QString &text) {
     static const QRegularExpression filterLine(
         R"(^\s*Filter\s*\d*\s*:\s*ON\s+([A-Z]+)\s+Fc\s+([\d.]+)\s*Hz(?:\s+Gain\s+(-?[\d.]+)\s*dB)?(?:\s+Q\s+([\d.]+))?)",
         QRegularExpression::CaseInsensitiveOption);
-    static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},       {"LS", "lowShelf"},
-                                               {"LSC", "lowShelf"},  {"LSQ", "lowShelf"},   {"HS", "highShelf"},
+    static const QHash<QString, QString> types{{"PK", "peak"},       {"PEQ", "peak"},     {"LS", "lowShelf"},
+                                               {"LSC", "lowShelf"},  {"LSQ", "lowShelf"}, {"HS", "highShelf"},
                                                {"HSC", "highShelf"}, {"HSQ", "highShelf"}};
     double preamp = 0;
     QVariantList filters;
@@ -768,8 +768,8 @@ QVariantMap PlayerController::equalizerFromText(const QString &text) {
         if (!m.hasMatch() || type.isEmpty())
             continue;
         const double q = m.captured(4).isEmpty() ? (type == "peak" ? 1.41 : 0.71) : m.captured(4).toDouble();
-        filters.append(QVariantMap{{"type", type}, {"hz", m.captured(2).toDouble()}, {"gain", m.captured(3).toDouble()},
-                                   {"q", q}});
+        filters.append(QVariantMap{
+            {"type", type}, {"hz", m.captured(2).toDouble()}, {"gain", m.captured(3).toDouble()}, {"q", q}});
     }
     if (filters.isEmpty())
         return {};

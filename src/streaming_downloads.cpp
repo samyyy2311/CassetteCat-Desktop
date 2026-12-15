@@ -21,15 +21,14 @@ QString downloadStem(const QString &filePath) {
     if (colon <= 0 || (source != u"subsonic" && source != u"jellyfin"))
         return {};
     return source + '-' +
-           QString::fromLatin1(QCryptographicHash::hash(filePath.mid(colon + 1).toUtf8(), QCryptographicHash::Sha1)
-                                   .toHex()
-                                   .left(24));
+           QString::fromLatin1(
+               QCryptographicHash::hash(filePath.mid(colon + 1).toUtf8(), QCryptographicHash::Sha1).toHex().left(24));
 }
 
 QString extensionFor(const QString &contentType) {
     static const QHash<QString, QString> extensions{
-        {"audio/mpeg", "mp3"}, {"audio/flac", "flac"}, {"audio/x-flac", "flac"}, {"audio/mp4", "m4a"},
-        {"audio/aac", "aac"},  {"audio/ogg", "ogg"},   {"audio/opus", "opus"},   {"audio/wav", "wav"},
+        {"audio/mpeg", "mp3"},  {"audio/flac", "flac"}, {"audio/x-flac", "flac"}, {"audio/mp4", "m4a"},
+        {"audio/aac", "aac"},   {"audio/ogg", "ogg"},   {"audio/opus", "opus"},   {"audio/wav", "wav"},
         {"audio/x-wav", "wav"}, {"audio/x-m4a", "m4a"}, {"audio/x-aac", "aac"}};
     return extensions.value(contentType.section(';', 0, 0).trimmed().toLower(), QStringLiteral("audio"));
 }
@@ -169,9 +168,8 @@ void StreamingController::downloadNext() {
     m_download = reply;
     m_downloadPath = path;
     m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    connect(reply, &QNetworkReply::sslErrors, reply, [this, reply, url](const QList<QSslError> &errors) {
-        handleSslErrors(reply, url, false, errors);
-    });
+    connect(reply, &QNetworkReply::sslErrors, reply,
+            [this, reply, url](const QList<QSslError> &errors) { handleSslErrors(reply, url, false, errors); });
     // A short write would leave a song that looks whole but is cut off.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
     connect(reply, &QNetworkReply::readyRead, reply, [this, reply, part, path, write] {
@@ -183,31 +181,35 @@ void StreamingController::downloadNext() {
         }
     });
     // Queued, as abort() can finish a reply at once, in the middle of planning what to keep.
-    connect(reply, &QNetworkReply::finished, this, [this, reply, part, dir, stem, path, write] {
-        m_pendingReplies.removeAll(reply);
-        reply->deleteLater();
-        const bool written = write(reply->readAll()) && part->flush();
-        part->close();
-        const bool ok = written && reply->error() == QNetworkReply::NoError &&
-                        reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 && part->size() > 0;
-        const QString finalPath =
-            dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
-        if (!ok || !part->rename(finalPath))
-            part->remove();
-        // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
-        // stopped here, by planning or a metered connection, is simply queued again.
-        if (!ok && reply->error() != QNetworkReply::OperationCanceledError)
-            m_downloadFailed.insert(path);
-        m_download = nullptr;
-        m_downloadPath.clear();
-        planDownloads();
-        downloadNext();
-    }, Qt::QueuedConnection);
+    connect(
+        reply, &QNetworkReply::finished, this,
+        [this, reply, part, dir, stem, path, write] {
+            m_pendingReplies.removeAll(reply);
+            reply->deleteLater();
+            const bool written = write(reply->readAll()) && part->flush();
+            part->close();
+            const bool ok = written && reply->error() == QNetworkReply::NoError &&
+                            reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
+                            part->size() > 0;
+            const QString finalPath =
+                dir.filePath(stem + '.' + extensionFor(reply->header(QNetworkRequest::ContentTypeHeader).toString()));
+            if (!ok || !part->rename(finalPath))
+                part->remove();
+            // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
+            // stopped here, by planning or a metered connection, is simply queued again.
+            if (!ok && reply->error() != QNetworkReply::OperationCanceledError)
+                m_downloadFailed.insert(path);
+            m_download = nullptr;
+            m_downloadPath.clear();
+            planDownloads();
+            downloadNext();
+        },
+        Qt::QueuedConnection);
     emit downloadsChanged();
 }
 
 QNetworkReply *StreamingController::openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
-                                                  const QByteArray &range) {
+                                                   const QByteArray &range) {
     const QUrl url = serverSource(source, remoteId, transcode ? 320 : 0);
     if (url.isEmpty())
         return nullptr;
@@ -218,9 +220,8 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
         request.setRawHeader("Range", range);
     QNetworkReply *reply = m_net->get(request);
     m_pendingReplies.append(QPointer<QNetworkReply>(reply));
-    connect(reply, &QNetworkReply::sslErrors, reply, [this, reply, url](const QList<QSslError> &errors) {
-        handleSslErrors(reply, url, false, errors);
-    });
+    connect(reply, &QNetworkReply::sslErrors, reply,
+            [this, reply, url](const QList<QSslError> &errors) { handleSslErrors(reply, url, false, errors); });
     connect(reply, &QNetworkReply::finished, this, [this, reply] {
         m_pendingReplies.removeAll(reply);
         reply->deleteLater();

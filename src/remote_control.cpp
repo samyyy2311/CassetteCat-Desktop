@@ -428,8 +428,8 @@ RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray 
         return {409, QJsonDocument(QJsonObject{{"error", "queued"}}).toJson(QJsonDocument::Compact)};
     if (status.value("waiting").toInt() >= kPartySongsPerGuest)
         return {429, QJsonDocument(QJsonObject{{"error", "limit"}}).toJson(QJsonDocument::Compact)};
-    const int index = partyInsertIndex(m_upNext, QHash<QString, QString>(m_partySongs.cbegin(), m_partySongs.cend()),
-                                       guest);
+    const int index =
+        partyInsertIndex(m_upNext, QHash<QString, QString>(m_partySongs.cbegin(), m_partySongs.cend()), guest);
     m_partySongs.append({filePath, guest});
     emit partySongRequested(track, index, guest);
     status = partyStatus(guest);
@@ -1503,9 +1503,10 @@ bool RemoteControlServer::checkParty() {
     const QHostAddress lan("192.168.1.20");
     SelfCheck check("Remote control party mode");
     const auto join = [&] {
-        const QString id = jsonOf(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Sam","guest":true})", lan).body)
-                               .value("id")
-                               .toString();
+        const QString id =
+            jsonOf(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Sam","guest":true})", lan).body)
+                .value("id")
+                .toString();
         remote.answerPairing(true);
         return jsonOf(remote.respond("GET", "/api/pair-request?id=" + id.toLatin1(), {}, {}, lan).body)
             .value("code")
@@ -1517,7 +1518,8 @@ bool RemoteControlServer::checkParty() {
                  "turns guests away while party mode is off");
     remote.setPartyMode(true);
     const QByteArray guest = "Bearer " + join();
-    check.expect(remote.partyGuests().size() == 1 && remote.pairedPhones().isEmpty(), "lists a guest apart from phones");
+    check.expect(remote.partyGuests().size() == 1 && remote.pairedPhones().isEmpty(),
+                 "lists a guest apart from phones");
     check.expect(remote.respond("GET", "/api/library?q=a", guest, {}, lan).status == 200, "lets a guest search");
     check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200, "shows a guest the party");
     check.expect(remote.respond("POST", "/api/playback", guest, R"({"action":"next"})", lan).status == 403,
@@ -1534,7 +1536,8 @@ bool RemoteControlServer::checkParty() {
     const QVariantList upNext{song(4, "a1"), song(5, "b1"), song(6, "a2"), song(7, "x"), song(8, "y")};
     const QHash<QString, QString> waiting{{"a1", "Ann"}, {"b1", "Bo"}, {"a2", "Ann"}};
     check.expect(partyInsertIndex({}, {}, "Ann") == -1, "puts the first guest song next");
-    check.expect(partyInsertIndex(upNext, waiting, "Bo") == 7, "gives a guest's second song its turn after others' second");
+    check.expect(partyInsertIndex(upNext, waiting, "Bo") == 7,
+                 "gives a guest's second song its turn after others' second");
     check.expect(partyInsertIndex(upNext, waiting, "Cy") == 6, "lets a new guest in after everyone's first song");
     check.expect(partyInsertIndex(upNext, waiting, "Ann") == 7, "puts a guest's third song after the second round");
     return check.passed();

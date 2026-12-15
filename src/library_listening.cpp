@@ -654,7 +654,8 @@ QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now) {
             paths.append(path);
         plays[path] += logPlays(entry);
     }
-    std::stable_sort(paths.begin(), paths.end(), [&](const QString &a, const QString &b) { return plays[a] > plays[b]; });
+    std::stable_sort(paths.begin(), paths.end(),
+                     [&](const QString &a, const QString &b) { return plays[a] > plays[b]; });
     return paths;
 }
 

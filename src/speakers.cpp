@@ -31,8 +31,9 @@ constexpr qint64 kStartTimeoutMs = 15000;
 const QStringList kSpeakerFormats{"mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus", "wav"};
 
 // Renderers check these before they play a stream; without them some refuse it.
-const QByteArray kDlnaHeaders = "transferMode.dlna.org: Streaming\r\n"
-                                "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n";
+const QByteArray kDlnaHeaders =
+    "transferMode.dlna.org: Streaming\r\n"
+    "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n";
 
 bool offline() {
     return SettingsController::globalValue("network/offlineBlackout", false).toBool();
@@ -247,8 +248,8 @@ SpeakerController::SpeakerController(StreamingController *streaming, QObject *pa
 QVariantList SpeakerController::speakers() const {
     QVariantList list;
     for (const QVariantMap &speaker : m_found)
-        list.append(QVariantMap{
-            {"id", speaker.value("id")}, {"name", speaker.value("name")}, {"kind", speaker.value("kind")}});
+        list.append(
+            QVariantMap{{"id", speaker.value("id")}, {"name", speaker.value("name")}, {"kind", speaker.value("kind")}});
     std::sort(list.begin(), list.end(), [](const QVariant &a, const QVariant &b) {
         return a.toMap().value("name").toString().localeAwareCompare(b.toMap().value("name").toString()) < 0;
     });
@@ -261,8 +262,9 @@ void SpeakerController::search() {
     if (m_discovery.state() != QAbstractSocket::BoundState)
         m_discovery.bind(QHostAddress::AnyIPv4, 0);
     m_described.clear();
-    const QByteArray request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
-                               "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
+    const QByteArray request =
+        "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 2\r\n"
+        "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
     if (m_castDiscovery.state() != QAbstractSocket::BoundState)
         m_castDiscovery.bind(QHostAddress::AnyIPv4, 0);
     // Sent twice, as these datagrams can be lost.
@@ -439,17 +441,18 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     m_positionMs = startMs;
     m_loadClock.start();
     if (m_cast) {
-        m_cast->load(url, m_served.contentType.isEmpty() ? QByteArrayLiteral("audio/mpeg") : m_served.contentType,
-                     {{"title", track.value("title").toString().isEmpty() ? track.value("fileName") : track.value("title")},
-                      {"artist", track.value("artist")},
-                      {"album", track.value("album")},
-                      {"image", m_coverUrl}},
-                     startMs, play);
+        m_cast->load(
+            url, m_served.contentType.isEmpty() ? QByteArrayLiteral("audio/mpeg") : m_served.contentType,
+            {{"title", track.value("title").toString().isEmpty() ? track.value("fileName") : track.value("title")},
+             {"artist", track.value("artist")},
+             {"album", track.value("album")},
+             {"image", m_coverUrl}},
+            startMs, play);
         return true;
     }
-    const QString arguments = QStringLiteral("<CurrentURI>%1</CurrentURI><CurrentURIMetaData>%2</CurrentURIMetaData>")
-                                  .arg(m_trackUrl.toHtmlEscaped(),
-                                       didl(track, m_trackUrl, m_served.contentType, m_coverUrl).toHtmlEscaped());
+    const QString arguments =
+        QStringLiteral("<CurrentURI>%1</CurrentURI><CurrentURIMetaData>%2</CurrentURIMetaData>")
+            .arg(m_trackUrl.toHtmlEscaped(), didl(track, m_trackUrl, m_served.contentType, m_coverUrl).toHtmlEscaped());
     soap("av", "SetAVTransportURI", arguments, [this](bool ok, const QByteArray &) {
         if (ok && m_wantPlaying)
             soap("av", "Play", "<Speed>1</Speed>");
@@ -635,7 +638,9 @@ void SpeakerController::serve(QTcpSocket *socket) {
         const QByteArray path = requestLine.value(1);
         if (!m_served.coverToken.isEmpty() && path == '/' + m_served.coverToken.toLatin1() && method == "GET") {
             streamFile(socket, m_served.coverPath,
-                       m_served.coverPath.endsWith(u".png", Qt::CaseInsensitive) ? QByteArray("image/png") : QByteArray("image/jpeg"), {});
+                       m_served.coverPath.endsWith(u".png", Qt::CaseInsensitive) ? QByteArray("image/png")
+                                                                                 : QByteArray("image/jpeg"),
+                       {});
             return;
         }
         if (m_served.token.isEmpty() || path != '/' + m_served.token.toLatin1() ||
@@ -729,7 +734,8 @@ bool SpeakerController::selfCheck() {
                      renderer.value("rendering").toUrl() == QUrl("http://192.168.1.9:1400/rc/control"),
                  "finds where to send playback and volume");
     check.expect(rendererFrom(QByteArray(description).replace("/av/control", "http://10.0.0.5/av"),
-                              QUrl("http://192.168.1.9:1400/desc.xml")).isEmpty(),
+                              QUrl("http://192.168.1.9:1400/desc.xml"))
+                     .isEmpty(),
                  "refuses a speaker that sends playback to another device");
     check.expect(rendererFrom(QByteArray(description).replace("MediaRenderer", "MediaServer"), {}).isEmpty(),
                  "leaves out devices that can't play");

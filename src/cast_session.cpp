@@ -292,7 +292,8 @@ void CastSession::close(bool takenOver) {
 bool CastSession::selfCheck() {
     SelfCheck check("Chromecast");
     const QByteArray frame = castFrame(kSender, kReceiver, kHeartbeat, R"({"type":"PING"})");
-    check.expect(qFromBigEndian<quint32>(frame.constData()) == quint32(frame.size() - 4), "prefixes each message's length");
+    check.expect(qFromBigEndian<quint32>(frame.constData()) == quint32(frame.size() - 4),
+                 "prefixes each message's length");
     const CastMessage message = parseMessage(frame.mid(4));
     check.expect(message.ok && message.source == kSender && message.nameSpace == kHeartbeat &&
                      message.payload == R"({"type":"PING"})",

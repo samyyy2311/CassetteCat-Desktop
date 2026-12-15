@@ -26,6 +26,7 @@
 #include <QSaveFile>
 #include <QSet>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimer>
@@ -195,18 +196,19 @@ LibraryController::LibraryController(QObject *parent)
     connect(&m_folderWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_watchDebounce.start(); });
     connect(&m_watchDebounce, &QTimer::timeout, this, &LibraryController::rescanFolder);
     connect(&m_scanProcess, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
-        const bool completed =
-            m_activeScanGeneration == m_scanGeneration && exitStatus == QProcess::NormalExit && exitCode == 0;
-        if (completed) {
+        const bool current = m_activeScanGeneration == m_scanGeneration;
+        if (current) {
             const QJsonDocument document = QJsonDocument::fromJson(m_scanProcess.readAllStandardOutput());
-            if (document.isArray())
-                m_scannedTracks += document.toVariant().toList();
+            // A folder that couldn't be read, such as one on an unplugged drive, keeps the songs it had.
+            m_scannedTracks += exitStatus == QProcess::NormalExit && exitCode == 0 && document.isArray()
+                                   ? document.toVariant().toList()
+                                   : tracksInFolders(m_tracks, {m_activeScanPath});
         }
         if (!m_pendingScanPaths.isEmpty()) {
             startScan();
             return;
         }
-        if (!completed)
+        if (!current)
             return;
 
         QSet<QString> seenPaths;
@@ -282,6 +284,7 @@ bool LibraryController::selfCheck() {
     check.expect(listening_import::selfCheck(), "listening history import");
     check.expect(checkTagEdits(), "tag edits");
     check.expect(checkSimilarTracks(), "similar tracks");
+    check.expect(checkFolders(), "folders");
     return check.passed();
 }
 
@@ -440,6 +443,44 @@ bool LibraryController::checkLyricSearch() {
     check.expect(hit(1).value("track").toMap().value("filePath") == "b.flac", "finds the words in any order");
     check.expect(library.lyricMatches("stopp").size() == 1, "matches the start of a word");
     check.expect(library.lyricMatches("me").isEmpty(), "ignores a search too short to mean anything");
+    return check.passed();
+}
+
+bool LibraryController::checkFolders() {
+    SelfCheck check("Library folders");
+    // Keeps the folders and songs set here out of the real library.
+    QStandardPaths::setTestModeEnabled(true);
+    QTemporaryDir music;
+    // A name in another script than the system's, with a "file" for the scan to find by its extension.
+    const QString present = music.filePath(QStringLiteral("\u0938\u0902\u0917\u0940\u0924"));
+    const QString missing = music.filePath("Unplugged");
+    QDir().mkpath(present);
+    QFile song(present + "/New.wav");
+    check.expect(song.open(QIODevice::WriteOnly), "writes a test file");
+    song.close();
+    const QString kept = missing + "/Kept.flac";
+    {
+        LibraryController library;
+        library.m_folders = {present, missing};
+        library.m_tracks = {QVariantMap{{"filePath", kept}}, QVariantMap{{"filePath", present + "/Deleted.flac"}}};
+        library.setFolderPaths({present, missing});
+        check.expect(library.folders() == QStringList{present, missing}, "keeps a folder that isn't there");
+        // Each folder's scan starts the next.
+        while (library.m_scanProcess.state() != QProcess::NotRunning && library.m_scanProcess.waitForFinished())
+            continue;
+        const QStringList paths = library.availablePaths();
+        check.expect(paths.contains(kept), "keeps the songs of a folder that isn't there");
+        check.expect(paths.contains(present + "/New.wav"), "scans a folder named in another script");
+        check.expect(paths.size() == 2, "drops a song deleted from a folder that is there");
+        library.removeFolder(missing);
+        check.expect(!library.folders().contains(missing) && !library.availablePaths().contains(kept),
+                     "drops a missing folder once it's removed");
+        library.m_scanProcess.kill();
+        library.m_scanProcess.waitForFinished();
+    }
+    QFile::remove(libraryCacheFilePath());
+    QFile::remove(settingsFilePath());
+    QStandardPaths::setTestModeEnabled(false);
     return check.passed();
 }
 
@@ -893,8 +934,8 @@ int LibraryController::updateEachTrackMetadata(const QVariantList &tracks) {
     return updated;
 }
 
-int LibraryController::moveToTrash(const QStringList &filePaths) {
-    int moved = 0;
+QStringList LibraryController::moveToTrash(const QStringList &filePaths) {
+    QStringList moved;
     for (const QString &filePath : filePaths) {
         if (!QFile::moveToTrash(filePath)) {
             qWarning().noquote() << "TRASH_FAILED:" << filePath;
@@ -902,9 +943,9 @@ int LibraryController::moveToTrash(const QStringList &filePaths) {
         }
         m_tracks.removeIf(
             [&](const QVariant &track) { return track.toMap().value("filePath").toString() == filePath; });
-        ++moved;
+        moved.append(filePath);
     }
-    if (moved > 0)
+    if (!moved.isEmpty())
         publishTrackChanges();
     return moved;
 }
@@ -1488,15 +1529,10 @@ void LibraryController::rebuildVisibleRows() {
 }
 
 void LibraryController::setFolderPaths(QStringList paths) {
-    for (auto it = paths.begin(); it != paths.end();) {
-        const QFileInfo info(*it);
-        if (!info.isDir())
-            it = paths.erase(it);
-        else {
-            *it = info.absoluteFilePath();
-            ++it;
-        }
-    }
+    // A folder that isn't there now, such as one on an unplugged drive, stays until it's removed in Settings.
+    for (QString &path : paths)
+        path = QFileInfo(path).absoluteFilePath();
+    paths.removeAll(QString());
     paths.removeDuplicates();
     const bool foldersChanged = (m_folders != paths);
     ++m_scanGeneration;
@@ -1561,7 +1597,8 @@ void LibraryController::startScan() {
     if (m_pendingScanPaths.isEmpty())
         return;
     m_activeScanGeneration = m_scanGeneration;
-    m_scanProcess.start(QCoreApplication::applicationFilePath(), {"--scan-library", m_pendingScanPaths.takeFirst()});
+    m_activeScanPath = m_pendingScanPaths.takeFirst();
+    m_scanProcess.start(QCoreApplication::applicationFilePath(), {"--scan-library", m_activeScanPath});
 }
 
 void LibraryController::loadLibraryCache() {

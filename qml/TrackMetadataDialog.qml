@@ -11,6 +11,8 @@ Popup {
     property var tracks: []
     readonly property bool batch: tracks.length > 1
     property var edited: ({})
+    // The fields as a song was opened, so only changes are written to its file.
+    property var original: ({})
     required property var appWindow
     property string errorText: ""
     property string noteText: ""
@@ -71,7 +73,14 @@ Popup {
         discInput.text = track.discNumber || ""
         commentInput.text = track.comment || ""
         lyricsInput.text = track.lyrics || ""
+        original = currentValues()
         open()
+    }
+
+    function currentValues() {
+        return { title: titleInput.text, artist: artistInput.text, album: albumInput.text, genre: genreInput.text,
+                 label: labelInput.text, year: yearInput.text, trackNumber: trackInput.text,
+                 discNumber: discInput.text, comment: commentInput.text, lyrics: lyricsInput.text }
     }
 
     Connections {
@@ -254,11 +263,9 @@ Popup {
                 text: qsTr("Save")
                 primary: true
                 onClicked: {
+                    const values = root.currentValues()
+                    const changes = {}
                     if (root.batch) {
-                        const values = { artist: artistInput.text, album: albumInput.text, genre: genreInput.text,
-                                         label: labelInput.text, year: yearInput.text, discNumber: discInput.text,
-                                         comment: commentInput.text }
-                        const changes = {}
                         Object.keys(root.edited).forEach(field => changes[field] = values[field])
                         if (Object.keys(changes).length === 0) return root.close()
                         const paths = root.tracks.map(item => item.filePath)
@@ -274,19 +281,10 @@ Popup {
                         }
                         return
                     }
-                    const updated = library.updateTrackMetadata({
-                        filePath: root.track.filePath,
-                        title: titleInput.text,
-                        artist: artistInput.text,
-                        album: albumInput.text,
-                        genre: genreInput.text,
-                        label: labelInput.text,
-                        year: yearInput.text,
-                        trackNumber: trackInput.text,
-                        discNumber: discInput.text,
-                        comment: commentInput.text,
-                        lyrics: lyricsInput.text
-                    })
+                    Object.keys(values).filter(field => values[field] !== root.original[field])
+                        .forEach(field => changes[field] = values[field])
+                    if (Object.keys(changes).length === 0) return root.close()
+                    const updated = library.updateTrackMetadata(Object.assign({ filePath: root.track.filePath }, changes))
                     if (updated.filePath) {
                         player.updateCurrentTrackMetadata(updated)
                         root.close()

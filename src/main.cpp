@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QFile>
 #include <QFileInfo>
+#include <QTemporaryDir>
 #include <QApplication>
 #include <QFont>
 #include <QIcon>
@@ -54,6 +55,7 @@
 #include "self_check.h"
 #ifdef Q_OS_WIN
 #include <windows.h>
+#include <shellapi.h>
 #include <dwmapi.h>
 #include <shobjidl.h>
 #include <propkey.h>
@@ -250,8 +252,27 @@ Fonts loadBundledFonts() {
     return fonts;
 }
 
+QString fileToOpen(const QStringList &arguments) {
+    for (const QString &argument : arguments.mid(1)) {
+        const QUrl url(argument);
+        const QFileInfo candidate(url.isLocalFile() ? url.toLocalFile() : argument);
+        if (candidate.exists())
+            return candidate.absoluteFilePath();
+    }
+    return {};
+}
+
+bool checkFileToOpen() {
+    QTemporaryDir folder;
+    const QString path = folder.filePath(QStringLiteral("100% \u0938\u0902\u0917\u0940\u0924.mp3"));
+    QFile song(path);
+    return song.open(QIODevice::WriteOnly) && fileToOpen({"app", "--flag", path}) == path &&
+           fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
+}
+
 bool runAllSelfChecks() {
     SelfCheck check("App");
+    check.expect(checkFileToOpen(), "opens a file given by path or link");
     check.expect(scanSelfCheck(), "library scan");
     check.expect(SettingsController::selfCheck(), "settings");
     check.expect(LibraryController::selfCheck(), "library controller");
@@ -430,21 +451,31 @@ void prepareProcess() {
         qputenv("QSG_TRANSIENT_IMAGES", "1");
 }
 
-std::optional<int> scanLibraryCommand(int argc, char *argv[]) {
-    if (argc != 3 || std::strcmp(argv[1], "--scan-library") != 0)
-        return std::nullopt;
-    const QVariantList tracks = scanTracks(QString::fromLocal8Bit(argv[2]));
-    std::cout << QJsonDocument::fromVariant(tracks).toJson(QJsonDocument::Compact).constData();
-    return 0;
+// Windows hands argv over in the system code page, which turns names in other scripts into question marks.
+QStringList commandLineArguments(int argc, char *argv[]) {
+    QStringList arguments;
+#ifdef Q_OS_WIN
+    Q_UNUSED(argv)
+    LPWSTR *wide = CommandLineToArgvW(GetCommandLineW(), &argc);
+    for (int i = 0; wide && i < argc; ++i)
+        arguments.append(QString::fromWCharArray(wide[i]));
+    LocalFree(wide);
+#else
+    for (int i = 0; i < argc; ++i)
+        arguments.append(QString::fromLocal8Bit(argv[i]));
+#endif
+    return arguments;
 }
 
-QString fileToOpen(int argc, char *argv[]) {
-    for (int i = 1; i < argc; ++i) {
-        const QFileInfo candidate(QString::fromLocal8Bit(argv[i]));
-        if (candidate.exists())
-            return candidate.absoluteFilePath();
-    }
-    return {};
+std::optional<int> scanLibraryCommand(const QStringList &arguments) {
+    if (arguments.size() != 3 || arguments.at(1) != "--scan-library")
+        return std::nullopt;
+    const QVariantList tracks = scanTracks(arguments.at(2));
+    // Checked after the scan, so a drive unplugged part way through isn't taken for a folder with fewer songs.
+    if (!QFileInfo(arguments.at(2)).isDir())
+        return 1;
+    std::cout << QJsonDocument::fromVariant(tracks).toJson(QJsonDocument::Compact).constData();
+    return 0;
 }
 
 #ifdef _WIN32
@@ -568,15 +599,17 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 int main(int argc, char *argv[]) {
     qInstallMessageHandler(writeDebugLog);
 
-    if (const std::optional<int> result = scanLibraryCommand(argc, argv))
+    // Set before a scan, which finds the library's saved details by them.
+    QCoreApplication::setOrganizationName("CassetteCat");
+    QCoreApplication::setApplicationName(kApplicationName);
+    const QStringList arguments = commandLineArguments(argc, argv);
+    if (const std::optional<int> result = scanLibraryCommand(arguments))
         return *result;
 
     prepareProcess();
     QApplication app(argc, argv);
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
-    QCoreApplication::setOrganizationName("CassetteCat");
-    QCoreApplication::setApplicationName(kApplicationName);
     QCoreApplication::setApplicationVersion(QStringLiteral(CASSETTECAT_VERSION));
     // Wayland matches a window to its desktop file by this name, for the icon and name in the dock and Alt+Tab.
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.samyyy2311.CassetteCat"));
@@ -592,7 +625,7 @@ int main(int argc, char *argv[]) {
     if (const std::optional<int> result = runSelfCheck(argc, argv))
         return *result;
 
-    const QString openPath = fileToOpen(argc, argv);
+    const QString openPath = fileToOpen(arguments);
 
     QLocalServer instanceServer;
 #ifdef _WIN32

@@ -168,8 +168,15 @@ void SettingsController::removeGlobal(const QString &key) {
 
 QString SettingsController::loadDataFile(const QString &name, const QString &legacyKey) {
     QFile file(dataFilePath(name));
-    if (file.open(QIODevice::ReadOnly))
-        return QString::fromUtf8(file.readAll());
+    if (file.exists()) {
+        const bool opened = file.open(QIODevice::ReadOnly);
+        const QByteArray data = opened ? file.readAll() : QByteArray();
+        if (opened && file.error() == QFileDevice::NoError)
+            return QString::fromUtf8(data);
+        qWarning() << "Could not read" << name << file.errorString();
+        s_unreadData.insert(name);
+        return {};
+    }
     const QString legacy = globalValue(legacyKey).toString();
     if (!legacy.isEmpty())
         saveDataFile(name, legacy, legacyKey);
@@ -177,6 +184,9 @@ QString SettingsController::loadDataFile(const QString &name, const QString &leg
 }
 
 bool SettingsController::saveDataFile(const QString &name, const QString &text, const QString &legacyKey) {
+    // What's being saved was built without the data already there, so it would replace all of it.
+    if (s_unreadData.contains(name))
+        return false;
     QDir().mkpath(QFileInfo(dataFilePath(name)).absolutePath());
     QSaveFile file(dataFilePath(name));
     if (!file.open(QIODevice::WriteOnly) || file.write(text.toUtf8()) < 0 || !file.commit()) {
@@ -346,7 +356,15 @@ bool SettingsController::selfCheck() {
     const bool keepsInteger = coerceSettingsValue(QStringLiteral("3"), 1).toInt() == 3;
     const bool rejectsNaN = coerceSettingsValue(std::nan(""), 1).toInt() == 0;
     const bool readsBool = coerceSettingsValue(QStringLiteral("true"), false).toBool();
-    return keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN && readsBool;
+    // A folder in the file's place stands in for a file that exists but can't be opened.
+    const QString unread = QStringLiteral("self-check-unread");
+    QDir().mkpath(dataFilePath(unread));
+    const bool readNothing = loadDataFile(unread, unread).isEmpty();
+    QDir().rmdir(dataFilePath(unread));
+    const bool keepsUnread = readNothing && !saveDataFile(unread, QStringLiteral("{}"), unread);
+    QFile::remove(dataFilePath(unread));
+    s_unreadData.remove(unread);
+    return keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN && readsBool;
 }
 
 QVariantList SettingsController::languages() const {

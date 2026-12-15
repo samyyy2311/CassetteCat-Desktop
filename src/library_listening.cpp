@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QSaveFile>
 #include <QSet>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThreadPool>
 #include <QTimeZone>
@@ -62,6 +63,14 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
         return a.value("at").toDouble() < b.value("at").toDouble();
     });
     return entries;
+}
+
+// Whether a file's last line was cut short, as by the app being killed while writing it.
+bool endsMidLine(const QString &path) {
+    QFile file(path);
+    char last = '\n';
+    return file.open(QIODevice::ReadOnly) && file.size() > 0 && file.seek(file.size() - 1) && file.getChar(&last) &&
+           last != '\n';
 }
 
 // The listening log, read once and then kept in time order, so the record isn't read again after every song. Every
@@ -119,6 +128,9 @@ class ListeningLog {
             lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
         if (lines.isEmpty())
             return true;
+        // On a line of its own, or it would be lost with the broken one.
+        if (endsMidLine(listeningLogFilePath()))
+            lines.prepend('\n');
         QFile file(listeningLogFilePath());
         const bool opened = file.open(QIODevice::Append);
         const qint64 before = file.size();
@@ -915,8 +927,23 @@ QJsonObject phoneListen(const QString &title) {
 QByteArray logLine(const QJsonObject &entry) {
     return QJsonDocument(entry).toJson(QJsonDocument::Compact) + '\n';
 }
+
+bool checkCutLine() {
+    QStandardPaths::setTestModeEnabled(true);
+    ListeningLog log;
+    QFile file(listeningLogFilePath());
+    const bool cut = file.open(QIODevice::WriteOnly) && file.write(logLine(phoneListen("First")) + "{\"at\":17") > 0;
+    file.close();
+    const bool added = log.append({phoneListen("Second")}, log.generation());
+    const QList<QJsonObject> entries = log.entries();
+    log.clear();
+    QStandardPaths::setTestModeEnabled(false);
+    return cut && added && entries.size() == 2 && entries.last().value("title") == "Second";
+}
+
 bool checkPhoneListens() {
     SelfCheck check("Listening record sync");
+    check.expect(checkCutLine(), "keeps a listen logged after one cut short");
     const QJsonObject played{{"at", 1000}, {"path", "C:/Music/a.flac"}, {"title", "A"}, {"ms", 1000}};
     const QJsonObject fromPhone{{"at", 2000}, {"title", "B"}, {"ms", 1000}, {"device", "phone"}};
     QJsonObject imported{{"at", 500}, {"title", "C"}, {"ms", 1000}, {"imported", true}};

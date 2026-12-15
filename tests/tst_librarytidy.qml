@@ -33,9 +33,20 @@ TestCase {
             { filePath: "c.m4a", title: "Song", artist: "Band", album: "LP", format: "AAC", fileSize: 7000000 },
             { filePath: "d.mp3", title: "Other", artist: "Band", album: "LP", format: "MP3", fileSize: 5000000 },
             { filePath: "e.mp3", title: "", artist: "", album: "" },
-            { filePath: "f.mp3", title: "", artist: "", album: "" }
+            { filePath: "f.mp3", title: "", artist: "", album: "" },
+            { filePath: "x/Track 01.wav", title: "Track 01", artist: "Unknown Artist", album: "Unknown Album" },
+            { filePath: "y/Track 01.wav", title: "Track 01", artist: "Unknown Artist", album: "Unknown Album" }
         ]
         compare(LibraryTidy.duplicateGroups(songs).map(group => group.map(song => song.filePath)),
                 [["b.flac", "a.mp3", "c.m4a"]])
+    }
+
+    function test_a_kept_copy_takes_over_plays_and_playlist_places() {
+        const keptBy = { "a.mp3": "b.flac", "c.m4a": "b.flac" }
+        compare(LibraryTidy.movedCounts({ "a.mp3": 4, "b.flac": 2, "d.mp3": 1 }, keptBy), { "b.flac": 6, "d.mp3": 1 })
+        const smart = { id: "s", rules: [] }
+        compare(LibraryTidy.movedInPlaylists([{ id: "1", trackPaths: ["d.mp3", "a.mp3", "c.m4a"] },
+                                              { id: "2", trackPaths: ["a.mp3", "b.flac"] }, smart], keptBy),
+                [{ id: "1", trackPaths: ["d.mp3", "b.flac"] }, { id: "2", trackPaths: ["b.flac"] }, smart])
     }
 }

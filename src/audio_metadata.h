@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QFileInfo>
 #include <QString>
 #include <QVariantList>
 #include <QVariantMap>
@@ -24,6 +25,7 @@ struct TrackInfo {
     QString lyrics;
     qint64 fileSize = 0;
     qint64 lastModified = 0;
+    qint64 lyricsFilesModified = 0;
 
     QVariantMap toMap() const {
         return {{"title", title},
@@ -43,7 +45,8 @@ struct TrackInfo {
                 {"artworkUrl", artworkUrl},
                 {"lyrics", lyrics},
                 {"fileSize", fileSize},
-                {"lastModified", lastModified}};
+                {"lastModified", lastModified},
+                {"lyricsFilesModified", lyricsFilesModified}};
     }
 
     static TrackInfo fromMap(const QVariantMap &map) {
@@ -66,6 +69,7 @@ struct TrackInfo {
         info.lyrics = map.value("lyrics").toString();
         info.fileSize = map.value("fileSize").toLongLong();
         info.lastModified = map.value("lastModified").toLongLong();
+        info.lyricsFilesModified = map.value("lyricsFilesModified").toLongLong();
         return info;
     }
 };
@@ -77,6 +81,8 @@ QString formatDuration(int totalSeconds);
 QString saveArtwork(const QString &filePath, const QByteArray &image, bool png, int maxDimension = 512);
 QString saveFolderArtwork(const QString &filePath, int maxDimension = 512);
 QString extractEmbeddedArtwork(const QString &filePath, int maxDimension = 512);
+/// Changes when a lyrics file beside the song is added, edited or removed; 0 when there is none.
+qint64 lyricsFilesModified(const QFileInfo &song);
 QString extractEmbeddedLyrics(const QString &filePath);
 float extractReplayGain(const QString &filePath, bool albumMode = false);
 QVariantMap readAudioFormat(const QString &filePath);

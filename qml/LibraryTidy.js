@@ -41,12 +41,12 @@ function tagChanges(song, tags, options) {
         .map(field => ({ field: field, label: tagLabels[field], from: String(song[field] || ""), to: String(tags[field]) }))
 }
 
-// Songs that share a title, artist and album. Each group lists the copy to keep first: lossless, then the largest file.
+// Songs that share a title, artist and album. A title alone, as for a song with no tags, can't tell songs apart. Each group lists the copy to keep first: lossless, then the largest file.
 function duplicateGroups(songs) {
     const groups = {}
     songs.forEach(song => {
         const parts = [song.title, song.artist, song.album].map(value => String(value || "").trim().toLowerCase())
-        if (!parts.join("")) return
+        if (!parts[0] || (["", "unknown artist"].includes(parts[1]) && ["", "unknown album"].includes(parts[2]))) return
         const key = parts.join("\u001f")
         groups[key] = (groups[key] || []).concat([song])
     })
@@ -55,4 +55,31 @@ function duplicateGroups(songs) {
     return Object.keys(groups)
         .filter(key => groups[key].length > 1)
         .map(key => groups[key].slice().sort((a, b) => lossless(b) - lossless(a) || size(b) - size(a)))
+}
+
+// Play counts with those of removed copies added to the copy kept; keptBy is {removed path: kept path}.
+function movedCounts(counts, keptBy) {
+    const result = Object.assign({}, counts)
+    Object.keys(keptBy).filter(path => result[path]).forEach(path => {
+        result[keptBy[path]] = (result[keptBy[path]] || 0) + result[path]
+        delete result[path]
+    })
+    return result
+}
+
+// Playlists with each removed copy replaced by the copy kept, or left out where the playlist already has that one.
+function movedInPlaylists(playlists, keptBy) {
+    return playlists.map(playlist => {
+        const paths = playlist.trackPaths
+        if (!Array.isArray(paths) || !paths.some(path => keptBy[path])) return playlist
+        const seen = new Set(paths.filter(path => !keptBy[path]))
+        const moved = []
+        paths.forEach(path => {
+            const kept = keptBy[path]
+            if (kept && seen.has(kept)) return
+            seen.add(kept || path)
+            moved.push(kept || path)
+        })
+        return Object.assign({}, playlist, { trackPaths: moved })
+    })
 }

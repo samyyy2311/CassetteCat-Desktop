@@ -1,0 +1,29 @@
+import QtQuick
+import QtTest
+import "../qml/Backup.js" as Backup
+
+TestCase {
+    name: "Backup"
+
+    function test_rejects_what_is_not_a_backup() {
+        for (const text of ["", "{", "null", "[]", "3", "{\"name\":\"other\"}", "{\"playlists\":4}"])
+            compare(Backup.read(text), null)
+    }
+
+    function test_keeps_good_fields_and_drops_damaged_ones() {
+        const playlist = { id: "a", name: "Mix", trackPaths: ["s1"] }
+        const smart = { id: "b", name: "New", rules: ["RECENTLY_ADDED"] }
+        const data = Backup.read(JSON.stringify({
+            version: 2, trackDensity: "compact", defaultLaunchPage: "nowhere", maxVolumePercent: 900, crossfadeSeconds: "5",
+            closeToTray: false, customAccentColor: "red", unknown: true, favoriteTracks: ["x"],
+            playlists: [null, playlist, { id: "c", name: "No songs" }, { id: "d", name: "Odd", trackPaths: [1] }, smart],
+            radioFavorites: [null, { name: "No link" }, { streamUrl: "http://radio" }]
+        }))
+        compare(data, { trackDensity: "compact", closeToTray: false, playlists: [playlist, smart],
+                        radioFavorites: [{ streamUrl: "http://radio" }] })
+    }
+
+    function test_combines_play_counts() {
+        compare(Backup.combined({ a: 5, b: 1 }, { b: 3, c: 2, a: 4 }, Math.max), { a: 5, b: 3, c: 2 })
+    }
+}

@@ -2,7 +2,7 @@
 Type=Application
 Name=CassetteCat
 Comment=Local-first desktop music player
-Exec=CassetteCat %U
+Exec=CassetteCat %F
 Icon=io.github.samyyy2311.CassetteCat
 Terminal=false
 Categories=AudioVideo;Audio;Player;

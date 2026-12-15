@@ -96,7 +96,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QVariantMap updateTrackMetadata(const QVariantMap &metadata);
     Q_INVOKABLE int updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes);
     Q_INVOKABLE int updateEachTrackMetadata(const QVariantList &tracks);
-    Q_INVOKABLE int moveToTrash(const QStringList &filePaths);
+    /// Returns the files that were moved.
+    Q_INVOKABLE QStringList moveToTrash(const QStringList &filePaths);
     Q_INVOKABLE bool hasEmbeddedArtwork(const QString &filePath) const;
     Q_INVOKABLE void countMissingArtwork(const QStringList &filePaths);
     Q_INVOKABLE int embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
@@ -144,6 +145,7 @@ class LibraryController final : public QAbstractListModel {
     static bool checkLyricSearch();
     static bool checkRecap();
     static bool checkTagEdits();
+    static bool checkFolders();
     static bool checkSimilarTracks();
     // How often each song, by matchKey, was played within half an hour of a play of \p seed, and the songs played in
     // the last day.
@@ -207,6 +209,7 @@ class LibraryController final : public QAbstractListModel {
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
     QVariantList m_scannedTracks;
+    QString m_activeScanPath;
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
     bool m_loadingRecord = false;

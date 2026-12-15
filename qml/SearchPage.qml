@@ -645,7 +645,7 @@ Item {
                         reuseItems: true
                         model: root.recentListens
 
-                        delegate: HomeSongCard {
+                        delegate: SongCard {
                             cardWidth: 135
                             cardHeight: 200
                             track: modelData

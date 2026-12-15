@@ -32,7 +32,7 @@ Item {
 
     // The page is unloaded while hidden, so each view's scroll position is kept on the window.
     readonly property var scrollViews: ({ songsGrid: songsGridView, songsList: songsListView, artists: artistGrid,
-                                          albums: albumGrid, genres: genreGrid, folders: folderGrid })
+                                          albums: albumGrid, genres: genreTab.grid, folders: folderTab.grid })
     Component.onCompleted: Qt.callLater(() => {
         const saved = root.appWindow.libraryScrollPositions
         for (const key in root.scrollViews) {
@@ -43,6 +43,69 @@ Item {
         const positions = {}
         for (const key in root.scrollViews) positions[key] = root.scrollViews[key].contentY
         root.appWindow.libraryScrollPositions = positions
+    }
+
+    component CategoryTab: Item {
+        id: categoryTab
+        property string kind
+        property var groups: []
+        property string sortMetric
+        property bool sortAscending: true
+        property string emptyTitle
+        property string emptySubtitle
+        property alias grid: categoryGrid
+
+        readonly property var shownGroups: {
+            const query = root.appWindow.libSearchQuery.toLowerCase().trim()
+            const list = categoryTab.groups.filter(group => group.name.toLowerCase().includes(query))
+            return list.sort((a, b) => {
+                const order = (categoryTab.sortMetric === "count" ? a.count - b.count : 0) || (a.rank - b.rank)
+                return categoryTab.sortAscending ? order : -order
+            })
+        }
+
+        AppGridView {
+            id: categoryGrid
+            activeFocusOnTab: true
+            onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, GridView.Contain)
+            anchors.fill: parent
+            anchors.leftMargin: 24
+            anchors.rightMargin: 8
+            bottomMargin: 32 + root.appWindow.pageBottomInset
+            clip: true
+            model: categoryTab.shownGroups
+            readonly property int cols: Math.max(2, Math.floor((width - 8) / 210))
+            cellWidth: Math.floor((width - 8) / cols)
+            cellHeight: 125
+            reuseItems: true
+            ScrollBar.vertical: AutoHideScrollBar {}
+
+            delegate: FocusScope {
+                width: categoryGrid.cellWidth
+                height: 115
+
+                CategoryCard {
+                    focus: true
+                    anchors.centerIn: parent
+                    cardWidth: parent.width - 16
+                    cardHeight: 110
+                    name: modelData.name
+                    count: modelData.count
+                    track: modelData.track
+                    onClicked: root.appWindow.openCatalogDetail(categoryTab.kind, modelData.name, modelData.track)
+                }
+            }
+        }
+
+        EmptyState {
+            anchors.fill: parent
+            visible: categoryTab.shownGroups.length === 0
+            catImage: "qrc:/qt/qml/CassetteCat/assets/03-cream-cassette-hug.png"
+            title: categoryTab.emptyTitle
+            subtitle: categoryTab.emptySubtitle
+            actionLabel: qsTr("Clear Search")
+            onActionClicked: root.appWindow.libSearchQuery = ""
+        }
     }
 
     ColumnLayout {
@@ -537,130 +600,24 @@ Item {
                 }
             }
 
-            Item {
-                readonly property var curGenres: {
-                    const q = root.appWindow.libSearchQuery.toLowerCase().trim();
-                    const sortM = root.appWindow.genreSortMetric;
-                    const asc = root.appWindow.genreSortAscending;
-                    let list = root.appWindow.genreGroups.slice();
-                    if (q.length > 0) {
-                        list = list.filter(g => g.name.toLowerCase().includes(q));
-                    }
-                    list.sort((a, b) => {
-                        let res = sortM === "count"
-                            ? ((a.count - b.count) || (a.rank - b.rank))
-                            : (a.rank - b.rank);
-                        return asc ? res : -res;
-                    });
-                    return list;
-                }
-
-                AppGridView {
-                    id: genreGrid
-                    activeFocusOnTab: true
-                    onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, GridView.Contain)
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 8
-                    bottomMargin: 32 + root.appWindow.pageBottomInset
-                    clip: true
-                    model: parent.curGenres
-                    readonly property int cols: Math.max(2, Math.floor((width - 8) / 210))
-                    cellWidth: Math.floor((width - 8) / cols)
-                    cellHeight: 125
-                    reuseItems: true
-                    ScrollBar.vertical: AutoHideScrollBar {}
-
-                    delegate: FocusScope {
-                        width: genreGrid.cellWidth
-                        height: 115
-
-                        CategoryCard {
-                            focus: true
-                            anchors.centerIn: parent
-                            cardWidth: parent.width - 16
-                            cardHeight: 110
-                            name: modelData.name
-                            count: modelData.count
-                            track: modelData.track
-                            onClicked: {
-                                root.appWindow.openCatalogDetail("genre", modelData.name, modelData.track);
-                            }
-                        }
-                    }
-                }
-
-                EmptyState {
-                    anchors.fill: parent
-                    visible: parent.curGenres.length === 0
-                    catImage: "qrc:/qt/qml/CassetteCat/assets/03-cream-cassette-hug.png"
-                    title: qsTr("No Genres Found")
-                    subtitle: qsTr("No audio genres matched your search")
-                    actionLabel: qsTr("Clear Search")
-                    onActionClicked: root.appWindow.libSearchQuery = ""
-                }
+            CategoryTab {
+                id: genreTab
+                kind: "genre"
+                groups: root.appWindow.genreGroups || []
+                sortMetric: root.appWindow.genreSortMetric
+                sortAscending: root.appWindow.genreSortAscending
+                emptyTitle: qsTr("No Genres Found")
+                emptySubtitle: qsTr("No audio genres matched your search")
             }
 
-            Item {
-                readonly property var curFolders: {
-                    const q = root.appWindow.libSearchQuery.toLowerCase().trim();
-                    const sortM = root.appWindow.folderSortMetric;
-                    const asc = root.appWindow.folderSortAscending;
-                    let list = (root.appWindow.folderGroups || []).slice();
-                    if (q.length > 0) {
-                        list = list.filter(f => f.name.toLowerCase().includes(q));
-                    }
-                    list.sort((a, b) => {
-                        let res = sortM === "count"
-                            ? ((a.count - b.count) || (a.rank - b.rank))
-                            : (a.rank - b.rank);
-                        return asc ? res : -res;
-                    });
-                    return list;
-                }
-
-                AppGridView {
-                    id: folderGrid
-                    activeFocusOnTab: true
-                    onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, GridView.Contain)
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 8
-                    bottomMargin: 32 + root.appWindow.pageBottomInset
-                    clip: true
-                    model: parent.curFolders
-                    readonly property int cols: Math.max(2, Math.floor((width - 8) / 210))
-                    cellWidth: Math.floor((width - 8) / cols)
-                    cellHeight: 125
-                    reuseItems: true
-                    ScrollBar.vertical: AutoHideScrollBar {}
-
-                    delegate: FocusScope {
-                        width: folderGrid.cellWidth
-                        height: 115
-
-                        CategoryCard {
-                            focus: true
-                            anchors.centerIn: parent
-                            cardWidth: parent.width - 16
-                            cardHeight: 110
-                            name: modelData.name
-                            count: modelData.count
-                            track: modelData.track
-                            onClicked: root.appWindow.openCatalogDetail("folder", modelData.name, modelData.track)
-                        }
-                    }
-                }
-
-                EmptyState {
-                    anchors.fill: parent
-                    visible: parent.curFolders.length === 0
-                    catImage: "qrc:/qt/qml/CassetteCat/assets/03-cream-cassette-hug.png"
-                    title: qsTr("No Folders Found")
-                    subtitle: qsTr("No audio folders matched your search")
-                    actionLabel: qsTr("Clear Search")
-                    onActionClicked: root.appWindow.libSearchQuery = ""
-                }
+            CategoryTab {
+                id: folderTab
+                kind: "folder"
+                groups: root.appWindow.folderGroups || []
+                sortMetric: root.appWindow.folderSortMetric
+                sortAscending: root.appWindow.folderSortAscending
+                emptyTitle: qsTr("No Folders Found")
+                emptySubtitle: qsTr("No audio folders matched your search")
             }
 
             LibraryPlaylistsView {
@@ -679,9 +636,9 @@ Item {
             if (root.appWindow.libraryTab === "albums")
                 return albumGrid;
             if (root.appWindow.libraryTab === "genres")
-                return genreGrid;
+                return genreTab.grid;
             if (root.appWindow.libraryTab === "folders")
-                return folderGrid;
+                return folderTab.grid;
             return null;
         }
     }

@@ -74,14 +74,8 @@ AppDialog {
                                     color: accentText
                                 }
 
-                                Label {
-                                    Layout.fillWidth: true
+                                DialogText {
                                     text: modelData
-                                    color: textSecondary
-                                    font.family: bodyFont
-                                    font.pixelSize: 13
-                                    lineHeight: 1.3
-                                    wrapMode: Text.WordWrap
                                 }
                             }
                         }

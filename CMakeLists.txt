@@ -177,7 +177,8 @@ qt_add_qml_module(CassetteCat
         qml/RecordDatePicker.qml
         qml/LevelMeter.qml
         qml/ArtistPhoto.qml
-        qml/HomeSongCard.qml
+        qml/BackHeader.qml
+        qml/DialogText.qml
         qml/LibraryPage.qml
         qml/LibraryPlaylistsView.qml
         qml/HomeTrackShelf.qml

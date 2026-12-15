@@ -98,7 +98,12 @@ void StreamingController::planDownloads() {
     qint64 used = 0;
     bool full = m_downloadLimit <= 0;
     m_downloadQueue.clear();
-    const QHash<QString, QString> files = downloadedFiles();
+    QHash<QString, QString> files = downloadedFiles();
+    for (const QString &name : std::as_const(m_setAsideDownloads)) {
+        if (dir.exists(name))
+            files.insert(QFileInfo(name).completeBaseName(), dir.filePath(name));
+    }
+    bool staleChanged = false;
     for (const QString &path : std::as_const(m_downloadWanted)) {
         if (full)
             break;
@@ -117,7 +122,10 @@ void StreamingController::planDownloads() {
             continue;
         }
         used += size;
-        keep.insert(QFileInfo(file).fileName());
+        const QString name = QFileInfo(file).fileName();
+        keep.insert(name);
+        if (m_setAsideDownloads.remove(name))
+            staleChanged |= m_staleDownloads.remove(name);
     }
     if (m_download) {
         if (m_downloadQueue.contains(m_downloadPath))
@@ -126,13 +134,20 @@ void StreamingController::planDownloads() {
             stopDownload();
     }
     const QString partName = downloadStem(m_downloadPath) + ".part";
-    bool staleRemoved = false;
     for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
-        if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName) &&
-            QFile::remove(entry.filePath()))
-            staleRemoved |= m_staleDownloads.remove(entry.fileName());
+        if (keep.contains(entry.fileName()) || (m_download && entry.fileName() == partName))
+            continue;
+        if (QFile::remove(entry.filePath())) {
+            m_setAsideDownloads.remove(entry.fileName());
+            staleChanged |= m_staleDownloads.remove(entry.fileName());
+        } else if (entry.suffix() != u"part" && !m_staleDownloads.contains(entry.fileName())) {
+            // Let go but still on disk, such as the song playing: it goes at a later plan unless it's wanted again.
+            m_staleDownloads.insert(entry.fileName());
+            m_setAsideDownloads.insert(entry.fileName());
+            staleChanged = true;
+        }
     }
-    if (staleRemoved)
+    if (staleChanged)
         saveStaleDownloads();
     countDownloads();
 }
@@ -208,9 +223,18 @@ void StreamingController::downloadNext() {
             const bool ok = written && reply->error() == QNetworkReply::NoError &&
                             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
                             part->size() > 0 && !document;
-            const bool installed = ok && part->rename(dir.filePath(stem + '.' + extensionFor(type)));
+            const QString name = stem + '.' + extensionFor(type);
+            // An old file set aside under this name goes first, now that it may no longer be in use.
+            if (ok && m_staleDownloads.contains(name) && QFile::remove(dir.filePath(name)) &&
+                m_staleDownloads.remove(name))
+                saveStaleDownloads();
+            const bool installed = ok && part->rename(dir.filePath(name));
             if (!installed)
                 part->remove();
+            // The old file under this name has gone at last, and this one is the song wanted now.
+            else if (m_staleDownloads.remove(name))
+                saveStaleDownloads();
+            m_setAsideDownloads.remove(name);
             // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
             // stopped here, by planning or a metered connection, is simply queued again.
             if (!installed && !reply->property("stopped").toBool())
@@ -268,6 +292,7 @@ void StreamingController::removeProviderDownloads(const QString &prefix) {
     // A file that can't go yet, such as one still playing, is never used again and is retried at the next plan.
     QDir dir(downloadsDir());
     for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files)) {
+        m_setAsideDownloads.remove(name);
         if (!dir.remove(name))
             m_staleDownloads.insert(name);
     }
@@ -280,6 +305,7 @@ void StreamingController::removeDownloads() {
     m_downloadQueue.clear();
     m_downloadSkipped.clear();
     m_downloadFailed.clear();
+    m_setAsideDownloads.clear();
     if (m_download)
         stopDownload();
     QDir dir(downloadsDir());
@@ -317,6 +343,20 @@ bool runDownloadSelfChecks() {
     check(controller.streamSourceFor("subsonic", "a").isLocalFile(), "downloads-play-from-disk");
     check(controller.streamSourceFor("subsonic", "c").isEmpty(), "downloads-drop-past-limit");
     check(controller.downloadsWaiting() == 0, "downloads-queue-nothing-past-limit");
+    {
+        // Held open as a playing song would be. Only Windows refuses to delete it, so elsewhere this is skipped.
+        QFile held(dir.filePath("downloads/" + downloadStem("subsonic:b") + ".mp3"));
+        check(held.open(QIODevice::ReadOnly), "downloads-held-open");
+        controller.syncDownloads({"subsonic:a", "file:local"}, 250, 0);
+        if (held.exists()) {
+            check(controller.streamSourceFor("subsonic", "b").isEmpty() && controller.downloadedCount() == 1,
+                  "downloads-set-aside-unused");
+            controller.syncDownloads({"subsonic:a", "subsonic:b"}, 250, 0);
+            check(controller.streamSourceFor("subsonic", "b").isLocalFile() && controller.downloadedCount() == 2 &&
+                      controller.downloadsWaiting() == 0,
+                  "downloads-set-aside-used-again");
+        }
+    }
     QSettings(dir.filePath("settings.ini"), QSettings::IniFormat)
         .setValue("stream/staleDownloads", QStringList{downloadStem("subsonic:a") + ".mp3"});
     check(!StreamingController(dir.filePath("settings.ini")).streamSourceFor("subsonic", "a").isLocalFile(),

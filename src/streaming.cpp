@@ -921,11 +921,13 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         }
         // The universal stream sends a song as it is when the player reads its format, and otherwise has the server
         // convert it, so songs in formats the player can't decode still play. FFmpeg decodes nearly every format, so
-        // conversion is rarely needed here.
+        // conversion is rarely needed here. With a chosen quality only MP3 is accepted, as for Subsonic, so a speaker
+        // that needs MP3 never gets another format however low its bitrate.
         QUrl url(serverBase(QStringLiteral("jellyfin")) + "/Audio/" + remoteId + "/universal");
         QUrlQuery q;
-        q.addQueryItem("container", "mp3,aac,m4a,m4b,flac,alac,ogg,oga,opus,webm,webma,wav,aiff,aif,wma,ape,wv,mka,"
-                                    "mpc,dsf,dff");
+        q.addQueryItem("container", kbps > 0 ? QStringLiteral("mp3")
+                                             : QStringLiteral("mp3,aac,m4a,m4b,flac,alac,ogg,oga,opus,webm,webma,wav,"
+                                                              "aiff,aif,wma,ape,wv,mka,mpc,dsf,dff"));
         q.addQueryItem("transcodingContainer", "mp3");
         q.addQueryItem("transcodingProtocol", "http");
         q.addQueryItem("audioCodec", "mp3");

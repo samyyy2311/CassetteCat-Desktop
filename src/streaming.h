@@ -260,6 +260,9 @@ class StreamingController final : public QObject {
     // Failed on the server or network; asked for again at the next sync, so one failure doesn't hold up the rest.
     QSet<QString> m_downloadFailed;
     QSet<QString> m_staleDownloads;
+    // Stale files a plan let go while still the right song, so they're used again if wanted. Not kept past a restart,
+    // when they can usually be deleted.
+    QSet<QString> m_setAsideDownloads;
     QPointer<QNetworkReply> m_download;
     QString m_downloadPath;
     qint64 m_downloadLimit = 0;

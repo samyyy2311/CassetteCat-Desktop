@@ -804,13 +804,13 @@ QVariantList PlayerController::equalizerCurve(const QVariantMap &advanced, int p
     return curve;
 }
 
-// Up to just below half the pipeline's 48 kHz, past the drawn 20 kHz, as a resonant shelf can peak up there; sampled
-// finely so a narrow peak between points isn't missed.
+// From 1 Hz to just below half the pipeline's 48 kHz, past the drawn 20 Hz to 20 kHz, as a resonant shelf can peak
+// outside it; sampled finely so a narrow peak between points isn't missed.
 double PlayerController::equalizerPeakDb(const QVariantMap &advanced) {
     const std::vector<Filter> filters = normalizedAdvanced(advanced).first;
     double peak = 0;
     for (int i = 0; i < 8000; ++i)
-        peak = std::max(peak, AudioPipeline::responseDb(filters, 10 * std::pow(2390.0, i / 7999.0)));
+        peak = std::max(peak, AudioPipeline::responseDb(filters, std::pow(23900.0, i / 7999.0)));
     return peak;
 }
 
@@ -878,6 +878,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         return false;
 
     m_currentTrack = track;
+    ++m_tracksLoaded;
     m_crossfadeReady = false;
     if (!m_error.isEmpty()) {
         m_error.clear();
@@ -1063,9 +1064,12 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
     connect(speakers, &SpeakerController::songRefused, this, [this] {
         if (!m_casting)
             return;
-        // Cleared before moving on, so with no next song nothing claims to play.
-        setPlaying(false);
+        // Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none
+        // does, so nothing claims to play.
+        const quint64 loaded = m_tracksLoaded;
         emit trackUnplayable();
+        if (m_tracksLoaded == loaded)
+            setPlaying(false);
     });
     connect(speakers, &SpeakerController::lost, this, [this](qint64 positionMs) {
         if (!m_casting)

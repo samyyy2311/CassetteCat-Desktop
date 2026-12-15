@@ -195,6 +195,7 @@ class PlayerController final : public QObject {
     QMediaPlayer *m_player = nullptr;
     StreamingController *m_streaming = nullptr;
     QVariantMap m_currentTrack;
+    quint64 m_tracksLoaded = 0;
     QVariantMap m_audioFormat;
     QString m_currentLyrics;
     bool m_isPlaying = false;

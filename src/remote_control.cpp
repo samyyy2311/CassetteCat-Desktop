@@ -513,6 +513,15 @@ void RemoteControlServer::regenerateCode() {
 }
 
 namespace {
+// A phone's name, cut to 64 bytes between characters rather than through one.
+QByteArray deviceNamePrefix(const QByteArray &name) {
+    qsizetype end = std::min<qsizetype>(64, name.size());
+    while (end > 0 && end < name.size() && (quint8(name[end]) & 0xc0) == 0x80)
+        --end;
+    // Trimmed after cutting, as the cut can leave a space at the end.
+    return name.left(end).trimmed();
+}
+
 struct RequestHead {
     QByteArray method;
     QByteArray target;
@@ -535,7 +544,7 @@ RequestHead parseRequestHead(const QByteArray &header) {
         if (name == "authorization")
             head.authorization = value;
         else if (name == "x-device-name")
-            head.deviceName = value.left(64);
+            head.deviceName = deviceNamePrefix(value);
         else if (name == "content-length")
             head.contentLength = value.toLongLong();
         else if (name == "range")
@@ -683,7 +692,7 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
                                                                      const QByteArray &body) {
     if (method == "POST") {
         const QJsonObject request = QJsonDocument::fromJson(body).object();
-        const QString name = QString::fromUtf8(request.value("name").toString().toUtf8().left(64));
+        const QString name = QString::fromUtf8(deviceNamePrefix(request.value("name").toString().toUtf8()));
         if (name.trimmed().isEmpty())
             return {400, {}};
         if (request.value("guest").toBool() && !m_partyMode)
@@ -1203,6 +1212,8 @@ bool RemoteControlServer::selfCheck() {
                      maxBodyBytes("/api/play") == 64 * 1024,
                  "takes a phone backup of a long listening record");
     check.expect(checkPhone(), "phone");
+    check.expect(deviceNamePrefix(QByteArray(63, 'a') + "\xc3\xa9") == QByteArray(63, 'a'),
+                 "cuts a long phone name between characters");
     check.expect(checkPairing(), "pairing");
     check.expect(checkLibraryData(), "library data");
     check.expect(checkConnections(), "connections");

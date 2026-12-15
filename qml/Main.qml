@@ -1396,9 +1396,12 @@ ApplicationWindow {
         if (!track || !track.filePath || track.format === "STREAM"
                 || (player.currentTrack && player.currentTrack.format === "STREAM")) return false
         if (!playbackQueue.length || !player.currentTrack.filePath) return playTrack(track)
-        const currentIdx = playbackQueue.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
-        const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
+        // Already playing, so there's nothing to move; filtering it out would lose its place in the queue.
+        if (trackIdentity(track) === trackIdentity(player.currentTrack)) return true
+        // Placed against the queue without its old copy, so a copy before the playing song doesn't shift it.
         const filtered = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(track))
+        const currentIdx = filtered.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
+        const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
         playbackQueue = filtered.slice(0, insertAt).concat([track]).concat(filtered.slice(insertAt))
         originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
         queueRevision++
@@ -1422,8 +1425,9 @@ ApplicationWindow {
             const others = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
             const at = index >= 0 && index <= others.length ? index : others.length
             playbackQueue = others.slice(0, at).concat([song], others.slice(at))
-            originalPlaybackQueue = originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
-                .concat([song])
+            // Placed after the same song in the original order, which can differ from the queue's.
+            originalPlaybackQueue = at > 0 ? QueueOrder.withNext(originalPlaybackQueue, others[at - 1], song, trackIdentity)
+                                           : [song].concat(originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song)))
             queueRevision++
             return true
         }
@@ -3479,7 +3483,13 @@ ApplicationWindow {
                 playNext()
             }
         }
-        function onTrackUnplayable() { playNext() }
+        // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
+        function onTrackUnplayable() {
+            const revision = queueRevision
+            playNext()
+            if (queueRevision === revision)
+                playbackPending = false
+        }
         function onPositionChanged() {
             updateActiveLyric()
             playerStateDirty = true

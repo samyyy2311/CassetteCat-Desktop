@@ -299,18 +299,22 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     const QString accessToken = result.value("AccessToken").toString();
     const QJsonObject user = result.value("User").toObject();
     const QString userId = user.value("Id").toString();
-    if (accessToken.isEmpty() || userId.isEmpty()) {
-        const QString message = QString("Login failed. Check the username and password.");
+    // A Quick Connect sign-in ends here too, so a failure lets the form sign in again.
+    const auto fail = [this](const QString &message) {
+        m_jellyfinQuickConnecting = false;
+        m_jellyfinQuickConnectCode.clear();
+        emit jellyfinQuickConnectChanged();
         setStatus("jellyfin", false, message);
         emit serverFailed("jellyfin", message);
+    };
+    if (accessToken.isEmpty() || userId.isEmpty()) {
+        fail(QString("Login failed. Check the username and password."));
         return;
     }
 
     CredentialVault vault;
     if (!vault.saveSecret("jellyfin", accessToken)) {
-        const QString message = QString("Connected, but the access token couldn't be saved securely.");
-        setStatus("jellyfin", false, message);
-        emit serverFailed("jellyfin", message);
+        fail(QString("Connected, but the access token couldn't be saved securely."));
         return;
     }
 

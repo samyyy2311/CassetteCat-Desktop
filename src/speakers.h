@@ -126,6 +126,10 @@ class SpeakerController final : public QObject {
     bool m_playConfirmed = false;
     // Bumped by Play and Pause, so a transport state read before one can't undo it.
     quint64 m_commandRevision = 0;
+    // Transport polls are numbered, so a slow reply can't undo a newer one that already arrived.
+    quint64 m_transportPolls = 0;
+    quint64 m_transportApplied = 0;
+    int m_failedTransportPolls = 0;
     // A DLNA speaker reports the previous song until it has taken the new address.
     bool m_uriSet = false;
     qint64 m_pendingSeekMs = 0;

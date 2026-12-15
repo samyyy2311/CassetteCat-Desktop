@@ -1396,9 +1396,12 @@ ApplicationWindow {
         if (!track || !track.filePath || track.format === "STREAM"
                 || (player.currentTrack && player.currentTrack.format === "STREAM")) return false
         if (!playbackQueue.length || !player.currentTrack.filePath) return playTrack(track)
-        const currentIdx = playbackQueue.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
-        const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
+        // Already playing, so there's nothing to move; filtering it out would lose its place in the queue.
+        if (trackIdentity(track) === trackIdentity(player.currentTrack)) return true
+        // Placed against the queue without its old copy, so a copy before the playing song doesn't shift it.
         const filtered = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(track))
+        const currentIdx = filtered.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
+        const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
         playbackQueue = filtered.slice(0, insertAt).concat([track]).concat(filtered.slice(insertAt))
         originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
         queueRevision++
@@ -3479,7 +3482,11 @@ ApplicationWindow {
                 playNext()
             }
         }
-        function onTrackUnplayable() { playNext() }
+        // Cleared first, so the next song can mark itself as starting.
+        function onTrackUnplayable() {
+            playbackPending = false
+            playNext()
+        }
         function onPositionChanged() {
             updateActiveLyric()
             playerStateDirty = true

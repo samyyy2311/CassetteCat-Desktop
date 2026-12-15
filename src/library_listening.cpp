@@ -25,9 +25,6 @@
 
 namespace {
 
-// Marks an On This Day entry that names a song rather than a path.
-const QString kSongKeyPrefix = QStringLiteral("song:");
-
 // The local date and time of a moment. Converting to local time is slow, and a record converts every listen several
 // times, so each day's offset from UTC is looked up once; a day the clocks change on is converted listen by listen.
 // ponytail: the cache keeps the time zone the app started in; a zone changed while it runs shows from the next start.
@@ -642,9 +639,10 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     return recent;
 }
 
-// The songs played on this calendar date in earlier years, most played first: by path, or by song for a phone listen
-// logged before the song was in the library, which has no path.
-QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now) {
+// The songs played on this calendar date in earlier years, most played first. A phone listen logged before the song
+// was in the library has no path, so it counts for the library's song with the same title and artist.
+QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
+                            const QHash<QString, QString> &pathBySong = {}) {
     const QDate today = QDateTime::fromMSecsSinceEpoch(now).date();
     QHash<QString, int> plays;
     QStringList paths;
@@ -656,7 +654,9 @@ QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now) {
             continue;
         QString path = entry.value("path").toString();
         if (path.isEmpty())
-            path = kSongKeyPrefix + LibraryController::matchKey(logTrack(entry));
+            path = pathBySong.value(LibraryController::matchKey(logTrack(entry)));
+        if (path.isEmpty())
+            continue;
         if (!plays.contains(path))
             paths.append(path);
         plays[path] += logPlays(entry);
@@ -1232,6 +1232,20 @@ bool LibraryController::checkRecap() {
                         at("2026-03-10T23:00:00"));
     check.expect(onThisDay == QStringList{"b.flac", "a.flac"},
                  "finds the songs played on this date in earlier years, most played first");
+    const auto fromPhone = [](const QString &date) {
+        return logLine({{"at", QDateTime::fromString(date, Qt::ISODate).toMSecsSinceEpoch()},
+                        {"title", "a.flac"},
+                        {"artist", "Ann"},
+                        {"ms", 60000},
+                        {"device", "phone"}});
+    };
+    const QStringList withPhone = playedOnThisDay(
+        readListeningLog(listenLine("2025-03-10T09:00:00", "a.flac", "Ann", 60000) + fromPhone("2024-03-10T09:00:00") +
+                         fromPhone("2023-03-10T09:00:00") + listenLine("2024-03-10T20:00:00", "b.flac", "Bo", 60000) +
+                         listenLine("2023-03-10T08:00:00", "b.flac", "Bo", 60000)),
+        at("2026-03-10T23:00:00"), {{LibraryController::matchKey({{"title", "a.flac"}, {"artist", "Ann"}}), "a.flac"}});
+    check.expect(withPhone == QStringList{"a.flac", "b.flac"},
+                 "counts a phone listen with no path for the library's song before ordering");
     return check.passed();
 }
 
@@ -1330,21 +1344,12 @@ QStringList LibraryController::recentServerPaths(int count) const {
 }
 
 QVariantList LibraryController::onThisDay(qint64 now) const {
-    QStringList paths = playedOnThisDay(listeningLog().entries(), now);
-    if (std::any_of(paths.cbegin(), paths.cend(),
-                    [](const QString &path) { return path.startsWith(kSongKeyPrefix); })) {
-        QHash<QString, QString> byKey;
-        for (const QVariant &value : std::as_const(m_tracks)) {
-            const QVariantMap track = value.toMap();
-            byKey.insert(kSongKeyPrefix + matchKey(track), track.value("filePath").toString());
-        }
-        for (QString &path : paths) {
-            if (path.startsWith(kSongKeyPrefix))
-                path = byKey.value(path);
-        }
+    QHash<QString, QString> pathBySong;
+    for (const QVariant &value : std::as_const(m_tracks)) {
+        const QVariantMap track = value.toMap();
+        pathBySong.insert(matchKey(track), track.value("filePath").toString());
     }
-    paths.removeAll(QString());
-    paths.removeDuplicates();
+    const QStringList paths = playedOnThisDay(listeningLog().entries(), now, pathBySong);
     QVariantList songs;
     for (const QVariant &track : tracksForPaths(QVariantList(paths.cbegin(), paths.cend()))) {
         if (!track.toMap().isEmpty())

@@ -248,7 +248,9 @@ QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const
     QFile input(path);
     if (input.size() > maxBytes || !input.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
-    return QString::fromUtf8(input.readAll());
+    // Read with the limit too, as the file can grow after its size was checked.
+    const QByteArray data = input.read(maxBytes + 1);
+    return data.size() > maxBytes ? QString() : QString::fromUtf8(data);
 }
 
 void SettingsController::copyToClipboard(const QString &text) {

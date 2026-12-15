@@ -165,8 +165,9 @@ Item {
     function friendFromText(text) {
         try {
             const data = JSON.parse(text)
-            const count = value => Number.isFinite(value) && value >= 0
-            if (data.kind !== "cassettecat-year" || !Number.isInteger(data.year) || !count(data.listenedMs)
+            const amount = value => Number.isFinite(value) && value >= 0
+            const count = value => Number.isInteger(value) && value >= 0
+            if (data.kind !== "cassettecat-year" || !Number.isInteger(data.year) || !amount(data.listenedMs)
                     || !count(data.plays) || !count(data.longestStreak) || !Array.isArray(data.topArtists))
                 return null
             return { year: data.year, listenedMs: data.listenedMs, plays: data.plays, longestStreak: data.longestStreak,
@@ -194,8 +195,10 @@ Item {
         title: qsTr("Open a Friend's Year")
         nameFilters: [qsTr("CassetteCat year (*.json)"), qsTr("All files (*.*)")]
         onAccepted: {
-            const friend = root.friendFromText(appSettings.readTextFile(selectedFile, 1024 * 1024))
-            root.friendMessage = !friend ? qsTr("That file isn't a year saved from CassetteCat")
+            const text = appSettings.readTextFile(selectedFile, 1024 * 1024)
+            const friend = root.friendFromText(text)
+            root.friendMessage = text === "" ? qsTr("Couldn't read that file. A saved year is under 1 MB.")
+                : !friend ? qsTr("That file isn't a year saved from CassetteCat")
                 : !root.recapYears.includes(friend.year) ? qsTr("Their file is for %1, and you have no listening from that year").arg(friend.year)
                 : ""
             if (root.friendMessage !== "") return
@@ -1076,6 +1079,7 @@ Item {
                             Label {
                                 Layout.fillWidth: true
                                 text: topArtistTile.modelData.artist || "–"
+                                textFormat: Text.PlainText
                                 color: root.appWindow.textPrimary
                                 font.family: root.appWindow.bodyFont
                                 font.pixelSize: 14

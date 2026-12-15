@@ -27,6 +27,8 @@ SettingCard {
         { value: "highShelf", label: qsTr("High Shelf") }
     ]
     property string fileMessage: ""
+    // A message about the filters no longer applies once they change.
+    onAdvancedFiltersChanged: fileMessage = ""
     property int selectedFilter: 0
     readonly property int shownFilter: Math.max(0, Math.min(selectedFilter, advancedFilters.length - 1))
     readonly property var headphoneOptions: [{ value: "", label: qsTr("None") }].concat(
@@ -232,6 +234,7 @@ SettingCard {
 
         SettingSwitch {
             checked: !!root.eq.enabled
+            Accessible.name: qsTr("Turn on the equalizer")
             onToggled: val => root.apply({ enabled: val })
         }
     }
@@ -260,7 +263,12 @@ SettingCard {
 
         SettingSwitch {
             checked: player.equalizerPerOutput
-            onToggled: val => player.equalizerPerOutput = val
+            Accessible.name: qsTr("Separate equalizer for each output")
+            // A number still being typed belongs to the curve shown now, not the one this switch brings back.
+            onToggled: val => {
+                root.finishEdit()
+                player.equalizerPerOutput = val
+            }
         }
     }
 
@@ -497,18 +505,25 @@ SettingCard {
                     anchors.margins: -6
                     cursorShape: Qt.SizeAllCursor
                     preventStealing: true
+                    // Gain moves by how far the pointer moves from where it was pressed, so a sideways drag keeps a
+                    // gain beyond what the curve draws.
+                    property real startY: 0
+                    property real startGain: 0
                     // Focus moves first, so a number being typed is saved to the filter it was typed for.
-                    onPressed: {
+                    onPressed: mouse => {
                         handle.forceActiveFocus()
                         root.selectedFilter = handle.index
+                        startY = mapToItem(curveView, mouse.x, mouse.y).y
+                        startGain = handle.filter.gain
                     }
                     onPositionChanged: mouse => {
                         if (!pressed)
                             return
                         const point = mapToItem(curveView, mouse.x, mouse.y)
+                        const gain = startGain + curveView.dbAt(point.y) - curveView.dbAt(startY)
                         root.setFilter(handle.index, {
                             hz: root.roundHz(curveView.hzAt(point.x)),
-                            gain: Math.round(Math.max(-15, Math.min(15, curveView.dbAt(point.y))) * 10) / 10
+                            gain: Math.round(gain * 10) / 10
                         })
                     }
                     onWheel: wheel => root.setFilter(handle.index, {
@@ -596,12 +611,14 @@ SettingCard {
 
         SettingButton {
             text: qsTr("Prevent Clipping")
-            accessibleName: qsTr("Lower the preamp so the loudest boost can't distort")
+            accessibleName: qsTr("Lower the preamp by the loudest boost, so loud songs are less likely to distort")
             onClicked: {
+                root.finishEdit()
                 const needed = -Math.ceil(player.equalizerPeakDb(root.eq.advanced) * 10) / 10
-                // The preamp goes down to -30 dB, which some stacks of boosts need more than.
-                root.fileMessage = needed < -30 ? qsTr("These boosts need more than 30 dB less preamp, so loud songs can still distort. Lower some filters.") : ""
                 root.setAdvanced({ preamp: Math.min(root.advancedPreamp, Math.max(-30, needed)) })
+                // Set after the change, which clears messages. The preamp goes down to -30 dB, which some stacks of
+                // boosts need more than.
+                root.fileMessage = needed < -30 ? qsTr("These boosts need more than 30 dB less preamp, so loud songs can still distort. Lower some filters.") : ""
             }
         }
     }
@@ -643,7 +660,10 @@ SettingCard {
             text: qsTr("Clear")
             destructive: true
             enabled: root.advancedFilters.length > 0
-            onClicked: root.setAdvanced({ preamp: 0, filters: [] })
+            onClicked: {
+                root.finishEdit()
+                root.setAdvanced({ preamp: 0, filters: [] })
+            }
         }
     }
 
@@ -653,13 +673,16 @@ SettingCard {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("Text files (*.txt)"), qsTr("All files (*.*)")]
         onAccepted: {
-            const advanced = player.equalizerFromText(appSettings.readTextFile(selectedFile, 64 * 1024))
+            const text = appSettings.readTextFile(selectedFile, 64 * 1024)
+            const advanced = player.equalizerFromText(text)
             if (!advanced.filters) {
-                root.fileMessage = qsTr("That file has no Filter lines to import.")
+                root.fileMessage = text === "" ? qsTr("Couldn't read that file. Filter files are under 64 KB.")
+                                               : qsTr("That file has no Filter lines to import.")
                 return
             }
-            root.fileMessage = ""
             root.apply({ enabled: true, mode: "advanced", advanced: advanced })
+            // Cleared here too, as an import that changes nothing doesn't change the filters.
+            root.fileMessage = ""
         }
     }
 

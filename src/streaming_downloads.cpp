@@ -126,13 +126,19 @@ void StreamingController::planDownloads() {
             stopDownload();
     }
     const QString partName = downloadStem(m_downloadPath) + ".part";
-    bool staleRemoved = false;
+    bool staleChanged = false;
     for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
-        if (!keep.contains(entry.fileName()) && !(m_download && entry.fileName() == partName) &&
-            QFile::remove(entry.filePath()))
-            staleRemoved |= m_staleDownloads.remove(entry.fileName());
+        if (keep.contains(entry.fileName()) || (m_download && entry.fileName() == partName))
+            continue;
+        if (QFile::remove(entry.filePath())) {
+            staleChanged |= m_staleDownloads.remove(entry.fileName());
+        } else if (entry.suffix() != u"part" && !m_staleDownloads.contains(entry.fileName())) {
+            // Let go but still on disk, such as the song playing: it's not used again, and goes at a later plan.
+            m_staleDownloads.insert(entry.fileName());
+            staleChanged = true;
+        }
     }
-    if (staleRemoved)
+    if (staleChanged)
         saveStaleDownloads();
     countDownloads();
 }
@@ -208,9 +214,13 @@ void StreamingController::downloadNext() {
             const bool ok = written && reply->error() == QNetworkReply::NoError &&
                             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
                             part->size() > 0 && !document;
-            const bool installed = ok && part->rename(dir.filePath(stem + '.' + extensionFor(type)));
+            const QString name = stem + '.' + extensionFor(type);
+            const bool installed = ok && part->rename(dir.filePath(name));
             if (!installed)
                 part->remove();
+            // The old file under this name has gone at last, and this one is the song wanted now.
+            else if (m_staleDownloads.remove(name))
+                saveStaleDownloads();
             // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
             // stopped here, by planning or a metered connection, is simply queued again.
             if (!installed && !reply->property("stopped").toBool())

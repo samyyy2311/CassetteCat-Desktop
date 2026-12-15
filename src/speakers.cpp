@@ -373,6 +373,7 @@ void SpeakerController::choose(const QString &id) {
         });
     }
     m_failedPolls = 0;
+    m_failedTransportPolls = 0;
     m_failedSongs = 0;
     m_served = {};
     closeMediaConnections();
@@ -472,8 +473,14 @@ bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint6
     // Set first, so a speaker dropped while loading hands this song back at its own start.
     m_positionMs = startMs;
     const QUrl url = publish(track, source);
-    if (url.isEmpty())
+    if (url.isEmpty()) {
+        // The speaker still holds the last song, so Play mustn't resume it under this one's name.
+        ++m_generation;
+        m_uriSet = false;
+        m_loadRefused = true;
+        m_wantPlaying = false;
         return false;
+    }
     m_trackUrl = url.toString();
     m_wantPlaying = play;
     m_seenPlaying = false;
@@ -610,32 +617,41 @@ void SpeakerController::poll() {
             emit positionChanged(position, dlnaMs(soapValue(answer, u"TrackDuration")));
         }
     });
-    soap("av", "GetTransportInfo", {}, [this, revision = m_commandRevision](bool ok, const QByteArray &answer) {
-        if (!ok || revision != m_commandRevision)
-            return;
-        const QString state = soapValue(answer, u"CurrentTransportState");
-        if (state == u"PLAYING") {
-            m_playConfirmed = true;
-            if (!m_seenPlaying) {
-                m_seenPlaying = true;
-                m_failedSongs = 0;
-                if (m_pendingSeekMs > 0)
-                    seek(std::exchange(m_pendingSeekMs, 0));
-            }
-            emit playingChanged(true);
-        } else if (state == u"PAUSED_PLAYBACK") {
-            emit playingChanged(false);
-        } else if (state == u"STOPPED" || state == u"NO_MEDIA_PRESENT") {
-            if (m_seenPlaying && m_wantPlaying) {
-                m_seenPlaying = false;
-                m_wantPlaying = false;
-                // Before ended(), so a next song's playing state isn't overwritten.
-                emit playingChanged(false);
-                emit ended();
-                return;
-            }
-        }
-    });
+    soap("av", "GetTransportInfo", {},
+         [this, revision = m_commandRevision, number = ++m_transportPolls](bool ok, const QByteArray &answer) {
+             // Counted apart from position polls, which can keep answering while these fail.
+             if (!ok) {
+                 if (++m_failedTransportPolls >= kFailedPollsBeforeLost)
+                     dropSpeaker(tr("Lost connection to %1").arg(activeName()));
+                 return;
+             }
+             m_failedTransportPolls = 0;
+             if (revision != m_commandRevision || number < m_transportApplied)
+                 return;
+             m_transportApplied = number;
+             const QString state = soapValue(answer, u"CurrentTransportState");
+             if (state == u"PLAYING") {
+                 m_playConfirmed = true;
+                 if (!m_seenPlaying) {
+                     m_seenPlaying = true;
+                     m_failedSongs = 0;
+                     if (m_pendingSeekMs > 0)
+                         seek(std::exchange(m_pendingSeekMs, 0));
+                 }
+                 emit playingChanged(true);
+             } else if (state == u"PAUSED_PLAYBACK") {
+                 emit playingChanged(false);
+             } else if (state == u"STOPPED" || state == u"NO_MEDIA_PRESENT") {
+                 if (m_seenPlaying && m_wantPlaying) {
+                     m_seenPlaying = false;
+                     m_wantPlaying = false;
+                     // Before ended(), so a next song's playing state isn't overwritten.
+                     emit playingChanged(false);
+                     emit ended();
+                     return;
+                 }
+             }
+         });
 }
 
 // A song that hasn't started in time won't, whether the speaker stopped, is still getting ready or keeps answering
@@ -671,6 +687,9 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
                 songFailed();
             else
                 m_loadRefused = true;
+        } else if (idleReason == u"CANCELLED" && m_seenPlaying) {
+            // Stopped from the speaker or another phone, so playback comes back here, paused where it was.
+            dropSpeaker(tr("%1 was stopped").arg(activeName()));
         }
         return;
     }

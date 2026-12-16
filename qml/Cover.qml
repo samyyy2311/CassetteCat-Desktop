@@ -22,7 +22,7 @@ Item {
     }
     // The short edge goes up in much smaller steps: a rounded cover in another shape than its card has its corners cut off.
     function edgeFor(side) {
-        return Math.round(requestedLongEdge * side / Math.max(width, height) / 4) * 4
+        return Math.max(4, Math.round(requestedLongEdge * side / Math.max(width, height) / 4) * 4)
     }
     readonly property size requestedSourceSize: providerRounded && width > 0 && height > 0
         ? Qt.size(edgeFor(width), edgeFor(height))

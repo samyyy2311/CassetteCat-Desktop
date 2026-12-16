@@ -192,6 +192,7 @@ LibraryController::LibraryController(QObject *parent)
     connect(this, &LibraryController::tracksChanged, this, [this] {
         m_catalogGroups.clear();
         m_songTitlesByArtist.clear();
+        m_foldedTexts.clear();
         m_lyricsRead = false;
         ++m_lyricsRevision;
         emit lyricsChanged();
@@ -1718,32 +1719,25 @@ bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     return true;
 }
 
-// Folding every song's fields on each key typed is slow, so each text is folded once.
-const QString &foldedOnce(const QString &text) {
-    static QHash<QString, QString> folded;
-    auto it = folded.constFind(text);
-    if (it == folded.constEnd())
-        it = folded.insert(text, foldedForSearch(text));
-    return *it;
-}
+} // namespace
 
-bool matchesQuery(const QVariantMap &track, const QString &query) {
-    const QString folded = foldedForSearch(query);
+bool LibraryController::matchesQuery(const QVariantMap &track, const QString &query, const QString &folded) {
     return std::any_of(std::begin(kSearchFields), std::end(kSearchFields), [&](const char *field) {
         const QString text = track.value(field).toString();
         // A search for symbols alone, such as "!!!", has nothing left once folded.
-        return folded.isEmpty() ? text.toLower().contains(query) : foldedOnce(text).contains(folded);
+        if (folded.isEmpty())
+            return text.toLower().contains(query);
+        auto it = m_foldedTexts.constFind(text);
+        if (it == m_foldedTexts.constEnd())
+            it = m_foldedTexts.insert(text, foldedForSearch(text));
+        return it->contains(folded);
     });
 }
-} // namespace
 
 bool LibraryController::matchesVisibleFilter(const QVariantMap &track) const {
     if (m_favoritesOnly && !m_favorites.contains(favoriteKey(track.value("filePath").toString())))
         return false;
-    if (!matchesFormat(m_format, m_strictFormat, track.value("format").toString().toUpper()))
-        return false;
-    const QString query = m_query.trimmed().toLower();
-    return query.isEmpty() || matchesQuery(track, query);
+    return matchesFormat(m_format, m_strictFormat, track.value("format").toString().toUpper());
 }
 
 namespace {
@@ -1803,8 +1797,11 @@ void LibraryController::rebuildVisibleRows() {
 
 void LibraryController::filterVisibleRows() {
     m_visibleRows.clear();
+    const QString query = m_query.trimmed().toLower();
+    const QString folded = foldedForSearch(query);
     for (const int row : std::as_const(m_sortedRows)) {
-        if (matchesVisibleFilter(m_tracks.at(row).toMap()))
+        const QVariantMap track = m_tracks.at(row).toMap();
+        if (matchesVisibleFilter(track) && (query.isEmpty() || matchesQuery(track, query, folded)))
             m_visibleRows.append(row);
     }
 }

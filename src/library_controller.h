@@ -177,6 +177,7 @@ class LibraryController final : public QAbstractListModel {
     void saveLibraryCache();
     bool isAvailable(const QVariantMap &track) const;
     bool matchesVisibleFilter(const QVariantMap &track) const;
+    bool matchesQuery(const QVariantMap &track, const QString &query, const QString &folded);
     void readLyrics();
 
     struct TrackLyrics {
@@ -206,6 +207,8 @@ class LibraryController final : public QAbstractListModel {
     QVector<int> m_sortedRows;
     QVector<int> m_visibleRows;
     QString m_query;
+    // Song details as foldedForSearch gives them, as folding every one on each key typed is slow.
+    QHash<QString, QString> m_foldedTexts;
     QString m_format;
     QString m_sortMetric;
     QStringList m_excludedFolders;

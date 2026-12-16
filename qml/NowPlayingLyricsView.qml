@@ -145,7 +145,7 @@ Item {
 
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("No lyrics available")
+                        text: qsTr("No Lyrics Available")
                         color: textPrimary
                         font.family: displayFont
                         font.pixelSize: 28

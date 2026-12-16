@@ -502,6 +502,17 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
     return false;
 }
 
+// Taken from the connection that signed in, as one kept open from an earlier try doesn't show its certificate again.
+void StreamingController::saveCertificate(const QString &protocol, const QString &base, QNetworkReply *reply,
+                                          bool trustCert, QSettings &settings) {
+    const QString key = "stream/" + protocol + "CertDigest";
+    const QSslCertificate certificate = reply->sslConfiguration().peerCertificate();
+    if (!trustCert)
+        settings.remove(key);
+    else if (!certificate.isNull() && sameServer(reply->url(), QUrl(base)))
+        settings.setValue(key, QString::fromLatin1(certificate.digest(QCryptographicHash::Sha256).toHex()));
+}
+
 bool StreamingController::hasPinnedCertificate(const QString &settingsPath, const QUrl &url) {
     QSettings settings(settingsPath, QSettings::IniFormat);
     for (const QString &provider : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
@@ -1044,6 +1055,17 @@ bool runSelfChecks(bool includeVaultProbe) {
           "normalize-keeps-typed-http");
     check(isUnencryptedPublicUrl("http://music.example.com"), "unencrypted-public-url");
     check(!isUnencryptedPublicUrl("http://jellyfin.lan"), "unencrypted-home-url");
+    const auto song = [](const QString &path, const QString &album) {
+        return QVariantMap{{"filePath", path}, {"remoteAlbumId", album}};
+    };
+    const QVariantList refreshed = tracksAfterPartialRefresh(
+        {song("subsonic:1", "loaded")},
+        {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"), song("subsonic:2", "failed"),
+         song("subsonic:3", "deleted"), song("subsonic:4", QString()), song("jellyfin:5", "failed")},
+        {"loaded", "failed"});
+    check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
+              refreshed.contains(song("subsonic:4", QString())),
+          "partial-refresh-keeps-failed-albums-only");
     const QString client = subsonicClientName();
     const QString tag = client.section(", ", -1).section('(', -1);
     check(isThisSubsonicClient(client), "own-client");

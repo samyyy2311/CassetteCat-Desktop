@@ -494,6 +494,9 @@ bool PlayerController::checkSettings() {
         PlayerController failing;
         int skipped = 0;
         connect(&failing, &PlayerController::trackUnplayable, &failing, [&] { ++skipped; });
+        failing.playTrack({{"filePath", QDir::temp().filePath("cassettecat-missing.flac")}});
+        check.expect(failing.m_switchingTrack, "can skip the first song played too");
+        failing.stop();
         for (int i = 0; i < 12; ++i) {
             failing.m_switchingTrack = true;
             failing.onPlayerError("can't play");
@@ -888,7 +891,7 @@ bool PlayerController::playTrack(const QVariantMap &track) {
         m_fadeIn = 0.0f;
     }
     m_pendingRestorePositionMs = 0;
-    m_switchingTrack = m_isPlaying;
+    m_switchingTrack = true;
     if (!loadTrack(track)) {
         m_switchingTrack = false;
         if (crossfade) {

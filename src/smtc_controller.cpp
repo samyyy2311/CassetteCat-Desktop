@@ -831,7 +831,7 @@ void SmtcController::onPositionChanged() {
         return;
     // The system counts on by itself, so it only needs telling about seeks and now and then.
     if (m_timelineAge.isValid() && m_timelineAge.elapsed() < 5000 &&
-        qAbs(m_player->position() - m_timelinePosition - m_timelineAge.elapsed()) < 1000)
+        qAbs(m_player->position() - m_timelinePosition - (m_player->isPlaying() ? m_timelineAge.elapsed() : 0)) < 1000)
         return;
     if (m_player->duration() > 0) {
         updateTimeline(m_player->position(), m_player->duration());

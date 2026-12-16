@@ -112,16 +112,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);
         settings.setValue("stream/subsonicTrustCert", trustCert);
-        if (trustCert) {
-            const QUrl url(base);
-            const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
-            const QString certDigest = m_pendingCertDigests.value(hostKey);
-            if (!certDigest.isEmpty()) {
-                settings.setValue("stream/subsonicCertDigest", certDigest);
-            }
-        } else {
-            settings.remove("stream/subsonicCertDigest");
-        }
+        saveCertificate("subsonic", base, reply, trustCert, settings);
         settings.setValue("stream/subsonicConnected", true);
         saveAwayUrl("subsonic", settings);
         settings.sync();
@@ -204,17 +195,8 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
         if (*failed) {
-            // What did load is used, and songs known before stay in case they're on an album that didn't.
-            QSet<QString> loaded;
-            for (const QVariant &track : std::as_const(*out))
-                loaded.insert(track.toMap().value("filePath").toString());
-            QVariantList tracks = *out;
-            for (const QVariant &track : std::as_const(m_remoteTracks)) {
-                const QString path = track.toMap().value("filePath").toString();
-                if (path.startsWith("subsonic:") && !loaded.contains(path))
-                    tracks.append(track);
-            }
-            replaceProviderTracks("subsonic:", tracks);
+            // What did load is used, and the albums that didn't keep the songs known before.
+            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
@@ -255,6 +237,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
                         continue;
 
                     QVariantMap track = subsonicTrackMap(song, name.isEmpty() ? QString("Unknown Album") : name, cover);
+                    track.insert("remoteAlbumId", id);
                     const QString artId = track.value("remoteArtId").toString();
                     if (!artId.isEmpty()) {
                         m_remoteArtSource.insert(
@@ -310,11 +293,12 @@ void StreamingController::connectJellyfin(const QString &serverUrl, const QStrin
             emit serverFailed("jellyfin", message);
             return;
         }
-        completeJellyfinLogin(base, result, trustCert);
+        completeJellyfinLogin(base, result, reply, trustCert);
     });
 }
 
-void StreamingController::completeJellyfinLogin(const QString &base, const QJsonObject &result, bool trustCert) {
+void StreamingController::completeJellyfinLogin(const QString &base, const QJsonObject &result, QNetworkReply *reply,
+                                                bool trustCert) {
     const QString accessToken = result.value("AccessToken").toString();
     const QJsonObject user = result.value("User").toObject();
     const QString userId = user.value("Id").toString();
@@ -346,16 +330,7 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     settings.setValue("stream/jellyfinUserId", userId);
     settings.setValue("stream/jellyfinServerId", result.value("ServerId").toString());
     settings.setValue("stream/jellyfinTrustCert", trustCert);
-    if (trustCert) {
-        const QUrl url(base);
-        const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
-        const QString certDigest = m_pendingCertDigests.value(hostKey);
-        if (!certDigest.isEmpty()) {
-            settings.setValue("stream/jellyfinCertDigest", certDigest);
-        }
-    } else {
-        settings.remove("stream/jellyfinCertDigest");
-    }
+    saveCertificate("jellyfin", base, reply, trustCert, settings);
     settings.setValue("stream/jellyfinConnected", true);
     saveAwayUrl("jellyfin", settings);
     settings.sync();
@@ -464,7 +439,7 @@ void StreamingController::authenticateJellyfinQuickConnect(const QString &base, 
             emit serverFailed("jellyfin", message);
             return;
         }
-        completeJellyfinLogin(base, QJsonDocument::fromJson(authReply->readAll()).object(), trustCert);
+        completeJellyfinLogin(base, QJsonDocument::fromJson(authReply->readAll()).object(), authReply, trustCert);
     });
 }
 

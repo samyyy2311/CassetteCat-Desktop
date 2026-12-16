@@ -321,10 +321,13 @@ Item {
                             cursorShape: Qt.PointingHandCursor
                             preventStealing: true
 
+                            property string pressedPath: ""
+
                             function dragTo(xPos) {
                                 artSeekItem.dragFraction = Math.max(0.0, Math.min(1.0, xPos / artSeekItem.width));
                             }
                             onPressed: mouse => {
+                                pressedPath = root.miniPlayer.playerController.currentTrack.filePath || "";
                                 dragTo(mouse.x);
                                 root.miniPlayer.artSeeking = true;
                             }
@@ -334,7 +337,8 @@ Item {
                             }
                             onReleased: {
                                 const controller = root.miniPlayer.playerController;
-                                if (controller.duration > 0)
+                                // The song can change while the button is held.
+                                if (controller.duration > 0 && pressedPath === (controller.currentTrack.filePath || ""))
                                     controller.seek(Math.floor(artSeekItem.dragFraction * controller.duration));
                                 root.miniPlayer.artSeeking = false;
                             }

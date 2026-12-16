@@ -114,7 +114,7 @@ class ServicesController : public QObject {
     void musicBrainzTagsReady(const QString &filePath, const QVariantMap &tags, const QString &problem);
     void coverSearchFailed(const QString &error);
     void coverApplied(const QString &album, const QString &artist, const QString &artworkPath, const QString &filePath);
-    void radioStationsLoaded(const QVariantList &stations);
+    void radioStationsLoaded(const QVariantList &stations, bool failed);
     void artistBioLoaded(const QString &artist, const QString &bio);
     void albumBioLoaded(const QString &album, const QString &bio);
     void artistImageLoaded(const QString &artist, const QString &imageUrl);

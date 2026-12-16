@@ -169,9 +169,13 @@ Item {
                     root.isDragging = false
                 }
 
+                property real wheelTurn: 0
                 onWheel: wheel => {
-                    // A touchpad sends many small turns, so they follow the finger rather than each counting as a notch.
-                    const newVol = Math.max(0.0, Math.min(1.0, root.volume + wheel.angleDelta.y / 120 * 0.05))
+                    // A touchpad sends many small turns, which add up to whole percents; a phone's volume has no less.
+                    wheelTurn += wheel.angleDelta.y
+                    const percents = Math.trunc(wheelTurn / 24)
+                    wheelTurn -= percents * 24
+                    const newVol = Math.max(0.0, Math.min(1.0, root.volume + percents / 100))
                     if (newVol !== root.volume) root.volumeAdjusted(newVol)
                 }
             }

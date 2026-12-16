@@ -336,10 +336,11 @@ Item {
 
                 property real wheelTurn: 0
                 onWheel: wheel => {
+                    if (root.duration <= 0) return
                     // A touchpad sends many small turns, which add up to one step.
                     wheelTurn += wheel.angleDelta.y
                     const steps = Math.trunc(wheelTurn / 120)
-                    if (steps === 0 || root.duration <= 0) return
+                    if (steps === 0) return
                     wheelTurn -= steps * 120
                     root.seekRequested(Math.max(0, Math.min(root.duration, root.position + steps * 5000)))
                 }

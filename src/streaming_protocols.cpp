@@ -3,9 +3,9 @@
 #include <QCryptographicHash>
 #include <QHostAddress>
 #include <QJsonDocument>
-#include <QRandomGenerator>
 #include <QSysInfo>
 #include <QUrlQuery>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -146,13 +146,8 @@ QString md5Hex(const QString &input) {
 }
 
 QString randomSalt() {
-    QString salt;
-    salt.reserve(12);
-    static const char digits[] = "0123456789abcdef";
-    for (int i = 0; i < 12; ++i) {
-        salt.append(digits[QRandomGenerator::system()->bounded(16)]);
-    }
-    return salt;
+    // The first 12 digits are all random; the fixed version digit comes after them.
+    return QUuid::createUuid().toString(QUuid::Id128).left(12);
 }
 
 SubsonicAuth subsonicPasswordAuth(const QString &username, const QString &password) {
@@ -241,6 +236,28 @@ QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, 
     const QString cover = song.value("coverArt").toString();
     track.insert("remoteArtId", cover.isEmpty() ? albumCover : cover);
     return track;
+}
+
+QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
+                                       const QStringList &albums) {
+    QSet<QString> paths;
+    QSet<QString> loadedAlbums;
+    for (const QVariant &entry : loaded) {
+        const QVariantMap track = entry.toMap();
+        paths.insert(track.value("filePath").toString());
+        loadedAlbums.insert(track.value("remoteAlbumId").toString());
+    }
+    QVariantList tracks = loaded;
+    for (const QVariant &entry : known) {
+        const QVariantMap track = entry.toMap();
+        const QString path = track.value("filePath").toString();
+        // Songs saved by earlier versions don't say which album they're on.
+        const QString album = track.value("remoteAlbumId").toString();
+        if (path.startsWith("subsonic:") && !paths.contains(path) &&
+            (album.isEmpty() || (albums.contains(album) && !loadedAlbums.contains(album))))
+            tracks.append(entry);
+    }
+    return tracks;
 }
 
 QString jellyfinAuthHeader(const QString &deviceId, const QString &accessToken) {

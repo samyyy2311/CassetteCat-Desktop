@@ -655,8 +655,10 @@ void SpeakerController::poll() {
                  }
                  emit playingChanged(true);
              } else if (state == u"PAUSED_PLAYBACK") {
-                 // Paused on the speaker itself, which can stop later; that isn't the end of the song.
-                 m_wantPlaying = false;
+                 // Paused on the speaker itself, which can stop later; that isn't the end of the song. One
+                 // that never started is still waited for.
+                 if (m_playConfirmed)
+                     m_wantPlaying = false;
                  emit playingChanged(false);
              } else if (state == u"STOPPED" || state == u"NO_MEDIA_PRESENT") {
                  if (m_seenPlaying && m_wantPlaying) {

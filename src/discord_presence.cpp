@@ -81,11 +81,6 @@ bool takeFrame(QByteArray &buffer, quint32 &opcode, QJsonObject &payload) {
     if (buffer.size() < 8)
         return false;
     const quint32 length = qFromLittleEndian<quint32>(buffer.constData() + 4);
-    // Discord's replies are small, so a longer one isn't from it.
-    if (length > 1024 * 1024) {
-        buffer.clear();
-        return false;
-    }
     if (buffer.size() - 8 < static_cast<qsizetype>(length))
         return false;
     opcode = qFromLittleEndian<quint32>(buffer.constData());

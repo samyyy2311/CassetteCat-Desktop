@@ -159,10 +159,10 @@ QString foldedForSearch(const QString &text) {
     const QString decomposed = text.normalized(QString::NormalizationForm_KD).toCaseFolded();
     QString folded;
     folded.reserve(decomposed.size());
-    for (const QChar c : decomposed) {
-        if (c.isLetterOrNumber())
-            folded += c;
-        else if (c.isMark() || c == '\'' || c == QChar(0x2019))
+    for (const char32_t c : decomposed.toUcs4()) {
+        if (QChar::isLetterOrNumber(c))
+            folded += QChar::fromUcs4(c);
+        else if (QChar::isMark(c) || c == U'\'' || c == 0x2019)
             continue;
         else if (!folded.isEmpty() && !folded.endsWith(' '))
             folded += ' ';
@@ -328,6 +328,8 @@ bool LibraryController::checkSortKeys() {
         return searched.visibleTracks().size() == 1;
     };
     check.expect(finds("deja vu") && finds("!!!") && !finds("dejb"), "finds songs without their accents");
+    searched.m_tracks = {QVariantMap{{"filePath", "/b.flac"}, {"title", QStringLiteral("野球")}}};
+    check.expect(finds(QStringLiteral("野球")) && !finds(QStringLiteral("𠮷野")), "tells rare characters apart");
     check.expect(sortKey(QStringLiteral("The Beatles")) == QStringLiteral("beatles"), "sorts without \"The\"");
     check.expect(sortKey(QStringLiteral("\"A\" Hero")) == QStringLiteral("hero"), "sorts without quoted articles");
     check.expect(sortKey(QStringLiteral("(Untitled)\u00a0")) == QStringLiteral("untitled"),

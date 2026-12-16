@@ -783,6 +783,7 @@ ApplicationWindow {
     property string radioViewMode: "grid"
     property bool radioRefineOpen: false
     property bool radioLoading: false
+    property bool radioFailed: false
     readonly property bool radioIsCustomized: radioActiveTag !== "ALL" || radioCountryFilter.length > 0 || radioLanguageFilter.length > 0 || radioSortOrder !== "votes" || !radioSortDescending
 
     Connections {
@@ -799,8 +800,9 @@ ApplicationWindow {
             lyricSearchLoading = false
             lyricSearchResults = results || []
         }
-        function onRadioStationsLoaded(stations) {
+        function onRadioStationsLoaded(stations, failed) {
             radioLoading = false
+            radioFailed = failed
             radioStations = stations
         }
         function onListenBrainzValidationFinished(valid, userName, error) {

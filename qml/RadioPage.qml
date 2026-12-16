@@ -480,7 +480,7 @@ Item {
 
             EmptyState {
                 anchors.fill: parent
-                visible: !root.appWindow.radioLoading && root.displayedStations.length === 0
+                visible: (!root.appWindow.radioLoading || root.ownLists.includes(root.appWindow.radioActiveTag)) && root.displayedStations.length === 0
                 catImage: "qrc:/qt/qml/CassetteCat/assets/06-calico-player.png"
                 readonly property bool hasQuery: (root.appWindow.radioSearchQuery || "").trim().length > 0
                 readonly property bool sourceEmpty: {
@@ -497,6 +497,7 @@ Item {
                     if (root.appWindow.radioActiveTag === "RECENTS") return qsTr("No Recent Stations")
                     if (root.appWindow.radioActiveTag === "CUSTOM") return qsTr("No Custom Stations")
                     if (root.radioUnavailable) return root.unavailableTitle
+                    if (root.appWindow.radioFailed) return qsTr("Couldn't Load Stations")
                     return qsTr("No Radio Stations Found")
                 }
                 subtitle: {
@@ -507,6 +508,7 @@ Item {
                     if (root.appWindow.radioActiveTag === "RECENTS") return qsTr("Stations you play will appear in your history")
                     if (root.appWindow.radioActiveTag === "CUSTOM") return qsTr("Add your own direct Icecast, Shoutcast, or radio stream URLs")
                     if (root.radioUnavailable) return root.unavailableSubtitle
+                    if (root.appWindow.radioFailed) return qsTr("Check your connection and try again")
                     return qsTr("Try clearing filters or searching for another keyword")
                 }
                 actionLabel: {

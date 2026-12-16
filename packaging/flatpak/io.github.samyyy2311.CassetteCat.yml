@@ -11,6 +11,7 @@ finish-args:
   - --socket=pulseaudio
   - --device=dri
   - --filesystem=host:ro
+  - --filesystem=xdg-music
   - --talk-name=org.freedesktop.secrets
   - --talk-name=org.kde.StatusNotifierWatcher
   - --own-name=org.mpris.MediaPlayer2.CassetteCat

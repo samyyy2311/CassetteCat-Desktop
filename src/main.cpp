@@ -619,6 +619,8 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 
 int main(int argc, char *argv[]) {
     qInstallMessageHandler(writeDebugLog);
+    // It uses globals that are gone once the app has quit.
+    std::atexit([] { qInstallMessageHandler(nullptr); });
 
     // Set before a scan, which finds the library's saved details by them.
     QCoreApplication::setOrganizationName("CassetteCat");

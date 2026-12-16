@@ -4,8 +4,8 @@
 
 | Workflow | Runs on | What it does |
 | :--- | :--- | :--- |
-| `ci.yml` | Pull requests and pushes to `main` | Builds on Windows (`build`), Linux on x86_64 and ARM64 (`linux`), macOS (`macos`, paused while the macOS app is in development) and with Clang (`clang`), runs the self-checks and tests, and runs them again under AddressSanitizer and UndefinedBehaviorSanitizer (`sanitizers`) |
-| `static-analysis.yml` | Pull requests and pushes | clang-format and clang-tidy |
+| `ci.yml` | Pull requests and pushes to `main` | Builds on Windows (`build`), Linux on x86_64 and ARM64 (`linux`), and macOS (`macos`, paused while the macOS app is in development), runs the self-checks and tests, and runs them again under AddressSanitizer and UndefinedBehaviorSanitizer (`sanitizers`) |
+| `static-analysis.yml` | Pull requests and pushes | clang-format, and a Clang build with clang-tidy (`clang`) |
 | `codeql.yml` | Pull requests, pushes and weekly | CodeQL security analysis of the C++ |
 | `dependency-review.yml` | Pull requests | Flags vulnerable or badly licensed dependency changes |
 | `flatpak-validation.yml` | Changes to the Flatpak or Linux packaging | Builds the Flatpak and validates the metainfo |

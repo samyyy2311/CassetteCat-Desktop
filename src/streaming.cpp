@@ -237,6 +237,16 @@ void StreamingController::checkServerAddresses() {
     }
 }
 
+namespace {
+// Sign-ins made by older versions saved no ID. Until a secure address gives one, a plain one is only trusted if it's
+// already in use.
+bool isSavedJellyfin(const QString &known, const QString &id, const QString &base, const QString &inUse) {
+    if (known.isEmpty())
+        return QUrl(base).scheme() == u"https" || base == inUse;
+    return id == known;
+}
+} // namespace
+
 void StreamingController::probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check) {
     if (blackoutEnabled() || candidates.isEmpty() || check != m_addressChecks.value(protocol))
         return;
@@ -258,8 +268,7 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
             const QString known = settings.value("stream/jellyfinServerId").toString();
             if (known.isEmpty() && QUrl(base).scheme() == u"https")
                 settings.setValue("stream/jellyfinServerId", id);
-            else
-                answered = known.isEmpty() || id == known;
+            answered = isSavedJellyfin(known, id, base, withoutTrailingSlashes(serverBase(protocol)));
         }
         if (!answered) {
             probeServerAddress(protocol, candidates.mid(1), check);
@@ -672,7 +681,6 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
 }
 
 void StreamingController::disconnectServer(const QString &protocol) {
-    m_pendingCertDigests.clear();
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (protocol == "subsonic") {
@@ -1066,6 +1074,11 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
               refreshed.contains(song("subsonic:4", QString())),
           "partial-refresh-keeps-failed-albums-only");
+    const QString home = "http://192.168.1.5:8096";
+    check(isSavedJellyfin("a", "a", home, "") && !isSavedJellyfin("a", "b", home, home), "jellyfin-address-same-id");
+    check(isSavedJellyfin("", "a", home, home) && isSavedJellyfin("", "a", "https://m.example.com", home),
+          "jellyfin-address-without-saved-id");
+    check(!isSavedJellyfin("", "a", home, "https://m.example.com"), "jellyfin-plain-address-not-in-use");
     const QString client = subsonicClientName();
     const QString tag = client.section(", ", -1).section('(', -1);
     check(isThisSubsonicClient(client), "own-client");

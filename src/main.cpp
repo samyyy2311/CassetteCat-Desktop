@@ -17,6 +17,8 @@
 #include <QQmlApplicationEngine>
 #include <QQmlIncubationController>
 #include <QQmlContext>
+#include <QQmlComponent>
+#include <QDir>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
@@ -269,6 +271,22 @@ bool checkFileToOpen() {
            fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
 }
 
+// A page with a mistake, such as a handler for a signal that's gone, stops the app from starting.
+bool qmlSelfCheck() {
+    QQmlEngine engine;
+    bool ok = true;
+    const QDir folder(QStringLiteral(":/qt/qml/CassetteCat/qml"));
+    const QStringList files = folder.entryList({QStringLiteral("*.qml")}, QDir::Files);
+    for (const QString &file : files) {
+        const QQmlComponent component(&engine, QUrl(QStringLiteral("qrc") + folder.filePath(file)));
+        if (component.isReady())
+            continue;
+        qWarning().noquote() << "QML self-check failed:" << file << component.errorString();
+        ok = false;
+    }
+    return ok && !files.isEmpty();
+}
+
 bool runAllSelfChecks() {
     SelfCheck check("App");
     check.expect(checkFileToOpen(), "opens a file given by path or link");
@@ -287,6 +305,7 @@ bool runAllSelfChecks() {
     const QString bundledLabel = QStringLiteral("0.5/qrc:/qt/qml/CassetteCat/assets/cassettecat_icon.png");
     check.expect(!CoverImageProvider().requestImage(bundledLabel, &labelSize, QSize(0, 0)).isNull(), "bundled cover");
     check.expect(singleInstanceSelfCheck(), "single instance");
+    check.expect(qmlSelfCheck(), "every QML file loads");
     return check.passed();
 }
 

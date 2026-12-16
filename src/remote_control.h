@@ -60,6 +60,14 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(bool pairingRequestIsGuest READ pairingRequestIsGuest NOTIFY pairingRequestChanged)
     /// The number the asking phone shows too, such as "179 574"; empty for a guest or a phone too old to show one.
     Q_PROPERTY(QString pairingNumber READ pairingNumber NOTIFY pairingRequestChanged)
+    /// Where the asking phone is on the network.
+    Q_PROPERTY(QString pairingAddress MEMBER m_pairingAddress NOTIFY pairingRequestChanged)
+    /// Whether new phones are turned away for a while, after several attempts ended before showing a number.
+    Q_PROPERTY(bool pairingPaused READ pairingPaused NOTIFY pairingPausedChanged)
+    /// Whether a phone too old to show a number may ask; never once pairingNumberSeen.
+    Q_PROPERTY(bool allowsUnnumbered MEMBER m_allowsUnnumbered NOTIFY allowsUnnumberedChanged)
+    /// Whether a phone that showed a number has been paired.
+    Q_PROPERTY(bool pairingNumberSeen MEMBER m_numberSeen NOTIFY pairingNumberSeenChanged)
     /// While on, phones can ask to join as guests. Guests only search the library and add songs to Up Next.
     Q_PROPERTY(bool partyMode READ partyMode WRITE setPartyMode NOTIFY partyChanged)
     /// Guests allowed in this party, as {name, code}; they lose their code when party mode turns off.
@@ -97,6 +105,8 @@ class RemoteControlServer final : public QObject {
     Q_INVOKABLE void answerPairing(bool allow);
     bool pairingRequestIsGuest() const;
     QString pairingNumber() const;
+    bool pairingPaused() const;
+    Q_INVOKABLE void resumePairing();
     bool partyMode() const;
     void setPartyMode(bool on);
     QVariantList partyGuests() const;
@@ -129,6 +139,13 @@ class RemoteControlServer final : public QObject {
     void favoritePathsChanged();
     void lookChanged();
     void pairingRequestChanged();
+    /// A phone with a number to compare took over from \p name, which had none.
+    void pairingReplaced(const QString &name);
+    /// A phone asked to pair without a number and was turned away.
+    void unnumberedRefused();
+    void pairingPausedChanged();
+    void allowsUnnumberedChanged();
+    void pairingNumberSeenChanged();
     void likesChangeRequested(const QStringList &likePaths, const QStringList &unlikePaths);
     void playlistReceived(const QString &name, const QStringList &trackPaths, int sentCount);
     void partyChanged();
@@ -155,9 +172,10 @@ class RemoteControlServer final : public QObject {
     void readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes);
     Response respond(const QByteArray &method, const QByteArray &target, const QByteArray &authorization,
                      const QByteArray &body, const QHostAddress &peer, const QByteArray &deviceName = {});
-    Response startPairRequest(const QJsonObject &request);
+    Response startPairRequest(const QJsonObject &request, const QHostAddress &peer);
     Response revealPairRequest(const QJsonObject &request);
-    Response answerPairRequest(const QByteArray &method, const QUrl &url, const QByteArray &body);
+    Response answerPairRequest(const QByteArray &method, const QUrl &url, const QByteArray &body,
+                               const QHostAddress &peer);
     QString guestFor(const QByteArray &code) const;
     Response answerGuest(const QByteArray &method, const QUrl &url, const QByteArray &body, const QString &guest);
     QJsonObject partyStatus(const QString &guest);
@@ -246,6 +264,14 @@ class RemoteControlServer final : public QObject {
     QByteArray m_pairingCommit;
     QByteArray m_pairingNonce;
     QString m_pairingNumber;
+    QString m_pairingAddress;
+    bool m_allowsUnnumbered = false;
+    bool m_numberSeen = false;
+    int m_abandonedPairings = 0;
+    QElapsedTimer m_abandonedSince;
+    QElapsedTimer m_refusedSince;
+    QTimer m_pairingPause;
+    void noteAbandonedPairing();
     bool m_partyMode = false;
     QVariantList m_partyGuests;
     // Guest songs still in Up Next, as path -> guest, in the order they were added.

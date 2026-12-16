@@ -15,6 +15,15 @@ Item {
     signal closed()
     // Holds the focus until Tab goes on to the first control inside.
     activeFocusOnTab: true
+    // Before the sheet itself comes the page behind, so Shift+Tab goes round to the last control inside.
+    Keys.onBacktabPressed: event => {
+        event.accepted = activeFocus
+        if (!activeFocus) return
+        let last = root
+        for (let next = nextItemInFocusChain(); next !== root && holds(root, next); next = next.nextItemInFocusChain())
+            last = next
+        last.forceActiveFocus(Qt.BacktabFocusReason)
+    }
     property Item focusBefore: null
     onIsOpenChanged: {
         if (typeof window !== "undefined") window.openDialogs += isOpen ? 1 : -1

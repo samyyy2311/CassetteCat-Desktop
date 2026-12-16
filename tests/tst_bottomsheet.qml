@@ -42,6 +42,13 @@ Item {
                 if (second.activeFocus) seen.push("second")
             }
             compare(seen.slice(0, 3), ["first", "second", "first"])
+            first.forceActiveFocus()
+            keyClick(Qt.Key_Backtab)
+            verify(sheet.activeFocus)
+            keyClick(Qt.Key_Backtab)
+            verify(second.activeFocus)
+            keyClick(Qt.Key_Backtab)
+            verify(first.activeFocus)
             sheet.close()
             tryVerify(() => pageAfter.activeFocus)
         }

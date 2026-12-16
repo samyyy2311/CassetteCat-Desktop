@@ -545,7 +545,7 @@ Item {
         maxWidth: 440
         readonly property bool isUrlValid: {
             const u = customUrlInput.text.trim()
-            return /^https?:\/\/([^\/\s@]*@)?(\[[0-9a-f:.]+\]|[^\/\s:?#\[\]@]+)(:\d+)?([\/?#]|$)/i.test(u)
+            return /^https?:\/\/([^\/\s@]*@)?(\[[0-9a-f:.]+(%25[\w.~-]+)?\]|[^\/\s:?#\[\]@]+)(:\d+)?([\/?#]|$)/i.test(u)
         }
 
         contentItem: ColumnLayout {

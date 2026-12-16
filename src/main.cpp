@@ -281,7 +281,7 @@ bool qmlSelfCheck() {
         const QQmlComponent component(&engine, QUrl(QStringLiteral("qrc") + folder.filePath(file)));
         if (component.isReady())
             continue;
-        qWarning().noquote() << "QML self-check failed:" << file << component.errorString();
+        qWarning().noquote() << "[QML] self-check failed:" << file << component.errorString();
         ok = false;
     }
     return ok && !files.isEmpty();

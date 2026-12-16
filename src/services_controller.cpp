@@ -130,8 +130,10 @@ bool ServicesController::selfCheck() {
     int answers = 0;
     const auto counting = connect(&services, &ServicesController::coverSearchResultsReady, &services,
                                   [&](const QVariantList &covers) { answers += covers.isEmpty() ? 1 : 100; });
+    services.setBlackoutEnabled(false);
     services.searchAlbumCovers("Album", "Artist");
     check.expect(answers == 1 && services.m_pendingReplies.isEmpty(), "searches for covers only where it may");
+    services.setBlackoutEnabled(true);
     disconnect(counting);
     for (const QString &key : coverServices)
         SettingsController::setGlobalValue(key, true);

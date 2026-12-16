@@ -20,8 +20,9 @@ ColumnLayout {
     property bool trustCert: false
     // The away address shown was saved for the saved server, rather than typed for the one being connected.
     property bool awayAddressSaved: true
-    // The sign-in this form started last, to run again once its server's certificate is approved.
+    // The sign-in this form started last and its address, to run again as it was once its certificate is approved.
     property var retrySignIn: null
+    property string signInUrl: ""
 
     spacing: 14
 
@@ -74,10 +75,18 @@ ColumnLayout {
         }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
         if (!saveAwayUrl()) return
-        root.retrySignIn = () => doConnect(true)
-        if (withAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, root.trustCert); return }
-        if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
-        else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
+        const trust = root.trustCert
+        signIn(url, () => {
+            if (withAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, trust); return }
+            if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, trust) }
+            else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, trust) }
+        })
+    }
+
+    function signIn(url, start) {
+        root.signInUrl = url
+        root.retrySignIn = start
+        start()
     }
 
 
@@ -330,8 +339,9 @@ ColumnLayout {
             onClicked: {
                 const start = () => {
                     if (root.signingIn || !root.saveAwayUrl()) return
-                    root.retrySignIn = start
-                    root.streamingController.startJellyfinQuickConnect(serverUrl.text.trim(), root.trustCert)
+                    const url = serverUrl.text.trim()
+                    const trust = root.trustCert
+                    root.signIn(url, () => root.streamingController.startJellyfinQuickConnect(url, trust))
                 }
                 if (root.confirmUnencrypted(start)) start()
             }
@@ -363,13 +373,16 @@ ColumnLayout {
     onProtocolChanged: {
         for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
         root.awayAddressSaved = true
+        root.retrySignIn = null
         root.loadSavedConnection()
     }
 
     Connections {
         target: root.streamingController
-        function onCertificateApprovalNeeded(host, fingerprint) {
+        function onCertificateApprovalNeeded(host, fingerprint, server) {
             if (!root.visible || !root.retrySignIn) return
+            // An earlier sign-in, cancelled or left on the other service's page, can still ask about its own server.
+            if (!root.streamingController.isSameServer(root.protocol, root.signInUrl, server)) return
             certificateConfirm.host = host
             certificateConfirm.fingerprint = fingerprint
             certificateConfirm.open()
@@ -387,7 +400,7 @@ ColumnLayout {
         confirmText: qsTr("Trust and connect")
         onConfirmed: {
             root.streamingController.approveCertificate(fingerprint)
-            root.retrySignIn()
+            if (!root.signingIn) root.retrySignIn()
         }
     }
 

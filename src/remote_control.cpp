@@ -47,6 +47,9 @@ constexpr qsizetype kMaxBackupBytes = 64 * 1024 * 1024;
 constexpr int kMaxFailedAttempts = 10;
 // From all addresses together, in kLockoutMs.
 constexpr int kMaxRecentFailures = 100;
+// Pairing attempts given up before their number was shown, from all addresses together, in kPairingPauseMs.
+constexpr int kMaxAbandonedPairings = 3;
+constexpr int kPairingPauseMs = 10 * 60 * 1000;
 constexpr int kPartySongsPerGuest = 3;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // Same alphabet as the Android listening room codes, without look-alike characters.
@@ -154,6 +157,8 @@ QByteArray reasonPhrase(int status) {
         return "Conflict";
     case 413:
         return "Payload Too Large";
+    case 426:
+        return "Upgrade Required";
     case 500:
         return "Internal Server Error";
     default:
@@ -177,16 +182,21 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
     // A router can also hand out a new address without the connection dropping, so it is checked now and then too.
     m_pairingTimeout.setSingleShot(true);
     connect(&m_pairingTimeout, &QTimer::timeout, this, [this] {
-        if (m_pairingAnswer == PairingAnswer::Waiting) {
+        if (!pairingRequest().isEmpty()) {
             answerPairing(false);
             return;
         }
+        if (!m_pairingCommit.isEmpty())
+            noteAbandonedPairing();
         m_pairingRequestId.clear();
         m_pairingRequestName.clear();
         m_pairingCommit.clear();
         m_pairingRequestGuest = false;
         m_pairingAnswer = PairingAnswer::Waiting;
     });
+    m_pairingPause.setSingleShot(true);
+    m_pairingPause.setInterval(kPairingPauseMs);
+    connect(&m_pairingPause, &QTimer::timeout, this, &RemoteControlServer::resumePairing);
     m_addressCheck.setInterval(15 * 1000);
     connect(&m_addressCheck, &QTimer::timeout, this, &RemoteControlServer::checkAddress);
     if (QNetworkInformation::loadDefaultBackend())
@@ -344,12 +354,36 @@ QString RemoteControlServer::pairingNumber() const {
 }
 
 void RemoteControlServer::answerPairing(bool allow) {
-    if (m_pairingRequestId.isEmpty() || m_pairingAnswer != PairingAnswer::Waiting)
+    // Until a phone's bytes arrive it has no prompt, so this would be an answer meant for an earlier one.
+    if (pairingRequest().isEmpty())
         return;
     m_pairingAnswer = allow ? PairingAnswer::Allowed : PairingAnswer::Denied;
     // The asking phone checks every second, so its answer is kept only briefly before the next phone can ask.
     m_pairingTimeout.start(10 * 1000);
     emit pairingRequestChanged();
+}
+
+bool RemoteControlServer::pairingPaused() const {
+    return m_pairingPause.isActive();
+}
+
+void RemoteControlServer::resumePairing() {
+    m_pairingPause.stop();
+    m_abandonedPairings = 0;
+    emit pairingPausedChanged();
+}
+
+// Someone between the phone and this computer could otherwise keep starting over, unseen, until both show the same
+// number by chance.
+void RemoteControlServer::noteAbandonedPairing() {
+    if (!m_abandonedSince.isValid() || m_abandonedSince.elapsed() >= kPairingPauseMs) {
+        m_abandonedSince.start();
+        m_abandonedPairings = 0;
+    }
+    if (++m_abandonedPairings < kMaxAbandonedPairings)
+        return;
+    m_pairingPause.start();
+    emit pairingPausedChanged();
 }
 
 bool RemoteControlServer::pairingRequestIsGuest() const {
@@ -739,7 +773,7 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
         return {429, {}};
     // Asking to pair needs no code: the person at this computer allows or denies it.
     if (path == "/api/pair-request")
-        return answerPairRequest(method, url, body);
+        return answerPairRequest(method, url, body, peer);
     if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty()) {
         m_knownPeers.insert(peer);
         return answerGuest(method, url, body, guest);
@@ -774,7 +808,8 @@ void RemoteControlServer::noteController(const QByteArray &deviceName) {
     }
 }
 
-RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonObject &request) {
+RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonObject &request,
+                                                                    const QHostAddress &peer) {
     const QString name = QString::fromUtf8(deviceNamePrefix(request.value("name").toString().toUtf8()));
     const bool guest = request.value("guest").toBool();
     const bool compares = !guest && request.contains("commit");
@@ -783,9 +818,26 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         return {400, {}};
     if (guest && !m_partyMode)
         return {403, {}};
-    if (!m_pairingRequestId.isEmpty())
-        return {409, {}};
+    if (!guest && pairingPaused())
+        return {429, {}};
+    if (!guest && !compares && (m_numberSeen || !m_allowsUnnumbered)) {
+        // Any device can ask, so the hint for the person here isn't repeated each time.
+        if (!m_refusedSince.isValid() || m_refusedSince.elapsed() >= 60 * 1000) {
+            m_refusedSince.start();
+            emit unnumberedRefused();
+        }
+        return {426, {}};
+    }
+    if (!m_pairingRequestId.isEmpty()) {
+        // A phone with a number to compare takes over from one without, which may only be there to keep it out.
+        if (!compares || m_pairingRequestGuest || !m_pairingNumber.isEmpty() || pairingRequest().isEmpty())
+            return {409, {}};
+        emit pairingReplaced(m_pairingRequestName);
+    }
     m_pairingRequestGuest = guest;
+    bool isIpv4 = false;
+    const quint32 ipv4 = peer.toIPv4Address(&isIpv4);
+    m_pairingAddress = (isIpv4 ? QHostAddress(ipv4) : peer).toString();
     m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
                          QString::number(QRandomGenerator::system()->generate64(), 16);
     m_pairingRequestName = name.trimmed();
@@ -796,13 +848,12 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
     QJsonObject answer{{"id", m_pairingRequestId}};
     if (compares) {
         quint32 random[4];
-        QRandomGenerator::system()->fillRange(random);
+        QRandomGenerator::system()->fillRange(random); // flawfinder: ignore
         m_pairingCommit = commit;
         m_pairingNonce = QByteArray(reinterpret_cast<const char *>(random), sizeof(random));
         answer.insert("nonce", QString::fromLatin1(m_pairingNonce.toHex()));
-    } else {
-        emit pairingRequestChanged();
     }
+    emit pairingRequestChanged();
     return {200, QJsonDocument(answer).toJson(QJsonDocument::Compact)};
 }
 
@@ -820,6 +871,7 @@ RemoteControlServer::Response RemoteControlServer::revealPairRequest(const QJson
         m_pairingTimeout.stop();
         m_pairingRequestId.clear();
         m_pairingRequestName.clear();
+        noteAbandonedPairing();
         return {400, {}};
     }
     m_pairingNumber = matchingNumber(m_fingerprint, phoneBytes, m_pairingNonce);
@@ -829,10 +881,10 @@ RemoteControlServer::Response RemoteControlServer::revealPairRequest(const QJson
 }
 
 RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByteArray &method, const QUrl &url,
-                                                                     const QByteArray &body) {
+                                                                     const QByteArray &body, const QHostAddress &peer) {
     if (method == "POST") {
         const QJsonObject request = QJsonDocument::fromJson(body).object();
-        return request.contains("reveal") ? revealPairRequest(request) : startPairRequest(request);
+        return request.contains("reveal") ? revealPairRequest(request) : startPairRequest(request, peer);
     }
     if (m_pairingRequestId.isEmpty() || QUrlQuery(url).queryItemValue("id") != m_pairingRequestId)
         return {404, {}};
@@ -855,6 +907,10 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
     } else if (allowed) {
         setPairedPhones(m_pairedPhones +
                         QVariantList{QVariantMap{{"name", unusedName(m_pairedPhones)}, {"code", phoneCode}}});
+        if (!m_numberSeen && !m_pairingNumber.isEmpty()) {
+            m_numberSeen = true;
+            emit pairingNumberSeenChanged();
+        }
     }
     m_pairingTimeout.stop();
     m_pairingRequestId.clear();
@@ -1610,11 +1666,18 @@ bool RemoteControlServer::checkPairing() {
     remote.setPairedPhones({});
     remote.setCode("ABC234");
     check.expect(remote.usedBefore(), "stays on when a phone may have typed the code");
-    const auto pairingId = [&] {
-        return jsonOf(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", lan).body)
-            .value("id")
-            .toString();
+    const auto askWithoutNumber = [&] {
+        return remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", lan);
     };
+    int refusals = 0;
+    connect(&remote, &RemoteControlServer::unnumberedRefused, &remote, [&] { ++refusals; });
+    check.expect(askWithoutNumber().status == 426 && askWithoutNumber().status == 426 &&
+                     remote.pairingRequest().isEmpty() && refusals == 1,
+                 "refuses a phone without a number unless it's allowed, and says so once");
+    check.expect(remote.respond("GET", "/api/playback", "Bearer ABC234", {}, lan).status == 200,
+                 "pairs a refused phone by its code");
+    remote.m_allowsUnnumbered = true;
+    const auto pairingId = [&] { return jsonOf(askWithoutNumber().body).value("id").toString(); };
     const auto pairingStatus = [&](const QString &id) {
         return jsonOf(remote.respond("GET", "/api/pair-request?id=" + id.toLatin1(), {}, {}, lan).body);
     };
@@ -1698,6 +1761,9 @@ bool RemoteControlServer::checkPairing() {
     check.expect(remote.pairingRequest().isEmpty() && pairingStatus(id).value("status") == "waiting",
                  "doesn't ask before the phone's bytes arrive");
     check.expect(remote.m_pairingTimeout.interval() == 15 * 1000, "waits only briefly for the phone's bytes");
+    remote.answerPairing(true);
+    remote.answerPairing(false);
+    check.expect(pairingStatus(id).value("status") == "waiting", "can't be answered before there is a prompt");
     check.expect(post({{"id", "guess"}, {"reveal", reveal}}).status == 404, "refuses bytes for an unknown request");
     check.expect(post({{"id", id}, {"reveal", reveal}}).status == 200 && remote.pairingRequest() == "Pixel" &&
                      remote.pairingNumber() == matchingNumber(fingerprint, phoneBytes, nonce),
@@ -1708,7 +1774,15 @@ bool RemoteControlServer::checkPairing() {
                      remote.pairingRequest() == "Pixel",
                  "keeps the prompt when bytes are sent twice");
     remote.answerPairing(true);
+    check.expect(!remote.m_numberSeen, "still takes older phones until one with a number is paired");
     check.expect(pairingStatus(id).value("code").toString().size() == 6, "pairs a phone that showed a number");
+    check.expect(remote.m_numberSeen && askWithoutNumber().status == 426,
+                 "refuses a phone without a number once one had it");
+    const QByteArray olderPhone = remote.pairedPhones().constFirst().toMap().value("code").toString().toLatin1();
+    remote.m_allowsUnnumbered = false;
+    check.expect(playbackStatus("Bearer " + olderPhone) == 200, "keeps phones paired when new ones need a number");
+    remote.m_allowsUnnumbered = true;
+    remote.m_numberSeen = false;
 
     const QJsonObject again = ask();
     check.expect(again.value("nonce") != asked.value("nonce"), "picks new random bytes each time");
@@ -1726,6 +1800,53 @@ bool RemoteControlServer::checkPairing() {
                  "gives an older phone's request no number later");
     remote.answerPairing(true);
     check.expect(pairingStatus(oldId).value("status") == "allowed", "still pairs an older phone");
+    check.expect(!remote.m_numberSeen, "doesn't count an older phone as one with a number");
+
+    QString replaced;
+    connect(&remote, &RemoteControlServer::pairingReplaced, &remote, [&](const QString &name) { replaced = name; });
+    // As the app does when the prompt it showed goes away.
+    connect(&remote, &RemoteControlServer::pairingRequestChanged, &remote, [&] {
+        if (remote.pairingRequest().isEmpty())
+            remote.answerPairing(false);
+    });
+    const QString blockingId = pairingId();
+    check.expect(remote.m_pairingAddress == "192.168.1.20", "knows which address asks");
+    const QString numberedId = ask().value("id").toString();
+    check.expect(!numberedId.isEmpty() && replaced == "Pixel" && pairingStatus(blockingId).isEmpty(),
+                 "puts a phone with a number before one without");
+    check.expect(post({{"id", numberedId}, {"reveal", reveal}}).status == 200 && !remote.pairingNumber().isEmpty(),
+                 "asks for the phone that took over");
+    check.expect(post({{"name", "Other"}, {"commit", QString::fromLatin1(commit)}}).status == 409 &&
+                     askWithoutNumber().status == 409,
+                 "lets nobody take over from a phone with a number");
+    remote.answerPairing(true);
+    check.expect(pairingStatus(numberedId).value("status") == "allowed", "pairs the phone that took over");
+
+    // One attempt was already given up above.
+    const auto giveUp = [&] { post({{"id", ask().value("id")}, {"reveal", QString(32, '0')}}); };
+    giveUp();
+    check.expect(!remote.pairingPaused(), "allows a few failed attempts");
+    ask();
+    QMetaObject::invokeMethod(&remote.m_pairingTimeout, "timeout");
+    check.expect(remote.pairingPaused() && remote.m_pairingRequestId.isEmpty(),
+                 "pauses pairing after several attempts are given up");
+    check.expect(post({{"name", "Pixel"}, {"commit", QString::fromLatin1(commit)}}).status == 429 &&
+                     askWithoutNumber().status == 429,
+                 "answers no phone while paused");
+    check.expect(playbackStatus("Bearer ABC234") == 200, "keeps paired phones working while paused");
+    remote.setPartyMode(true);
+    const QJsonObject guest = jsonOf(post({{"name", "Sam"}, {"guest", true}}).body);
+    check.expect(!guest.value("id").toString().isEmpty(), "still lets guests ask while paused");
+    remote.answerPairing(false);
+    pairingStatus(guest.value("id").toString());
+    remote.resumePairing();
+    const QString finalId = ask().value("id").toString();
+    post({{"id", finalId}, {"reveal", reveal}});
+    remote.answerPairing(true);
+    check.expect(!remote.pairingPaused() && pairingStatus(finalId).value("status") == "allowed",
+                 "pairs again once resumed");
+    giveUp();
+    check.expect(!remote.pairingPaused(), "starts counting again once resumed");
     return check.passed();
 }
 

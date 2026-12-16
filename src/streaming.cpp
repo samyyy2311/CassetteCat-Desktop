@@ -491,7 +491,7 @@ bool StreamingController::acceptsCertificate(const QUrl &url, const QSslCertific
     const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
     if (!m_pendingCertDigests.contains(hostKey)) {
         if (digest != m_approvedCertDigest) {
-            emit certificateApprovalNeeded(url.host(), QString::fromLatin1(digestBytes.toHex(':').toUpper()));
+            emit certificateApprovalNeeded(url.host(), QString::fromLatin1(digestBytes.toHex(':').toUpper()), url);
             return false;
         }
         m_pendingCertDigests.insert(hostKey, digest);
@@ -526,7 +526,11 @@ bool StreamingController::checkCertificateApproval() {
     streaming.m_pendingCertDigests.insert("m.example.com:443", "ab12");
     const bool changedRefused = !connects() && asks == 2;
     const bool onlyWhileConnecting = !streaming.acceptsCertificate(server, certificate, false) && asks == 2;
-    return !certificate.isNull() && stopped && stillStopped && accepted && changedRefused && onlyWhileConnecting;
+    const bool matchesAttempt = streaming.isSameServer("subsonic", "https://M.example.com/", server) &&
+                                !streaming.isSameServer("subsonic", "https://other.example.com", server) &&
+                                !streaming.isSameServer("jellyfin", "https://m.example.com:8920", server);
+    return !certificate.isNull() && matchesAttempt && stopped && stillStopped && accepted && changedRefused &&
+           onlyWhileConnecting;
 }
 
 bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertificate &cert) const {
@@ -1033,6 +1037,10 @@ bool StreamingController::isSavedServer(const QString &protocol, const QString &
     const QSettings settings(m_settingsPath, QSettings::IniFormat);
     return !typed.isEmpty() &&
            typed.compare(settings.value("stream/" + protocol + "Url").toString(), Qt::CaseInsensitive) == 0;
+}
+
+bool StreamingController::isSameServer(const QString &protocol, const QString &typed, const QUrl &url) const {
+    return sameServer(QUrl(normalizeServerUrl(typed, protocol == u"jellyfin" ? 8096 : 4533)), url);
 }
 
 QVariantMap StreamingController::serverConfigSnapshot() const {

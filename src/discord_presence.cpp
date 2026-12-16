@@ -337,6 +337,11 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
             m_artworkLookup.clear();
         if (!m_enabled)
             return;
+        // Turned off while the search was under way.
+        if (!SettingsController::globalValue("services/itunes", true).toBool()) {
+            sendActivity();
+            return;
+        }
         // A request that didn't get through isn't remembered as a song without a cover.
         if (reply->error() != QNetworkReply::NoError) {
             m_artworkFailed = key;

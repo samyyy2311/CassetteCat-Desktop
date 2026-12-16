@@ -114,6 +114,8 @@ class StreamingController final : public QObject {
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
     /// Whether \p serverUrl, as typed, is the \p protocol server saved now.
     Q_INVOKABLE bool isSavedServer(const QString &protocol, const QString &serverUrl) const;
+    /// Whether \p typed, an address as entered for \p protocol, leads to the same server as \p url.
+    Q_INVOKABLE bool isSameServer(const QString &protocol, const QString &typed, const QUrl &url) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
@@ -153,7 +155,7 @@ class StreamingController final : public QObject {
     void serverFailed(const QString &protocol, const QString &message);
     /// A sign-in stopped before sending anything, as the server at \p host showed a self-signed certificate nobody has
     /// approved. Signing in again after approveCertificate with this fingerprint goes through.
-    void certificateApprovalNeeded(const QString &host, const QString &fingerprint);
+    void certificateApprovalNeeded(const QString &host, const QString &fingerprint, const QUrl &server);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);

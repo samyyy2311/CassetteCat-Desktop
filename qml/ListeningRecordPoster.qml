@@ -80,6 +80,9 @@ Popup {
     // A set of cards; options are {show, heading, title, minuteCards, byMinutes, wall}, wall being tracks whose covers
     // the title page shows first.
     function showCards(list, options) {
+        // Colours still being read for the last cards; the new ones ask for theirs as soon as they're set.
+        for (const key in toneReader.reading) toneReader.unloadImage(toneReader.reading[key])
+        toneReader.reading = {}
         calm = !appSettings.systemAnimations()
         cards = list
         wall = options.wall || []
@@ -95,7 +98,6 @@ Popup {
         leaving = -1
         paused = false
         artTones = {}
-        toneReader.reading = {}
         revealed = false
         patienceOver = false
         open()

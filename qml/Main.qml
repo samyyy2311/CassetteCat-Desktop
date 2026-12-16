@@ -1034,6 +1034,10 @@ ApplicationWindow {
             phoneRemote.pairedPhones = []
         }
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
+        phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
+        // Saved now, as a new install counts as used once its remote has been on.
+        appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
         scrobbleListenBrainzEnabled = appSettings.value("scrobble/listenbrainz_enabled", false)
         scrobbleListenBrainzUser = appSettings.value("scrobble/listenbrainz_user", "")
         scrobbleListenBrainzConnected = services.hasListenBrainzSession()
@@ -3965,6 +3969,20 @@ ApplicationWindow {
         }
         function onCodeChanged() { appSettings.setValue("services/phoneRemoteCode", phoneRemote.code) }
         function onPairedPhonesChanged() { appSettings.setValue("services/phoneRemotePhones", JSON.stringify(phoneRemote.pairedPhones)) }
+        function onPairingNumberSeenChanged() { appSettings.setValue("services/phoneRemoteNumberSeen", phoneRemote.pairingNumberSeen) }
+        function onAllowsUnnumberedChanged() { appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered) }
+        function onPairingReplaced(name) {
+            window.playlistStatus = qsTr("The request from %1 was cancelled, as a phone with a number to compare is asking too").arg(name)
+        }
+        function onUnnumberedRefused() {
+            window.playlistStatus = phoneRemote.pairingNumberSeen
+                ? qsTr("An older phone app asked to pair. Update it, or type the code from Settings, Phone Remote into it")
+                : qsTr("An older phone app asked to pair. Update it, type the code from Settings, Phone Remote into it, or allow older apps there")
+        }
+        function onPairingPausedChanged() {
+            if (phoneRemote.pairingPaused)
+                window.playlistStatus = qsTr("Pairing is paused after several unfinished attempts. You can resume it in Settings, Phone Remote")
+        }
     }
 
     Connections {
@@ -6643,12 +6661,14 @@ ApplicationWindow {
                  ? qsTr("This guest will be able to search your library and add up to 3 songs at a time to Up Next. They can't pause, skip or change anything else.")
                  : (phoneRemote.pairingNumber !== "" ? qsTr("Only allow this if your phone shows %1.").arg(phoneRemote.pairingNumber)
                                                      : qsTr("This phone has an older version of CassetteCat, so there is no number to compare. If your phone does show a number, choose Deny."))
+                   + " " + qsTr("It's asking from %1.").arg(phoneRemote.pairingAddress)
                    + "\n\n" + qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
         iconName: "smartphone"
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")
         onConfirmed: phoneRemote.answerPairing(true)
-        onClosed: phoneRemote.answerPairing(false)
+        // Not onClosed, which comes after the fade, when another phone may already be asking.
+        onAboutToHide: phoneRemote.answerPairing(false)
     }
 
     Connections {

@@ -55,6 +55,36 @@ ColumnLayout {
                       : qsTr("Connect this computer to Wi-Fi to pair a phone")
         }
 
+        SettingDivider { visible: root.remoteOn && phoneRemote.pairingPaused }
+
+        SettingRow {
+            visible: root.remoteOn && phoneRemote.pairingPaused
+            iconName: "shield"
+            title: qsTr("Pairing Paused")
+            subtitle: qsTr("Several pairing attempts stopped before showing a number, which can mean someone is interfering. New phones can ask again in 10 minutes, or when you resume. Paired phones keep working")
+
+            SettingButton {
+                text: qsTr("Resume")
+                accessibleName: qsTr("Resume pairing")
+                onClicked: phoneRemote.resumePairing()
+            }
+        }
+
+        SettingDivider { visible: root.remoteOn && !phoneRemote.pairingNumberSeen }
+
+        SettingRow {
+            visible: root.remoteOn && !phoneRemote.pairingNumberSeen
+            iconName: "smartphone"
+            title: qsTr("Allow Older Phone Apps")
+            subtitle: qsTr("Older versions can't show a number to compare, so you can't be sure which phone is asking. It's safer to update the app, or type the code below into it. Not available once a phone with a number is paired")
+
+            SettingSwitch {
+                Accessible.name: qsTr("Allow Older Phone Apps")
+                checked: phoneRemote.allowsUnnumbered
+                onToggled: val => phoneRemote.allowsUnnumbered = val
+            }
+        }
+
         SettingDivider { visible: root.remoteOn }
 
         SettingRow {

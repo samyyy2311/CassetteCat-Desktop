@@ -39,7 +39,7 @@ ColumnLayout {
         target: root.tagScan
         function onApplied() {
             root.refresh()
-            if (root.tagScan.applyProblem === "") root.view = "overview"
+            if (root.tagScan.applyProblem === "" && root.view === "tags") root.view = "overview"
         }
     }
 

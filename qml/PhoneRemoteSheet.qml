@@ -79,7 +79,11 @@ AppDialog {
                     anchors.fill: parent
                     visible: !root.showAddress
                     name: parent.text
-                    onClicked: root.showAddress = true
+                    onClicked: {
+                        const keyboard = activeFocus
+                        root.showAddress = true
+                        if (keyboard) copyButton.forceActiveFocus()
+                    }
                 }
             }
 
@@ -98,6 +102,7 @@ AppDialog {
                 }
 
                 SettingButton {
+                    id: copyButton
                     text: qsTr("Copy")
                     onClicked: appSettings.copyToClipboard(root.remote.address + "#" + root.remote.code)
                 }

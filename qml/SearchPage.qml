@@ -298,6 +298,7 @@ Item {
                         onClicked: {
                             pageSearchInput.text = ""
                             root.appWindow.searchQuery = ""
+                            pageSearchInput.forceActiveFocus()
                         }
                     }
                 }

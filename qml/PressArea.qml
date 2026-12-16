@@ -12,8 +12,9 @@ MouseArea {
     Accessible.role: Accessible.Button
     Accessible.name: root.name
     Accessible.onPressAction: if (root.enabled) root.clicked(null)
-    Keys.onReturnPressed: root.clicked(null)
-    Keys.onEnterPressed: root.clicked(null)
+    Accessible.onToggleAction: if (root.enabled) root.clicked(null)
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) root.clicked(null) }
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) root.clicked(null) }
     // Space presses it rather than reaching the play/pause shortcut.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked(null) }

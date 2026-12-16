@@ -1591,7 +1591,7 @@ ApplicationWindow {
         const snapshotChanged = (left, right) => {
             if (!left || !right) return left !== right
             return ["filePath", "title", "fileName", "artist", "album", "genre", "artworkUrl",
-                    "duration", "durationSeconds", "format", "source", "remoteId"]
+                    "duration", "durationSeconds", "format", "source", "remoteId", "lyrics"]
                 .some(key => left[key] !== right[key])
         }
         const refreshTrack = track => {
@@ -2749,8 +2749,8 @@ ApplicationWindow {
             return
         }
         lyricsTapSyncing = false
-        const updated = library.updateTrackMetadata({ filePath: player.currentTrack.filePath, lyrics: LyricsText.toLrc(parsedLyrics, stamps) })
-        if (updated.filePath) player.updateCurrentTrackMetadata(updated)
+        library.updateEachTrackMetadata([{ filePath: player.currentTrack.filePath, lyrics: LyricsText.toLrc(parsedLyrics, stamps) }],
+                                        (failed, changed) => changed.forEach(track => player.updateCurrentTrackMetadata(track)))
     }
 
     function lyricsSyncKey(track) {
@@ -3629,11 +3629,11 @@ ApplicationWindow {
                 streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {
+            lyricsTapSyncing = false
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
         }
         function onCurrentTrackChanged() {
-            lyricsTapSyncing = false
             const currentTrack = player.currentTrack || ({})
             const sameTrack = lastHandledTrack && currentTrack.filePath
                 && lastHandledTrack.filePath === currentTrack.filePath
@@ -3643,6 +3643,7 @@ ApplicationWindow {
                 if (historyTrackedTrack) historyTrackedTrack = currentTrack
                 return
             }
+            lyricsTapSyncing = false
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
             if (tray.available && currentTrack.title) {
                 const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
@@ -4148,6 +4149,7 @@ ApplicationWindow {
 
     Rectangle {
         id: customTitleBar
+        enabled: appArea.enabled
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right

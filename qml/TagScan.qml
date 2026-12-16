@@ -172,14 +172,14 @@ QtObject {
         covers = covers.filter(item => !skippedCovers[item.releaseId])
         skippedCovers = ({})
         applying = true
-        library.updateEachTrackMetadata(updates, failed => {
+        library.updateEachTrackMetadata(updates, (failed, changed) => {
             applying = false
-            const playing = player.currentTrack && player.currentTrack.filePath
-                            ? library.tracksForPaths([player.currentTrack.filePath])[0] : null
-            if (playing) player.updateCurrentTrackMetadata(playing)
+            changed.forEach(track => player.updateCurrentTrackMetadata(track))
             details = details.filter(item => !reviewedSongs.includes(item.song.filePath) || failed.includes(item.song.filePath))
             applyProblem = failed.length > 0 ? qsTr("%n song(s) couldn't be changed. They are still listed here.", "", failed.length) : ""
-            skippedDetails = ({})
+            const stillSkipped = {}
+            details.filter(item => skippedDetails[item.song.filePath]).forEach(item => stillSkipped[item.song.filePath] = true)
+            skippedDetails = stillSkipped
             save()
             applied()
         })

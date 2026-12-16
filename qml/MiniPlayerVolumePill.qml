@@ -45,7 +45,7 @@ Rectangle {
     HoverHandler { id: pillHover }
     Timer {
         interval: 1200
-        running: root.visible && !pillHover.hovered && !trackMouse.pressed && !root.activeFocus
+        running: root.visible && !pillHover.hovered && !trackMouse.pressed && !root.activeFocus && !muteButton.activeFocus
         onTriggered: root.closeRequested()
     }
 

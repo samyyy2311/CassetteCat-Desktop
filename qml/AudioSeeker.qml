@@ -70,7 +70,13 @@ Item {
     Keys.onRightPressed: root.seekBy(5000)
 
     function seekBy(ms) {
-        if (root.duration > 0) root.seekRequested(Math.max(0, Math.min(root.duration, root.position + ms)))
+        if (root.duration > 0) root.seekTo(Math.max(0, Math.min(root.duration, root.currentPosMs + ms)))
+    }
+    function seekTo(ms) {
+        root.pendingSeekPos = ms
+        root.pendingSeek = true
+        seekPendingTimer.restart()
+        root.seekRequested(ms)
     }
     // A song not read yet, or one from a server, shows as a line.
     readonly property string shownStyle: style === "waveform" && waveform.length === 0 ? "line" : style
@@ -345,11 +351,8 @@ Item {
                 onReleased: mouse => {
                     if (root.isDragging) {
                         updateDrag(mouse.x)
-                        root.pendingSeekPos = root.dragPositionMs
-                        root.pendingSeek = true
-                        seekPendingTimer.restart()
+                        root.seekTo(root.dragPositionMs)
                         root.isDragging = false
-                        root.seekRequested(root.dragPositionMs)
                     }
                 }
 

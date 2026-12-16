@@ -96,9 +96,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE bool clearListeningLog();
     Q_INVOKABLE QVariantMap homeRecommendations(const QVariantMap &playCounts, const QVariantMap &seenAt,
                                                 const QVariantMap &favorites, const QVariantList &history) const;
-    Q_INVOKABLE QVariantMap updateTrackMetadata(const QVariantMap &metadata);
     /// These write the files off the main thread, as a long list takes a while, then call \p done with the ones that
-    /// couldn't be changed.
+    /// couldn't be changed and the new details of the others.
     Q_INVOKABLE void updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes,
                                           const QJSValue &done);
     Q_INVOKABLE void updateEachTrackMetadata(const QVariantList &tracks, const QJSValue &done);
@@ -162,7 +161,6 @@ class LibraryController final : public QAbstractListModel {
     void setImportingHistory(bool importing);
     static void preloadListeningLog();
     void changeFiles(const std::function<QStringList()> &change, std::function<void(const QStringList &)> finish);
-    QVariantMap refreshTrack(const QString &filePath);
     void applyTracks(QVariantList &tracks);
     void publishTrackChanges();
     void setFolderPaths(QStringList paths);
@@ -224,6 +222,7 @@ class LibraryController final : public QAbstractListModel {
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
     QHash<QString, QVariantList> m_scannedTracks;
+    int m_folderWatchRequest = 0;
     QString m_activeScanPath;
     // Folders with changes since they were last scanned.
     QSet<QString> m_changedFolders;

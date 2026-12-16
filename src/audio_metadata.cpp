@@ -13,6 +13,7 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QUrl>
+#include <algorithm>
 #include <cmath>
 
 #include <taglib/audioproperties.h>
@@ -184,7 +185,11 @@ QString otherArtwork(const QString &filePath, int maxDimension) {
         const auto pictures = fileRef.complexProperties("PICTURE");
         if (pictures.isEmpty())
             return {};
-        const TagLib::ByteVector data = pictures.front().value("data").toByteVector();
+        const auto front = std::find_if(pictures.begin(), pictures.end(), [](const TagLib::VariantMap &picture) {
+            return picture.value("pictureType").toString() == "Front Cover";
+        });
+        const TagLib::ByteVector data =
+            (front == pictures.end() ? pictures.front() : *front).value("data").toByteVector();
         const QByteArray image(data.data(), data.size());
         return saveArtwork(filePath, image, image.startsWith("\x89PNG"), maxDimension);
     } catch (...) {

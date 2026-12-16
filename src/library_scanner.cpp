@@ -66,12 +66,11 @@ QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
             continue;
         }
 
+        // A line for each song shows the scan is still going when none of them changed.
+        std::cerr << '\n';
         const QString folderPath = fileInfo.absolutePath();
-        if (!artworkByFolder.contains(folderPath)) {
-            // A line for each folder shows the scan is still going when none of its songs changed.
-            std::cerr << '\n';
+        if (!artworkByFolder.contains(folderPath))
             artworkByFolder.insert(folderPath, folderCover(folderPath));
-        }
 
         const qint64 fileSize = fileInfo.size();
         const qint64 lastModified = fileInfo.lastModified().toMSecsSinceEpoch();

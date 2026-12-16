@@ -462,7 +462,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
     if (tokenSnapshot != m_jellyfinRefreshToken)
         return;
 
-    QUrl url(base + "/Users/" + userId + "/Items");
+    QUrl url(base + "/Users/" + QUrl::toPercentEncoding(userId) + "/Items");
     QUrlQuery q;
     q.addQueryItem("IncludeItemTypes", "Audio");
     q.addQueryItem("Recursive", "true");

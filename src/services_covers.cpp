@@ -84,7 +84,7 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
         if (!hasCover)
             continue;
 
-        const QString mbid = obj.value("id").toString();
+        const QString mbid = QUrl::toPercentEncoding(obj.value("id").toString());
         if (mbid.isEmpty())
             continue;
 

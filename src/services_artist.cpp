@@ -302,12 +302,14 @@ void ServicesController::fetchWikipediaIntro(const QStringList &queries, int ind
 
 void ServicesController::downloadArtistImage(const QString &artist, const QString &imageUrl, const QString &service) {
     const QString key = canonicalArtistName(artist);
-    if (!imageUrl.startsWith("http") || !serviceEnabled(service) || m_artistImagePending.contains(key)) {
+    const QUrl url(imageUrl);
+    if ((url.scheme() != u"http" && url.scheme() != u"https") || !serviceEnabled(service) ||
+        m_artistImagePending.contains(key)) {
         return;
     }
 
     m_artistImagePending.insert(key);
-    QNetworkRequest request{QUrl{imageUrl}};
+    QNetworkRequest request(url);
     request.setTransferTimeout(services::detail::requestTimeoutMs);
     request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::PreferCache);
     auto *reply = trackReply(m_net->get(request));

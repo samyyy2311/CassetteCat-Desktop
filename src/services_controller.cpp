@@ -173,6 +173,14 @@ bool ServicesController::selfCheck() {
     const QVariantMap expected{{"title", "Song"},        {"artist", "Band feat. Singer"},
                                {"album", "First Album"}, {"year", 1999},
                                {"trackNumber", 4},       {"discNumber", 2}};
+    for (const char *media : {"[]", R"([{"track": []}])"}) {
+        const QByteArray bare = QByteArray(R"({"recordings": [{"score": 100, "title": "Song", "releases": [
+            {"title": "First Album", "status": "Official", "release-group": {"primary-type": "Album"}, "media": )") +
+                                media + "}]}]}";
+        const QVariantMap tags = musicBrainzTagsFrom(QJsonDocument::fromJson(bare).object(), {});
+        check.expect(tags.value("album") == "First Album" && !tags.contains("trackNumber"),
+                     "takes a release listed without its songs");
+    }
     check.expect(musicBrainzTagsFrom(search, {{"durationSeconds", 200}}) == expected,
                  "picks the original album's MusicBrainz tags");
     check.expect(musicBrainzTagsFrom(search, {{"durationSeconds", 200}, {"album", "greatest hits"}}).value("album") ==

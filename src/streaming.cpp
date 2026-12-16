@@ -439,7 +439,7 @@ QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowS
     const QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (allowSelfSigned || trustsSavedServer(settings, "subsonic", originalUrl) ||
         trustsSavedServer(settings, "jellyfin", originalUrl)) {
-        connect(reply, &QNetworkReply::sslErrors, reply,
+        connect(reply, &QNetworkReply::sslErrors, this,
                 [this, reply, originalUrl, allowSelfSigned](const QList<QSslError> &errors) {
                     handleSslErrors(reply, originalUrl, allowSelfSigned, errors);
                 });
@@ -796,8 +796,10 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
             return;
         }
         const QString base = serverBase(QStringLiteral("jellyfin"));
-        const QNetworkRequest request = jellyfinRequest(
-            QUrl(base + "/Users/" + userId + "/FavoriteItems/" + QUrl::toPercentEncoding(filePath.mid(9))), token);
+        const QNetworkRequest request =
+            jellyfinRequest(QUrl(base + "/Users/" + QUrl::toPercentEncoding(userId) + "/FavoriteItems/" +
+                                 QUrl::toPercentEncoding(filePath.mid(9))),
+                            token);
         QNetworkReply *reply =
             favorite ? trackReply(m_net->post(request, QByteArray())) : trackReply(m_net->deleteResource(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {

@@ -207,7 +207,15 @@ jobs:
           # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
           mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr
           cp assets/cassettecat_icon.png io.github.samyyy2311.CassetteCat.png
-          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat --deploy-deps-only AppDir/usr/plugins/platforms --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          # Theme plugins stay out, as they need the GTK of the desktop they run on.
+          plugins=()
+          for dir in AppDir/usr/plugins/*/; do
+            [[ $dir == */platformthemes/ ]] || plugins+=(--deploy-deps-only "$dir")
+          done
+          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat "${plugins[@]}" --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          if find AppDir/usr/plugins -name '*.so' -not -path '*/platformthemes/*' -exec ldd {} + | grep 'not found'; then
+            echo "A Qt plugin in the AppImage misses a library"; exit 1
+          fi
           mv CassetteCat*.AppImage "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
           chmod +x "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
           # Without the runner's own Qt, and with the window opened: it is stopped after 20 seconds if it is still up.

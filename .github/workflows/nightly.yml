@@ -68,7 +68,7 @@ jobs:
           retention-days: 14
 
   linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       QT_QPA_PLATFORM: offscreen
       QT_QPA_OFFSCREEN_NO_GLX: "1"
@@ -87,7 +87,8 @@ jobs:
       - name: Install AppImage tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpipewire-0.3-0 libsecret-1-dev libssl-dev libxcb-cursor0 rpm xvfb
+          # Qt's GStreamer plugin needs libgstplay and libgstphotography.
+          sudo apt-get install -y libgstreamer-plugins-bad1.0-0 libgstreamer-plugins-good1.0-0 libpipewire-0.3-0 libsecret-1-dev libssl-dev libxcb-cursor0 rpm xvfb
           curl -fsSL -o linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20240109-1/linuxdeploy-x86_64.AppImage
           echo "c86d6540f1df31061f02f539a2d3445f8d7f85cc3994eee1e74cd1ac97b76df0  linuxdeploy.AppImage" | sha256sum -c -
           chmod +x linuxdeploy.AppImage
@@ -120,7 +121,15 @@ jobs:
           # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
           mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr
           cp assets/cassettecat_icon.png io.github.samyyy2311.CassetteCat.png
-          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat --deploy-deps-only AppDir/usr/plugins/platforms --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          # Theme plugins stay out, as they need the GTK of the desktop they run on.
+          plugins=()
+          for dir in AppDir/usr/plugins/*/; do
+            [[ $dir == */platformthemes/ ]] || plugins+=(--deploy-deps-only "$dir")
+          done
+          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat "${plugins[@]}" --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          if find AppDir/usr/plugins -name '*.so' -not -path '*/platformthemes/*' -exec ldd {} + | grep 'not found'; then
+            echo "A Qt plugin in the AppImage misses a library"; exit 1
+          fi
           mv CassetteCat*.AppImage "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage"
           mkdir -p smoke && tar -xzf "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x64.tar.gz" -C smoke
           smoke/CassetteCat/bin/CassetteCat --self-check

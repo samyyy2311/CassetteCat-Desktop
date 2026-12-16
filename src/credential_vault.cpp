@@ -8,6 +8,8 @@
 #include <QDebug>
 #include <QRegularExpression>
 
+#include <atomic>
+
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -59,7 +61,7 @@ void logSecretServiceError(const char *operation, GError *error) {
 
 } // namespace
 
-static bool g_unavailable = false;
+static std::atomic_bool g_unavailable = false;
 
 bool CredentialVault::unavailable() {
     return g_unavailable;

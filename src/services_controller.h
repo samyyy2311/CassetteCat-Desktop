@@ -157,8 +157,8 @@ class ServicesController : public QObject {
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();
     void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, quint64 lookup, int attempt);
-    void searchDeezerCovers(quint64 requestToken, const QString &term, const QString &album, const QString &artist,
-                            const QVariantList &results, const QSet<QString> &seen);
+    void searchOtherCovers(quint64 requestToken, const QString &album, const QString &artist,
+                           const QVariantList &results, const QSet<QString> &seen);
     void searchArchiveCovers(quint64 requestToken, const QString &album, const QString &artist,
                              const QVariantList &results, const QSet<QString> &seen, int retry = 0);
     void fetchArtistImageFromAudioDb(const QString &artist);

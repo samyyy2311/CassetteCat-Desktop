@@ -1,5 +1,6 @@
 #include "discord_presence.h"
 
+#include "app_settings.h"
 #include "player_controller.h"
 #include "self_check.h"
 
@@ -262,7 +263,8 @@ void DiscordPresence::sendActivity() {
         m_artworkFailed.clear();
     // Waiting for the cover sends the song once, rather than without it and again a moment later. A pause clears
     // the status straight away, and a lookup that failed shows the logo until the song comes round again.
-    if (m_player->isPlaying() && !key.isEmpty() && !m_artwork.contains(key) && key != m_artworkFailed) {
+    const bool wantsCover = SettingsController::globalValue("services/itunes", true).toBool();
+    if (wantsCover && m_player->isPlaying() && !key.isEmpty() && !m_artwork.contains(key) && key != m_artworkFailed) {
         lookUpArtwork(track);
         return;
     }

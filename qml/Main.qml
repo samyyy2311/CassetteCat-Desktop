@@ -453,6 +453,7 @@ ApplicationWindow {
     property bool svcLrclib: true
     property bool svcRadio: true
     property bool svcDeezer: true
+    property bool svcItunes: true
     property bool svcAudiodb: true
     property bool svcWiki: true
     property bool svcArchive: true
@@ -1018,6 +1019,7 @@ ApplicationWindow {
         svcLrclib = appSettings.value("services/lrclib", true)
         svcRadio = appSettings.value("services/radio", true)
         svcDeezer = appSettings.value("services/deezer", true)
+        svcItunes = appSettings.value("services/itunes", true)
         svcAudiodb = appSettings.value("services/audiodb", true)
         svcWiki = appSettings.value("services/wiki", true)
         svcArchive = appSettings.value("services/archive", true)
@@ -2048,6 +2050,7 @@ ApplicationWindow {
         if (!svcRadio) services.cancelRadioRequests()
     }
     onSvcDeezerChanged: saveSetting("services/deezer", svcDeezer)
+    onSvcItunesChanged: saveSetting("services/itunes", svcItunes)
     onSvcAudiodbChanged: saveSetting("services/audiodb", svcAudiodb)
     onSvcWikiChanged: saveSetting("services/wiki", svcWiki)
     onSvcArchiveChanged: saveSetting("services/archive", svcArchive)
@@ -2322,6 +2325,7 @@ ApplicationWindow {
             "services/lrclib": svcLrclib,
             "services/radio": svcRadio,
             "services/deezer": svcDeezer,
+            "services/itunes": svcItunes,
             "services/audiodb": svcAudiodb,
             "services/wiki": svcWiki,
             "services/archive": svcArchive,
@@ -3789,6 +3793,7 @@ ApplicationWindow {
                 svcLrclib: window.svcLrclib,
                 svcRadio: window.svcRadio,
                 svcDeezer: window.svcDeezer,
+                svcItunes: window.svcItunes,
                 svcAudiodb: window.svcAudiodb,
                 svcWiki: window.svcWiki,
                 svcArchive: window.svcArchive,
@@ -4938,6 +4943,7 @@ ApplicationWindow {
                                 svcLrclib: window.svcLrclib
                                 svcRadio: window.svcRadio
                                 svcDeezer: window.svcDeezer
+                                svcItunes: window.svcItunes
                                 svcAudiodb: window.svcAudiodb
                                 svcWiki: window.svcWiki
                                 svcArchive: window.svcArchive
@@ -5016,6 +5022,7 @@ ApplicationWindow {
                                     if (name === "lrclib") window.svcLrclib = value
                                     else if (name === "radio") window.svcRadio = value
                                     else if (name === "deezer") window.svcDeezer = value
+                                    else if (name === "itunes") window.svcItunes = value
                                     else if (name === "audiodb") window.svcAudiodb = value
                                     else if (name === "wiki") window.svcWiki = value
                                     else if (name === "archive") window.svcArchive = value

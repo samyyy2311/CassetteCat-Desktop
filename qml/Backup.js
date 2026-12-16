@@ -49,6 +49,7 @@ const settings = {
     svcLrclib: isSwitch,
     svcRadio: isSwitch,
     svcDeezer: isSwitch,
+    svcItunes: isSwitch,
     svcAudiodb: isSwitch,
     svcWiki: isSwitch,
     svcArchive: isSwitch,

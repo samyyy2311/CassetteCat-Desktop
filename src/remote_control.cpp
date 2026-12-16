@@ -791,7 +791,8 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
     m_pairingRequestName = name.trimmed();
     m_pairingAnswer = PairingAnswer::Waiting;
     m_pairingNumber.clear();
-    m_pairingTimeout.start(60 * 1000);
+    // A phone sends its bytes right away; the minute for the person here starts with the prompt.
+    m_pairingTimeout.start((compares ? 15 : 60) * 1000);
     QJsonObject answer{{"id", m_pairingRequestId}};
     if (compares) {
         quint32 random[4];
@@ -822,6 +823,7 @@ RemoteControlServer::Response RemoteControlServer::revealPairRequest(const QJson
         return {400, {}};
     }
     m_pairingNumber = matchingNumber(m_fingerprint, phoneBytes, m_pairingNonce);
+    m_pairingTimeout.start(60 * 1000);
     emit pairingRequestChanged();
     return {200, {}};
 }
@@ -1695,10 +1697,12 @@ bool RemoteControlServer::checkPairing() {
     check.expect(nonce.size() == 16, "answers with its own random bytes");
     check.expect(remote.pairingRequest().isEmpty() && pairingStatus(id).value("status") == "waiting",
                  "doesn't ask before the phone's bytes arrive");
+    check.expect(remote.m_pairingTimeout.interval() == 15 * 1000, "waits only briefly for the phone's bytes");
     check.expect(post({{"id", "guess"}, {"reveal", reveal}}).status == 404, "refuses bytes for an unknown request");
     check.expect(post({{"id", id}, {"reveal", reveal}}).status == 200 && remote.pairingRequest() == "Pixel" &&
                      remote.pairingNumber() == matchingNumber(fingerprint, phoneBytes, nonce),
                  "asks with the number to compare");
+    check.expect(remote.m_pairingTimeout.interval() == 60 * 1000, "gives a minute to answer");
     const QString shown = remote.pairingNumber();
     check.expect(post({{"id", id}, {"reveal", QString(32, '0')}}).status == 400 && remote.pairingNumber() == shown &&
                      remote.pairingRequest() == "Pixel",
@@ -1717,6 +1721,7 @@ bool RemoteControlServer::checkPairing() {
     const QString oldId = pairingId();
     check.expect(remote.pairingRequest() == "Pixel" && remote.pairingNumber().isEmpty(),
                  "asks at once, with no number, for an older phone");
+    check.expect(remote.m_pairingTimeout.interval() == 60 * 1000, "gives a minute to answer an older phone");
     check.expect(post({{"id", oldId}, {"reveal", reveal}}).status == 400 && remote.pairingNumber().isEmpty(),
                  "gives an older phone's request no number later");
     remote.answerPairing(true);

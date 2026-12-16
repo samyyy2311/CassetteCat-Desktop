@@ -7,6 +7,7 @@ Menu {
     property bool offlineBlackout: false
 
     implicitWidth: 230
+    height: Math.min(implicitHeight, window.height - 16)
     padding: 6
     background: MenuSurface {}
     onAboutToShow: if (!offlineBlackout) speakers.search()
@@ -15,7 +16,7 @@ Menu {
     // from the button, and stops short of the window's top.
     property bool aboveButton: false
     onClosed: aboveButton = false
-    onHeightChanged: if (aboveButton) y = yAbove(parent, height)
+    onHeightChanged: if (aboveButton && parent) y = yAbove(parent, height)
     function yAbove(item, menuHeight) {
         return Math.max(8 - item.mapToItem(null, 0, 0).y, -menuHeight - 8)
     }

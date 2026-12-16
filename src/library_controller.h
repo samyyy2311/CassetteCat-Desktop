@@ -222,6 +222,8 @@ class LibraryController final : public QAbstractListModel {
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
     QHash<QString, QVariantList> m_scannedTracks;
+    // Songs whose tags were saved since the scan started, by path, as it may have read them before.
+    QHash<QString, QVariant> m_changedDuringScan;
     int m_folderWatchRequest = 0;
     QString m_activeScanPath;
     // Folders with changes since they were last scanned.

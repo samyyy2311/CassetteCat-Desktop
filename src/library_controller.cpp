@@ -293,7 +293,7 @@ void LibraryController::finishScan() {
                 continue;
             seenPaths.insert(path);
             // A folder inside another may keep its songs while the scan of the outer one just read them again.
-            track = scanned.value(path, track).toMap();
+            track = m_changedDuringScan.value(path, scanned.value(path, track)).toMap();
             const QString custom = customArtwork(path);
             if (!custom.isEmpty())
                 track.insert("artworkUrl", custom);
@@ -301,6 +301,7 @@ void LibraryController::finishScan() {
         }
     }
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
 
     updateFolderWatch();
     // A scan usually finds what the cache already restored; announcing it anyway rebuilt every page.
@@ -613,6 +614,24 @@ bool LibraryController::checkTagEdits() {
     const TrackInfo saved = readTrackInfo(wavPath);
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");
+
+    const QVariantMap edited = tagged.m_tracks.first().toMap();
+    tagged.m_folders = {tagDir.path()};
+    tagged.m_scannedTracks = {{tagDir.path(), {before}}};
+    tagged.finishScan();
+    check.expect(tagged.m_tracks.first().toMap() == edited, "keeps new tags when a scan read the file before them");
+    tagged.m_scannedTracks = {{tagDir.path(), {before}}};
+    tagged.finishScan();
+    check.expect(tagged.m_tracks.first().toMap() == before, "takes a later scan's tags");
+    tagged.m_tracks = {edited};
+    tagged.updateTracksMetadata({wavPath}, {{"artist", "Newest"}}, {});
+    tagged.m_fileChanges.waitForDone();
+    // The scan finishes first, with the new tags.
+    tagged.m_tracks = {readTrackInfo(wavPath).toMap()};
+    waitForChanges();
+    check.expect(lyrics::load(lyrics::keyFor(tagged.m_tracks.first().toMap())).text == "La la",
+                 "keeps chosen lyrics when a scan sees the new tags first");
+    tagged.m_folders.clear();
 
     const QString coverPath = tagDir.filePath("cover.png");
     QImage(4, 4, QImage::Format_RGB32).save(coverPath);
@@ -1121,9 +1140,12 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             for (const QVariant &value : tracks) {
                 const QVariantMap metadata = value.toMap();
                 const QString filePath = metadata.value("filePath").toString();
+                // From the file, as a scan can put the new tags in the library before this is done.
+                const QString lyricsBefore = lyrics::keyFor(readTrackInfo(filePath).toMap());
                 QString error;
                 if (writeTrackInfo(metadata, &error)) {
                     changed->append(readTrackInfo(filePath).toMap());
+                    lyrics::keepChosen(lyricsBefore, lyrics::keyFor(changed->constLast().toMap()));
                 } else {
                     qWarning().noquote() << "METADATA_UPDATE_FAILED:" << filePath << error;
                     failed.append(filePath);
@@ -1228,6 +1250,7 @@ void LibraryController::applyTracks(QVariantList &tracks) {
         lyrics::keepChosen(lyrics::keyFor(existing), lyrics::keyFor(track));
         *changed = track;
         value = track;
+        m_changedDuringScan.insert(track.value("filePath").toString(), track);
     }
 }
 
@@ -1816,6 +1839,7 @@ void LibraryController::setFolderPaths(QStringList paths) {
     emit visibleTracksChanged();
 
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
     m_crashingFiles.clear();
     m_pendingScanPaths = m_folders;
     SettingsController::setGlobalValue("library/folders", m_folders);
@@ -1838,6 +1862,7 @@ void LibraryController::rescanChangedFolders() {
     }
     m_changedFolders.clear();
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
     // A damaged file may have been replaced since.
     m_crashingFiles.clear();
     startScan();

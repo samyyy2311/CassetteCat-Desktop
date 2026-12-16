@@ -297,9 +297,13 @@ void SpeakerController::readDiscovery() {
                 continue;
             const QUrl location(QString::fromLatin1(line.mid(9).trimmed()));
             // Only a description on the device that answered is read, so a reply can't send this computer elsewhere.
-            if (location.scheme() == u"http" &&
-                QHostAddress(location.host()).isEqual(datagram.senderAddress(), QHostAddress::ConvertV4MappedToIPv4) &&
-                !m_described.contains(location.toString())) {
+            if (location.scheme() != u"http" ||
+                !QHostAddress(location.host()).isEqual(datagram.senderAddress(), QHostAddress::ConvertV4MappedToIPv4)) {
+                qInfo().noquote() << "[SPEAKERS] left out a device at" << datagram.senderAddress().toString()
+                                  << "that describes itself at" << location.toString().left(200);
+                continue;
+            }
+            if (!m_described.contains(location.toString())) {
                 m_described.insert(location.toString());
                 describe(location);
             }

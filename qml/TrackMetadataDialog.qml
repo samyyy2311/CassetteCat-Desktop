@@ -292,13 +292,15 @@ Popup {
                     library.updateTracksMetadata(paths, changes, (failed, changed) => {
                         changed.forEach(track => player.updateCurrentTrackMetadata(track))
                         // Closed, and maybe opened for other songs, while these were being saved.
-                        if (!root.visible || root.original !== editing) return
-                        root.saving = false
+                        const editorClosed = !root.visible || root.original !== editing
+                        if (!editorClosed) root.saving = false
                         if (failed.length > 0) {
-                            root.errorText = root.batch ? qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(failed.length)
-                                                        : qsTr("Could not save metadata for this file.")
+                            const problem = qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(failed.length)
+                            if (editorClosed) root.appWindow.playlistStatus = problem
+                            else root.errorText = root.batch ? problem : qsTr("Could not save metadata for this file.")
                             return
                         }
+                        if (editorClosed) return
                         if (root.batch) root.appWindow.clearTrackSelection()
                         root.close()
                     })

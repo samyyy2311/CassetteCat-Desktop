@@ -56,7 +56,7 @@ Item {
     readonly property bool active: trackMouse.containsMouse || root.isDragging || root.activeFocus
 
     // Read out by screen readers, in seconds.
-    readonly property int value: Math.round(root.position / 1000)
+    readonly property int value: Math.round(root.currentPosMs / 1000)
     readonly property int minimumValue: 0
     readonly property int maximumValue: Math.round(root.duration / 1000)
     activeFocusOnTab: true

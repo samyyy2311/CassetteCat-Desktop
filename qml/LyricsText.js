@@ -55,7 +55,7 @@ function parseLrc(raw, offsetMs) {
     const shift = (offsetMs || 0) - (offsetTag ? Number(offsetTag[1]) : 0)
     const timed = []
     const plain = []
-    raw.split(/\r?\n/).forEach(row => {
+    raw.split(/\r\n?|\n/).forEach(row => {
         let rest = row.trim()
         if (!rest || /^\[[a-zA-Z]+:.*\]$/.test(rest)) return
         // A repeated line can be written once with each of its times in front.

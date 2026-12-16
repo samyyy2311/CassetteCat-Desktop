@@ -179,6 +179,8 @@ class ServicesController : public QObject {
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
     bool m_scrobblesSending = false;
+    // Asked for during a pass, which may already have skipped songs it would now send.
+    bool m_scrobblesAgain = false;
     void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;

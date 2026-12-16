@@ -273,8 +273,8 @@ void DiscordPresence::sendActivity() {
         lookUpArtwork(track);
         return;
     }
-    const QJsonObject activity =
-        activityFor(track, m_player->isPlaying(), positionMs, m_player->duration(), nowMs, m_artwork.value(key));
+    const QJsonObject activity = activityFor(track, m_player->isPlaying(), positionMs, m_player->duration(), nowMs,
+                                             wantsCover ? m_artwork.value(key) : QString());
     m_sentStartMs = activity.isEmpty() ? 0 : nowMs - positionMs;
     m_lastSentMs = nowMs;
     sendFrame(Frame, setActivityPayload(activity));

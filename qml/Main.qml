@@ -1355,15 +1355,17 @@ ApplicationWindow {
         page = "settings"
     }
 
+    // The one Undo brings back, kept up to date while it can.
+    property var deletedPlaylist: null
     function deletePlaylist(id) {
         const index = playlists.findIndex(playlist => playlist.id === id)
         if (index < 0) return
-        const removed = playlists[index]
+        deletedPlaylist = playlists[index]
         playlists = playlists.filter(playlist => playlist.id !== id)
-        showUndoable(qsTr("Deleted %1").arg(removed.name), () => {
+        showUndoable(qsTr("Deleted %1").arg(deletedPlaylist.name), () => {
             if (playlists.some(playlist => playlist.id === id)) return
             const restored = playlists.slice()
-            restored.splice(index, 0, removed)
+            restored.splice(index, 0, deletedPlaylist)
             playlists = restored
         })
     }
@@ -1380,8 +1382,9 @@ ApplicationWindow {
         })
         favoriteTracks = likes
         playCounts = LibraryTidy.movedCounts(playCounts, keptBy)
-        playlists = LibraryTidy.movedInPlaylists(playlists, keptBy,
-            path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path)
+        const placeOf = path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path
+        playlists = LibraryTidy.movedInPlaylists(playlists, keptBy, placeOf)
+        if (deletedPlaylist) deletedPlaylist = LibraryTidy.movedInPlaylists([deletedPlaylist], keptBy, placeOf)[0]
     }
 
     function playPlaylist(playlist) {
@@ -2386,8 +2389,9 @@ ApplicationWindow {
         if (data.seenAt) seenAt = Backup.combined(seenAt, numberMap(data.seenAt), Math.min)
         reconcileLibraryMaps()
         appSettings.sync()
-        return appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
-            && appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
+        const playsSaved = appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
+        const datesSaved = appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
+        return playsSaved && datesSaved
     }
 
     function toggleMiniPlayer() {
@@ -3779,7 +3783,7 @@ ApplicationWindow {
             if (window.restoreBackup(backup))
                 window.setBackupStatus(qsTr("Backup restored successfully"))
             else
-                window.setBackupStatus(qsTr("Play counts couldn't be saved. Restart CassetteCat, then restore the backup again."), true)
+                window.setBackupStatus(qsTr("Play counts or the dates songs were added couldn't be saved. Restart CassetteCat, then restore the backup again."), true)
         }
     }
 

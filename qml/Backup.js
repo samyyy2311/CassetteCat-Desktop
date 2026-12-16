@@ -75,8 +75,8 @@ const otherFields = {
 }
 
 function isPlaylist(item) {
-    return isObject(item) && !!item.id && isText(item.name) && !!item.name
-        && (Array.isArray(item.rules) || Array.isArray(item.trackPaths))
+    return isObject(item) && !!item.id && isText(item.id) && !!item.name && isText(item.name)
+        && (Array.isArray(item.rules) ? item.rules.every(isText) : Array.isArray(item.trackPaths))
 }
 
 function entries(map, isGood) {
@@ -103,6 +103,7 @@ function read(text) {
         result.playlists = result.playlists.filter(isPlaylist).map(playlist => Array.isArray(playlist.trackPaths)
             ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.filter(isText) }) : playlist)
     }
+    if (result.downloadRules) result.downloadRules = entries(result.downloadRules, value => typeof value !== "object")
     if (result.favoriteTracks) result.favoriteTracks = entries(result.favoriteTracks, value => value === true)
     for (const name of ["globalShortcutBindings", "inAppShortcutBindings"])
         if (result[name]) result[name] = entries(result[name], isText)

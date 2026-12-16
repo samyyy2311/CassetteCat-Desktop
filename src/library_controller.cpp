@@ -1529,10 +1529,10 @@ void LibraryController::rebuildVisibleRows() {
 }
 
 void LibraryController::setFolderPaths(QStringList paths) {
+    paths.removeAll(QString());
     // A folder that isn't there now, such as one on an unplugged drive, stays until it's removed in Settings.
     for (QString &path : paths)
         path = QFileInfo(path).absoluteFilePath();
-    paths.removeAll(QString());
     paths.removeDuplicates();
     const bool foldersChanged = (m_folders != paths);
     ++m_scanGeneration;

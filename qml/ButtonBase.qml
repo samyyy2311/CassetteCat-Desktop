@@ -21,7 +21,7 @@ Item {
     Keys.onEnterPressed: root.clicked()
     // A button reached with Tab takes Space before the play/pause shortcut does. One focused by a click leaves
     // Space to the shortcut, or Space would press whatever was clicked last.
-    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !root.mouseFocused
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier && !root.mouseFocused
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat && !root.mouseFocused) root.clicked() }
 
     MouseArea {

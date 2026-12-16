@@ -38,7 +38,7 @@ BottomSheet {
         activeFocusOnTab: true
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
-        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
         Keys.onSpacePressed: clicked()
         Accessible.role: Accessible.Button
         Accessible.name: titleText

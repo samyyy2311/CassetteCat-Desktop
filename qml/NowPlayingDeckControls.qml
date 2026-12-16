@@ -81,7 +81,7 @@ Item {
             Accessible.name: qsTr("Audio quality: %1").arg(format.label || "")
             Accessible.onPressAction: root.appWindow.openAudioDetails()
             Keys.onReturnPressed: root.appWindow.openAudioDetails()
-            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+            Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
             Keys.onSpacePressed: root.appWindow.openAudioDetails()
 
             Label {

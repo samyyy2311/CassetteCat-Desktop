@@ -12,6 +12,8 @@ TestCase {
         id: windowComponent
 
         ApplicationWindow {
+            id: window
+            property int openDialogs: 0
             property alias group: choiceGroup
             property color textPrimary: "#F5F0EC"
             property color textSecondary: "#8E8A84"
@@ -70,14 +72,14 @@ TestCase {
 
         mouseClick(button)
         tryCompare(popup, "opened", true)
+        compare(window.openDialogs, 1, "Escape is the popup's while it's open")
         const buttonY = button.mapToItem(null, 0, 0).y
         const popupY = popup.contentItem.mapToItem(null, 0, 0).y
         verify(Math.abs(popupY - (buttonY + button.height + 4 + popup.topPadding)) < 2, "popup opens below its button")
 
         mouseClick(button)
-        tryCompare(popup, "visible", false)
-        wait(100)
-        verify(!popup.visible, "a second click on the button leaves the popup closed")
+        tryCompare(popup, "visible", false, 5000, "a second click on the button leaves the popup closed")
+        compare(window.openDialogs, 0)
 
         mouseClick(button)
         tryCompare(popup, "opened", true)

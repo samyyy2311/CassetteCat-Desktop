@@ -17,7 +17,7 @@ Column {
     Accessible.onPressAction: root.clicked()
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
-    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked() }
 
     Rectangle {

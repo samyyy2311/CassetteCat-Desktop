@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "LibraryTidy.js" as LibraryTidy
 
-Popup {
+AppDialog {
     id: root
 
     property var track: ({})
@@ -19,15 +19,9 @@ Popup {
     property bool lookingUp: false
     property bool saving: false
 
-    parent: Overlay.overlay
-    modal: true
-    focus: true
-    x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) / 2)
-    width: Math.min(parent.width - 64, 640)
-    height: Math.min(parent.height - 64, 720)
+    maxWidth: 640
+    height: Math.min((parent ? parent.height : 800) - 64, 720)
     padding: 0
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
     function shared(field) {
         const first = tracks[0][field]
@@ -110,13 +104,6 @@ Popup {
                           : changed.length === 0 ? qsTr("MusicBrainz agrees with these tags.")
                           : qsTr("MusicBrainz changed: %1. Check them, then Save.").arg(changed.map(change => change.label).join(", "))
         }
-    }
-
-    background: Rectangle {
-        radius: 14
-        color: surfaceCard
-        border.width: 1
-        border.color: borderSubtle
     }
 
     contentItem: ColumnLayout {

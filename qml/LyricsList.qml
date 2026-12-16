@@ -138,7 +138,7 @@ AppListView {
         Accessible.onPressAction: if (!isGap) root.lineClicked(modelData)
         Keys.onReturnPressed: root.lineClicked(modelData)
         Keys.onEnterPressed: root.lineClicked(modelData)
-        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
         Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.lineClicked(modelData) }
 
         Rectangle {

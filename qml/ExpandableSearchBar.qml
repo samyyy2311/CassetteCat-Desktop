@@ -12,7 +12,7 @@ Item {
     Accessible.onPressAction: expand()
     Keys.onReturnPressed: expand()
     Keys.onEnterPressed: expand()
-    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && !expanded
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier && !expanded
     Keys.onSpacePressed: expand()
 
     property alias text: inputField.text

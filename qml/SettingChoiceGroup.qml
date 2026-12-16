@@ -68,6 +68,15 @@ SettingRow {
             // The choices are built the first time it opens. Built with the page, every dropdown's rows were
             // made up front, and the font list alone draws a row in each installed font.
             property bool listBuilt: false
+            // Closes the player view's Escape off while this takes it, as AppDialog does.
+            property bool counted: false
+            function countOpen(open) {
+                if (counted === open || typeof window === "undefined") return
+                counted = open
+                window.openDialogs += open ? 1 : -1
+            }
+            onVisibleChanged: countOpen(visible)
+            Component.onDestruction: countOpen(false)
             onAboutToShow: {
                 listBuilt = true
                 reposition()
@@ -111,7 +120,7 @@ SettingRow {
                 Keys.onReturnPressed: event => activateCurrent(event)
                 Keys.onEnterPressed: event => activateCurrent(event)
                 Keys.onSpacePressed: event => activateCurrent(event)
-                Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+                Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
 
                 function activateCurrent(event) {
                     if (currentIndex >= 0 && currentIndex < count) {

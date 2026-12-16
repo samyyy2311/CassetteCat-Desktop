@@ -101,7 +101,7 @@ Rectangle {
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
     // Space presses the focused button rather than reaching the play/pause shortcut.
-    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked() }
     activeFocusOnTab: true
 }

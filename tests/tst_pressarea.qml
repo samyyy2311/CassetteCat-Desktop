@@ -11,6 +11,7 @@ Item {
     height: 100
 
     Shortcut { sequence: "Space"; onActivated: ++root.plays }
+    Shortcut { sequence: "Ctrl+Space"; onActivated: ++root.plays }
 
     TextInput { id: before; activeFocusOnTab: true }
     PressArea {
@@ -38,6 +39,9 @@ Item {
             keyClick(Qt.Key_Space)
             compare(root.presses, 2)
             compare(root.plays, 0, "Space isn't taken by the shortcut")
+            keyClick(Qt.Key_Space, Qt.ControlModifier)
+            compare(root.plays, 1, "Ctrl+Space still reaches its shortcut")
+            compare(root.presses, 2)
         }
 
         function test_mouse_leaves_focus() {

@@ -505,6 +505,12 @@ bool PlayerController::checkSettings() {
             QCoreApplication::processEvents();
         }
         check.expect(skipped == 10 && !failing.m_switchingTrack, "skips songs that won't play, but not forever");
+        failing.playTrack({{"filePath", QDir::temp().filePath("cassettecat-missing.flac")}});
+        failing.stop();
+        failing.m_switchingTrack = true;
+        failing.onPlayerError("can't play");
+        QCoreApplication::processEvents();
+        check.expect(skipped == 11, "skips again once a song is started by hand");
     }
 
     emit player.m_pipeline->levelReceived(0.25);
@@ -872,6 +878,7 @@ void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs)
 }
 
 bool PlayerController::playTrack(const QVariantMap &track) {
+    m_skippedInARow = 0;
     if (m_casting)
         return castTrack(track, -1, true);
     // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
@@ -1056,8 +1063,11 @@ void PlayerController::stop() {
 // nothing claims to play.
 void PlayerController::skipUnplayable() {
     const quint64 loaded = m_tracksLoaded;
-    if (++m_skippedInARow <= 10)
+    const int skipped = m_skippedInARow + 1;
+    if (skipped <= 10)
         emit trackUnplayable();
+    // Set afterwards, as the next song started from that signal begins a new count.
+    m_skippedInARow = skipped;
     if (m_tracksLoaded == loaded)
         setPlaying(false);
 }

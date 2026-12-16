@@ -48,6 +48,12 @@ int logYear(const QJsonObject &entry) {
     return localTime(static_cast<qint64>(entry.value("at").toDouble())).date().year();
 }
 
+// Past the year 5138, or at or before 1970, the time is damaged and may not fit the date it's turned into.
+bool hasPossibleTime(const QJsonObject &entry) {
+    const double at = entry.value("at").toDouble();
+    return at >= 1 && at < 1e14;
+}
+
 QList<QJsonObject> readListeningLog(const QByteArray &log) {
     QList<QJsonObject> entries;
     for (const QByteArray &line : log.split('\n')) {
@@ -55,8 +61,7 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
         // A month's total from the phone may be untitled; any other entry needs a song.
         const bool named = !entry.value("path").toString().isEmpty() || !entry.value("title").toString().isEmpty() ||
                            entry.contains("plays");
-        // Past the year 5138 the time is damaged, and may not fit the date it's turned into.
-        if (named && entry.value("at").toDouble() > 0 && entry.value("at").toDouble() < 1e14)
+        if (named && hasPossibleTime(entry))
             entries.append(entry);
     }
     // Listens synced from the phone and imported history are logged after later ones.
@@ -131,8 +136,10 @@ class ListeningLog {
         QMutexLocker lock(&m_mutex);
         if (generation != m_generation)
             return true;
+        QList<QJsonObject> added;
+        std::copy_if(listens.cbegin(), listens.cend(), std::back_inserter(added), hasPossibleTime);
         QByteArray lines;
-        for (const QJsonObject &listen : listens)
+        for (const QJsonObject &listen : std::as_const(added))
             lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
         if (lines.isEmpty())
             return true;
@@ -153,7 +160,6 @@ class ListeningLog {
             const auto earlier = [](const QJsonObject &a, const QJsonObject &b) {
                 return a.value("at").toDouble() < b.value("at").toDouble();
             };
-            QList<QJsonObject> added = listens;
             std::stable_sort(added.begin(), added.end(), earlier);
             // A listen just ended goes after the rest; only a batch reaching back, such as an import, needs a merge.
             const qsizetype tail = m_entries.size();
@@ -548,7 +554,7 @@ QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QLis
     QList<QJsonObject> live;
     QList<QJsonObject> imported;
     for (QJsonObject listen : listens) {
-        if (listen.value("at").toDouble() >= 1e14 || recorded.contains(identity(listen)))
+        if (!hasPossibleTime(listen) || recorded.contains(identity(listen)))
             continue;
         listen.insert("device", "phone");
         recorded.insert(identity(listen));
@@ -973,6 +979,11 @@ bool checkPhoneListens() {
     imported.insert("at", 600);
     check.expect(phoneListens({imported, played}, 0).value("imports") != all.value("imports"),
                  "tells the phone when other plays were imported");
+    check.expect(newPhoneListens({QJsonObject{{"at", -1e16}, {"title", "A"}}, QJsonObject{{"at", 0}, {"title", "B"}},
+                                  QJsonObject{{"at", 1e20}, {"title", "C"}}},
+                                 {})
+                     .isEmpty(),
+                 "refuses listens from the phone with an impossible time");
     const QJsonObject intro{{"at", 3000}, {"title", "Intro"}, {"artist", "Ann"}, {"ms", 60000}, {"imported", true}};
     QJsonObject otherIntro = intro;
     otherIntro.insert("artist", "Bo");

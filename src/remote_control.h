@@ -237,7 +237,7 @@ class RemoteControlServer final : public QObject {
     int m_recentFailures = 0;
     QElapsedTimer m_failuresSince;
     QSet<QHostAddress> m_knownPeers;
-    bool lockedOut(const QHostAddress &peer) const;
+    bool lockedOut(const QHostAddress &peer, bool pairing = false) const;
     void noteFailedCode(const QHostAddress &peer);
     QString m_controllerName;
     // A controlling phone polls every couple of seconds; when it stops, it is no longer shown.

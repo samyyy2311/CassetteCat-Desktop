@@ -709,7 +709,7 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const QByteArray code = head.authorization.mid(7);
     // Asking to pair ignores the code, so nothing here may depend on it.
     const bool pairing = QUrl(QString::fromLatin1(head.target)).path() == "/api/pair-request";
-    const bool refused = !isLocalPeer(peer) || lockedOut(peer);
+    const bool refused = !isLocalPeer(peer) || lockedOut(peer, pairing);
     const bool paired = bearer && !pairing && !refused && acceptsCode(code);
     const bool partial = data.size() - headerEnd - 4 < head.contentLength;
     const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
@@ -740,11 +740,12 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     socket->disconnectFromHost();
 }
 
-bool RemoteControlServer::lockedOut(const QHostAddress &peer) const {
+bool RemoteControlServer::lockedOut(const QHostAddress &peer, bool pairing) const {
     if (const auto failed = m_failedCodes.constFind(peer);
         failed != m_failedCodes.cend() && failed->lockedSince.isValid() && failed->lockedSince.elapsed() < kLockoutMs)
         return true;
-    return m_recentFailures >= kMaxRecentFailures && m_failuresSince.elapsed() < kLockoutMs &&
+    // Asking to pair tries no code and has a limit of its own.
+    return !pairing && m_recentFailures >= kMaxRecentFailures && m_failuresSince.elapsed() < kLockoutMs &&
            !m_knownPeers.contains(peer);
 }
 
@@ -769,10 +770,11 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     const QByteArray path = url.path().toLatin1();
     if (!isLocalPeer(peer))
         return {403, {}};
-    if (lockedOut(peer))
+    const bool pairing = path == "/api/pair-request";
+    if (lockedOut(peer, pairing))
         return {429, {}};
     // Asking to pair needs no code: the person at this computer allows or denies it.
-    if (path == "/api/pair-request")
+    if (pairing)
         return answerPairRequest(method, url, body, peer);
     if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty()) {
         m_knownPeers.insert(peer);
@@ -1881,6 +1883,11 @@ bool RemoteControlServer::checkParty() {
         remote.respond("GET", "/api/playback", "Bearer WRONG1", {}, QHostAddress(0x0a000001 + i));
     check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200,
                  "keeps a guest in while others guess codes");
+    const QHostAddress newcomer("192.168.1.30");
+    check.expect(
+        remote.respond("GET", "/api/playback", "Bearer ABC234", {}, newcomer).status == 429 &&
+            remote.respond("POST", "/api/pair-request", {}, R"({"name":"Ann","guest":true})", newcomer).status == 200,
+        "lets someone new ask while others guess codes, but not try a code");
     check.expect(remote.respond("POST", "/api/playback", guest, R"({"action":"next"})", lan).status == 403,
                  "keeps a guest away from playback");
     check.expect(remote.respond("GET", "/api/likes", guest, {}, lan).status == 403, "keeps a guest away from likes");

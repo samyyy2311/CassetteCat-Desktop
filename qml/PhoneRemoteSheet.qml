@@ -94,7 +94,7 @@ AppDialog {
 
                 Label {
                     Layout.fillWidth: true
-                    text: root.remote.address + "#" + root.remote.code
+                    text: root.remote.address + "#" + root.remote.codeWithCheck
                     color: textPrimary
                     font.family: monoFont
                     font.pixelSize: 13
@@ -104,7 +104,7 @@ AppDialog {
                 SettingButton {
                     id: copyButton
                     text: qsTr("Copy")
-                    onClicked: appSettings.copyToClipboard(root.remote.address + "#" + root.remote.code)
+                    onClicked: appSettings.copyToClipboard(root.remote.address + "#" + root.remote.codeWithCheck)
                 }
 
                 SettingButton {

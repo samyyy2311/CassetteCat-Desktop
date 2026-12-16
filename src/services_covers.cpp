@@ -124,11 +124,13 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
     return covers;
 }
 
-// The switch in Settings for the service a cover comes from; iTunes has none.
+// The switch in Settings for the service a cover comes from.
 QString coverService(const QUrl &url) {
     const QString host = url.host();
     if (host.endsWith("coverartarchive.org"))
         return QStringLiteral("archive");
+    if (host.endsWith("mzstatic.com"))
+        return QStringLiteral("itunes");
     return host.endsWith("dzcdn.net") || host.endsWith("deezer.com") ? QStringLiteral("deezer") : QString();
 }
 } // namespace
@@ -147,13 +149,14 @@ void ServicesController::searchAlbumCovers(const QString &album, const QString &
     }
 
     const quint64 requestToken = ++m_coverRequestToken;
+    if (!serviceEnabled("itunes")) {
+        searchOtherCovers(requestToken, album, artist, {}, {});
+        return;
+    }
 
     QUrl url("https://itunes.apple.com/search");
     QUrlQuery query;
-    QString term = album.trimmed();
-    if (!artist.trimmed().isEmpty())
-        term += " " + artist.trimmed();
-    query.addQueryItem("term", term);
+    query.addQueryItem("term", (album.trimmed() + ' ' + artist.trimmed()).trimmed());
     query.addQueryItem("entity", "album");
     query.addQueryItem("limit", "25");
     url.setQuery(query);
@@ -161,7 +164,7 @@ void ServicesController::searchAlbumCovers(const QString &album, const QString &
     QNetworkRequest request = services::detail::request(url);
 
     auto *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, requestToken, term, album, artist]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, requestToken, album, artist]() {
         reply->deleteLater();
         if (requestToken != m_coverRequestToken)
             return;
@@ -172,22 +175,22 @@ void ServicesController::searchAlbumCovers(const QString &album, const QString &
 
         QVariantList results;
         QSet<QString> seenUrls;
-        if (reply->error() == QNetworkReply::NoError)
+        if (serviceEnabled("itunes") && reply->error() == QNetworkReply::NoError)
             results =
                 itunesCovers(QJsonDocument::fromJson(reply->readAll()).object().value("results").toArray(), seenUrls);
-        if (serviceEnabled("deezer"))
-            searchDeezerCovers(requestToken, term, album, artist, results, seenUrls);
-        else
-            searchArchiveCovers(requestToken, album, artist, results, seenUrls);
+        searchOtherCovers(requestToken, album, artist, results, seenUrls);
     });
 }
 
-void ServicesController::searchDeezerCovers(quint64 requestToken, const QString &term, const QString &album,
-                                            const QString &artist, const QVariantList &results,
-                                            const QSet<QString> &seen) {
+void ServicesController::searchOtherCovers(quint64 requestToken, const QString &album, const QString &artist,
+                                           const QVariantList &results, const QSet<QString> &seen) {
+    if (!serviceEnabled("deezer")) {
+        searchArchiveCovers(requestToken, album, artist, results, seen);
+        return;
+    }
     QUrl deezerUrl("https://api.deezer.com/search/album");
     QUrlQuery deezerQuery;
-    deezerQuery.addQueryItem("q", term);
+    deezerQuery.addQueryItem("q", (album.trimmed() + ' ' + artist.trimmed()).trimmed());
     deezerQuery.addQueryItem("limit", "15");
     deezerUrl.setQuery(deezerQuery);
 

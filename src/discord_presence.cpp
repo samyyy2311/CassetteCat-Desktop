@@ -1,5 +1,6 @@
 #include "discord_presence.h"
 
+#include "app_settings.h"
 #include "player_controller.h"
 #include "self_check.h"
 
@@ -19,6 +20,10 @@
 #include <QUrlQuery>
 #include <QUuid>
 #include <QtEndian>
+
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -61,7 +66,8 @@ QStringList ipcCandidates() {
     for (const QString &dir : std::as_const(dirs)) {
         for (int i = 0; i < 10; ++i) {
             const QString path = dir + QStringLiteral("/discord-ipc-%1").arg(i);
-            if (QFileInfo::exists(path))
+            // Anyone on this computer can put a socket in /tmp, so only this person's own is used.
+            if (const QFileInfo socket(path); socket.exists() && socket.ownerId() == geteuid())
                 names.append(path);
         }
     }
@@ -262,7 +268,8 @@ void DiscordPresence::sendActivity() {
         m_artworkFailed.clear();
     // Waiting for the cover sends the song once, rather than without it and again a moment later. A pause clears
     // the status straight away, and a lookup that failed shows the logo until the song comes round again.
-    if (m_player->isPlaying() && !key.isEmpty() && !m_artwork.contains(key) && key != m_artworkFailed) {
+    const bool wantsCover = SettingsController::globalValue("services/itunes", true).toBool();
+    if (wantsCover && m_player->isPlaying() && !key.isEmpty() && !m_artwork.contains(key) && key != m_artworkFailed) {
         lookUpArtwork(track);
         return;
     }
@@ -330,6 +337,11 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
             m_artworkLookup.clear();
         if (!m_enabled)
             return;
+        // Turned off while the search was under way.
+        if (!SettingsController::globalValue("services/itunes", true).toBool()) {
+            sendActivity();
+            return;
+        }
         // A request that didn't get through isn't remembered as a song without a cover.
         if (reply->error() != QNetworkReply::NoError) {
             m_artworkFailed = key;

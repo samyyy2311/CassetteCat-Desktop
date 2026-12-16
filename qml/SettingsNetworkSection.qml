@@ -7,6 +7,7 @@ ColumnLayout {
     property bool svcLrclib: true
     property bool svcRadio: true
     property bool svcDeezer: true
+    property bool svcItunes: true
     property bool svcAudiodb: true
     property bool svcWiki: true
     property bool svcArchive: true
@@ -21,6 +22,7 @@ ColumnLayout {
         if (id === "lrclib") return root.svcLrclib
         if (id === "radio") return root.svcRadio
         if (id === "deezer") return root.svcDeezer
+        if (id === "itunes") return root.svcItunes
         if (id === "audiodb") return root.svcAudiodb
         if (id === "wiki") return root.svcWiki
         if (id === "archive") return root.svcArchive
@@ -77,13 +79,14 @@ ColumnLayout {
     SettingCard {
         Repeater {
             model: [
-                { id: "lrclib", title: qsTr("LrcLib Lyrics"), subtitle: qsTr("Synced lyrics when none are found locally"), icon: "lrclib", preserveColor: true, on: root.svcLrclib },
-                { id: "radio", title: "Radio Browser", subtitle: qsTr("Internet radio station discovery and streaming"), icon: "radio", preserveColor: false, on: root.svcRadio },
-                { id: "deezer", title: qsTr("Deezer Artwork"), subtitle: qsTr("High-resolution artist portraits and imagery"), icon: "deezer", preserveColor: true, on: root.svcDeezer },
-                { id: "audiodb", title: "TheAudioDB", subtitle: qsTr("Artist imagery and biography metadata fallback"), icon: "theaudiodb", preserveColor: true, on: root.svcAudiodb },
-                { id: "wiki", title: "Wikipedia", subtitle: qsTr("Artist biographies and summaries"), icon: "wikipedia", preserveColor: true, on: root.svcWiki },
-                { id: "archive", title: "MusicBrainz", subtitle: qsTr("Song details and album covers from MusicBrainz and the Cover Art Archive"), icon: "archive", preserveColor: true, on: root.svcArchive },
-                { id: "discord", title: qsTr("Discord Status"), subtitle: qsTr("Show the song you are playing on your Discord profile"), icon: "discord", preserveColor: true, on: root.svcDiscord }
+                { id: "lrclib", title: qsTr("LrcLib Lyrics"), subtitle: qsTr("Synced lyrics when none are found locally"), icon: "lrclib", preserveColor: true },
+                { id: "radio", title: "Radio Browser", subtitle: qsTr("Internet radio station discovery and streaming"), icon: "radio", preserveColor: false },
+                { id: "deezer", title: qsTr("Deezer Artwork"), subtitle: qsTr("High-resolution artist portraits and imagery"), icon: "deezer", preserveColor: true },
+                { id: "itunes", title: qsTr("iTunes Covers"), subtitle: qsTr("Album covers when you search for one, and the cover in your Discord status"), icon: "image", preserveColor: false },
+                { id: "audiodb", title: "TheAudioDB", subtitle: qsTr("Artist imagery and biography metadata fallback"), icon: "theaudiodb", preserveColor: true },
+                { id: "wiki", title: "Wikipedia", subtitle: qsTr("Artist biographies and summaries"), icon: "wikipedia", preserveColor: true },
+                { id: "archive", title: "MusicBrainz", subtitle: qsTr("Song details and album covers from MusicBrainz and the Cover Art Archive"), icon: "archive", preserveColor: true },
+                { id: "discord", title: qsTr("Discord Status"), subtitle: qsTr("Show the song you are playing on your Discord profile"), icon: "discord", preserveColor: true }
             ]
             delegate: ColumnLayout {
                 Layout.fillWidth: true

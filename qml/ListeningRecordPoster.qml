@@ -80,6 +80,9 @@ Popup {
     // A set of cards; options are {show, heading, title, minuteCards, byMinutes, wall}, wall being tracks whose covers
     // the title page shows first.
     function showCards(list, options) {
+        // Colours still being read for the last cards; the new ones ask for theirs as soon as they're set.
+        for (const key in toneReader.reading) toneReader.unloadImage(toneReader.reading[key])
+        toneReader.reading = {}
         calm = !appSettings.systemAnimations()
         cards = list
         wall = options.wall || []
@@ -602,10 +605,11 @@ Popup {
             const context = getContext("2d")
             for (const key in reading) {
                 const url = reading[key]
-                if (!isImageLoaded(url)) continue
+                const failed = isImageError(url)
+                if (!failed && !isImageLoaded(url)) continue
                 context.clearRect(0, 0, width, height)
-                context.drawImage(url, 0, 0, width, height)
-                const tone = RecordCards.artTone(context.getImageData(0, 0, 24, 24).data)
+                if (!failed) context.drawImage(url, 0, 0, width, height)
+                const tone = failed ? null : RecordCards.artTone(context.getImageData(0, 0, 24, 24).data)
                 unloadImage(url)
                 delete reading[key]
                 root.artTones = Object.assign({}, root.artTones, { [key]: tone })

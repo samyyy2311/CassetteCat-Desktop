@@ -115,9 +115,16 @@ Item {
 
     anchors.fill: parent
 
+    // A large library arrives a page at a time, and sorting it all again for each one held up the window.
+    Timer {
+        id: rowsAdded
+        interval: 300
+        onTriggered: root.modelRevision++
+    }
+
     Connections {
         target: root.trackModel
-        function onRowsInserted() { root.modelRevision++ }
+        function onRowsInserted() { rowsAdded.start() }
         function onRowsRemoved() { root.modelRevision++ }
         function onModelReset() { root.modelRevision++ }
         function onLayoutChanged() { root.modelRevision++ }

@@ -124,6 +124,20 @@ bool ServicesController::selfCheck() {
     services.setBlackoutEnabled(true);
     check.expect(services.m_pendingReplies.isEmpty(), "forgets cancelled requests");
 
+    const QStringList coverServices{"services/itunes", "services/deezer", "services/archive"};
+    for (const QString &key : coverServices)
+        SettingsController::setGlobalValue(key, false);
+    int answers = 0;
+    const auto counting = connect(&services, &ServicesController::coverSearchResultsReady, &services,
+                                  [&](const QVariantList &covers) { answers += covers.isEmpty() ? 1 : 100; });
+    services.setBlackoutEnabled(false);
+    services.searchAlbumCovers("Album", "Artist");
+    check.expect(answers == 1 && services.m_pendingReplies.isEmpty(), "searches for covers only where it may");
+    services.setBlackoutEnabled(true);
+    disconnect(counting);
+    for (const QString &key : coverServices)
+        SettingsController::setGlobalValue(key, true);
+
     const QJsonArray namesakes = deezerNamesakes(
         QJsonDocument::fromJson(R"([{"id": 1, "name": "Ann", "nb_fan": 10}, {"id": 2, "name": "ANN!", "nb_fan": 500},
                                     {"id": 3, "name": "Anne", "nb_fan": 900}])")

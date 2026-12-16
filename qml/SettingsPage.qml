@@ -57,6 +57,7 @@ Item {
     property bool svcLrclib: true
     property bool svcRadio: true
     property bool svcDeezer: true
+    property bool svcItunes: true
     property bool svcAudiodb: true
     property bool svcWiki: true
     property bool svcArchive: true
@@ -625,6 +626,7 @@ Item {
                                         svcLrclib: root.svcLrclib
                                         svcRadio: root.svcRadio
                                         svcDeezer: root.svcDeezer
+                                        svcItunes: root.svcItunes
                                         svcAudiodb: root.svcAudiodb
                                         svcWiki: root.svcWiki
                                         svcArchive: root.svcArchive

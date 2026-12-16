@@ -148,6 +148,7 @@ ApplicationWindow {
             library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) {
+        pairingNotices = 0
         offerRewind()
         offerDiscordInvite()
     }
@@ -453,6 +454,7 @@ ApplicationWindow {
     property bool svcLrclib: true
     property bool svcRadio: true
     property bool svcDeezer: true
+    property bool svcItunes: true
     property bool svcAudiodb: true
     property bool svcWiki: true
     property bool svcArchive: true
@@ -463,7 +465,7 @@ ApplicationWindow {
     readonly property var defaultPlayerBarButtons: ["phone", "speakers", "lyrics", "queue", "miniPlayer", "nowPlaying"]
         .map(id => ({ id: id, shown: true }))
     property var playerBarButtons: defaultPlayerBarButtons
-    property bool svcPhoneRemote: true
+    property bool svcPhoneRemote: false
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -1018,19 +1020,24 @@ ApplicationWindow {
         svcLrclib = appSettings.value("services/lrclib", true)
         svcRadio = appSettings.value("services/radio", true)
         svcDeezer = appSettings.value("services/deezer", true)
+        svcItunes = appSettings.value("services/itunes", true)
         svcAudiodb = appSettings.value("services/audiodb", true)
         svcWiki = appSettings.value("services/wiki", true)
         svcArchive = appSettings.value("services/archive", true)
         svcDiscord = appSettings.value("services/discord", false)
         homeSections = savedChoices(appSettings.value("home/sections", ""), defaultHomeSections)
         playerBarButtons = savedChoices(appSettings.value("player/barButtons", ""), defaultPlayerBarButtons)
-        svcPhoneRemote = appSettings.value("services/phoneRemote", true)
         phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
         try {
             phoneRemote.pairedPhones = JSON.parse(appSettings.value("services/phoneRemotePhones", "[]"))
         } catch (e) {
             phoneRemote.pairedPhones = []
         }
+        svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
+        phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
+        // Saved now, as a new install counts as used once its remote has been on.
+        appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
         scrobbleListenBrainzEnabled = appSettings.value("scrobble/listenbrainz_enabled", false)
         scrobbleListenBrainzUser = appSettings.value("scrobble/listenbrainz_user", "")
         scrobbleListenBrainzConnected = services.hasListenBrainzSession()
@@ -2048,6 +2055,7 @@ ApplicationWindow {
         if (!svcRadio) services.cancelRadioRequests()
     }
     onSvcDeezerChanged: saveSetting("services/deezer", svcDeezer)
+    onSvcItunesChanged: saveSetting("services/itunes", svcItunes)
     onSvcAudiodbChanged: saveSetting("services/audiodb", svcAudiodb)
     onSvcWikiChanged: saveSetting("services/wiki", svcWiki)
     onSvcArchiveChanged: saveSetting("services/archive", svcArchive)
@@ -2322,6 +2330,7 @@ ApplicationWindow {
             "services/lrclib": svcLrclib,
             "services/radio": svcRadio,
             "services/deezer": svcDeezer,
+            "services/itunes": svcItunes,
             "services/audiodb": svcAudiodb,
             "services/wiki": svcWiki,
             "services/archive": svcArchive,
@@ -3449,7 +3458,11 @@ ApplicationWindow {
         const [moved] = nextQueue.splice(fromIdx, 1)
         nextQueue.splice(toIdx, 0, moved)
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
-        else playbackQueue = nextQueue
+        else {
+            playbackQueue = nextQueue
+            // Unshuffled, the order on screen is the one to come back to after shuffling.
+            if (!player.shuffleEnabled) originalPlaybackQueue = nextQueue
+        }
         queueRevision++
     }
 
@@ -3789,6 +3802,7 @@ ApplicationWindow {
                 svcLrclib: window.svcLrclib,
                 svcRadio: window.svcRadio,
                 svcDeezer: window.svcDeezer,
+                svcItunes: window.svcItunes,
                 svcAudiodb: window.svcAudiodb,
                 svcWiki: window.svcWiki,
                 svcArchive: window.svcArchive,
@@ -3895,7 +3909,7 @@ ApplicationWindow {
         target: (typeof mpris !== "undefined") ? mpris : null
         function onPlayRequested() { player.play() }
         function onPauseRequested() { player.pause() }
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onRepeatModeChanged(mode) {
@@ -3955,11 +3969,25 @@ ApplicationWindow {
         }
         function onCodeChanged() { appSettings.setValue("services/phoneRemoteCode", phoneRemote.code) }
         function onPairedPhonesChanged() { appSettings.setValue("services/phoneRemotePhones", JSON.stringify(phoneRemote.pairedPhones)) }
+        function onPairingNumberSeenChanged() { appSettings.setValue("services/phoneRemoteNumberSeen", phoneRemote.pairingNumberSeen) }
+        function onAllowsUnnumberedChanged() { appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered) }
+        function onPairingReplaced(name) {
+            window.playlistStatus = qsTr("The request from %1 was cancelled, as a phone with a number to compare is asking too").arg(name)
+        }
+        function onUnnumberedRefused() {
+            window.playlistStatus = phoneRemote.pairingNumberSeen
+                ? qsTr("An older phone app asked to pair. Update it, or type the code from Settings, Phone Remote into it")
+                : qsTr("An older phone app asked to pair. Update it, type the code from Settings, Phone Remote into it, or allow older apps there")
+        }
+        function onPairingPausedChanged() {
+            if (phoneRemote.pairingPaused)
+                window.playlistStatus = qsTr("Pairing is paused after several unfinished attempts. You can resume it in Settings, Phone Remote")
+        }
     }
 
     Connections {
         target: globalShortcuts
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onFavoriteRequested() {
@@ -3997,7 +4025,7 @@ ApplicationWindow {
         function onShowRequested() {
             window.restoreWindow()
         }
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onQuitRequested() { window.quitApp() }
@@ -4938,6 +4966,7 @@ ApplicationWindow {
                                 svcLrclib: window.svcLrclib
                                 svcRadio: window.svcRadio
                                 svcDeezer: window.svcDeezer
+                                svcItunes: window.svcItunes
                                 svcAudiodb: window.svcAudiodb
                                 svcWiki: window.svcWiki
                                 svcArchive: window.svcArchive
@@ -5016,6 +5045,7 @@ ApplicationWindow {
                                     if (name === "lrclib") window.svcLrclib = value
                                     else if (name === "radio") window.svcRadio = value
                                     else if (name === "deezer") window.svcDeezer = value
+                                    else if (name === "itunes") window.svcItunes = value
                                     else if (name === "audiodb") window.svcAudiodb = value
                                     else if (name === "wiki") window.svcWiki = value
                                     else if (name === "archive") window.svcArchive = value
@@ -6608,6 +6638,20 @@ ApplicationWindow {
         appWindow: window
     }
 
+    property int pairingNotices: 0
+
+    // A pairing request only waits a minute. The window isn't raised, as anyone on the network can send one.
+    function pointOutPairing() {
+        if (phoneRemote.pairingRequest === "" || window.active) return
+        if (!inTray) {
+            window.alert(0)
+        } else if (pairingNotices < 3) {
+            // Any more wait until the window has been looked at, so a device can't keep sending them.
+            pairingNotices += 1
+            tray.showNotification(pairingPrompt.title, pairingPrompt.subtitle)
+        }
+    }
+
     ConfirmPopup {
         id: pairingPrompt
         title: phoneRemote.pairingRequestIsGuest ? qsTr("Let %1 add songs?").arg(phoneRemote.pairingRequest)
@@ -6615,19 +6659,27 @@ ApplicationWindow {
         subtitle: phoneRemote.pairingRequestIsGuest ? qsTr("Party Mode") : qsTr("Only allow phones you own")
         message: phoneRemote.pairingRequestIsGuest
                  ? qsTr("This guest will be able to search your library and add up to 3 songs at a time to Up Next. They can't pause, skip or change anything else.")
-                 : qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
+                 : (phoneRemote.pairingNumber !== "" ? qsTr("Only allow this if your phone shows %1.").arg(phoneRemote.pairingNumber)
+                                                     : qsTr("This phone has an older version of CassetteCat, so there is no number to compare. If your phone does show a number, choose Deny."))
+                   + " " + qsTr("It's asking from %1.").arg(phoneRemote.pairingAddress)
+                   + "\n\n" + qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
         iconName: "smartphone"
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")
         onConfirmed: phoneRemote.answerPairing(true)
-        onClosed: phoneRemote.answerPairing(false)
+        // Not onClosed, which comes after the fade, when another phone may already be asking.
+        onAboutToHide: phoneRemote.answerPairing(false)
     }
 
     Connections {
         target: phoneRemote
         function onPairingRequestChanged() {
-            if (phoneRemote.pairingRequest !== "") pairingPrompt.open()
-            else pairingPrompt.close()
+            if (phoneRemote.pairingRequest !== "") {
+                pairingPrompt.open()
+                Qt.callLater(window.pointOutPairing)
+            } else {
+                pairingPrompt.close()
+            }
         }
     }
 

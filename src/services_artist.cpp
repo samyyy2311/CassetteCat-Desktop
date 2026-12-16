@@ -302,7 +302,7 @@ void ServicesController::fetchWikipediaIntro(const QStringList &queries, int ind
 
 void ServicesController::downloadArtistImage(const QString &artist, const QString &imageUrl, const QString &service) {
     const QString key = canonicalArtistName(artist);
-    if (imageUrl.isEmpty() || !serviceEnabled(service) || m_artistImagePending.contains(key)) {
+    if (!imageUrl.startsWith("http") || !serviceEnabled(service) || m_artistImagePending.contains(key)) {
         return;
     }
 

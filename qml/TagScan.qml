@@ -17,7 +17,7 @@ QtObject {
     signal applied()
     // Lookups in a row that MusicBrainz refused; a few in a row pause the check instead of skipping on.
     property int failuresInARow: 0
-    readonly property bool paused: !running && checkedCount > 0 && checkedCount < songPaths.length
+    readonly property bool paused: !running && checkedCount < songPaths.length
     // Songs whose details would change: { song, changes }
     property var details: []
     // Albums missing a cover, one per MusicBrainz release: { releaseId, album, artist, songs }

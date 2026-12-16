@@ -3453,7 +3453,11 @@ ApplicationWindow {
         const [moved] = nextQueue.splice(fromIdx, 1)
         nextQueue.splice(toIdx, 0, moved)
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
-        else playbackQueue = nextQueue
+        else {
+            playbackQueue = nextQueue
+            // Unshuffled, the order on screen is the one to come back to after shuffling.
+            if (!player.shuffleEnabled) originalPlaybackQueue = nextQueue
+        }
         queueRevision++
     }
 
@@ -3900,7 +3904,7 @@ ApplicationWindow {
         target: (typeof mpris !== "undefined") ? mpris : null
         function onPlayRequested() { player.play() }
         function onPauseRequested() { player.pause() }
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onRepeatModeChanged(mode) {
@@ -3964,7 +3968,7 @@ ApplicationWindow {
 
     Connections {
         target: globalShortcuts
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onFavoriteRequested() {
@@ -4002,7 +4006,7 @@ ApplicationWindow {
         function onShowRequested() {
             window.restoreWindow()
         }
-        function onPlayPauseRequested() { player.togglePlay() }
+        function onPlayPauseRequested() { window.playOrPause() }
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onQuitRequested() { window.quitApp() }

@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 Item {
@@ -12,8 +13,38 @@ Item {
     property color sheetBorderColor: root.appWindow.borderVariant
 
     signal closed()
-    onIsOpenChanged: if (typeof window !== "undefined") window.openDialogs += isOpen ? 1 : -1
+    // Holds the focus until Tab goes on to the first control inside.
+    activeFocusOnTab: true
+    property Item focusBefore: null
+    onIsOpenChanged: {
+        if (typeof window !== "undefined") window.openDialogs += isOpen ? 1 : -1
+        if (isOpen) {
+            focusBefore = focusedItem
+            forceActiveFocus()
+        } else {
+            // Nothing that took the focus as the sheet closed, such as a dialog it opened, loses it.
+            if (focusBefore && (!focusedItem || focusedItem === Window.contentItem || holds(root, focusedItem)))
+                focusBefore.forceActiveFocus()
+            focusBefore = null
+        }
+    }
     Component.onDestruction: if (isOpen && typeof window !== "undefined") --window.openDialogs
+
+    // Tab stays in the sheet; a menu or dialog opened over it keeps its own focus.
+    readonly property Item focusedItem: Window.activeFocusItem
+    onFocusedItemChanged: Qt.callLater(keepFocus)
+
+    function keepFocus() {
+        if (isOpen && focusedItem && !holds(root, focusedItem) && !holds(Overlay.overlay, focusedItem)
+                && !(typeof window !== "undefined" && window.openDialogs > 1))
+            forceActiveFocus()
+    }
+
+    function holds(container, item) {
+        for (; item; item = item.parent)
+            if (item === container) return true
+        return false
+    }
 
     function open() {
         isOpen = true

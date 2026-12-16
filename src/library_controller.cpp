@@ -229,6 +229,15 @@ LibraryController::LibraryController(QObject *parent)
                 m_fileBeingScanned = QString::fromUtf8(line.mid(qstrlen(kScanReading)).trimmed());
         }
     });
+    connect(&m_scanProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        // The only failure finished() doesn't follow.
+        if (error != QProcess::FailedToStart)
+            return;
+        qWarning().noquote() << "SCAN_NOT_STARTED:" << m_scanProcess.errorString();
+        m_scanStalled.stop();
+        m_pendingScanPaths.clear();
+        finishScan();
+    });
     connect(&m_scanProcess, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
         m_scanStalled.stop();
         const bool current = m_activeScanGeneration == m_scanGeneration;
@@ -1868,9 +1877,9 @@ void LibraryController::startScan() {
     m_activeScanPath = m_pendingScanPaths.takeFirst();
     m_fileBeingScanned.clear();
     m_scanProcess.setReadChannel(QProcess::StandardError);
+    m_scanStalled.start();
     m_scanProcess.start(QCoreApplication::applicationFilePath(),
                         QStringList{"--scan-library", m_activeScanPath} + m_crashingFiles);
-    m_scanStalled.start();
 }
 
 void LibraryController::loadLibraryCache() {

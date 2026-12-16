@@ -84,20 +84,27 @@ class ListeningLog {
             *readOk = true;
         while (true) {
             quint64 changes;
+            QByteArray log;
+            bool unread = false;
             {
+                // Windows can't clear a log that's open, so it's read under the lock.
                 QMutexLocker lock(&m_mutex);
                 if (m_loaded)
                     return m_entries;
                 changes = m_changes;
+                QFile file(listeningLogFilePath());
+                if (file.exists()) {
+                    if (file.open(QIODevice::ReadOnly))
+                        log = file.readAll();
+                    unread = file.error() != QFileDevice::NoError;
+                }
+                if (unread)
+                    qWarning() << "Could not read the listening log:" << file.errorString();
             }
-            // Read without holding the lock, as a long log takes a while; a listen logged meanwhile reads it again.
-            QFile file(listeningLogFilePath());
-            const bool missing = !file.exists();
-            const bool opened = !missing && file.open(QIODevice::ReadOnly);
-            const QList<QJsonObject> read = readListeningLog(opened ? file.readAll() : QByteArray());
+            // Parsed without it, as a long log takes a while; a listen logged meanwhile reads it again.
+            const QList<QJsonObject> read = readListeningLog(log);
             // A log that can't be read isn't taken for an empty one; it's read again next time.
-            if (!missing && (!opened || file.error() != QFileDevice::NoError)) {
-                qWarning() << "Could not read the listening log:" << file.errorString();
+            if (unread) {
                 if (readOk)
                     *readOk = false;
                 return read;

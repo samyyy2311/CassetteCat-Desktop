@@ -21,6 +21,10 @@
 #include <QUuid>
 #include <QtEndian>
 
+#ifndef Q_OS_WIN
+#include <unistd.h>
+#endif
+
 namespace {
 
 // The CassetteCat application registered in the Discord Developer Portal; Discord shows its name.
@@ -62,7 +66,8 @@ QStringList ipcCandidates() {
     for (const QString &dir : std::as_const(dirs)) {
         for (int i = 0; i < 10; ++i) {
             const QString path = dir + QStringLiteral("/discord-ipc-%1").arg(i);
-            if (QFileInfo::exists(path))
+            // Anyone on this computer can put a socket in /tmp, so only this person's own is used.
+            if (const QFileInfo socket(path); socket.exists() && socket.ownerId() == geteuid())
                 names.append(path);
         }
     }

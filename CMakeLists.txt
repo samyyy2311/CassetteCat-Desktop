@@ -644,8 +644,10 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME queue-model COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queuemodel.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME translatable-text COMMAND "${CMAKE_COMMAND}" -DQML_DIR=${CMAKE_CURRENT_SOURCE_DIR}/qml -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_translatable.cmake")
     add_test(NAME press-area COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_pressarea.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME bottom-sheet COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_bottomsheet.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME setting-choice-group COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_settingchoicegroup.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
-    set_tests_properties(library-scan streaming-protocol service-cancellation audio-meter catalog-tracklist press-area setting-choice-group PROPERTIES
+    get_property(allTests DIRECTORY PROPERTY TESTS)
+    set_tests_properties(${allTests} PROPERTIES
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )

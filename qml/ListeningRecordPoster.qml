@@ -95,6 +95,7 @@ Popup {
         leaving = -1
         paused = false
         artTones = {}
+        toneReader.reading = {}
         revealed = false
         patienceOver = false
         open()
@@ -602,10 +603,11 @@ Popup {
             const context = getContext("2d")
             for (const key in reading) {
                 const url = reading[key]
-                if (!isImageLoaded(url)) continue
+                const failed = isImageError(url)
+                if (!failed && !isImageLoaded(url)) continue
                 context.clearRect(0, 0, width, height)
-                context.drawImage(url, 0, 0, width, height)
-                const tone = RecordCards.artTone(context.getImageData(0, 0, 24, 24).data)
+                if (!failed) context.drawImage(url, 0, 0, width, height)
+                const tone = failed ? null : RecordCards.artTone(context.getImageData(0, 0, 24, 24).data)
                 unloadImage(url)
                 delete reading[key]
                 root.artTones = Object.assign({}, root.artTones, { [key]: tone })

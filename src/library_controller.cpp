@@ -608,7 +608,8 @@ int playlistMatchScore(const QVariantMap &entry, const QVariantMap &track) {
     const int sharedNeeded = title.isEmpty() ? 1 : sameTitle ? 2 : 3;
     if (!sameSong && shared < sharedNeeded)
         return 0;
-    return (sameSong ? 1000 : 0) + shared;
+    // A copy on an unplugged drive is picked only when there's no other.
+    return (sameSong ? 1000 : 0) + (QFileInfo::exists(path) ? 500 : 0) + shared;
 }
 } // namespace
 
@@ -674,12 +675,19 @@ bool LibraryController::checkPlaylistMatches() {
                    "/storage/emulated/0/Other/01.mp3\n");
     playlist.close();
 
-    const auto song = [](const char *path, const char *title) {
+    const auto song = [](const QString &path, const char *title) {
         return QVariantMap{{"filePath", path}, {"title", title}, {"artist", "Ann"}, {"durationSeconds", 200}};
     };
     LibraryController library;
     library.m_tracks = {song("D:/Songs/Ann/First/01.flac", "One"), song("D:/Songs/Ann/Second/01.mp3", "Two"),
                         song("D:/Songs/Ann/y.mp3", "Renamed")};
+    QFile copy(folder.filePath("One.flac"));
+    check.expect(copy.open(QIODevice::WriteOnly), "song file opens");
+    copy.close();
+    LibraryController withCopy;
+    withCopy.m_tracks = library.m_tracks + QVariantList{song(copy.fileName(), "One")};
+    check.expect(withCopy.parseM3u(playlist.fileName()).value(0).toMap().value("filePath") == copy.fileName(),
+                 "prefers a copy that's there over one on an unplugged drive");
     QStringList found;
     for (const QVariant &track : library.parseM3u(playlist.fileName()))
         found.append(track.toMap().value("title").toString());

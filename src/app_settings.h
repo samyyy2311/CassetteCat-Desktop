@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QObject>
 #include <QRecursiveMutex>
+#include <QSet>
 #include <QSettings>
 #include <QUrl>
 #include <QVariant>
@@ -20,7 +21,8 @@ class SettingsController final : public QObject {
     static QVariantMap globalGroup(const QString &group);
     static void removeGlobal(const QString &key);
     /// Larger data kept in its own file, since settings.ini is rewritten whole on every change. The first time it's
-    /// read, it moves over from \p legacyKey in settings.ini.
+    /// read, it moves over from \p legacyKey in settings.ini. Data that can't be read isn't saved over until the next
+    /// launch.
     static QString loadDataFile(const QString &name, const QString &legacyKey);
     static bool saveDataFile(const QString &name, const QString &text, const QString &legacyKey);
     static bool selfCheck();
@@ -55,6 +57,7 @@ class SettingsController final : public QObject {
 
   private:
     static inline SettingsController *s_instance = nullptr;
+    static inline QSet<QString> s_unreadData;
     mutable QRecursiveMutex m_mutex;
     mutable QSettings m_settings;
 };

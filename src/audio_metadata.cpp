@@ -260,9 +260,11 @@ QString joinedLines(const TagLib::StringList &lines) {
     return text.trimmed();
 }
 
+constexpr const char *kLyricsExtensions[] = {".lrc", ".txt"};
+
 // A .lrc or .txt file beside the song comes before lyrics in its tags.
 QString sidecarLyrics(const QFileInfo &song) {
-    for (const char *extension : {".lrc", ".txt"}) {
+    for (const char *extension : kLyricsExtensions) {
         QFile file(song.absolutePath() + "/" + song.completeBaseName() + extension);
         if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
             continue;
@@ -336,6 +338,16 @@ QString propertyLyrics(const QString &filePath) {
     return {};
 }
 } // namespace
+
+qint64 lyricsFilesModified(const QFileInfo &song) {
+    qint64 modified = 0;
+    for (const char *extension : kLyricsExtensions) {
+        const QFileInfo file(song.absolutePath() + "/" + song.completeBaseName() + extension);
+        // Ordered, so swapping the two files counts as a change too.
+        modified = modified * 31 + (file.exists() ? file.lastModified().toMSecsSinceEpoch() : 0);
+    }
+    return modified;
+}
 
 QString extractEmbeddedLyrics(const QString &filePath) {
     if (filePath.isEmpty())
@@ -552,6 +564,7 @@ TrackInfo readTrackInfo(const QString &filePath) {
     info.format = fileInfo.suffix().toUpper();
     info.fileSize = fileInfo.size();
     info.lastModified = fileInfo.lastModified().toMSecsSinceEpoch();
+    info.lyricsFilesModified = lyricsFilesModified(fileInfo);
     info.title = fileInfo.completeBaseName();
     info.artist = "Unknown Artist";
     info.album = "Unknown Album";

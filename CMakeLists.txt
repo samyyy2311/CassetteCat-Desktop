@@ -139,6 +139,7 @@ qt_add_qml_module(CassetteCat
         qml/QueueOrder.js
         qml/ImportedPlaylists.js
         qml/LibraryTidy.js
+        qml/Backup.js
         qml/TagScan.qml
         qml/SettingsLibraryHealthSection.qml
         qml/LyricsText.js
@@ -619,6 +620,7 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME record-periods COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_recordperiods.qml")
     add_test(NAME record-cards COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_recordcards.qml")
     add_test(NAME library-tidy COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_librarytidy.qml")
+    add_test(NAME backup COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_backup.qml")
     add_test(NAME lyrics-text COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_lyricstext.qml")
     add_test(NAME queue-model COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queuemodel.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME translatable-text COMMAND "${CMAKE_COMMAND}" -DQML_DIR=${CMAKE_CURRENT_SOURCE_DIR}/qml -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_translatable.cmake")

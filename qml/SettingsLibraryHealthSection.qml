@@ -43,7 +43,8 @@ ColumnLayout {
     function reviewDuplicates() {
         duplicates = LibraryTidy.duplicateGroups(appWindow.availableTracks().filter(song => !song.remoteId && song.format !== "STREAM"))
         const ticked = {}
-        duplicates.forEach(group => group.slice(1).forEach(song => ticked[song.filePath] = true))
+        // A copy turned off before stays off.
+        duplicates.forEach(group => group.slice(1).forEach(song => ticked[song.filePath] = removals[song.filePath] !== false))
         removals = ticked
         view = "duplicates"
     }
@@ -310,6 +311,7 @@ ColumnLayout {
                         subtitle: [modelData.format, root.sizeText(modelData.fileSize), modelData.filePath].filter(part => !!part).join("  •  ")
 
                         SettingSwitch {
+                            visible: index > 0
                             Accessible.name: qsTr("Remove %1").arg(modelData.filePath)
                             checked: !!root.removals[modelData.filePath]
                             onToggled: value => root.removals = Object.assign({}, root.removals, { [modelData.filePath]: value })
@@ -329,7 +331,15 @@ ColumnLayout {
         confirmText: qsTr("Move to Recycle Bin")
         destructive: true
         onConfirmed: {
-            library.moveToTrash(root.removalPaths)
+            const asked = root.removalPaths.length
+            const keptBy = {}
+            library.moveToTrash(root.removalPaths).forEach(path => {
+                keptBy[path] = root.duplicates.find(group => group.some(song => song.filePath === path))[0].filePath
+            })
+            root.appWindow.keepCopiesRecord(keptBy)
+            const failed = asked - Object.keys(keptBy).length
+            if (failed > 0)
+                root.appWindow.playlistStatus = qsTr("Couldn't move %n song(s) to the Recycle Bin", "", failed)
             root.refresh()
             root.reviewDuplicates()
             if (root.duplicates.length === 0) root.view = "overview"

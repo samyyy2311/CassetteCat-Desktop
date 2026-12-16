@@ -41,12 +41,12 @@ function tagChanges(song, tags, options) {
         .map(field => ({ field: field, label: tagLabels[field], from: String(song[field] || ""), to: String(tags[field]) }))
 }
 
-// Songs that share a title, artist and album. Each group lists the copy to keep first: lossless, then the largest file.
+// Songs that share a title, artist and album. A title alone, as for a song with no tags, can't tell songs apart. Each group lists the copy to keep first: lossless, then the largest file.
 function duplicateGroups(songs) {
     const groups = {}
     songs.forEach(song => {
         const parts = [song.title, song.artist, song.album].map(value => String(value || "").trim().toLowerCase())
-        if (!parts.join("")) return
+        if (!parts[0] || (["", "unknown artist"].includes(parts[1]) && ["", "unknown album"].includes(parts[2]))) return
         const key = parts.join("\u001f")
         groups[key] = (groups[key] || []).concat([song])
     })
@@ -55,4 +55,37 @@ function duplicateGroups(songs) {
     return Object.keys(groups)
         .filter(key => groups[key].length > 1)
         .map(key => groups[key].slice().sort((a, b) => lossless(b) - lossless(a) || size(b) - size(a)))
+}
+
+// Play counts with those of removed copies added to the copy kept; keptBy is {removed path: kept path}.
+function movedCounts(counts, keptBy) {
+    const result = Object.assign({}, counts)
+    Object.keys(keptBy).filter(path => result[path]).forEach(path => {
+        result[keptBy[path]] = (result[keptBy[path]] || 0) + result[path]
+        delete result[path]
+    })
+    return result
+}
+
+// Playlists with each removed copy replaced by the copy kept, or left out where the playlist already has that one.
+// identity turns a path into what makes two spellings of it the same file.
+function movedInPlaylists(playlists, keptBy, identity) {
+    const keptFor = {}
+    Object.keys(keptBy).forEach(path => keptFor[identity(path)] = keptBy[path])
+    return playlists.map(playlist => {
+        const paths = playlist.trackPaths
+        if (!Array.isArray(paths) || !paths.some(path => keptFor[identity(path)])) return playlist
+        // Which song of the playlist stands for each kept copy, so one listed twice stays listed twice.
+        const standsFor = {}
+        paths.map(identity).filter(key => !keptFor[key]).forEach(key => standsFor[key] = key)
+        const moved = paths.map(path => {
+            const key = identity(path)
+            const kept = keptFor[key]
+            if (!kept) return path
+            const keptKey = identity(kept)
+            if (!standsFor[keptKey]) standsFor[keptKey] = key
+            return standsFor[keptKey] === key ? kept : ""
+        })
+        return Object.assign({}, playlist, { trackPaths: moved.filter(path => path !== "") })
+    })
 }

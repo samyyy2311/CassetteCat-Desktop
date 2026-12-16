@@ -74,7 +74,8 @@ QVariantList scanTracks(const QString &folder) {
 
         TrackInfo track;
         auto it = cached.constFind(filePath);
-        if (it != cached.constEnd() && it->fileSize == fileSize && it->lastModified == lastModified) {
+        if (it != cached.constEnd() && it->fileSize == fileSize && it->lastModified == lastModified &&
+            it->lyricsFilesModified == lyricsFilesModified(fileInfo)) {
             track = it.value();
         } else {
             track = readTrackInfo(filePath);

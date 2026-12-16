@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import QtQuick.Effects
 import "LyricsText.js" as LyricsText
 import "QueueOrder.js" as QueueOrder
+import "Backup.js" as Backup
 import "ImportedPlaylists.js" as ImportedPlaylists
 import "LibraryTidy.js" as LibraryTidy
 import "RecordPeriods.js" as RecordPeriods
@@ -1265,7 +1266,7 @@ ApplicationWindow {
             DECADE_2020S: track => track.year >= 2020
         }
         // A rule this version doesn't know, from a newer app or a backup, is left out rather than breaking the list.
-        const known = rules.filter(rule => matches[rule] !== undefined)
+        const known = rules.filter(rule => Object.keys(matches).includes(rule))
         return availableTracks().filter(track => known.every(rule => matches[rule](track))).slice(0, 100)
     }
 
@@ -1354,8 +1355,36 @@ ApplicationWindow {
         page = "settings"
     }
 
+    // The one Undo brings back, kept up to date while it can.
+    property var deletedPlaylist: null
     function deletePlaylist(id) {
+        const index = playlists.findIndex(playlist => playlist.id === id)
+        if (index < 0) return
+        deletedPlaylist = playlists[index]
         playlists = playlists.filter(playlist => playlist.id !== id)
+        showUndoable(qsTr("Deleted %1").arg(deletedPlaylist.name), () => {
+            if (playlists.some(playlist => playlist.id === id)) return
+            const restored = playlists.slice()
+            restored.splice(index, 0, deletedPlaylist)
+            playlists = restored
+        })
+    }
+
+    // Hands the likes, plays and playlist places of removed copies to the copy kept, as {removed path: kept path}.
+    function keepCopiesRecord(keptBy) {
+        const paths = Object.keys(keptBy)
+        if (paths.length === 0) return
+        const likes = Object.assign({}, favoriteTracks)
+        paths.filter(isFavorite).forEach(path => {
+            delete likes[path]
+            delete likes[normalizedPlaylistPath(path)]
+            likes[normalizedPlaylistPath(keptBy[path])] = true
+        })
+        favoriteTracks = likes
+        playCounts = LibraryTidy.movedCounts(playCounts, keptBy)
+        const placeOf = path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path
+        playlists = LibraryTidy.movedInPlaylists(playlists, keptBy, placeOf)
+        if (deletedPlaylist) deletedPlaylist = LibraryTidy.movedInPlaylists([deletedPlaylist], keptBy, placeOf)[0]
     }
 
     function playPlaylist(playlist) {
@@ -2319,6 +2348,50 @@ ApplicationWindow {
         }
         settingsLoader.item.backupStatus = message
         settingsLoader.item.backupFailed = !!failed
+    }
+
+    // data comes from Backup.read, which leaves out anything damaged. False when the play counts or the dates songs were
+    // added couldn't be saved.
+    function restoreBackup(data) {
+        Object.keys(Backup.settings).filter(name => data[name] !== undefined).forEach(name => window[name] = data[name])
+        if (data.nowPlayingVisualizer !== undefined) nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
+        if (data.downloadRules) downloadRules = validDownloadRules(data.downloadRules)
+        if (data.sidebarOrder) setSidebarPages(data.sidebarOrder, data.sidebarHidden || [])
+        // The backup's playlists replace those with the same id, and ones made since it was taken stay.
+        if (data.playlists) {
+            const restoredIds = new Set(data.playlists.map(playlist => playlist.id))
+            playlists = data.playlists.concat(playlists.filter(playlist => !restoredIds.has(playlist.id)))
+        }
+        if (data.globalShortcutsEnabled !== undefined) chooseGlobalShortcuts(data.globalShortcutsEnabled)
+        for (const action in data.globalShortcutBindings || {}) {
+            if (globalShortcuts.setShortcut(action, data.globalShortcutBindings[action]))
+                appSettings.setValue("ui/globalShortcut/" + action, globalShortcuts.shortcuts[action])
+        }
+        if (data.inAppShortcutBindings) {
+            inAppShortcutBindings = normalizeInAppShortcutBindings(
+                Object.assign({}, shortcutDefinitions.defaultBindings(), data.inAppShortcutBindings))
+            appSettings.setValue("ui/inAppShortcuts", JSON.stringify(inAppShortcutBindings))
+        }
+        if (data.equalizer) player.setEqualizer(data.equalizer)
+        if (data.radioFavorites) {
+            radioFavoriteStations = data.radioFavorites
+            appSettings.setValue("radio/favorites", JSON.stringify(data.radioFavorites))
+        }
+        if (data.radioCustomStations) {
+            radioCustomStations = data.radioCustomStations
+            appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
+        }
+        if (data.homeSections) homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
+        if (data.playerBarButtons)
+            playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
+        if (data.favoriteTracks) favoriteTracks = Object.assign({}, favoriteTracks, data.favoriteTracks)
+        if (data.playCounts) playCounts = Backup.combined(playCounts, numberMap(data.playCounts), Math.max)
+        if (data.seenAt) seenAt = Backup.combined(seenAt, numberMap(data.seenAt), Math.min)
+        reconcileLibraryMaps()
+        appSettings.sync()
+        const playsSaved = appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
+        const datesSaved = appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
+        return playsSaved && datesSaved
     }
 
     function toggleMiniPlayer() {
@@ -3692,104 +3765,25 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFile
         nameFilters: [qsTr("JSON files (*.json)"), qsTr("All files (*.*)")]
         onAccepted: {
-            const text = appSettings.readTextFile(selectedFile)
-            if (text && text.trim().length > 0) {
-                try {
-                    const data = JSON.parse(text)
-                    if (data.accentName) { window.accentName = data.accentName; appSettings.setValue("ui/accentName", data.accentName) }
-                    if (data.customAccentColor) { window.customAccentColor = data.customAccentColor; appSettings.setValue("ui/customAccentColor", data.customAccentColor) }
-                    if (data.albumArtRadius !== undefined) { window.albumArtRadius = data.albumArtRadius; appSettings.setValue("ui/albumArtRadius", data.albumArtRadius) }
-                    if (data.nowPlayingBackdrop) { window.nowPlayingBackdrop = data.nowPlayingBackdrop; appSettings.setValue("player/nowPlayingBackdrop", data.nowPlayingBackdrop) }
-                    if (data.nowPlayingVisualizer !== undefined) window.nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
-                    if (data.downloadRules !== undefined) window.downloadRules = validDownloadRules(data.downloadRules)
-                    if (data.matchPhoneLook !== undefined) window.matchPhoneLook = data.matchPhoneLook === true
-                    if (data.seekBarStyle) { window.seekBarStyle = data.seekBarStyle; appSettings.setValue("player/seekBarStyle", data.seekBarStyle) }
-                    if (data.floatingPlayerBar !== undefined) { window.floatingPlayerBar = data.floatingPlayerBar; appSettings.setValue("ui/floatingPlayerBar", data.floatingPlayerBar) }
-                    if (data.playerBarGlass !== undefined) { window.playerBarGlass = data.playerBarGlass; appSettings.setValue("ui/playerBarGlass", data.playerBarGlass) }
-                    if (data.playerBarBlur) { window.playerBarBlur = window.supportedBlur(data.playerBarBlur); appSettings.setValue("ui/playerBarBlur", window.playerBarBlur) }
-                    if (data.appTheme) { window.appTheme = data.appTheme; appSettings.setValue("ui/appTheme", data.appTheme) }
-                    if (data.systemDarkTheme) window.systemDarkTheme = data.systemDarkTheme === "dark" ? "dark" : "black"
-                    if (data.showRemainingTime !== undefined) { window.showRemainingTime = data.showRemainingTime; appSettings.setValue("player/showRemainingTime", data.showRemainingTime) }
-                    if (data.trackDensity) { window.trackDensity = data.trackDensity; appSettings.setValue("ui/trackDensity", data.trackDensity) }
-                    if (data.showFormatBadges !== undefined) { window.showFormatBadges = data.showFormatBadges; appSettings.setValue("ui/showFormatBadges", data.showFormatBadges) }
-                    if (data.ignoreShortClips !== undefined) { window.ignoreShortClips = data.ignoreShortClips; appSettings.setValue("library/ignoreShortClips", data.ignoreShortClips) }
-                    if (data.defaultLaunchPage) { window.defaultLaunchPage = data.defaultLaunchPage; appSettings.setValue("ui/defaultLaunchPage", data.defaultLaunchPage) }
-                    if (data.sidebarOrder) window.setSidebarPages(data.sidebarOrder, data.sidebarHidden || [])
-                    if (data.excludedFolders) { window.excludedFolders = data.excludedFolders; appSettings.setValue("library/excludedFolders", data.excludedFolders) }
-                    if (data.resumeQueueOnLaunch !== undefined) { window.resumeQueueOnLaunch = data.resumeQueueOnLaunch; appSettings.setValue("player/resumeQueueOnLaunch", data.resumeQueueOnLaunch) }
-                    // The backup's playlists replace those with the same id, and ones made since it was taken stay.
-                    if (Array.isArray(data.playlists)) {
-                        const restoredIds = new Set(data.playlists.map(playlist => playlist.id))
-                        window.playlists = data.playlists.concat(window.playlists.filter(playlist => !restoredIds.has(playlist.id)))
-                        appSettings.setValue("library/playlists", JSON.stringify(window.playlists))
-                    }
-                    if (data.globalShortcutsEnabled !== undefined) { window.chooseGlobalShortcuts(data.globalShortcutsEnabled) }
-                    if (data.globalShortcutBindings) {
-                        for (const action in data.globalShortcutBindings) {
-                            if (globalShortcuts.setShortcut(action, data.globalShortcutBindings[action])) {
-                                appSettings.setValue("ui/globalShortcut/" + action, globalShortcuts.shortcuts[action])
-                            }
-                        }
-                    }
-                    if (data.inAppShortcutBindings && typeof data.inAppShortcutBindings === "object") {
-                        window.inAppShortcutBindings = normalizeInAppShortcutBindings(
-                            Object.assign({}, shortcutDefinitions.defaultBindings(), data.inAppShortcutBindings))
-                        appSettings.setValue("ui/inAppShortcuts", JSON.stringify(window.inAppShortcutBindings))
-                    }
-                    if (data.miniPlayerAlwaysOnTop !== undefined) { window.miniPlayerAlwaysOnTop = data.miniPlayerAlwaysOnTop; appSettings.setValue("ui/miniPlayerAlwaysOnTop", data.miniPlayerAlwaysOnTop) }
-                    if (data.autoplayEnabled !== undefined) { window.autoplayEnabled = data.autoplayEnabled; appSettings.setValue("player/autoplayEnabled", data.autoplayEnabled) }
-                    if (data.crossfadeSeconds !== undefined) window.crossfadeSeconds = data.crossfadeSeconds
-                    if (data.sleepFadeOut !== undefined) { window.sleepFadeOut = data.sleepFadeOut; appSettings.setValue("player/sleepFadeOut", data.sleepFadeOut) }
-                    if (data.volumeLimitEnabled !== undefined) { window.volumeLimitEnabled = data.volumeLimitEnabled; appSettings.setValue("player/volumeLimitEnabled", data.volumeLimitEnabled) }
-                    if (data.maxVolumePercent !== undefined) { window.maxVolumePercent = data.maxVolumePercent; appSettings.setValue("player/maxVolumePercent", data.maxVolumePercent) }
-                    if (data.equalizer) player.setEqualizer(data.equalizer)
-                    if (data.replayGainMode !== undefined) { window.replayGainMode = data.replayGainMode; appSettings.setValue("player/replayGainMode", data.replayGainMode) }
-                    if (data.closeToTray !== undefined) { window.closeToTray = data.closeToTray; appSettings.setValue("ui/closeToTray", data.closeToTray) }
-                    if (data.startMinimizedToTray !== undefined) { window.startMinimizedToTray = data.startMinimizedToTray; appSettings.setValue("ui/startMinimizedToTray", data.startMinimizedToTray) }
-                    if (data.nowPlayingNotifications) { window.nowPlayingNotifications = data.nowPlayingNotifications; appSettings.setValue("ui/nowPlayingNotifications", data.nowPlayingNotifications) }
-                    if (data.lyricsFontSize) { window.lyricsFontSize = data.lyricsFontSize; appSettings.setValue("lyrics/fontSize", data.lyricsFontSize) }
-                    if (data.appFont !== undefined) window.appFont = data.appFont
-                    if (data.lyricsFont !== undefined) window.lyricsFont = data.lyricsFont
-                    if (data.libraryLyricsEnabled !== undefined) window.libraryLyricsEnabled = data.libraryLyricsEnabled
-                    if (data.lyricsFontWeight) window.lyricsFontWeight = data.lyricsFontWeight
-                    if (data.lyricsAlignment) { window.lyricsAlignment = data.lyricsAlignment; appSettings.setValue("lyrics/alignment", data.lyricsAlignment) }
-                    if (data.lyricsActiveStyle) { window.lyricsActiveStyle = data.lyricsActiveStyle; appSettings.setValue("lyrics/activeStyle", data.lyricsActiveStyle) }
-                    if (data.preferLocalLyrics !== undefined) { window.preferLocalLyrics = data.preferLocalLyrics; appSettings.setValue("lyrics/preferLocal", data.preferLocalLyrics) }
-                    if (data.offlineBlackout !== undefined) window.offlineBlackout = data.offlineBlackout
-                    if (data.svcLrclib !== undefined) window.svcLrclib = data.svcLrclib
-                    if (data.svcRadio !== undefined) window.svcRadio = data.svcRadio
-                    if (data.svcDeezer !== undefined) window.svcDeezer = data.svcDeezer
-                    if (data.svcAudiodb !== undefined) window.svcAudiodb = data.svcAudiodb
-                    if (data.svcWiki !== undefined) window.svcWiki = data.svcWiki
-                    if (data.svcArchive !== undefined) window.svcArchive = data.svcArchive
-                    if (data.svcDiscord !== undefined) window.svcDiscord = data.svcDiscord
-                    if (data.favoriteTracks) {
-                        window.favoriteTracks = data.favoriteTracks
-                        appSettings.setValue("library/favorites", JSON.stringify(data.favoriteTracks))
-                    }
-                    if (Array.isArray(data.radioFavorites)) {
-                        window.radioFavoriteStations = data.radioFavorites
-                        appSettings.setValue("radio/favorites", JSON.stringify(data.radioFavorites))
-                    }
-                    if (Array.isArray(data.radioCustomStations)) {
-                        window.radioCustomStations = data.radioCustomStations
-                        appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
-                    }
-                    if (Array.isArray(data.homeSections))
-                        window.homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
-                    if (Array.isArray(data.playerBarButtons))
-                        window.playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
-                    if (data.playCounts !== undefined) window.playCounts = numberMap(data.playCounts)
-                    if (data.seenAt !== undefined) window.seenAt = numberMap(data.seenAt)
-                    reconcileLibraryMaps()
-                    appSettings.sync()
-                    setBackupStatus(qsTr("Backup restored successfully"))
-                } catch (err) {
-                    setBackupStatus(qsTr("Import error: Invalid JSON file"), true)
-                }
-            } else {
-                setBackupStatus(qsTr("Failed to read backup file"), true)
-            }
+            const backup = Backup.read(appSettings.readTextFile(selectedFile))
+            if (!backup) return setBackupStatus(qsTr("This file isn't a CassetteCat backup, or it's damaged"), true)
+            restoreConfirm.backup = backup
+            restoreConfirm.open()
+        }
+    }
+
+    ConfirmPopup {
+        id: restoreConfirm
+        property var backup: ({})
+        title: qsTr("Restore this backup?")
+        message: qsTr("Your settings and radio stations are replaced with the backup's. Likes and play counts are combined with the ones here. Playlists in the backup go back to how they were, and newer ones stay.")
+        iconName: "save"
+        confirmText: qsTr("Restore")
+        onConfirmed: {
+            if (window.restoreBackup(backup))
+                window.setBackupStatus(qsTr("Backup restored successfully"))
+            else
+                window.setBackupStatus(qsTr("Play counts or the dates songs were added couldn't be saved. Restart CassetteCat, then restore the backup again."), true)
         }
     }
 

@@ -37,6 +37,9 @@ QNetworkRequest services::detail::request(const QUrl &url) {
 
 ServicesController::ServicesController(QObject *parent) : QObject(parent), m_net(new QNetworkAccessManager(this)) {
     lyrics::moveFromSettings();
+    // Connected first, so a new lookup started by the answer isn't the one forgotten.
+    connect(this, &ServicesController::musicBrainzTagsReady, this,
+            [this](const QString &filePath) { m_tagLookups.remove(filePath); });
     QSettings s(settingsFilePath(), QSettings::IniFormat);
     s.beginGroup("artist_images");
     for (const QString &key : s.childKeys()) {
@@ -73,6 +76,10 @@ bool ServicesController::serviceEnabled(const QSettings &settings, const QString
 
 bool ServicesController::selfCheck() {
     SelfCheck check("Services");
+    ServicesController lookups;
+    lookups.m_tagLookups = {{"a.flac", 1}, {"b.flac", 2}};
+    emit lookups.musicBrainzTagsReady("a.flac", {}, {});
+    check.expect(lookups.m_tagLookups.keys() == QStringList{"b.flac"}, "forgets a tag lookup once it's answered");
     const QVariantList notes = releaseNotesFrom(
         QStringLiteral("## [1.1.0]\n* First.\n### Lyrics\n* **Lyrics**: synced.\n* `Faster`.\n### Empty\n\n---\n\n"
                        "## [1.0.0]\n* Old.\n"),

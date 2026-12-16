@@ -2,6 +2,7 @@
 
 #include "app_paths.h"
 #include "app_settings.h"
+#include "remote_tls.h"
 #include "remote_track_model.h"
 #include "credential_vault.h"
 #include "image_cache.h"
@@ -469,11 +470,9 @@ void StreamingController::handleSslErrors(QNetworkReply *reply, const QUrl &orig
     if (peerCert.isNull() && !errors.isEmpty()) {
         peerCert = errors.first().certificate();
     }
-    if (!acceptsCertificate(currentUrl, peerCert, sameOrigin && allowSelfSigned)) {
-        return;
-    }
+    // Checked first, as approving a certificate that stays refused would be pointless.
     const std::optional<QList<QSslError>> ignorable = ignorableErrors(errors);
-    if (ignorable && !ignorable->isEmpty()) {
+    if (ignorable && !ignorable->isEmpty() && acceptsCertificate(currentUrl, peerCert, sameOrigin && allowSelfSigned)) {
         reply->ignoreSslErrors(*ignorable);
     }
 }
@@ -486,14 +485,48 @@ bool StreamingController::acceptsCertificate(const QUrl &url, const QSslCertific
     if (cert.isNull()) {
         return false;
     }
-    // While connecting, the first certificate the server shows is taken, and a different one after it is refused.
-    const QString digest = QString::fromLatin1(cert.digest(QCryptographicHash::Sha256).toHex());
+    // While connecting, only the certificate the user approved is taken, and a different one after it is refused.
+    const QByteArray digestBytes = cert.digest(QCryptographicHash::Sha256);
+    const QString digest = QString::fromLatin1(digestBytes.toHex());
     const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
     if (!m_pendingCertDigests.contains(hostKey)) {
+        if (digest != m_approvedCertDigest) {
+            emit certificateApprovalNeeded(url.host(), QString::fromLatin1(digestBytes.toHex(':').toUpper()));
+            return false;
+        }
         m_pendingCertDigests.insert(hostKey, digest);
         return true;
     }
     return m_pendingCertDigests.value(hostKey).compare(digest, Qt::CaseInsensitive) == 0;
+}
+
+void StreamingController::approveCertificate(const QString &fingerprint) {
+    m_approvedCertDigest = QString(fingerprint).remove(':').toLower();
+}
+
+bool StreamingController::checkCertificateApproval() {
+    const QTemporaryDir dir;
+    StreamingController streaming(dir.filePath("s.ini"));
+    // Any self-signed certificate will do.
+    const QSslCertificate certificate = remoteTlsConfiguration().localCertificate();
+    const QUrl server("https://m.example.com/rest/ping.view");
+    QString asked;
+    int asks = 0;
+    connect(&streaming, &StreamingController::certificateApprovalNeeded, &streaming,
+            [&](const QString &, const QString &fingerprint) {
+                asked = fingerprint;
+                ++asks;
+            });
+    const auto connects = [&] { return streaming.acceptsCertificate(server, certificate, true); };
+    const bool stopped = !connects() && asks == 1 && asked.count(':') == 31;
+    streaming.approveCertificate("AB:12");
+    const bool stillStopped = !connects() && asks == 2;
+    streaming.approveCertificate(asked);
+    const bool accepted = connects() && connects() && asks == 2;
+    streaming.m_pendingCertDigests.insert("m.example.com:443", "ab12");
+    const bool changedRefused = !connects() && asks == 2;
+    const bool onlyWhileConnecting = !streaming.acceptsCertificate(server, certificate, false) && asks == 2;
+    return !certificate.isNull() && stopped && stillStopped && accepted && changedRefused && onlyWhileConnecting;
 }
 
 bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertificate &cert) const {
@@ -681,6 +714,7 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
 }
 
 void StreamingController::disconnectServer(const QString &protocol) {
+    m_approvedCertDigest.clear();
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (protocol == "subsonic") {
@@ -1252,6 +1286,7 @@ bool runSelfChecks(bool includeVaultProbe) {
         check(!holdsSecret(snapshot), "snapshot-excludes-secrets");
     }
 
+    check(StreamingController::checkCertificateApproval(), "certificate-approval");
     check(runDownloadSelfChecks(), "downloads");
     return g_failures == 0;
 }

@@ -20,6 +20,8 @@ ColumnLayout {
     property bool trustCert: false
     // The away address shown was saved for the saved server, rather than typed for the one being connected.
     property bool awayAddressSaved: true
+    // The sign-in this form started last, to run again once its server's certificate is approved.
+    property var retrySignIn: null
 
     spacing: 14
 
@@ -72,6 +74,7 @@ ColumnLayout {
         }
         if (!confirmed && !confirmUnencrypted(() => doConnect(true))) return
         if (!saveAwayUrl()) return
+        root.retrySignIn = () => doConnect(true)
         if (withAppKey) { appWindow.subsonicConnecting = true; streamingController.connectSubsonicWithKey(url, appKey, root.trustCert); return }
         if (protocol === "jellyfin") { appWindow.jellyfinConnecting = true; streamingController.connectJellyfin(url, username, password, root.trustCert) }
         else { appWindow.subsonicConnecting = true; streamingController.connectSubsonic(url, username, password, root.trustCert) }
@@ -326,8 +329,9 @@ ColumnLayout {
             accessibleName: qsTr("Connect with Jellyfin Quick Connect")
             onClicked: {
                 const start = () => {
-                    if (!root.signingIn && root.saveAwayUrl())
-                        root.streamingController.startJellyfinQuickConnect(serverUrl.text.trim(), root.trustCert)
+                    if (root.signingIn || !root.saveAwayUrl()) return
+                    root.retrySignIn = start
+                    root.streamingController.startJellyfinQuickConnect(serverUrl.text.trim(), root.trustCert)
                 }
                 if (root.confirmUnencrypted(start)) start()
             }
@@ -360,6 +364,31 @@ ColumnLayout {
         for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
         root.awayAddressSaved = true
         root.loadSavedConnection()
+    }
+
+    Connections {
+        target: root.streamingController
+        function onCertificateApprovalNeeded(host, fingerprint) {
+            if (!root.visible || !root.retrySignIn) return
+            certificateConfirm.host = host
+            certificateConfirm.fingerprint = fingerprint
+            certificateConfirm.open()
+        }
+    }
+
+    ConfirmPopup {
+        id: certificateConfirm
+        property string host: ""
+        property string fingerprint: ""
+        title: qsTr("Trust this certificate?")
+        subtitle: host
+        message: qsTr("Nothing has been sent yet. Only continue if this SHA-256 fingerprint matches the one on your server:") + "\n\n" + (fingerprint.match(/.{1,24}/g) || []).join("\n")
+        iconName: "shield"
+        confirmText: qsTr("Trust and connect")
+        onConfirmed: {
+            root.streamingController.approveCertificate(fingerprint)
+            root.retrySignIn()
+        }
     }
 
     ConfirmPopup {

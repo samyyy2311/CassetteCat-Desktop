@@ -50,6 +50,7 @@ class StreamingController final : public QObject {
 
   public:
     explicit StreamingController(const QString &settingsPath, QObject *parent = nullptr);
+    static bool checkCertificateApproval();
 
     QVariantList remoteTracks() const {
         return m_remoteTracks;
@@ -107,6 +108,7 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void connectSubsonicWithKey(const QString &serverUrl, const QString &key, bool trustCert = false);
     Q_INVOKABLE void connectJellyfin(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
+    Q_INVOKABLE void approveCertificate(const QString &fingerprint);
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
     Q_INVOKABLE void cancelJellyfinQuickConnect();
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
@@ -149,6 +151,9 @@ class StreamingController final : public QObject {
     void remoteLibraryLoadingChanged();
     void serverConnected(const QString &protocol, const QString &displayName);
     void serverFailed(const QString &protocol, const QString &message);
+    /// A sign-in stopped before sending anything, as the server at \p host showed a self-signed certificate nobody has
+    /// approved. Signing in again after approveCertificate with this fingerprint goes through.
+    void certificateApprovalNeeded(const QString &host, const QString &fingerprint);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
@@ -255,6 +260,7 @@ class StreamingController final : public QObject {
     RemoteTrackModel *m_jellyfinModel = nullptr;
     RemoteTrackModel *m_subsonicModel = nullptr;
     QHash<QString, QString> m_pendingCertDigests;
+    QString m_approvedCertDigest;
     QStringList m_downloadWanted;
     QStringList m_downloadQueue;
     // Too large for the space, or refused by the server; tried again when the space or quality changes.

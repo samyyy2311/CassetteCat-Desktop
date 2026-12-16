@@ -737,9 +737,18 @@ void StreamingController::disconnectServer(const QString &protocol) {
         cancelJellyfinQuickConnect();
         // Best effort: the server forgets this sign-in too, if it can be reached.
         const QString token = vault.loadSecret("jellyfin");
-        if (!blackoutEnabled() && !token.isEmpty())
-            trackReply(
+        if (!blackoutEnabled() && !token.isEmpty()) {
+            QNetworkReply *reply = trackReply(
                 m_net->post(jellyfinRequest(QUrl(serverBase("jellyfin") + "/Sessions/Logout"), token), QByteArray()));
+            // The saved certificate is gone below, before this connects, so it's kept here for this one request.
+            const QString digest = settings.value("stream/jellyfinCertDigest").toString();
+            connect(reply, &QNetworkReply::sslErrors, reply, [reply, digest](const QList<QSslError> &errors) {
+                const QByteArray shown = reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256);
+                const std::optional<QList<QSslError>> ignorable = ignorableErrors(errors);
+                if (ignorable && !digest.isEmpty() && digest == QString::fromLatin1(shown.toHex()))
+                    reply->ignoreSslErrors(*ignorable);
+            });
+        }
         ++m_jellyConnectToken;
         ++m_jellyfinRefreshToken;
         vault.clearSecret("jellyfin");

@@ -290,7 +290,7 @@ void SpeakerController::search() {
 void SpeakerController::readDiscovery() {
     while (m_discovery.hasPendingDatagrams()) {
         const QNetworkDatagram datagram = m_discovery.receiveDatagram();
-        if (offline() || !isLocalPeer(datagram.senderAddress()))
+        if (offline() || !isLanAddress(datagram.senderAddress()))
             continue;
         for (const QByteArray &line : datagram.data().split('\n')) {
             if (!line.toLower().startsWith("location:") || m_described.size() >= 64)
@@ -314,10 +314,10 @@ void SpeakerController::readDiscovery() {
 void SpeakerController::readCastDiscovery() {
     while (m_castDiscovery.hasPendingDatagrams()) {
         const QNetworkDatagram datagram = m_castDiscovery.receiveDatagram();
-        if (offline() || !isLocalPeer(datagram.senderAddress()))
+        if (offline() || !isLanAddress(datagram.senderAddress()))
             continue;
         for (const QVariantMap &device : castDevicesFrom(datagram.data(), datagram.senderAddress())) {
-            if (!isLocalPeer(QHostAddress(device.value("host").toString())))
+            if (!isLanAddress(QHostAddress(device.value("host").toString())))
                 continue;
             m_seen.insert(device.value("id").toString());
             // A speaker already listed is updated too, as its address can change.
@@ -797,6 +797,10 @@ void SpeakerController::proxy(QTcpSocket *socket, const QByteArray &range) {
 bool SpeakerController::selfCheck() {
     SelfCheck check("Speakers");
     check.expect(dlnaTime(3'723'000) == "1:02:03", "writes a DLNA time");
+    const auto lan = [](const char *address) { return isLanAddress(QHostAddress(address)); };
+    check.expect(lan("192.168.1.9") && lan("::ffff:10.0.0.4") && !lan("127.0.0.1") && !lan("::1") &&
+                     !lan("169.254.169.254") && !lan("fe80::1") && !lan("8.8.8.8"),
+                 "looks for speakers only on the home network");
     check.expect(dlnaMs("1:02:03.500") == 3'723'500, "reads a DLNA time");
     check.expect(dlnaMs("NOT_IMPLEMENTED") == -1, "ignores a time the speaker doesn't give");
     const QByteArray description = R"(<root><URLBase>http://192.168.1.9:1400/</URLBase><device>

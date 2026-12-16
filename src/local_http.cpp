@@ -64,11 +64,21 @@ QByteArray audioContentType(const QString &path) {
     return "application/octet-stream";
 }
 
-bool isLocalPeer(const QHostAddress &peer) {
+namespace {
+QHostAddress unmapped(const QHostAddress &address) {
     bool isV4 = false;
-    const QHostAddress address(peer.toIPv4Address(&isV4));
-    const QHostAddress &checked = isV4 ? address : peer;
+    const QHostAddress v4(address.toIPv4Address(&isV4));
+    return isV4 ? v4 : address;
+}
+} // namespace
+
+bool isLocalPeer(const QHostAddress &peer) {
+    const QHostAddress checked = unmapped(peer);
     return checked.isLoopback() || checked.isPrivateUse() || checked.isLinkLocal();
+}
+
+bool isLanAddress(const QHostAddress &address) {
+    return unmapped(address).isPrivateUse();
 }
 
 QString localIpv4(const QHostAddress &peer) {

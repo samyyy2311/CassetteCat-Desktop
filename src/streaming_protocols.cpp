@@ -131,7 +131,9 @@ QString normalizeServerUrl(const QString &raw, int defaultPort) {
     if (!isBareServerUrl(parsed)) {
         return {};
     }
-    if (defaultPort <= 0 || parsed.port() != -1 || !isPrivateOrLocalHost(parsed.host())) {
+    // An https address or one with a path is behind a web server, which uses the usual port.
+    if (defaultPort <= 0 || parsed.port() != -1 || !isPrivateOrLocalHost(parsed.host()) ||
+        parsed.scheme().compare("https", Qt::CaseInsensitive) == 0 || !parsed.path().isEmpty()) {
         return withoutTrailingSlashes(parsed.toString());
     }
     QUrl withPort(parsed);

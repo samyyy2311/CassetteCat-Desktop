@@ -300,9 +300,10 @@ void ServicesController::setBlackoutEnabled(bool enabled) {
 }
 
 void ServicesController::openExternalUrl(const QString &url) {
-    if (!onlineEnabled())
+    const QUrl address(url);
+    if (!onlineEnabled() || (address.scheme() != u"https" && address.scheme() != u"http"))
         return;
-    QDesktopServices::openUrl(QUrl(url));
+    QDesktopServices::openUrl(address);
 }
 
 int ServicesController::compareVersions(const QString &v1, const QString &v2) {

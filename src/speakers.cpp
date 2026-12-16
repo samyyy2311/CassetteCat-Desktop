@@ -133,7 +133,7 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
             continue;
         const QUrl control = base.resolved(QUrl(renderer.value(key).toString()));
         // Playback requests carry the song's address, so they only go to the device that answered discovery.
-        if (control.host() != location.host())
+        if (control.host() != location.host() || control.scheme() != u"http")
             return {};
         renderer.insert(key, control);
     }
@@ -292,11 +292,12 @@ void SpeakerController::readDiscovery() {
         if (offline() || !isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QByteArray &line : datagram.data().split('\n')) {
-            if (!line.toLower().startsWith("location:"))
+            if (!line.toLower().startsWith("location:") || m_described.size() >= 64)
                 continue;
             const QUrl location(QString::fromLatin1(line.mid(9).trimmed()));
-            // Only descriptions on the home network are read, so a reply can't send this computer elsewhere.
-            if (location.scheme() == u"http" && isLocalPeer(QHostAddress(location.host())) &&
+            // Only a description on the device that answered is read, so a reply can't send this computer elsewhere.
+            if (location.scheme() == u"http" &&
+                QHostAddress(location.host()).isEqual(datagram.senderAddress(), QHostAddress::ConvertV4MappedToIPv4) &&
                 !m_described.contains(location.toString())) {
                 m_described.insert(location.toString());
                 describe(location);

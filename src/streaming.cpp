@@ -247,10 +247,20 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
     QNetworkReply *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, protocol, candidates, check, base] {
         reply->deleteLater();
-        const bool answered =
-            reply->readAll().contains(protocol == u"jellyfin" ? "\"ServerName\"" : "subsonic-response");
+        const QByteArray body = reply->readAll();
+        bool answered = body.contains(protocol == u"jellyfin" ? "\"ServerName\"" : "subsonic-response");
         if (check != m_addressChecks.value(protocol))
             return;
+        if (answered && protocol == u"jellyfin") {
+            // The sign-in is only sent to the same server, not to another one found at that address elsewhere.
+            QSettings settings(m_settingsPath, QSettings::IniFormat);
+            const QString id = QJsonDocument::fromJson(body).object().value("Id").toString();
+            const QString known = settings.value("stream/jellyfinServerId").toString();
+            if (known.isEmpty() && QUrl(base).scheme() == u"https")
+                settings.setValue("stream/jellyfinServerId", id);
+            else
+                answered = known.isEmpty() || id == known;
+        }
         if (!answered) {
             probeServerAddress(protocol, candidates.mid(1), check);
             return;
@@ -562,8 +572,12 @@ void StreamingController::beginRefresh() {
     if (wantSubsonic) {
         const SubsonicAuth auth = savedSubsonicAuth();
         if (auth.isEmpty()) {
-            setStatus("subsonic", false, tr("Saved password is missing. Connect again."));
-            emit serverFailed("subsonic", tr("Saved password is missing. Connect again."));
+            const QString message = CredentialVault::unavailable()
+                                        ? tr("The system keyring isn't available, so the saved sign-in can't be read. "
+                                             "Unlock it, then restart CassetteCat.")
+                                        : tr("Saved password is missing. Connect again.");
+            setStatus("subsonic", false, message);
+            emit serverFailed("subsonic", message);
         } else {
             m_subsonicRefreshActive = true;
             ++m_pendingStages;
@@ -574,8 +588,12 @@ void StreamingController::beginRefresh() {
         const QString token = vault.loadSecret("jellyfin");
         const QString userId = settings.value("stream/jellyfinUserId").toString();
         if (token.isEmpty() || userId.isEmpty()) {
-            setStatus("jellyfin", false, tr("Saved login is missing. Connect again."));
-            emit serverFailed("jellyfin", tr("Saved login is missing. Connect again."));
+            const QString message = CredentialVault::unavailable()
+                                        ? tr("The system keyring isn't available, so the saved sign-in can't be read. "
+                                             "Unlock it, then restart CassetteCat.")
+                                        : tr("Saved login is missing. Connect again.");
+            setStatus("jellyfin", false, message);
+            emit serverFailed("jellyfin", message);
         } else {
             m_jellyfinRefreshActive = true;
             ++m_pendingStages;
@@ -610,6 +628,7 @@ void StreamingController::finishRefreshStage(const QString &provider) {
 }
 
 void StreamingController::cancelPendingRequests() {
+    cancelJellyfinQuickConnect();
     ++m_subConnectToken;
     ++m_jellyConnectToken;
     ++m_subsonicRefreshToken;
@@ -642,6 +661,7 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
 }
 
 void StreamingController::disconnectServer(const QString &protocol) {
+    m_pendingCertDigests.clear();
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (protocol == "subsonic") {
@@ -663,6 +683,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         vault.clearSecret("jellyfin");
         settings.setValue("stream/jellyfinConnected", false);
         settings.remove("stream/jellyfinCertDigest");
+        settings.remove("stream/jellyfinServerId");
         setStatus("jellyfin", false, tr("Not connected"));
         if (m_jellyfinRefreshActive)
             finishRefreshStage("jellyfin");
@@ -704,8 +725,8 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
             return;
         }
         const QString base = serverBase(QStringLiteral("jellyfin"));
-        const QNetworkRequest request =
-            jellyfinRequest(QUrl(base + "/Users/" + userId + "/FavoriteItems/" + filePath.mid(9)), token);
+        const QNetworkRequest request = jellyfinRequest(
+            QUrl(base + "/Users/" + userId + "/FavoriteItems/" + QUrl::toPercentEncoding(filePath.mid(9))), token);
         QNetworkReply *reply =
             favorite ? trackReply(m_net->post(request, QByteArray())) : trackReply(m_net->deleteResource(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -782,7 +803,7 @@ void StreamingController::fetchSoundsAlike(const QString &filePath) {
 }
 
 void StreamingController::fetchServerLyrics(const QString &filePath, const QString &remoteId) {
-    if (remoteId.isEmpty())
+    if (remoteId.isEmpty() || blackoutEnabled())
         emit serverLyricsFetched(filePath, QString(), QString());
     else if (filePath.startsWith("jellyfin:"))
         fetchJellyfinLyrics(filePath, remoteId);
@@ -800,8 +821,8 @@ void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QSt
         return;
     }
 
-    QNetworkReply *reply =
-        trackReply(m_net->get(jellyfinRequest(QUrl(base + "/Audio/" + remoteId + "/Lyrics"), token)));
+    QNetworkReply *reply = trackReply(
+        m_net->get(jellyfinRequest(QUrl(base + "/Audio/" + QUrl::toPercentEncoding(remoteId) + "/Lyrics"), token)));
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_jellyConnectToken] {
         QString result;
         if (reply->error() == QNetworkReply::NoError && connection == m_jellyConnectToken) {
@@ -923,7 +944,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         // convert it, so songs in formats the player can't decode still play. FFmpeg decodes nearly every format, so
         // conversion is rarely needed here. With a chosen quality only MP3 is accepted, as for Subsonic, so a speaker
         // that needs MP3 never gets another format however low its bitrate.
-        QUrl url(serverBase(QStringLiteral("jellyfin")) + "/Audio/" + remoteId + "/universal");
+        QUrl url(serverBase(QStringLiteral("jellyfin")) + "/Audio/" + QUrl::toPercentEncoding(remoteId) + "/universal");
         QUrlQuery q;
         q.addQueryItem("container", kbps > 0 ? QStringLiteral("mp3")
                                              : QStringLiteral("mp3,aac,m4a,m4b,flac,alac,ogg,oga,opus,webm,webma,wav,"
@@ -1033,6 +1054,8 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(normalizeServerUrl("192.168.1.112", 8096) == "http://192.168.1.112:8096", "normalize-local-ip-default-port");
     check(normalizeServerUrl("192.168.1.112:8096", 8096) == "http://192.168.1.112:8096",
           "normalize-local-ip-explicit-port");
+    check(normalizeServerUrl("http://nas.lan/music", 4533) == "http://nas.lan/music", "normalize-path-keeps-port");
+    check(normalizeServerUrl("https://nas.lan", 4533) == "https://nas.lan", "normalize-https-keeps-port");
     check(normalizeServerUrl("http://localhost", 4533) == "http://localhost:4533", "normalize-localhost-default-port");
     check(normalizeServerUrl("http://nas.lan:8096", 8096) == "http://nas.lan:8096", "normalize-lan-http");
 

@@ -576,8 +576,16 @@ ApplicationWindow {
             favoriteTracks = favs
             liked.forEach(track => services.loveTrack(track, true))
         }
+        function onServerFavoriteFailed(filePath) {
+            if (offlineBlackout) return
+            clearStatus()
+            playlistStatus = qsTr("Couldn't update the like on your server")
+        }
         function onRemoteLibraryLoadingChanged() {
-            if (!streaming.remoteLibraryLoading) {
+            if (streaming.remoteLibraryLoading) {
+                if (streaming.jellyfinConnected) jellyfinError = ""
+                if (streaming.subsonicConnected) subsonicError = ""
+            } else {
                 downloadSync.restart()
                 restoreLastPlayedTrack()
                 restorePlaybackQueue()

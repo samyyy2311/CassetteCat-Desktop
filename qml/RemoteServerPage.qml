@@ -91,7 +91,8 @@ Item {
     }
 
     function loadState() {
-        root.activeTab = appSettings.value(stateKey("tab"), "songs")
+        const tab = appSettings.value(stateKey("tab"), "songs")
+        root.activeTab = tab === "playlists" ? "songs" : tab
         root.songSortMetric = appSettings.value(stateKey("songSortMetric"), appSettings.value(stateKey("sortMetric"), "title"))
         root.songSortAscending = Boolean(appSettings.value(stateKey("songSortAscending"), appSettings.value(stateKey("sortAscending"), true)))
         root.artistSortMetric = appSettings.value(stateKey("artistSortMetric"), "name")
@@ -287,8 +288,7 @@ Item {
                 { id: "songs", label: qsTr("Songs") },
                 { id: "artists", label: qsTr("Artists") },
                 { id: "albums", label: qsTr("Albums") },
-                { id: "genres", label: qsTr("Genres") },
-                { id: "playlists", label: qsTr("Playlists") }
+                { id: "genres", label: qsTr("Genres") }
             ]
             current: root.activeTab
             onSelected: id => {
@@ -385,6 +385,20 @@ Item {
                 tooltipText: qsTr("Disconnect server")
                 onClicked: disconnectPopup.open()
             }
+        }
+
+        Label {
+            // Only a failed refresh sets this while connected.
+            text: root.protocol === "jellyfin" ? root.appWindow.jellyfinError : root.appWindow.subsonicError
+            visible: text !== ""
+            Layout.fillWidth: true
+            Layout.leftMargin: 28
+            Layout.rightMargin: 28
+            Layout.bottomMargin: 8
+            color: danger
+            font.family: bodyFont
+            font.pixelSize: 13
+            wrapMode: Text.WordWrap
         }
 
         Item {
@@ -521,9 +535,9 @@ Item {
                 anchors.fill: parent
                 visible: !streamingController.remoteLibraryLoading && trackGrid.visible && trackGrid.count === 0
                 catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
-                title: root.activeTab === "playlists" ? qsTr("No Playlists") : (root.searchQuery.length > 0 ? qsTr("No Results") : qsTr("No Tracks Yet"))
-                subtitle: root.activeTab === "playlists" ? qsTr("Playlists are not available from this server") : (root.searchQuery.length > 0 ? qsTr("No tracks match your search") : qsTr("Refresh to pull your %1 library").arg(root.serviceName))
-                actionLabel: root.activeTab === "playlists" ? qsTr("Refresh Now") : (root.searchQuery.length > 0 ? qsTr("Clear Search") : qsTr("Refresh Now"))
+                title: root.searchQuery.length > 0 ? qsTr("No Results") : qsTr("No Tracks Yet")
+                subtitle: root.searchQuery.length > 0 ? qsTr("No tracks match your search") : qsTr("Refresh to pull your %1 library").arg(root.serviceName)
+                actionLabel: root.searchQuery.length > 0 ? qsTr("Clear Search") : qsTr("Refresh Now")
                 onActionClicked: root.searchQuery.length > 0 ? (searchInput.text = "") : streamingController.refreshLibrary()
             }
         }
@@ -583,7 +597,7 @@ Item {
         id: disconnectPopup
         title: qsTr("Disconnect %1?").arg(root.serviceName)
         subtitle: qsTr("You will need to sign in again")
-        message: qsTr("Your saved login is removed and this server's songs leave your library until you connect again. Nothing is deleted from the server.")
+        message: qsTr("Your saved login is removed and this server's songs leave your library until you connect again. Songs downloaded from it are deleted from this computer, and nothing is deleted from the server.")
         iconName: "log-out"
         confirmText: qsTr("Disconnect")
         destructive: true

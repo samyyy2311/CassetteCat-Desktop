@@ -461,6 +461,10 @@ QString RemoteControlServer::code() const {
     return m_code;
 }
 
+bool RemoteControlServer::startFailed() const {
+    return m_enabled && !m_server.isListening();
+}
+
 void RemoteControlServer::setCode(const QString &code) {
     if (m_code == code)
         return;

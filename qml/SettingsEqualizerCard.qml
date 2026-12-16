@@ -665,10 +665,20 @@ SettingCard {
             text: qsTr("Clear")
             destructive: true
             enabled: root.advancedFilters.length > 0
-            onClicked: {
-                root.finishEdit()
-                root.setAdvanced({ preamp: 0, filters: [] })
-            }
+            onClicked: clearConfirm.open()
+        }
+    }
+
+    ConfirmPopup {
+        id: clearConfirm
+        iconName: "sliders-horizontal"
+        title: qsTr("Clear All Filters?")
+        message: qsTr("Export them first if you want to keep them.")
+        confirmText: qsTr("Clear")
+        destructive: true
+        onConfirmed: {
+            root.finishEdit()
+            root.setAdvanced({ preamp: 0, filters: [] })
         }
     }
 

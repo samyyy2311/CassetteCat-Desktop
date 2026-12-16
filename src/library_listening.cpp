@@ -55,7 +55,8 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
         // A month's total from the phone may be untitled; any other entry needs a song.
         const bool named = !entry.value("path").toString().isEmpty() || !entry.value("title").toString().isEmpty() ||
                            entry.contains("plays");
-        if (named && entry.value("at").toDouble() > 0)
+        // Past the year 5138 the time is damaged, and may not fit the date it's turned into.
+        if (named && entry.value("at").toDouble() > 0 && entry.value("at").toDouble() < 1e14)
             entries.append(entry);
     }
     // Listens synced from the phone and imported history are logged after later ones.
@@ -540,7 +541,7 @@ QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QLis
     QList<QJsonObject> live;
     QList<QJsonObject> imported;
     for (QJsonObject listen : listens) {
-        if (recorded.contains(identity(listen)))
+        if (listen.value("at").toDouble() >= 1e14 || recorded.contains(identity(listen)))
             continue;
         listen.insert("device", "phone");
         recorded.insert(identity(listen));
@@ -944,6 +945,8 @@ bool checkCutLine() {
 bool checkPhoneListens() {
     SelfCheck check("Listening record sync");
     check.expect(checkCutLine(), "keeps a listen logged after one cut short");
+    check.expect(readListeningLog("{\"at\":1e20,\"title\":\"A\"}\n{\"at\":5,\"title\":\"B\"}").size() == 1,
+                 "leaves out a listen with an impossible time");
     const QJsonObject played{{"at", 1000}, {"path", "C:/Music/a.flac"}, {"title", "A"}, {"ms", 1000}};
     const QJsonObject fromPhone{{"at", 2000}, {"title", "B"}, {"ms", 1000}, {"device", "phone"}};
     QJsonObject imported{{"at", 500}, {"title", "C"}, {"ms", 1000}, {"imported", true}};

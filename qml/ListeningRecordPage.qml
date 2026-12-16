@@ -279,9 +279,10 @@ Item {
 
 
     readonly property var allArtistRanks: {
-        const counts = {}
-        const listened = {}
-        const sampleTracks = {}
+        // Without a prototype, as an artist can be named "constructor".
+        const counts = Object.create(null)
+        const listened = Object.create(null)
+        const sampleTracks = Object.create(null)
         playedTracks.forEach(row => {
             const names = library.artistNames(row.track ? row.track.artist || "" : "")
             for (const artist of names.length > 0 ? names : ["Unknown Artist"]) {

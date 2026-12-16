@@ -29,6 +29,18 @@ jobs:
         env:
           TAG: ${{ env.RELEASE_TAG }}
         run: '[[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+      - name: Check the app has the tag's version
+        run: |
+          version=${RELEASE_TAG#v}
+          version=${version%%-*}
+          grep -q "^project(CassetteCat VERSION $version " CMakeLists.txt || { echo "::error::CMakeLists.txt isn't at $version"; exit 1; }
+          [[ "$RELEASE_TAG" == *-* ]] && exit 0
+          grep -m1 "<release version=" packaging/linux/io.github.samyyy2311.CassetteCat.metainfo.xml | grep -q "\"$version\"" || { echo "::error::The newest metainfo release isn't $version"; exit 1; }
+          grep -q "^## \[$version\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no $version"; exit 1; }
 
   build-windows:
     needs: validate-tag
@@ -97,8 +109,9 @@ jobs:
           retention-days: 7
       # Unsigned: the Microsoft Store signs it on submission. Set the MSIX_* repository variables
       # from Partner Center > Product identity to produce it.
+      # The Store takes no pre-releases.
       - name: Package for the Microsoft Store
-        if: vars.MSIX_IDENTITY_NAME != ''
+        if: vars.MSIX_IDENTITY_NAME != '' && !contains(env.RELEASE_TAG, '-')
         shell: pwsh
         env:
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
@@ -109,7 +122,7 @@ jobs:
             -IdentityName $env:MSIX_IDENTITY_NAME -Publisher $env:MSIX_PUBLISHER `
             -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME -Output "CassetteCat-$env:RELEASE_TAG-store.msix"
       - name: Upload Store package
-        if: vars.MSIX_IDENTITY_NAME != ''
+        if: vars.MSIX_IDENTITY_NAME != '' && !contains(env.RELEASE_TAG, '-')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-store
@@ -161,7 +174,7 @@ jobs:
         run: |
           sudo apt-get update
           # Qt's GStreamer plugin needs libgstplay and libgstphotography; ARM runners don't preinstall them.
-          sudo apt-get install -y flatpak flatpak-builder libgstreamer-plugins-bad1.0-0 libgstreamer-plugins-good1.0-0 libpipewire-0.3-0 libsecret-1-dev libssl-dev rpm
+          sudo apt-get install -y flatpak flatpak-builder libgstreamer-plugins-bad1.0-0 libgstreamer-plugins-good1.0-0 libpipewire-0.3-0 libsecret-1-dev libssl-dev libxcb-cursor0 rpm xvfb
           curl -fsSL -o linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20240109-1/linuxdeploy-${{ matrix.arch }}.AppImage
           echo "${{ matrix.linuxdeploy-sha256 }}  linuxdeploy.AppImage" | sha256sum -c -
           chmod +x linuxdeploy.AppImage
@@ -191,11 +204,17 @@ jobs:
           test -n "$deb" && mv "$deb" "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.deb-arch }}.deb"
           test -n "$rpm" && mv "$rpm" "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.rpm"
           export APPIMAGE_EXTRACT_AND_RUN=1
+          # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
+          mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr
           cp assets/cassettecat_icon.png io.github.samyyy2311.CassetteCat.png
-          ./linuxdeploy.AppImage --appdir AppDir --executable dist/CassetteCat/bin/CassetteCat --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat --deploy-deps-only AppDir/usr/plugins/platforms --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
           mv CassetteCat*.AppImage "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
           chmod +x "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
-          "./CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage" --self-check
+          # Without the runner's own Qt, and with the window opened: it is stopped after 20 seconds if it is still up.
+          run() { xvfb-run -a env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u LD_LIBRARY_PATH -u QT_QPA_PLATFORM QT_QUICK_BACKEND=software "$@"; }
+          run "./CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage" --self-check
+          code=0; run timeout 20 "./CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage" || code=$?
+          [[ $code -eq 124 ]] || { echo "The AppImage closed by itself ($code)"; exit 1; }
       - name: Build Flatpak bundle
         env:
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
@@ -207,6 +226,7 @@ jobs:
           python3 - <<'PY'
           manifest = open('packaging/flatpak/io.github.samyyy2311.CassetteCat.yml').read()
           keys = '    build-options:\n      secret-env:\n        - LASTFM_API_KEY\n        - LASTFM_API_SECRET\n'
+          assert '  - name: cassettecat\n' in manifest
           manifest = manifest.replace('  - name: cassettecat\n', '  - name: cassettecat\n' + keys, 1)
           open('packaging/flatpak/release.yml', 'w').write(manifest)
           PY
@@ -314,6 +334,11 @@ jobs:
             )
           done
           for file in "${expected[@]}"; do test -s "release-assets/$file" || { echo "Missing release asset: $file"; exit 1; }; done
+          for arch in x86_64 aarch64; do
+            deb_arch=$([[ $arch == x86_64 ]] && echo amd64 || echo arm64)
+            [[ $(dpkg-deb -f "release-assets/CassetteCat-${TAG}-linux-${deb_arch}.deb" Architecture) == "$deb_arch" ]] || { echo "Wrong architecture in the $deb_arch .deb"; exit 1; }
+            [[ $(rpm -qp --qf '%{ARCH}' "release-assets/CassetteCat-${TAG}-linux-${arch}.rpm") == "$arch" ]] || { echo "Wrong architecture in the $arch .rpm"; exit 1; }
+          done
           for deb in release-assets/*.deb; do dpkg-deb --info "$deb" >/dev/null; done
           for rpm in release-assets/*.rpm; do rpm -qip "$rpm" >/dev/null && rpm -qlp "$rpm" >/dev/null; done
       - name: Generate SPDX SBOM
@@ -387,6 +412,7 @@ jobs:
           URL: ${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ env.RELEASE_TAG }}
         run: |
           [[ "$TAG" == *-* ]] && exit 0
+          [[ -n "$DISCORD_WEBHOOK" ]] || { echo "::warning::DISCORD_WEBHOOK isn't set, so the release wasn't announced."; exit 0; }
           # Embeds don't show headings, so they go as bold lines. Discord takes up to 4096 characters, so the notes are
           # cut to leave room for the download links.
           notes=$(awk -v ver="${TAG#v}" '/^## \[/ { if (found) exit; if (index($0, "[" ver "]")) { found=1; next } } found' CHANGELOG.md |

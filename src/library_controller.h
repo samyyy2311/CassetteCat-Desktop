@@ -95,7 +95,8 @@ class LibraryController final : public QAbstractListModel {
                                                 const QVariantMap &favorites, const QVariantList &history) const;
     Q_INVOKABLE QVariantMap updateTrackMetadata(const QVariantMap &metadata);
     Q_INVOKABLE int updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes);
-    Q_INVOKABLE int updateEachTrackMetadata(const QVariantList &tracks);
+    // Returns the files that couldn't be changed.
+    Q_INVOKABLE QStringList updateEachTrackMetadata(const QVariantList &tracks);
     /// Returns the files that were moved.
     Q_INVOKABLE QStringList moveToTrash(const QStringList &filePaths);
     Q_INVOKABLE bool hasEmbeddedArtwork(const QString &filePath) const;
@@ -217,5 +218,6 @@ class LibraryController final : public QAbstractListModel {
     std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
     // Only the latest Rewind offer asked for is answered, so an older one finishing last can't replace it.
     int m_rewindOfferRequest = 0;
+    int m_missingArtworkCount = 0;
     bool m_importingHistory = false;
 };

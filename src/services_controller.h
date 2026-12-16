@@ -27,6 +27,7 @@ QNetworkRequest request(const QUrl &url);
 class ServicesController : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString listenBrainzProblem READ listenBrainzProblem NOTIFY listenBrainzProblemChanged)
+    Q_PROPERTY(QStringList scrobbleSignInNeeded READ scrobbleSignInNeeded NOTIFY scrobbleSignInNeededChanged)
     Q_PROPERTY(int libraryLyricsFound READ libraryLyricsFound NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int libraryLyricsTotal READ libraryLyricsTotal NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int libraryLyricsLeft READ libraryLyricsLeft NOTIFY libraryLyricsChanged)
@@ -90,6 +91,7 @@ class ServicesController : public QObject {
     Q_INVOKABLE void disconnectScrobbleAccount(const QString &service);
     Q_INVOKABLE bool hasListenBrainzSession();
     QString listenBrainzProblem() const;
+    QStringList scrobbleSignInNeeded() const;
     Q_INVOKABLE bool hasScrobbleSession(const QString &service);
     Q_INVOKABLE bool lastFmAvailable() const;
     Q_INVOKABLE void searchAlbumCovers(const QString &album, const QString &artist = "");
@@ -118,6 +120,7 @@ class ServicesController : public QObject {
     void artistImageLoaded(const QString &artist, const QString &imageUrl);
     void listenBrainzValidationFinished(bool valid, const QString &userName, const QString &error);
     void listenBrainzProblemChanged();
+    void scrobbleSignInNeededChanged();
     void scrobbleAccountAuthFinished(const QString &service, bool success, const QString &userName,
                                      const QString &error);
     void updateCheckFinished(bool updateAvailable, const QString &latestVersion, const QString &releaseUrl,
@@ -146,12 +149,14 @@ class ServicesController : public QObject {
                              std::function<void()> missing);
     void searchAudioDb(const QString &artist, std::function<void(const QJsonArray &)> handle);
     void setListenBrainzProblem(const QString &problem);
+    void setScrobbleSignInNeeded(const QString &service, bool needed);
     QNetworkReply *submitToListenBrainz(const char *listenType, const QString &artist, const QString &title,
                                         const QString &album, qint64 listenedAt);
+    static bool isWholeImage(const QByteArray &image);
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();
-    void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, int attempt);
+    void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, quint64 lookup, int attempt);
     void searchDeezerCovers(quint64 requestToken, const QString &term, const QString &album, const QString &artist,
                             const QVariantList &results, const QSet<QString> &seen);
     void searchArchiveCovers(quint64 requestToken, const QString &album, const QString &artist,
@@ -177,6 +182,7 @@ class ServicesController : public QObject {
     void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;
+    void dropWaitingScrobbles(const QString &service);
 
     QNetworkAccessManager *m_net = nullptr;
     QHash<QString, QString> m_artistImages;
@@ -185,6 +191,13 @@ class ServicesController : public QObject {
     static constexpr const char *chosenNoImage = "none";
     std::function<QStringList(const QString &)> m_artistSongTitles;
     QSet<QString> m_artistImagePending;
+    // Artists looked up since launch, with the services asked, so a name without a picture isn't searched for again on
+    // every page that shows it.
+    QSet<QString> m_artistImageSearched;
+    void forgetArtistSearch(const QString &key);
+    // The latest lookup of each song's tags.
+    QHash<QString, quint64> m_tagLookups;
+    quint64 m_lastTagLookup = 0;
     QPointer<QNetworkReply> m_radioReply;
     QList<QPointer<QNetworkReply>> m_pendingReplies;
     int m_radioRequestToken = 0;
@@ -250,6 +263,8 @@ class ServicesController : public QObject {
     qint64 m_nextMusicBrainzRequestMs = 0;
     QString m_listenBrainzToken;
     QString m_listenBrainzProblem;
+    // Accounts that no longer accept their saved sign-in.
+    QStringList m_scrobbleSignInNeeded;
     QHash<QString, QString> m_scrobbleSessionKeys;
     bool m_scrobbleCredentialsLoaded = false;
 };

@@ -32,6 +32,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <numeric>
 #include <utility>
@@ -325,6 +326,16 @@ bool LibraryController::checkSortKeys() {
                  "sorts accented letters as letters");
     check.expect(compareSortKeys(QStringLiteral("Кино"), QStringLiteral("#1 Hits")) > 0,
                  "sorts other alphabets as letters");
+    const auto song = [](const char *title, int disc, int track) {
+        return QVariantMap{
+            {"filePath", title}, {"title", title}, {"album", "A"}, {"discNumber", disc}, {"trackNumber", track}};
+    };
+    library.m_tracks = {song("b", 0, 0), song("a", 1, 2), song("d", 2, 1), song("c", 0, 1)};
+    library.setLibraryFilter({}, "ALL", {}, "album", true, {}, false);
+    QString order;
+    for (const int row : std::as_const(library.m_visibleRows))
+        order += library.m_tracks.at(row).toMap().value("title").toString();
+    check.expect(order == "cabd", "sorts an album by disc and number, with unnumbered songs last on their disc");
     check.expect(indexLetter(QStringLiteral("The Beatles")) == QStringLiteral("B"), "indexes without \"The\"");
     check.expect(indexLetter(QStringLiteral("émile")) == QStringLiteral("E"), "indexes accented letters");
     check.expect(indexLetter(QStringLiteral("1989")) == QStringLiteral("#"), "indexes numbers under #");
@@ -508,7 +519,13 @@ bool LibraryController::checkTagEdits() {
     LibraryController tagged;
     tagged.m_tracks = {QVariantMap{{"filePath", wavPath}}};
     writeTrackInfo({{"filePath", wavPath}, {"title", "Keep"}, {"artist", "Old"}});
+    QStandardPaths::setTestModeEnabled(true);
+    const QVariantMap before{{"filePath", wavPath}, {"title", "Tags"}, {"artist", "Old"}, {"album", "Unknown Album"}};
+    tagged.m_tracks = {before};
+    lyrics::save(lyrics::keyFor(before), "La la", "You", true);
     tagged.updateTracksMetadata({wavPath}, {{"artist", "New"}});
+    check.expect(lyrics::load(lyrics::keyFor(tagged.m_tracks.first().toMap())).text == "La la",
+                 "keeps chosen lyrics with a song whose tags change");
     const TrackInfo saved = readTrackInfo(wavPath);
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");
@@ -1034,21 +1051,21 @@ int LibraryController::updateTracksMetadata(const QStringList &filePaths, const 
     return updated;
 }
 
-int LibraryController::updateEachTrackMetadata(const QVariantList &tracks) {
-    int updated = 0;
+QStringList LibraryController::updateEachTrackMetadata(const QVariantList &tracks) {
+    QStringList failed;
     for (const QVariant &value : tracks) {
         const QVariantMap metadata = value.toMap();
         QString error;
         if (!writeTrackInfo(metadata, &error)) {
             qWarning().noquote() << "METADATA_UPDATE_FAILED:" << metadata.value("filePath").toString() << error;
+            failed.append(metadata.value("filePath").toString());
             continue;
         }
         refreshTrack(metadata.value("filePath").toString());
-        ++updated;
     }
-    if (updated > 0)
+    if (failed.size() < tracks.size())
         publishTrackChanges();
-    return updated;
+    return failed;
 }
 
 QStringList LibraryController::moveToTrash(const QStringList &filePaths) {
@@ -1077,11 +1094,13 @@ bool LibraryController::hasEmbeddedArtwork(const QString &filePath) const {
 
 void LibraryController::countMissingArtwork(const QStringList &filePaths) {
     // Opening every file of a large library takes seconds, which would freeze the window.
-    QThreadPool::globalInstance()->start([self = QPointer(this), filePaths] {
+    const int count = ++m_missingArtworkCount;
+    QThreadPool::globalInstance()->start([self = QPointer(this), filePaths, count] {
         const auto missing = std::count_if(filePaths.cbegin(), filePaths.cend(),
                                            [](const QString &path) { return !::hasEmbeddedArtwork(path); });
-        QMetaObject::invokeMethod(qApp, [self, missing] {
-            if (self)
+        QMetaObject::invokeMethod(qApp, [self, missing, count] {
+            // A count asked for since then is the one that's up to date.
+            if (self && count == self->m_missingArtworkCount)
                 emit self->missingArtworkCounted(int(missing));
         });
     });
@@ -1114,6 +1133,7 @@ QVariantMap LibraryController::refreshTrack(const QString &filePath) {
         const QString artwork = existing.value("artworkUrl").toString();
         if (!artwork.isEmpty())
             track.insert("artworkUrl", artwork);
+        lyrics::keepChosen(lyrics::keyFor(existing), lyrics::keyFor(track));
         m_tracks[i] = track;
         break;
     }
@@ -1602,10 +1622,13 @@ int compareField(const QVariantMap &a, const QVariantMap &b, const char *field) 
 int compareByAlbum(const QVariantMap &a, const QVariantMap &b) {
     if (const int album = compareField(a, b, "album"); album != 0)
         return album;
-    const int trackA = a.value("trackNumber").toInt();
-    const int trackB = b.value("trackNumber").toInt();
-    if (trackA > 0 && trackB > 0 && trackA != trackB)
-        return trackA - trackB;
+    // A song without a disc number counts as on the first, and one without a track number goes last on its disc.
+    const auto place = [](const QVariantMap &track) {
+        const int number = track.value("trackNumber").toInt();
+        return std::pair(std::max(1, track.value("discNumber").toInt()), number > 0 ? number : INT_MAX);
+    };
+    if (place(a) != place(b))
+        return place(a) < place(b) ? -1 : 1;
     return compareField(a, b, "title");
 }
 

@@ -16,6 +16,27 @@ TestCase {
         compare(LyricsText.toLrc(lines, [1500, 4250]), "[00:01.50]First\n[00:04.25]Second")
     }
 
+    function test_a_repeated_line_shows_at_each_of_its_times() {
+        const lines = LyricsText.parseLrc("[ar:Ann]\nWritten by Ann\n[00:12.00][00:45.00]Chorus\n[00:20:50]Verse", 0)
+        compare(lines.map(line => line.timeMs), [12000, 20500, 45000])
+        compare(lines[2].text, "Chorus")
+    }
+
+    function test_a_time_without_text_ends_the_line_before() {
+        const lines = LyricsText.parseLrc("[00:10.00]A\n[00:14.00]\n[00:15.00]\n[00:30.00]B", 0)
+        compare(lines.map(line => line.text), ["A", "B"])
+        compare(lines[0].restMs, 14000)
+        compare(lines[1].restMs, undefined)
+    }
+
+    function test_a_files_offset_brings_lyrics_forward() {
+        compare(LyricsText.parseLrc("[offset:+500]\n[00:10.00]A", 100)[0].timeMs, 9600)
+    }
+
+    function test_lyrics_without_times_stay_plain() {
+        compare(LyricsText.parseLrc("First\n\nSecond").map(line => line.timeMs + line.text), ["-1First", "-1Second"])
+    }
+
     function test_a_closing_word_time_ends_the_last_word() {
         const timed = LyricsText.timedWords("<00:12.30>Hello <00:12.80>world<00:13.50>", 0)
         compare(timed.text, "Hello world")

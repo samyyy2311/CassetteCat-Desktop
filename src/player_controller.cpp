@@ -394,6 +394,8 @@ void PlayerController::loadWaveform() {
     decoder->setAudioFormat(format);
     connect(decoder, &QAudioDecoder::bufferReady, this, [this, decoder] {
         const QAudioBuffer buffer = decoder->read();
+        if (buffer.format().sampleFormat() != QAudioFormat::Float)
+            return;
         const auto *samples = buffer.constData<float>();
         float sumSquares = 0.0f;
         for (qsizetype i = 0; i < buffer.sampleCount(); ++i)
@@ -628,6 +630,8 @@ void PlayerController::toggleShuffle() {
 }
 
 void PlayerController::setVolume(float vol) {
+    if (!std::isfinite(vol))
+        return;
     const float clamped = std::clamp(vol, 0.0f, 1.0f);
     const bool changed = !qFuzzyCompare(m_baseVolume, clamped);
     m_baseVolume = clamped;

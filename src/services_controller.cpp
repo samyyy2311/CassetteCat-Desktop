@@ -7,10 +7,12 @@
 #include "network_requests.h"
 #include "self_check.h"
 
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -176,6 +178,25 @@ bool ServicesController::selfCheck() {
                   {"track_metadata": null}], "total_count": 1500})"));
     check.expect(feedback && feedback->songs.size() == 1 && feedback->total == 1500,
                  "reads ListenBrainz loves, skipping recordings without details");
+
+    const auto encoded = [](const char *format) {
+        QByteArray image;
+        QBuffer buffer(&image);
+        buffer.open(QIODevice::WriteOnly);
+        QImage picture(64, 64, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        picture.save(&buffer, format);
+        return image;
+    };
+    for (const char *format : {"JPG", "PNG"}) {
+        const QByteArray image = encoded(format);
+        check.expect(isWholeImage(image), "takes a whole cover");
+        check.expect(!isWholeImage(image.first(image.size() - image.size() / 8)), "refuses a cover that was cut off");
+    }
+
+    check.expect(canonicalArtistName("Beyonc\u00e9!") == QStringLiteral("beyonc\u00e9") &&
+                     canonicalArtistName("!!!") != canonicalArtistName("212121") && canonicalArtistName(" ").isEmpty(),
+                 "keeps artists named in symbols apart");
 
     check.expect(compareVersions("0.6.1", "0.6.0") > 0, "orders a newer patch version");
     check.expect(compareVersions("0.6.0", "0.6.0") == 0, "matches the same version");

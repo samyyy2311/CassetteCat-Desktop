@@ -19,6 +19,8 @@ QString keyFor(const QVariantMap &track);
 Stored load(const QString &key);
 /// Returns false if nothing was written: the file couldn't be, or a lookup's lyrics would replace ones picked by hand.
 bool save(const QString &key, const QString &text, const QString &provider, bool chosen = false);
+// Keeps lyrics the user chose with their song when its title, artist or album changes.
+void keepChosen(const QString &oldKey, const QString &newKey);
 void markMissing(const QString &key);
 bool missingRecently(const Stored &stored);
 void moveFromSettings();

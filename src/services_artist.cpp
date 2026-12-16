@@ -73,9 +73,14 @@ void ServicesController::findArtistImageAgain(const QString &artist) {
         QFile::remove(found.toLocalFile());
     SettingsController::removeGlobal("artist_images/" + key);
     m_chosenArtistImages.remove(key);
+    forgetArtistSearch(key);
     SettingsController::removeGlobal("artist_images_chosen/" + key);
     emit artistImageLoaded(artist, {});
     fetchArtistImage(artist);
+}
+
+void ServicesController::forgetArtistSearch(const QString &key) {
+    m_artistImageSearched.removeIf([&](const QString &search) { return search.section('+', 0, 0) == key; });
 }
 
 void ServicesController::setChosenArtistImage(const QString &artist, const QString &image) {
@@ -116,6 +121,12 @@ void ServicesController::fetchArtistImage(const QString &artist) {
         return;
     }
 
+    const QString search =
+        key + (serviceEnabled("deezer") ? "+deezer" : "") + (serviceEnabled("audiodb") ? "+audiodb" : "");
+    if (m_artistImageSearched.contains(search))
+        return;
+    m_artistImageSearched.insert(search);
+
     if (!serviceEnabled("deezer")) {
         if (serviceEnabled("audiodb"))
             fetchArtistImageFromAudioDb(artistName);
@@ -132,6 +143,8 @@ void ServicesController::fetchArtistImage(const QString &artist) {
     auto *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, artistName, key]() {
         reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            forgetArtistSearch(key);
         if (!onlineEnabled() || !serviceEnabled("deezer"))
             return;
         const QJsonArray namesakes =
@@ -220,7 +233,9 @@ QString ServicesController::canonicalArtistName(const QString &artist) {
         if (character.isLetterOrNumber())
             canonical.append(character);
     }
-    return canonical;
+    // A name made only of symbols, such as "!!!", keeps them, in a form that can name a setting and no other name has.
+    const QByteArray symbols = artist.trimmed().toUtf8().toHex();
+    return canonical.isEmpty() && !symbols.isEmpty() ? '_' + QString::fromLatin1(symbols) : canonical;
 }
 
 void ServicesController::publishArtistImage(const QString &artist, const QString &imageUrl) {
@@ -301,9 +316,8 @@ void ServicesController::downloadArtistImage(const QString &artist, const QStrin
     connect(reply, &QNetworkReply::finished, this, [this, reply, artist, key, service]() {
         m_artistImagePending.remove(key);
         reply->deleteLater();
-        if (!onlineEnabled() || !serviceEnabled(service))
-            return;
-        if (reply->error() != QNetworkReply::NoError) {
+        if (!onlineEnabled() || !serviceEnabled(service) || reply->error() != QNetworkReply::NoError) {
+            forgetArtistSearch(key);
             return;
         }
 
@@ -333,10 +347,12 @@ void ServicesController::searchAudioDb(const QString &artist, std::function<void
     QNetworkRequest request(url);
     request.setTransferTimeout(services::detail::requestTimeoutMs);
     auto *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, handle]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, artist, handle]() {
         reply->deleteLater();
-        if (!onlineEnabled() || !serviceEnabled("audiodb") || reply->error() != QNetworkReply::NoError)
+        if (!onlineEnabled() || !serviceEnabled("audiodb") || reply->error() != QNetworkReply::NoError) {
+            forgetArtistSearch(canonicalArtistName(artist));
             return;
+        }
         handle(QJsonDocument::fromJson(reply->readAll()).object().value("artists").toArray());
     });
 }
@@ -360,9 +376,15 @@ void ServicesController::fetchArtistImageFromAudioDb(const QString &artist) {
 
 void ServicesController::fetchArtistBioFromAudioDb(const QString &artist) {
     searchAudioDb(artist, [this, artist](const QJsonArray &artists) {
-        const QString biography =
-            artists.isEmpty() ? QString() : artists.first().toObject().value("strBiographyEN").toString().trimmed();
-        if (!biography.isEmpty())
-            emit artistBioLoaded(artist, biography);
+        // Its search is fuzzy, and no biography beats someone else's.
+        for (const QJsonValue &found : artists) {
+            if (canonicalArtistName(found["strArtist"].toString()) != canonicalArtistName(artist))
+                continue;
+            const QString biography = found["strBiographyEN"].toString().trimmed();
+            if (!biography.isEmpty()) {
+                emit artistBioLoaded(artist, biography);
+                return;
+            }
+        }
     });
 }

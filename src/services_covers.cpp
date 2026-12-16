@@ -2,6 +2,7 @@
 #include "image_cache.h"
 
 #include <QDateTime>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -122,7 +123,22 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
     }
     return covers;
 }
+
+// The switch in Settings for the service a cover comes from; iTunes has none.
+QString coverService(const QUrl &url) {
+    const QString host = url.host();
+    if (host.endsWith("coverartarchive.org"))
+        return QStringLiteral("archive");
+    return host.endsWith("dzcdn.net") || host.endsWith("deezer.com") ? QStringLiteral("deezer") : QString();
+}
 } // namespace
+
+bool ServicesController::isWholeImage(const QByteArray &image) {
+    // Qt fills in the rest of a JPEG that was cut off, so its end marker has to follow its last picture data.
+    if (image.startsWith("\xFF\xD8") && image.lastIndexOf("\xFF\xD9") < image.lastIndexOf("\xFF\xDA"))
+        return false;
+    return !QImage::fromData(image).isNull();
+}
 
 void ServicesController::searchAlbumCovers(const QString &album, const QString &artist) {
     if (!onlineEnabled() || album.trimmed().isEmpty()) {
@@ -147,8 +163,12 @@ void ServicesController::searchAlbumCovers(const QString &album, const QString &
     auto *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, requestToken, term, album, artist]() {
         reply->deleteLater();
-        if (!onlineEnabled() || requestToken != m_coverRequestToken)
+        if (requestToken != m_coverRequestToken)
             return;
+        if (!onlineEnabled()) {
+            emit coverSearchFailed(tr("Cover search needs a connection"));
+            return;
+        }
 
         QVariantList results;
         QSet<QString> seenUrls;
@@ -177,8 +197,12 @@ void ServicesController::searchDeezerCovers(quint64 requestToken, const QString 
     connect(deezerReply, &QNetworkReply::finished, this,
             [this, deezerReply, requestToken, album, artist, results, seen]() {
                 deezerReply->deleteLater();
-                if (!onlineEnabled() || requestToken != m_coverRequestToken)
+                if (requestToken != m_coverRequestToken)
                     return;
+                if (!onlineEnabled()) {
+                    emit coverSearchFailed(tr("Cover search needs a connection"));
+                    return;
+                }
 
                 QVariantList found = results;
                 QSet<QString> seenUrls = seen;
@@ -197,8 +221,12 @@ void ServicesController::searchArchiveCovers(quint64 requestToken, const QString
     }
 
     QTimer::singleShot(nextMusicBrainzSlotMs(), this, [this, requestToken, album, artist, results, seen, retry]() {
-        if (!onlineEnabled() || requestToken != m_coverRequestToken)
+        if (requestToken != m_coverRequestToken)
             return;
+        if (!onlineEnabled()) {
+            emit coverSearchFailed(tr("Cover search needs a connection"));
+            return;
+        }
 
         QUrl mbUrl("https://musicbrainz.org/ws/2/release");
         QUrlQuery mbQuery;
@@ -223,8 +251,12 @@ void ServicesController::searchArchiveCovers(quint64 requestToken, const QString
         connect(mbReply, &QNetworkReply::finished, this,
                 [this, mbReply, requestToken, album, artist, results, seen, retry]() {
                     mbReply->deleteLater();
-                    if (!onlineEnabled() || requestToken != m_coverRequestToken)
+                    if (requestToken != m_coverRequestToken)
                         return;
+                    if (!onlineEnabled()) {
+                        emit coverSearchFailed(tr("Cover search needs a connection"));
+                        return;
+                    }
 
                     const int statusCode = mbReply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                     if (statusCode == 503 && retry < 2) {
@@ -246,24 +278,30 @@ void ServicesController::searchArchiveCovers(quint64 requestToken, const QString
 
 void ServicesController::applyAlbumCover(const QString &album, const QString &artist, const QString &imageUrl,
                                          const QString &filePath) {
-    if (!onlineEnabled() || imageUrl.trimmed().isEmpty())
+    const QUrl url(imageUrl.trimmed());
+    const QString service = coverService(url);
+    const auto allowed = [this, service] { return onlineEnabled() && (service.isEmpty() || serviceEnabled(service)); };
+    if (!allowed() || url.scheme() != u"https") {
+        emit coverSearchFailed(tr("Failed to download cover image"));
         return;
+    }
 
-    QUrl url(imageUrl.trimmed());
     QNetworkRequest request = services::detail::request(url);
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
     auto *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, album, artist, filePath]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, allowed, album, artist, filePath]() {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
+        if (!allowed() || reply->error() != QNetworkReply::NoError) {
             emit coverSearchFailed(tr("Failed to download cover image"));
             return;
         }
 
         const QByteArray imageBytes = reply->readAll();
-        if (imageBytes.isEmpty()) {
-            emit coverSearchFailed(tr("Downloaded image is empty"));
+        // An error or sign-in page can come back in place of the cover, or a damaged one, and would be written into
+        // the songs.
+        if (!isWholeImage(imageBytes)) {
+            emit coverSearchFailed(tr("Failed to download cover image"));
             return;
         }
 

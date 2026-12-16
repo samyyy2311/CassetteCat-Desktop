@@ -9,6 +9,7 @@ TestCase {
         const track = { title: "10 Freaky Girls (feat. 21 Savage)", artist: "Metro Boomin" }
         compare(TrackTitles.title(track), "10 Freaky Girls")
         compare(TrackTitles.artist(track), "Metro Boomin, 21 Savage")
+        compare(TrackTitles.title({ title: "Song (FEATURING Guest)", artist: "Ann" }), "Song")
     }
 
     function test_guests_already_credited_are_not_repeated() {
@@ -21,6 +22,12 @@ TestCase {
         const track = { title: "30 For 30 [with Kendrick Lamar]", artist: "SZA" }
         compare(TrackTitles.title(track), "30 For 30")
         compare(TrackTitles.artist(track), "SZA, Kendrick Lamar")
+    }
+
+    function test_titles_and_names_that_only_look_like_guests() {
+        compare(TrackTitles.title({ title: "Christmas (With You)", artist: "Ann" }), "Christmas (With You)")
+        compare(TrackTitles.artist({ title: "Song (feat. Drake)", artist: "Drakeo the Ruler" }), "Drakeo the Ruler, Drake")
+        compare(TrackTitles.otherArtists({ title: "Song", artist: "Ann" }, null), "Ann")
     }
 
     function test_other_artists_leave_out_the_page_artist() {

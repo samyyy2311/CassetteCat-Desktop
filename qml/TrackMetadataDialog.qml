@@ -35,10 +35,13 @@ Popup {
 
     function openForMany(list) {
         tracks = list || []
+        if (tracks.length === 0) return
         if (tracks.length === 1) return openFor(tracks[0])
         track = ({})
         edited = ({})
         errorText = ""
+        noteText = ""
+        lookingUp = false
         artistInput.text = shared("artist")
         albumInput.text = shared("album")
         genreInput.text = shared("genre")
@@ -265,6 +268,10 @@ Popup {
                 onClicked: {
                     const values = root.currentValues()
                     const changes = {}
+                    if ([yearInput, trackInput, discInput].some(input => input.visible && !/^\d*$/.test(input.text.trim()))) {
+                        root.errorText = qsTr("Year, track and disc must be whole numbers.")
+                        return
+                    }
                     if (root.batch) {
                         Object.keys(root.edited).forEach(field => changes[field] = values[field])
                         if (Object.keys(changes).length === 0) return root.close()

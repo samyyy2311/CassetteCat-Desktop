@@ -69,6 +69,14 @@ bool save(const QString &key, const QString &text, const QString &provider, bool
     return writeObject(key, object);
 }
 
+void keepChosen(const QString &oldKey, const QString &newKey) {
+    if (oldKey == newKey)
+        return;
+    const Stored lyrics = load(oldKey);
+    if (lyrics.chosen && !load(newKey).chosen && !save(newKey, lyrics.text, lyrics.provider, true))
+        qWarning() << "Chosen lyrics couldn't be copied to the song's new tags; they stay under the old ones";
+}
+
 void markMissing(const QString &key) {
     // Lyrics saved during the lookup take precedence.
     if (!load(key).text.isEmpty())

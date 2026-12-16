@@ -87,7 +87,7 @@ jobs:
       - name: Install AppImage tooling
         run: |
           sudo apt-get update
-          sudo apt-get install -y libpipewire-0.3-0 libsecret-1-dev libssl-dev rpm
+          sudo apt-get install -y libpipewire-0.3-0 libsecret-1-dev libssl-dev libxcb-cursor0 rpm xvfb
           curl -fsSL -o linuxdeploy.AppImage https://github.com/linuxdeploy/linuxdeploy/releases/download/1-alpha-20240109-1/linuxdeploy-x86_64.AppImage
           echo "c86d6540f1df31061f02f539a2d3445f8d7f85cc3994eee1e74cd1ac97b76df0  linuxdeploy.AppImage" | sha256sum -c -
           chmod +x linuxdeploy.AppImage
@@ -117,13 +117,19 @@ jobs:
           test -n "$deb" && mv "$deb" "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-amd64.deb"
           test -n "$rpm" && mv "$rpm" "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.rpm"
           export APPIMAGE_EXTRACT_AND_RUN=1
+          # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
+          mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr
           cp assets/cassettecat_icon.png io.github.samyyy2311.CassetteCat.png
-          ./linuxdeploy.AppImage --appdir AppDir --executable dist/CassetteCat/bin/CassetteCat --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
+          ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat --deploy-deps-only AppDir/usr/plugins/platforms --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
           mv CassetteCat*.AppImage "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage"
           mkdir -p smoke && tar -xzf "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x64.tar.gz" -C smoke
           smoke/CassetteCat/bin/CassetteCat --self-check
           chmod +x "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage"
-          "./CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage" --self-check
+          # Without the runner's own Qt, and with the window opened: it is stopped after 20 seconds if it is still up.
+          run() { xvfb-run -a env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u LD_LIBRARY_PATH -u QT_QPA_PLATFORM QT_QUICK_BACKEND=software "$@"; }
+          run "./CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage" --self-check
+          code=0; run timeout 20 "./CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.AppImage" || code=$?
+          [[ $code -eq 124 ]] || { echo "The AppImage closed by itself ($code)"; exit 1; }
       - name: Upload Linux nightly
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -370,6 +370,28 @@ Popup {
         duration: 700
     }
 
+    component MuteAndClose : Row {
+        spacing: 8
+
+        PressDepthIconButton {
+            boxSize: 34
+            iconSize: 16
+            iconName: root.muted ? "volume-x" : "volume-2"
+            tint: "white"
+            tooltipText: root.muted ? qsTr("Play the song") : qsTr("Mute the song")
+            onClicked: root.muted = !root.muted
+        }
+
+        PressDepthIconButton {
+            boxSize: 34
+            iconSize: 16
+            iconName: "x"
+            tint: "white"
+            tooltipText: qsTr("Close")
+            onClicked: root.close()
+        }
+    }
+
     // A line of a card's words, placed by its baseline, as the phone draws them.
     component CardLine : Text {
         property real baselineAt: 0
@@ -2495,51 +2517,16 @@ Popup {
                     font.pixelSize: 12
                 }
 
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: root.muted ? "volume-x" : "volume-2"
-                    tint: "white"
-                    tooltipText: root.muted ? qsTr("Play the song") : qsTr("Mute the song")
-                    onClicked: root.muted = !root.muted
-                }
-
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: "x"
-                    tint: "white"
-                    tooltipText: qsTr("Close")
-                    onClicked: root.close()
-                }
+                MuteAndClose {}
             }
         }
 
         // The title page's own mute and close.
-        Row {
+        MuteAndClose {
             visible: root.stage === "intro"
             anchors.right: parent.right
             anchors.rightMargin: 24
             y: 16
-            spacing: 8
-
-            PressDepthIconButton {
-                boxSize: 34
-                iconSize: 16
-                iconName: root.muted ? "volume-x" : "volume-2"
-                tint: "white"
-                tooltipText: root.muted ? qsTr("Play the song") : qsTr("Mute the song")
-                onClicked: root.muted = !root.muted
-            }
-
-            PressDepthIconButton {
-                boxSize: 34
-                iconSize: 16
-                iconName: "x"
-                tint: "white"
-                tooltipText: qsTr("Close")
-                onClicked: root.close()
-            }
         }
 
         // The last page: pick a card, then copy or save it.
@@ -2564,23 +2551,7 @@ Popup {
                     font.pixelSize: 14
                 }
 
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: root.muted ? "volume-x" : "volume-2"
-                    tint: "white"
-                    tooltipText: root.muted ? qsTr("Play the song") : qsTr("Mute the song")
-                    onClicked: root.muted = !root.muted
-                }
-
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: "x"
-                    tint: "white"
-                    tooltipText: qsTr("Close")
-                    onClicked: root.close()
-                }
+                MuteAndClose {}
             }
 
             Label {

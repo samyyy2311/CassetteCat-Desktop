@@ -30,72 +30,17 @@ AppDialog {
     closePolicy: Popup.CloseOnEscape
     onClosed: root.finished()
 
-    component Body: Label {
-        Layout.fillWidth: true
-        color: textSecondary
-        font.family: bodyFont
-        font.pixelSize: 13
-        lineHeight: 1.3
-        wrapMode: Text.WordWrap
-    }
-
     contentItem: ColumnLayout {
         spacing: 16
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 12
-
-            Image {
-                visible: root.step === 0
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                source: "qrc:/qt/qml/CassetteCat/assets/cassettecat_icon.png"
-                fillMode: Image.PreserveAspectFit
-                smooth: true
-                mipmap: true
-            }
-
-            Rectangle {
-                visible: root.step > 0
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
-                radius: 18
-                color: "transparent"
-                border.width: 1
-                border.color: recordRed
-
-                LucideIcon {
-                    anchors.centerIn: parent
-                    width: 18
-                    height: 18
-                    icon: root.steps[root.step].icon
-                    color: recordRed
-                }
-            }
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-
-                Label {
-                    text: root.steps[root.step].title
-                    color: textPrimary
-                    font.family: displayFont
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
-                }
-
-                Label {
-                    text: qsTr("Step %1 of %2").arg(root.step + 1).arg(root.steps.length)
-                    color: textSecondary
-                    font.family: bodyFont
-                    font.pixelSize: 12
-                }
-            }
+        DialogHeader {
+            iconName: root.steps[root.step].icon
+            imageSource: root.step === 0 ? "qrc:/qt/qml/CassetteCat/assets/cassettecat_icon.png" : ""
+            title: root.steps[root.step].title
+            subtitle: qsTr("Step %1 of %2").arg(root.step + 1).arg(root.steps.length)
         }
 
-        Body {
+        DialogText {
             visible: root.step === 0
             text: qsTr("A player for the music you own. It plays files on this computer and from your own Subsonic or Jellyfin server, and pairs with the CassetteCat Android app over your Wi-Fi.")
         }
@@ -115,7 +60,7 @@ AppDialog {
                 width: parent.width
                 spacing: 16
 
-                Body {
+                DialogText {
                     text: qsTr("Play music from folders on this computer, from a server, or both. You can change this later in Settings.")
                 }
 
@@ -213,7 +158,7 @@ AppDialog {
             }
         }
 
-        Body {
+        DialogText {
             visible: root.step === 2
             text: qsTr("Bring in what you've played and set up before. Both are optional, and both are also in Settings.")
         }
@@ -289,7 +234,7 @@ AppDialog {
             }
         }
 
-        Body {
+        DialogText {
             visible: root.step === 4
             text: qsTr("Control this computer from the CassetteCat Android app, move music between them, and keep likes, playlists and backups in sync over your Wi-Fi.")
         }

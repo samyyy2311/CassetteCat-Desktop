@@ -138,30 +138,10 @@ Rectangle {
         anchors.fill: parent
         spacing: 0
 
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: 20
-            Layout.rightMargin: 28
-            Layout.topMargin: 12
-            Layout.bottomMargin: 8
-            spacing: 10
-
-            PressDepthIconButton {
-                boxSize: 34
-                iconSize: 16
-                iconName: "chevron-left"
-                tooltipText: qsTr("Back")
-                onClicked: root.backRequested()
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Milestones")
-                color: textPrimary
-                font.family: displayFont
-                font.pixelSize: 20
-                font.weight: Font.Bold
-            }
+        BackHeader {
+            title: qsTr("Milestones")
+            backLabel: qsTr("Back")
+            onBackRequested: root.backRequested()
         }
 
         AppFlickable {

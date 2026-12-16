@@ -19,15 +19,6 @@ AppDialog {
     maxWidth: 440
     onClosed: showAddress = false
 
-    component Body: Label {
-        Layout.fillWidth: true
-        color: textSecondary
-        font.family: bodyFont
-        font.pixelSize: 13
-        lineHeight: 1.3
-        wrapMode: Text.WordWrap
-    }
-
     contentItem: ColumnLayout {
         spacing: 16
 
@@ -50,14 +41,14 @@ AppDialog {
             }
         }
 
-        Body {
+        DialogText {
             visible: !root.remoteOn
             text: root.offlineBlackout
                   ? qsTr("Turn off Offline Blackout Mode in Settings to use your phone as a remote.")
                   : qsTr("Control this computer from the CassetteCat Android app, move music between them, and keep likes, playlists and backups in sync over your Wi-Fi.")
         }
 
-        Body {
+        DialogText {
             visible: root.remoteOn && root.phoneName === ""
             text: root.remote.address === ""
                   ? qsTr("Connect this computer to Wi-Fi to use your phone as a remote.")
@@ -65,7 +56,7 @@ AppDialog {
                     .arg(root.remote.computerName)
         }
 
-        Body {
+        DialogText {
             visible: root.remoteOn && root.phoneName !== ""
             text: root.controlled
                   ? qsTr("Playback here follows your phone. Continue on the phone to move the music back to it.")

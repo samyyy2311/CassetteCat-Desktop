@@ -5113,6 +5113,17 @@ ApplicationWindow {
             readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },
                                                  medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
 
+            // The floating bar covers part of the page, which would otherwise take the mouse between the bar's own buttons.
+            HoverHandler {
+                blocking: true
+                cursorShape: Qt.ArrowCursor
+            }
+            MouseArea {
+                anchors.fill: parent
+                acceptedButtons: Qt.AllButtons
+                onWheel: wheel => wheel.accepted = true
+            }
+
             // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
             // page's place too.
             ShaderEffectSource {

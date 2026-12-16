@@ -317,38 +317,16 @@ Item {
                             Component {
                                 id: startHereSection
 
-                                Column {
+                                HomeTrackShelf {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    spacing: 16
-
-                                    HomeSectionHeader {
-                                        title: qsTr("Start here")
-                                        subtitle: qsTr("Handpicked from your library")
-                                        onPlayClicked: {
-                                            if (quickPicks.length > 0) root.appWindow.playTrack(quickPicks[0])
-                                        }
-                                        onShuffleClicked: {
-                                            root.appWindow.refreshHomeRecommendations()
-                                            if (quickPicks.length > 0) root.appWindow.playTrack(quickPicks[0])
-                                        }
-                                    }
-
-                                    AppListView {
-                                        width: parent.width
-                                        activeFocusOnTab: true
-                                        onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
-                                        height: 225
-                                        orientation: ListView.Horizontal
-                                        spacing: 16
-                                        clip: false
-                                        reuseItems: true
-                                        model: quickPicks
-
-                                        delegate: HomeSongCard {
-                                            track: modelData
-                                            onClicked: root.appWindow.playTrack(modelData)
-                                        }
+                                    title: qsTr("Start here")
+                                    subtitle: qsTr("Handpicked from your library")
+                                    tracks: quickPicks
+                                    onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onShuffleSelected: {
+                                        root.appWindow.refreshHomeRecommendations()
+                                        if (quickPicks.length > 0) root.appWindow.playTrack(quickPicks[0])
                                     }
                                 }
                             }
@@ -356,36 +334,14 @@ Item {
                             Component {
                                 id: heavyRotationSection
 
-                                Column {
+                                HomeTrackShelf {
                                     x: 32
                                     width: homeScrollView.availableWidth - 64
-                                    spacing: 16
-
-                                    HomeSectionHeader {
-                                        title: qsTr("Heavy Rotation")
-                                        subtitle: qsTr("Your most played tracks")
-                                        onPlayClicked: {
-                                            if (heavyRotation.length > 0) root.appWindow.playTrack(heavyRotation[0])
-                                        }
-                                        onShuffleClicked: root.appWindow.shuffleAll()
-                                    }
-
-                                    AppListView {
-                                        width: parent.width
-                                        activeFocusOnTab: true
-                                        onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
-                                        height: 225
-                                        orientation: ListView.Horizontal
-                                        spacing: 16
-                                        clip: false
-                                        reuseItems: true
-                                        model: heavyRotation
-
-                                        delegate: HomeSongCard {
-                                            track: modelData
-                                            onClicked: root.appWindow.playTrack(modelData)
-                                        }
-                                    }
+                                    title: qsTr("Heavy Rotation")
+                                    subtitle: qsTr("Your most played tracks")
+                                    tracks: heavyRotation
+                                    onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onShuffleSelected: root.appWindow.shufflePlayback(heavyRotation)
                                 }
                             }
 

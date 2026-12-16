@@ -756,10 +756,11 @@ Item {
         spacing: 12
 
         RecapHeading {
-            Layout.fillWidth: true
             title: heading.title
             subtitle: heading.subtitle
         }
+
+        Item { Layout.fillWidth: true }
 
         ShareButton {
             visible: heading.shareable
@@ -1406,45 +1407,13 @@ Item {
                         spacing: 12
                         visible: root.artistRanks.length > 0
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                spacing: 2
-
-                                Label {
-                                    text: qsTr("Top Artists")
-                                    color: root.appWindow.textPrimary
-                                    font.family: root.appWindow.displayFont
-                                    font.pixelSize: 18
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: -0.2
-                                }
-
-                                Label {
-                                    text: qsTr("Your most played musical artists")
-                                    color: root.appWindow.textSecondary
-                                    font.family: root.appWindow.bodyFont
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            ShareButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList("artists")
-                            }
-
-                            SeeAllLink {
-                                visible: root.artistRanks.length > 5
-                                Layout.alignment: Qt.AlignVCenter
-                                count: root.artistRanks.length
-                                onClicked: root.currentTab = "artists"
-                            }
+                        SectionHeading {
+                            title: qsTr("Top Artists")
+                            subtitle: qsTr("Your most played musical artists")
+                            shareable: true
+                            seeAllCount: root.artistRanks.length > 5 ? root.artistRanks.length : 0
+                            onShareClicked: root.shareList("artists")
+                            onSeeAllClicked: root.currentTab = "artists"
                         }
 
                         AppListView {
@@ -1472,45 +1441,13 @@ Item {
                         spacing: 12
                         visible: root.albumRanks.length > 0
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                spacing: 2
-
-                                Label {
-                                    text: qsTr("Top Albums")
-                                    color: root.appWindow.textPrimary
-                                    font.family: root.appWindow.displayFont
-                                    font.pixelSize: 18
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: -0.2
-                                }
-
-                                Label {
-                                    text: qsTr("Your highest rotation records")
-                                    color: root.appWindow.textSecondary
-                                    font.family: root.appWindow.bodyFont
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            ShareButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList("albums")
-                            }
-
-                            SeeAllLink {
-                                visible: root.albumRanks.length > 5
-                                Layout.alignment: Qt.AlignVCenter
-                                count: root.albumRanks.length
-                                onClicked: root.currentTab = "albums"
-                            }
+                        SectionHeading {
+                            title: qsTr("Top Albums")
+                            subtitle: qsTr("Your highest rotation records")
+                            shareable: true
+                            seeAllCount: root.albumRanks.length > 5 ? root.albumRanks.length : 0
+                            onShareClicked: root.shareList("albums")
+                            onSeeAllClicked: root.currentTab = "albums"
                         }
 
                         AppListView {
@@ -1651,47 +1588,15 @@ Item {
                         spacing: 12
                         visible: root.mostPlayed.length > 0
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            spacing: 12
-
-                            ColumnLayout {
-                                spacing: 2
-
-                                Label {
-                                    text: qsTr("Heavy Rotation")
-                                    color: root.appWindow.textPrimary
-                                    font.family: root.appWindow.displayFont
-                                    font.pixelSize: 18
-                                    font.weight: Font.Bold
-                                    font.letterSpacing: -0.2
-                                }
-
-                                Label {
-                                    text: qsTr("Your top tracks in highest rotation")
-                                    color: root.appWindow.textSecondary
-                                    font.family: root.appWindow.bodyFont
-                                    font.pixelSize: 12
-                                }
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            ShareButton {
-                                Layout.alignment: Qt.AlignVCenter
-                                onClicked: root.shareList("songs")
-                            }
-
-                            SeeAllLink {
-                                visible: root.mostPlayed.length > 5
-                                Layout.alignment: Qt.AlignVCenter
-                                count: root.mostPlayed.length
-                                onClicked: {
-                                    root.rankByMinutes = false
-                                    root.currentTab = "tracks"
-                                }
+                        SectionHeading {
+                            title: qsTr("Heavy Rotation")
+                            subtitle: qsTr("Your top tracks in highest rotation")
+                            shareable: true
+                            seeAllCount: root.mostPlayed.length > 5 ? root.mostPlayed.length : 0
+                            onShareClicked: root.shareList("songs")
+                            onSeeAllClicked: {
+                                root.rankByMinutes = false
+                                root.currentTab = "tracks"
                             }
                         }
 
@@ -2387,30 +2292,10 @@ Item {
             anchors.fill: parent
             spacing: 0
 
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.leftMargin: 20
-                Layout.rightMargin: 28
-                Layout.topMargin: 12
-                Layout.bottomMargin: 8
-                spacing: 10
-
-                PressDepthIconButton {
-                    boxSize: 34
-                    iconSize: 16
-                    iconName: "chevron-left"
-                    tooltipText: qsTr("Back")
-                    onClicked: root.historyOpen = false
-                }
-
-                Label {
-                    Layout.fillWidth: true
-                    text: qsTr("History")
-                    color: textPrimary
-                    font.family: displayFont
-                    font.pixelSize: 20
-                    font.weight: Font.Bold
-                }
+            BackHeader {
+                title: qsTr("History")
+                backLabel: qsTr("Back")
+                onBackRequested: root.historyOpen = false
             }
 
             AppListView {

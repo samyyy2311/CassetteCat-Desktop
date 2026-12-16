@@ -1789,6 +1789,11 @@ ApplicationWindow {
         if (!matching) return
         const sequence = shortcutDefinitions.toSequence(shortcut)
         if (sequence.length > 0) {
+            if (["Alt+Left", "Backspace"].includes(sequence)) {
+                inAppShortcutRefused = true
+                inAppShortcutStatus = qsTr("%1 is already assigned to %2").arg(shortcut).arg(qsTr("Back"))
+                return
+            }
             for (const item of shortcutDefinitions.inAppActions) {
                 if (item.action !== action && inAppShortcut(item.action) === sequence) {
                     inAppShortcutRefused = true
@@ -2519,7 +2524,8 @@ ApplicationWindow {
 
     Shortcut {
         sequences: [StandardKey.Back]
-        enabled: shortcutAllowed("Alt+Left") && openDialogs === 0
+        // Backspace is also a Back key on Windows, where it takes back the last tapped lyric line meanwhile.
+        enabled: shortcutAllowed("Alt+Left") && openDialogs === 0 && !lyricsTapSyncing
         onActivated: goBack()
     }
 
@@ -6644,7 +6650,8 @@ ApplicationWindow {
     function pointOutPairing() {
         if (phoneRemote.pairingRequest === "" || window.active) return
         if (!inTray) {
-            window.alert(0)
+            // As long as the request waits, since the taskbar button can't be stopped once it's answered elsewhere.
+            window.alert(60000)
         } else if (pairingNotices < 3) {
             // Any more wait until the window has been looked at, so a device can't keep sending them.
             pairingNotices += 1

@@ -13,11 +13,12 @@ Rectangle {
     implicitWidth: rowLayout.implicitWidth + 8
     radius: height / 2
     color: surfaceInput
-    border.width: 1
-    border.color: capBorder
+    border.width: root.activeFocus ? 2 : 1
+    border.color: root.activeFocus ? recordRedHover : capBorder
 
     activeFocusOnTab: true
     Accessible.role: Accessible.PageTabList
+    Accessible.name: (parent && parent.rowTitle) || ""
 
     function selectDelta(delta) {
         if (!options || options.length === 0) return

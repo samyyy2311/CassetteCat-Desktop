@@ -124,11 +124,10 @@ Item {
                     icon: "pin"
                     color: root.miniPlayer.alwaysOnTop ? "#FFFFFF" : (subPinH.containsMouse ? root.miniPlayer.textPrimary : root.miniPlayer.silverDim)
                 }
-                MouseArea {
+                PressArea {
                     id: subPinH
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    name: root.miniPlayer.alwaysOnTop ? qsTr("Unpin from top") : qsTr("Keep on top")
                     onClicked: root.miniPlayer.toggleAlwaysOnTop()
                 }
                 AppToolTip {
@@ -151,11 +150,10 @@ Item {
                     icon: "minus"
                     color: subMinH.containsMouse ? root.miniPlayer.textPrimary : root.miniPlayer.silverDim
                 }
-                MouseArea {
+                PressArea {
                     id: subMinH
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    name: qsTr("Minimize")
                     onClicked: root.miniPlayer.showMinimized()
                 }
                 AppToolTip {
@@ -178,11 +176,10 @@ Item {
                     icon: "pip"
                     color: subPopH.containsMouse ? root.miniPlayer.textPrimary : root.miniPlayer.silverDim
                 }
-                MouseArea {
+                PressArea {
                     id: subPopH
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    name: qsTr("Compact mode")
                     onClicked: root.miniPlayer.mode = "compact"
                 }
                 AppToolTip {
@@ -205,11 +202,10 @@ Item {
                     icon: "maximize-2"
                     color: subExpH.containsMouse ? root.miniPlayer.textPrimary : root.miniPlayer.silverDim
                 }
-                MouseArea {
+                PressArea {
                     id: subExpH
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    name: qsTr("Restore full player")
                     onClicked: root.miniPlayer.restoreRequested()
                 }
                 AppToolTip {
@@ -232,11 +228,10 @@ Item {
                     icon: "x"
                     color: subCloseH.containsMouse ? "#FFFFFF" : root.miniPlayer.silverDim
                 }
-                MouseArea {
+                PressArea {
                     id: subCloseH
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    name: qsTr("Close miniplayer")
                     onClicked: root.miniPlayer.closeRequested()
                 }
                 AppToolTip {

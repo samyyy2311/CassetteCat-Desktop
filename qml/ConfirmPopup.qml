@@ -17,6 +17,8 @@ AppDialog {
     signal confirmed()
 
     maxWidth: 420
+    // Return only confirms once Confirm itself has been reached.
+    onOpened: cancelButton.forceActiveFocus()
 
     contentItem: ColumnLayout {
         spacing: 16
@@ -45,6 +47,7 @@ AppDialog {
             Item { Layout.fillWidth: true }
 
             SettingButton {
+                id: cancelButton
                 text: root.cancelText
                 onClicked: root.close()
             }

@@ -20,9 +20,13 @@ Rectangle {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.CheckBox
-    Accessible.name: qsTr("Switch")
+    // In a settings row, the row's title says what it's for.
+    Accessible.name: (parent && parent.rowTitle) || qsTr("Switch")
+    Accessible.checkable: true
     Accessible.checked: root.checked
 
+    // Space reaches this rather than the play/pause shortcut.
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
     Keys.onSpacePressed: event => {
         event.accepted = true
         root.toggled(!root.checked)

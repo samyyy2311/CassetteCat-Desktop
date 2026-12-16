@@ -10,7 +10,10 @@ Item {
             return qsTr("%n song(s)", "", n)
         }
         const count = root.displayItems.length
-        return count + " " + root.activeTab
+        if (root.activeTab === "artists") return qsTr("%n artist(s)", "", count)
+        if (root.activeTab === "albums") return qsTr("%n album(s)", "", count)
+        if (root.activeTab === "genres") return qsTr("%n genre(s)", "", count)
+        return qsTr("%n playlist(s)", "", count)
     }
     required property var appWindow
     required property var streamingController

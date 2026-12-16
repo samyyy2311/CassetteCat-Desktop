@@ -90,10 +90,9 @@ AppDialog {
                     border.width: root.normalizeHex(hexInput.text).toLowerCase() === modelData.toLowerCase() ? 2.5 : 1
                     border.color: root.normalizeHex(hexInput.text).toLowerCase() === modelData.toLowerCase() ? textPrimary : borderSubtle
 
-                    MouseArea {
+                    PressArea {
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: modelData
                         onClicked: hexInput.text = modelData
                     }
                 }

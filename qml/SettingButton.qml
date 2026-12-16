@@ -19,9 +19,10 @@ Rectangle {
     implicitWidth: text ? contentRow.implicitWidth + 22 : implicitHeight
     implicitHeight: 32
     radius: height / 2
-    readonly property color contentColor: root.destructive ? (mouseArea.containsMouse ? danger : Qt.alpha(danger, 0.9))
+    readonly property bool highlighted: mouseArea.containsMouse || root.activeFocus
+    readonly property color contentColor: root.destructive ? (root.highlighted ? danger : Qt.alpha(danger, 0.9))
         : root.primary ? root.accentHoverColor
-        : (mouseArea.containsMouse ? textPrimary : textSecondary)
+        : (root.highlighted ? textPrimary : textSecondary)
     color: "transparent"
     opacity: enabled ? 1 : 0.35
     Accessible.name: root.accessibleName
@@ -38,11 +39,11 @@ Rectangle {
 
         ButtonFace {
             anchors.fill: parent
-            hovered: mouseArea.containsMouse
+            hovered: root.highlighted
             accented: root.primary || root.destructive
             accentColor: root.destructive ? Qt.alpha(danger, 0.6) : root.accentColor
             accentHoverColor: root.destructive ? danger : root.accentHoverColor
-            border.width: root.primary ? 1.5 : 1
+            border.width: root.activeFocus ? 2 : root.primary ? 1.5 : 1
         }
 
         RowLayout {

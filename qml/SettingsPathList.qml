@@ -50,6 +50,7 @@ ColumnLayout {
 
                 SettingButton {
                     text: qsTr("Remove")
+                    accessibleName: qsTr("Remove %1").arg(modelData)
                     destructive: true
                     onClicked: root.removeRequested(modelData)
                 }

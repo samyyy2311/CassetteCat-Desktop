@@ -219,11 +219,10 @@ Window {
                             icon: "pin"
                             color: root.alwaysOnTop ? "#FFFFFF" : (pinHover.containsMouse ? root.textPrimary : root.silverDim)
                         }
-                        MouseArea {
+                        PressArea {
                             id: pinHover
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: root.alwaysOnTop ? qsTr("Unpin from top") : qsTr("Keep on top")
                             onClicked: root.toggleAlwaysOnTop()
                         }
                         AppToolTip {
@@ -246,11 +245,10 @@ Window {
                             icon: "minus"
                             color: minHover.containsMouse ? root.textPrimary : root.silverDim
                         }
-                        MouseArea {
+                        PressArea {
                             id: minHover
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Minimize")
                             onClicked: root.showMinimized()
                         }
                         AppToolTip {
@@ -273,11 +271,10 @@ Window {
                             icon: "maximize-2"
                             color: expHover.containsMouse ? root.textPrimary : root.silverDim
                         }
-                        MouseArea {
+                        PressArea {
                             id: expHover
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Restore full player")
                             onClicked: root.restoreRequested()
                         }
                         AppToolTip {
@@ -300,11 +297,10 @@ Window {
                             icon: "x"
                             color: closeHover.containsMouse ? "#FFFFFF" : root.silverDim
                         }
-                        MouseArea {
+                        PressArea {
                             id: closeHover
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Close miniplayer")
                             onClicked: root.closeRequested()
                         }
                         AppToolTip {
@@ -363,11 +359,10 @@ Window {
                             LucideIcon { anchors.centerIn: parent; width: 14; height: 14; icon: "disc"; color: "#FFFFFF" }
                         }
 
-                        MouseArea {
+                        PressArea {
                             id: coverHoverM
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Switch to artwork mode")
                             onClicked: root.mode = "art"
                         }
 

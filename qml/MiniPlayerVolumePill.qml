@@ -14,19 +14,38 @@ Rectangle {
         playerController.setVolume(Math.max(0.0, Math.min(1.0, val)))
     }
 
+    readonly property int value: Math.round(playerController.volume * 100)
+    readonly property int minimumValue: 0
+    readonly property int maximumValue: 100
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Slider
+    Accessible.name: qsTr("Volume")
+    Accessible.onIncreaseAction: root.changeBy(0.05)
+    Accessible.onDecreaseAction: root.changeBy(-0.05)
+    Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier
+        && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)
+    Keys.onLeftPressed: root.changeBy(-0.05)
+    Keys.onDownPressed: root.changeBy(-0.05)
+    Keys.onRightPressed: root.changeBy(0.05)
+    Keys.onUpPressed: root.changeBy(0.05)
+
+    function changeBy(step) {
+        root.setVolume(playerController.volume + step)
+    }
+
     width: 80
     height: 26
     radius: 13
     color: surfacePill
-    border.width: 1
-    border.color: borderCard
+    border.width: root.activeFocus ? 2 : 1
+    border.color: root.activeFocus ? accentColor : borderCard
 
     // Closes a moment after the pointer leaves, rather than on a click elsewhere: a window-wide catcher for that
     // click also sat above the slider, so the slider itself could never be used.
     HoverHandler { id: pillHover }
     Timer {
         interval: 1200
-        running: root.visible && !pillHover.hovered && !trackMouse.pressed
+        running: root.visible && !pillHover.hovered && !trackMouse.pressed && !root.activeFocus
         onTriggered: root.closeRequested()
     }
 
@@ -42,11 +61,10 @@ Rectangle {
             icon: playerController.volume <= 0.001 ? "volume-x" : (playerController.volume < 0.5 ? "volume-1" : "volume-2")
             color: muteButton.containsMouse ? accentColor : silverDim
 
-            MouseArea {
+            PressArea {
                 id: muteButton
                 anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                name: playerController.volume > 0.001 ? qsTr("Mute") : qsTr("Unmute")
                 onClicked: root.setVolume(playerController.volume > 0.001 ? 0.0 : 0.8)
             }
         }

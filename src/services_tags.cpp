@@ -1,6 +1,6 @@
 #include "services_controller.h"
 
-#include <QDateTime>
+#include <QDeadlineTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -51,7 +51,8 @@ QString sortableDate(const QJsonObject &release) {
 } // namespace
 
 int ServicesController::nextMusicBrainzSlotMs() {
-    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    // Not the time of day, which can be set back and would leave the next request waiting that long.
+    const qint64 now = QDeadlineTimer::current().deadline();
     m_nextMusicBrainzRequestMs = qMax(now, m_nextMusicBrainzRequestMs);
     const int delayMs = int(m_nextMusicBrainzRequestMs - now);
     // MusicBrainz allows one request a second on average; a little more keeps clear of its limit.

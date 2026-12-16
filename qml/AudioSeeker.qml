@@ -53,7 +53,25 @@ Item {
         enabled: !root.isDragging && !root.pendingSeek
         NumberAnimation { duration: 250; easing.type: Easing.Linear }
     }
-    readonly property bool active: trackMouse.containsMouse || root.isDragging
+    readonly property bool active: trackMouse.containsMouse || root.isDragging || root.activeFocus
+
+    // Read out by screen readers, in seconds.
+    readonly property int value: Math.round(root.position / 1000)
+    readonly property int minimumValue: 0
+    readonly property int maximumValue: Math.round(root.duration / 1000)
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Slider
+    Accessible.name: qsTr("Song position")
+    Accessible.onIncreaseAction: root.seekBy(5000)
+    Accessible.onDecreaseAction: root.seekBy(-5000)
+    Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier
+        && (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+    Keys.onLeftPressed: root.seekBy(-5000)
+    Keys.onRightPressed: root.seekBy(5000)
+
+    function seekBy(ms) {
+        if (root.duration > 0) root.seekRequested(Math.max(0, Math.min(root.duration, root.position + ms)))
+    }
     // A song not read yet, or one from a server, shows as a line.
     readonly property string shownStyle: style === "waveform" && waveform.length === 0 ? "line" : style
 
@@ -128,6 +146,8 @@ Item {
 
                 Canvas {
                     anchors.fill: parent
+                    readonly property color tickColor: textPrimary
+                    onTickColorChanged: requestPaint()
                     onWidthChanged: requestPaint()
                     onPaint: {
                         const ctx = getContext("2d")
@@ -345,7 +365,7 @@ Item {
                     const steps = Math.trunc(wheelTurn / 120)
                     if (steps === 0) return
                     wheelTurn -= steps * 120
-                    root.seekRequested(Math.max(0, Math.min(root.duration, root.position + steps * 5000)))
+                    root.seekBy(steps * 5000)
                 }
             }
         }

@@ -75,10 +75,10 @@ AppDialog {
                 font.family: bodyFont
                 font.pixelSize: 13
 
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
-                    enabled: !root.showAddress
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    visible: !root.showAddress
+                    name: parent.text
                     onClicked: root.showAddress = true
                 }
             }

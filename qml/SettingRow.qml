@@ -57,6 +57,7 @@ RowLayout {
 
     RowLayout {
         id: trailing
+        readonly property string rowTitle: root.title
         Layout.alignment: Qt.AlignVCenter
         spacing: 8
     }

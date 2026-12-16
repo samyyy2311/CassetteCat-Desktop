@@ -21,10 +21,6 @@ Row {
             width: tabLabel.implicitWidth
             height: 32
 
-            Accessible.role: Accessible.PageTab
-            Accessible.name: modelData.label
-            Accessible.onPressAction: root.selected(modelData.id)
-
             Label {
                 id: tabLabel
                 anchors.centerIn: parent
@@ -44,9 +40,11 @@ Row {
                 visible: tab.active
             }
 
-            MouseArea {
+            PressArea {
                 anchors.fill: parent
-                cursorShape: Qt.PointingHandCursor
+                name: tab.modelData.label
+                Accessible.role: Accessible.PageTab
+                Accessible.selected: tab.active
                 onClicked: root.selected(tab.modelData.id)
             }
         }

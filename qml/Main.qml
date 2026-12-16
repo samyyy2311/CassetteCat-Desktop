@@ -4575,6 +4575,8 @@ ApplicationWindow {
 
     Item {
         id: appArea
+        // Keeps Tab within Now Playing once it covers the page.
+        enabled: !(nowPlayingOpen && nowPlayingLoader.item && nowPlayingLoader.item.opacity === 1)
         anchors.top: customTitleBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -6416,11 +6418,10 @@ ApplicationWindow {
                                 }
 
                             }
-                            MouseArea {
+                            PressArea {
                                 id: resultMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                name: [modelData.title || qsTr("Unknown track"), modelData.artist, modelData.syncedLyrics ? qsTr("SYNCED") : qsTr("PLAIN")].filter(part => part).join(", ")
                                 onClicked: {
                                     const lyrics = modelData.syncedLyrics || modelData.plainLyrics || ""
                                     services.cacheLyrics(player.currentTrack.title || player.currentTrack.fileName || "", player.currentTrack.artist || "", player.currentTrack.album || "", modelData.syncedLyrics || "", modelData.plainLyrics || "", "LRCLIB")

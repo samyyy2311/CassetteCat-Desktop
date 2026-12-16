@@ -19,11 +19,6 @@ Rectangle {
     radius: 8
     color: compact || !(selected || mouse.containsMouse) ? "transparent"
         : selected ? surfaceElevated : surfaceCardHover
-    Accessible.role: Accessible.Button
-    Accessible.name: label
-    Accessible.checked: selected
-    Accessible.onPressAction: root.clicked()
-
     Behavior on color { ColorAnimation { duration: 120 } }
 
     Rectangle {
@@ -80,11 +75,13 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    PressArea {
         id: mouse
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        name: root.label
+        Accessible.role: Accessible.RadioButton
+        Accessible.checkable: true
+        Accessible.checked: root.selected
         onClicked: root.clicked()
     }
 }

@@ -560,10 +560,6 @@ Item {
                         width: (monthChart.width - 11 * 6) / 12
                         height: monthChart.height
 
-                        Accessible.role: Accessible.Button
-                        Accessible.name: root.monthName(index)
-                        Accessible.onPressAction: barMouse.clicked(null)
-
                         Rectangle {
                             anchors.bottom: monthLabel.top
                             anchors.bottomMargin: 8
@@ -593,12 +589,11 @@ Item {
                             font.weight: monthBar.selected ? Font.Bold : Font.Normal
                         }
 
-                        MouseArea {
+                        PressArea {
                             id: barMouse
                             anchors.fill: parent
-                            hoverEnabled: true
+                            name: root.monthName(monthBar.index)
                             enabled: monthBar.value > 0
-                            cursorShape: Qt.PointingHandCursor
                             onClicked: readout.monthClicked(monthBar.index)
                         }
                     }

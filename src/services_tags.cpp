@@ -141,6 +141,8 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
 void ServicesController::findMusicBrainzTags(const QVariantMap &track) {
     const QString filePath = track.value("filePath").toString();
     const QString title = track.value("title").toString().trimmed();
+    // An earlier lookup of this song may still be retrying, and its answer would be taken for this one's.
+    m_tagLookups.remove(filePath);
     if (title.isEmpty()) {
         emit musicBrainzTagsReady(filePath, {}, {});
         return;
@@ -156,20 +158,26 @@ void ServicesController::findMusicBrainzTags(const QVariantMap &track) {
     url.setQuery(QUrlQuery{{"fmt", "json"}, {"limit", "25"}, {"query", query}});
 
     QNetworkRequest request = services::detail::request(url);
-    requestMusicBrainzTags(request, track, 0);
+    m_tagLookups.insert(filePath, ++m_lastTagLookup);
+    requestMusicBrainzTags(request, track, m_lastTagLookup, 0);
 }
 
-void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, int attempt) {
+void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track,
+                                                quint64 lookup, int attempt) {
     const QString filePath = track.value("filePath").toString();
-    QTimer::singleShot(nextMusicBrainzSlotMs(), this, [this, request, track, filePath, attempt] {
+    QTimer::singleShot(nextMusicBrainzSlotMs(), this, [this, request, track, filePath, lookup, attempt] {
+        if (m_tagLookups.value(filePath) != lookup)
+            return;
         // A retry can come after MusicBrainz or going online was turned off.
         if (!onlineEnabled() || !serviceEnabled("archive")) {
             emit musicBrainzTagsReady(filePath, {}, QStringLiteral("off"));
             return;
         }
         auto *reply = trackReply(m_net->get(request));
-        connect(reply, &QNetworkReply::finished, this, [this, reply, request, track, filePath, attempt] {
+        connect(reply, &QNetworkReply::finished, this, [this, reply, request, track, filePath, lookup, attempt] {
             reply->deleteLater();
+            if (m_tagLookups.value(filePath) != lookup)
+                return;
             if (reply->error() == QNetworkReply::NoError) {
                 emit musicBrainzTagsReady(
                     filePath, musicBrainzTagsFrom(QJsonDocument::fromJson(reply->readAll()).object(), track), {});
@@ -185,8 +193,8 @@ void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, 
             // MusicBrainz answers with a server error, mostly 503, when it's busy or asked too often, and no answer
             // means the network dropped, so either gets a few more tries, further apart.
             if (attempt < 3) {
-                QTimer::singleShot(2000 * (attempt + 1), this, [this, request, track, attempt] {
-                    requestMusicBrainzTags(request, track, attempt + 1);
+                QTimer::singleShot(2000 * (attempt + 1), this, [this, request, track, lookup, attempt] {
+                    requestMusicBrainzTags(request, track, lookup, attempt + 1);
                 });
                 return;
             }

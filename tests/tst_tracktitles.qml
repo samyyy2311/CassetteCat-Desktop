@@ -9,6 +9,7 @@ TestCase {
         const track = { title: "10 Freaky Girls (feat. 21 Savage)", artist: "Metro Boomin" }
         compare(TrackTitles.title(track), "10 Freaky Girls")
         compare(TrackTitles.artist(track), "Metro Boomin, 21 Savage")
+        compare(TrackTitles.title({ title: "Song (FEATURING Guest)", artist: "Ann" }), "Song")
     }
 
     function test_guests_already_credited_are_not_repeated() {

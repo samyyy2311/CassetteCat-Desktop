@@ -177,6 +177,10 @@ bool ServicesController::selfCheck() {
     check.expect(feedback && feedback->songs.size() == 1 && feedback->total == 1500,
                  "reads ListenBrainz loves, skipping recordings without details");
 
+    check.expect(canonicalArtistName("Beyonc\u00e9!") == QStringLiteral("beyonc\u00e9") &&
+                     canonicalArtistName("!!!") != canonicalArtistName("212121") && canonicalArtistName(" ").isEmpty(),
+                 "keeps artists named in symbols apart");
+
     check.expect(compareVersions("0.6.1", "0.6.0") > 0, "orders a newer patch version");
     check.expect(compareVersions("0.6.0", "0.6.0") == 0, "matches the same version");
     check.expect(compareVersions("0.5.1", "0.6.0") < 0, "orders an older minor version");

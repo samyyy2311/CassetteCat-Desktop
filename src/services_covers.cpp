@@ -1,9 +1,8 @@
 #include "services_controller.h"
 #include "image_cache.h"
 
-#include <QBuffer>
 #include <QDateTime>
-#include <QImageReader>
+#include <QImage>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -123,6 +122,14 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
         covers.append(item);
     }
     return covers;
+}
+
+// The switch in Settings for the service a cover comes from; iTunes has none.
+QString coverService(const QUrl &url) {
+    const QString host = url.host();
+    if (host.endsWith("coverartarchive.org"))
+        return QStringLiteral("archive");
+    return host.endsWith("dzcdn.net") || host.endsWith("deezer.com") ? QStringLiteral("deezer") : QString();
 }
 } // namespace
 
@@ -265,7 +272,9 @@ void ServicesController::searchArchiveCovers(quint64 requestToken, const QString
 void ServicesController::applyAlbumCover(const QString &album, const QString &artist, const QString &imageUrl,
                                          const QString &filePath) {
     const QUrl url(imageUrl.trimmed());
-    if (!onlineEnabled() || url.scheme() != u"https") {
+    const QString service = coverService(url);
+    const auto allowed = [this, service] { return onlineEnabled() && (service.isEmpty() || serviceEnabled(service)); };
+    if (!allowed() || url.scheme() != u"https") {
         emit coverSearchFailed(tr("Failed to download cover image"));
         return;
     }
@@ -274,17 +283,17 @@ void ServicesController::applyAlbumCover(const QString &album, const QString &ar
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
     auto *reply = trackReply(m_net->get(request));
-    connect(reply, &QNetworkReply::finished, this, [this, reply, album, artist, filePath]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, allowed, album, artist, filePath]() {
         reply->deleteLater();
-        if (reply->error() != QNetworkReply::NoError) {
+        if (!allowed() || reply->error() != QNetworkReply::NoError) {
             emit coverSearchFailed(tr("Failed to download cover image"));
             return;
         }
 
-        QByteArray imageBytes = reply->readAll();
-        // An error or sign-in page can come back in place of the cover, and would be written into the songs.
-        QBuffer buffer(&imageBytes);
-        if (!QImageReader(&buffer).canRead()) {
+        const QByteArray imageBytes = reply->readAll();
+        // An error or sign-in page can come back in place of the cover, or a damaged one, and would be written into
+        // the songs.
+        if (QImage::fromData(imageBytes).isNull()) {
             emit coverSearchFailed(tr("Failed to download cover image"));
             return;
         }

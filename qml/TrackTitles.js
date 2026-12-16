@@ -3,7 +3,7 @@
 // Card and row labels move "(feat. X)" / "[with X]" from the title to the artist line, so titles fit.
 // The stored title stays untouched for search, scrobbling and metadata.
 // Only a lowercase "with" names a guest; "(With You)" is part of the title.
-const featuring = /\s*[(\[]\s*(?:[Ff][Ee][Aa][Tt]\.?|[Ff][Tt]\.?|[Ff]eaturing|with)\s+([^)\]]+)[)\]]/
+const featuring = /\s*[(\[]\s*(?:[Ff][Ee][Aa][Tt]\.?|[Ff][Tt]\.?|[Ff][Ee][Aa][Tt][Uu][Rr][Ii][Nn][Gg]|with)\s+([^)\]]+)[)\]]/
 const separators = /\s*(?:,|&|\band\b)\s*/i
 
 function title(track) {

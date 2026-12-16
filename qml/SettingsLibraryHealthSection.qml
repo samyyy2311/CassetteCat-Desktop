@@ -143,7 +143,7 @@ ColumnLayout {
                    ? qsTr("Checking %1 of %n song(s)", "", root.tagScan.songPaths.length).arg(root.tagScan.checkedCount)
                    : root.tagScan.paused ? qsTr("Paused at %1 of %n song(s)", "", root.tagScan.songPaths.length).arg(root.tagScan.checkedCount)
                    : qsTr("Check finished")
-            subtitle: root.tagScan.applyProblem || root.tagScan.problem
+            subtitle: [root.tagScan.applyProblem, root.tagScan.problem].filter(text => text).join(" ")
                       || (root.tagScan.running ? qsTr("You can leave this page. The check keeps going, about a song a second.")
                           : root.tagScan.hasResults ? qsTr("Turn off anything that looks wrong, then apply.")
                           : root.tagScan.songPaths.length === 0 ? qsTr("Every song in your library has been checked already.")

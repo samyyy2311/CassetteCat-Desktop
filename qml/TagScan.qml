@@ -107,7 +107,6 @@ QtObject {
 
     function resume() {
         problem = ""
-        applyProblem = ""
         failuresInARow = 0
         running = true
         lookUpNext()

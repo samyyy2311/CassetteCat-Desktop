@@ -168,7 +168,7 @@ AppDialog {
 
             Label {
                 Layout.fillWidth: true
-                text: qsTr("%n artwork(s) found", "", root.searchResults.length)
+                text: root.errorText || qsTr("%n artwork(s) found", "", root.searchResults.length)
                 color: accentText
                 font.family: monoFont
                 font.pixelSize: 10
@@ -354,6 +354,7 @@ AppDialog {
                             enabled: !root.applyingCover
                             onClicked: {
                                 root.applyingCover = true
+                                root.errorText = ""
                                 services.applyAlbumCover(
                                     root.targetAlbum || modelData.album,
                                     root.targetArtist || modelData.artist,

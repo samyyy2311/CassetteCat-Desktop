@@ -7,8 +7,10 @@
 #include <QDebug>
 #include <QDir>
 #include <QFile>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMutex>
 #include <QSaveFile>
 #include <QStandardPaths>
 
@@ -41,6 +43,25 @@ bool writeObject(const QString &key, const QJsonObject &object) {
            file.commit();
 }
 
+// Songs whose chosen lyrics couldn't be copied when their tags changed, by the key those lyrics are still under.
+QMutex s_uncopiedMutex;
+QHash<QString, QString> s_uncopied;
+
+// Reads them from there, and copies them once it works.
+QJsonObject readKept(const QString &key) {
+    const QJsonObject object = readObject(key);
+    if (object.value("chosen").toBool())
+        return object;
+    QMutexLocker lock(&s_uncopiedMutex);
+    const QString from = s_uncopied.value(key);
+    const QJsonObject kept = from.isEmpty() ? QJsonObject() : readObject(from);
+    if (!kept.value("chosen").toBool())
+        return object;
+    if (writeObject(key, kept))
+        s_uncopied.remove(key);
+    return kept;
+}
+
 } // namespace
 
 QString key(const QString &title, const QString &artist, const QString &album) {
@@ -55,7 +76,7 @@ QString keyFor(const QVariantMap &track) {
 }
 
 Stored load(const QString &key) {
-    const QJsonObject object = readObject(key);
+    const QJsonObject object = readKept(key);
     return {object.value("text").toString(), object.value("provider").toString(), object.value("missingAt").toInteger(),
             object.value("chosen").toBool()};
 }
@@ -73,8 +94,11 @@ void keepChosen(const QString &oldKey, const QString &newKey) {
     if (oldKey == newKey)
         return;
     const Stored lyrics = load(oldKey);
-    if (lyrics.chosen && !load(newKey).chosen)
-        save(newKey, lyrics.text, lyrics.provider, true);
+    if (!lyrics.chosen || load(newKey).chosen || save(newKey, lyrics.text, lyrics.provider, true))
+        return;
+    qWarning() << "Chosen lyrics couldn't be copied to the song's new tags yet";
+    QMutexLocker lock(&s_uncopiedMutex);
+    s_uncopied.insert(newKey, s_uncopied.value(oldKey, oldKey));
 }
 
 void markMissing(const QString &key) {

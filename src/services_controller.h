@@ -155,7 +155,7 @@ class ServicesController : public QObject {
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();
-    void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, int attempt);
+    void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, quint64 lookup, int attempt);
     void searchDeezerCovers(quint64 requestToken, const QString &term, const QString &album, const QString &artist,
                             const QVariantList &results, const QSet<QString> &seen);
     void searchArchiveCovers(quint64 requestToken, const QString &album, const QString &artist,
@@ -181,6 +181,7 @@ class ServicesController : public QObject {
     void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;
+    void dropWaitingScrobbles(const QString &service);
 
     QNetworkAccessManager *m_net = nullptr;
     QHash<QString, QString> m_artistImages;
@@ -192,6 +193,10 @@ class ServicesController : public QObject {
     // Artists looked up since launch, with the services asked, so a name without a picture isn't searched for again on
     // every page that shows it.
     QSet<QString> m_artistImageSearched;
+    void forgetArtistSearch(const QString &key);
+    // The latest lookup of each song's tags.
+    QHash<QString, quint64> m_tagLookups;
+    quint64 m_lastTagLookup = 0;
     QPointer<QNetworkReply> m_radioReply;
     QList<QPointer<QNetworkReply>> m_pendingReplies;
     int m_radioRequestToken = 0;

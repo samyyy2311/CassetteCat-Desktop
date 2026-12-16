@@ -6,6 +6,7 @@
 #include <QKeyEvent>
 #include <QWindow>
 #include <QStringList>
+#include <functional>
 #include <iterator>
 
 namespace {
@@ -355,18 +356,43 @@ void GlobalShortcutController::setShortcuts(const QVariantMap &shortcuts) {
     const bool wasEnabled = m_enabled;
     setEnabled(false);
     const QVariantMap previous = m_shortcuts;
+    QStringList changed;
     for (auto it = shortcuts.cbegin(); it != shortcuts.cend(); ++it) {
-        if (m_shortcuts.contains(it.key()))
+        if (m_shortcuts.contains(it.key())) {
             m_shortcuts.insert(it.key(), QString());
+            changed.append(it.key());
+        }
     }
-    QStringList refused;
-    for (auto it = shortcuts.cbegin(); it != shortcuts.cend(); ++it) {
-        if (!setShortcut(it.key(), it.value().toString()) && m_shortcuts.contains(it.key()))
-            refused.append(it.key());
+    // Gives an action its earlier key back, and so on for an action that took that key.
+    const std::function<void(const QString &)> restore = [&](const QString &action) {
+        changed.removeOne(action);
+        const QVariant key = previous.value(action);
+        m_shortcuts.insert(action, key);
+        for (const QString &other : QStringList(changed)) {
+            if (changed.contains(other) && m_shortcuts.value(other) == key)
+                restore(other);
+        }
+    };
+    for (const QString &action : QStringList(changed)) {
+        if (changed.contains(action) && !setShortcut(action, shortcuts.value(action).toString()))
+            restore(action);
     }
-    for (const QString &action : std::as_const(refused))
-        setShortcut(action, previous.value(action).toString());
     setEnabled(wasEnabled);
+#ifdef Q_OS_WIN
+    // Another app can hold a key, which shows only once it's registered.
+    bool restored = false;
+    for (const QString &action : QStringList(changed)) {
+        if (!wasEnabled || !changed.contains(action) || m_registeredIds.contains(shortcutId(action)) ||
+            m_shortcuts.value(action) == previous.value(action))
+            continue;
+        restore(action);
+        restored = true;
+    }
+    if (restored) {
+        setEnabled(false);
+        setEnabled(true);
+    }
+#endif
     if (!wasEnabled)
         setStatus(tr("Global shortcuts are off"));
     emit shortcutsChanged();
@@ -530,6 +556,10 @@ bool GlobalShortcutController::selfCheck() {
                      swapped.shortcuts().value("next") == "Ctrl+Alt+Left",
                  "lets two actions swap keys");
     check.expect(swapped.shortcuts().value("search") == "Ctrl+Alt+S", "keeps the earlier key when one can't be used");
+    swapped.setShortcuts({{"favorite", "Ctrl+Alt+S"}, {"search", "nonsense"}});
+    check.expect(swapped.shortcuts().value("search") == "Ctrl+Alt+S" &&
+                     swapped.shortcuts().value("favorite") == "Ctrl+Alt+F",
+                 "leaves no action without a key");
 #elif defined(CASSETTECAT_HAVE_DBUS)
     check.expect(PortalShortcuts::portalTrigger("Ctrl+Alt+Space") == "CTRL+ALT+space", "portal space");
     check.expect(PortalShortcuts::portalTrigger("Ctrl+Alt+Left") == "CTRL+ALT+Left", "portal arrow");

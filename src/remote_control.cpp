@@ -622,11 +622,15 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const QHostAddress peer = socket->peerAddress();
     const bool bearer = head.authorization.startsWith("Bearer ");
     const QByteArray code = head.authorization.mid(7);
-    const bool paired = bearer && isLocalPeer(peer) && !lockedOut(peer) && acceptsCode(code);
+    // Asking to pair ignores the code, so nothing here may depend on it.
+    const bool pairing = QUrl(QString::fromLatin1(head.target)).path() == "/api/pair-request";
+    const bool refused = !isLocalPeer(peer) || lockedOut(peer);
+    const bool paired = bearer && !pairing && !refused && acceptsCode(code);
     const bool partial = data.size() - headerEnd - 4 < head.contentLength;
+    const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
     // Only a paired phone may make the server wait for and hold a large upload. A wrong code is answered, and counted,
     // at once: waiting for its body would tell it apart from a right one without limit.
-    if (!paired && (head.contentLength > kMaxBodyBytes || (bearer && partial && guestFor(code).isEmpty()))) {
+    if (refused || (!paired && (head.contentLength > kMaxBodyBytes || (wrongCode && partial)))) {
         response = respond(head.method, head.target, head.authorization, {}, peer, head.deviceName);
     } else if (head.contentLength >= 0 && head.contentLength <= maxBodyBytes(head.target)) {
         requestBytes = headerEnd + 4 + head.contentLength;
@@ -685,8 +689,10 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     // Asking to pair needs no code: the person at this computer allows or denies it.
     if (path == "/api/pair-request")
         return answerPairRequest(method, url, body);
-    if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty())
+    if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty()) {
+        m_knownPeers.insert(peer);
         return answerGuest(method, url, body, guest);
+    }
     if (!acceptsCode(requestCode(method, path, url, authorization))) {
         noteFailedCode(peer);
         return {401, {}};
@@ -1586,6 +1592,10 @@ bool RemoteControlServer::checkParty() {
                  "lists a guest apart from phones");
     check.expect(remote.respond("GET", "/api/library?q=a", guest, {}, lan).status == 200, "lets a guest search");
     check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200, "shows a guest the party");
+    for (int i = 0; i < kMaxRecentFailures; ++i)
+        remote.respond("GET", "/api/playback", "Bearer WRONG1", {}, QHostAddress(0x0a000001 + i));
+    check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200,
+                 "keeps a guest in while others guess codes");
     check.expect(remote.respond("POST", "/api/playback", guest, R"({"action":"next"})", lan).status == 403,
                  "keeps a guest away from playback");
     check.expect(remote.respond("GET", "/api/likes", guest, {}, lan).status == 403, "keeps a guest away from likes");
@@ -1740,12 +1750,25 @@ bool RemoteControlServer::checkConnections() {
     check.expect(exchange("POST /api/playback HTTP/1.1\r\nAuthorization: Bearer WRONG1\r\nContent-Length: 9\r\n\r\n")
                      .startsWith("HTTP/1.1 401"),
                  "counts a wrong code whose body never comes");
+    const auto askToPair = [&](const QByteArray &code) {
+        return exchange("POST /api/pair-request HTTP/1.1\r\nAuthorization: Bearer " + code +
+                        "\r\nContent-Length: 1\r\n\r\n");
+    };
+    check.expect(askToPair("ABC234").isEmpty() && askToPair("WRONG1").isEmpty(),
+                 "treats any code alike when a phone asks to pair");
+    remote.setPartyMode(true);
+    remote.m_partyGuests = {QVariantMap{{"name", "Sam"}, {"code", "GUEST2"}}};
     for (int i = 0; i < kMaxFailedAttempts; ++i)
         exchange("GET /api/playback HTTP/1.1\r\nAuthorization: Bearer WRONG1\r\n\r\n");
     check.expect(exchange("POST /api/playback HTTP/1.1\r\nAuthorization: Bearer ABC234\r\n"
                           "Content-Length: 1000000\r\n\r\n")
                      .startsWith("HTTP/1.1 429"),
                  "doesn't tell a locked out device which code is right");
+    check.expect(exchange("POST /api/party/add HTTP/1.1\r\nAuthorization: Bearer GUEST2\r\n"
+                          "Content-Length: 1\r\n\r\n")
+                     .startsWith("HTTP/1.1 429"),
+                 "doesn't tell a locked out device which guest code is right");
+    remote.setPartyMode(false);
 
     const QHostAddress neighbour("192.168.1.30");
     const QJsonObject found = jsonOf(remote.discoveryReply(kDiscoveryProbe, neighbour));

@@ -45,7 +45,8 @@ function timedWords(text, offsetMs) {
     return { text: plain.trim(), words: words, endMs: endMs }
 }
 
-// The lines of an LRC file, in order: { timeMs, text, words, wordsEndMs }, or a timeMs of -1 when the lyrics have no
+// The lines of an LRC file, in order: { timeMs, text, words, wordsEndMs, restMs }, with restMs only where the file says
+// the line ends, or a timeMs of -1 when the lyrics have no
 // times at all.
 function parseLrc(raw, offsetMs) {
     if (!raw || typeof raw !== "string") return []
@@ -68,12 +69,17 @@ function parseLrc(raw, offsetMs) {
         stamps.forEach(stamp => {
             // Word times belong to the first time the line is sung.
             const line = timedWords(rest.trim(), shift + stamp - stamps[0])
-            if (line.text.length > 0)
-                timed.push({ timeMs: Math.max(0, stamp + shift), text: line.text, words: line.words, wordsEndMs: line.endMs })
+            timed.push({ timeMs: Math.max(0, stamp + shift), text: line.text, words: line.words, wordsEndMs: line.endMs })
         })
     })
     // A line without a time in synced lyrics is a credit or a heading, with no moment to show it.
-    return timed.length > 0 ? timed.sort((a, b) => a.timeMs - b.timeMs) : plain
+    const sung = []
+    timed.sort((a, b) => a.timeMs - b.timeMs).forEach(line => {
+        // A time with no text says when the line before it ends.
+        if (line.text.length > 0) sung.push(line)
+        else if (sung.length > 0 && sung[sung.length - 1].restMs === undefined) sung[sung.length - 1].restMs = line.timeMs
+    })
+    return sung.length > 0 ? sung : plain
 }
 
 // When each word of a line is sung, from its word times or, without them, spread over the line by length.

@@ -22,6 +22,13 @@ TestCase {
         compare(lines[2].text, "Chorus")
     }
 
+    function test_a_time_without_text_ends_the_line_before() {
+        const lines = LyricsText.parseLrc("[00:10.00]A\n[00:14.00]\n[00:15.00]\n[00:30.00]B", 0)
+        compare(lines.map(line => line.text), ["A", "B"])
+        compare(lines[0].restMs, 14000)
+        compare(lines[1].restMs, undefined)
+    }
+
     function test_a_files_offset_brings_lyrics_forward() {
         compare(LyricsText.parseLrc("[offset:+500]\n[00:10.00]A", 100)[0].timeMs, 9600)
     }

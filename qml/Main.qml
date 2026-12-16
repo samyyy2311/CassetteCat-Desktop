@@ -2717,7 +2717,8 @@ ApplicationWindow {
             const words = String(line.text || "").trim().split(/\s+/).filter(word => word.length > 0).length
             // How long the line is sung is only a guess, so it's generous: slow singers hold words, and a pause
             // shown while they're still singing is worse than one shown a little late.
-            const vocalMs = Math.min(8000, Math.max(2500, words * 500 + 1000))
+            const vocalMs = line.restMs !== undefined ? line.restMs - line.timeMs
+                                                      : Math.min(8000, Math.max(2500, words * 500 + 1000))
             if (next && next.timeMs - line.timeMs >= vocalMs + 5000) {
                 const gapStart = line.timeMs + vocalMs
                 const gapEnd = next.timeMs - 150

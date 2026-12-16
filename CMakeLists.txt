@@ -583,19 +583,19 @@ if(UNIX AND NOT APPLE)
         RENAME io.github.samyyy2311.CassetteCat.png
         COMPONENT runtime
     )
-    # The .deb and .rpm keep the app in /opt, so these put it in the menu and on the PATH.
+    # The .deb and .rpm keep the app in /opt, so these put it in the menu and on the PATH. A plain install skips them.
     install(FILES packaging/linux/io.github.samyyy2311.CassetteCat.desktop
-        DESTINATION /usr/share/applications COMPONENT linux-desktop)
+        DESTINATION /usr/share/applications COMPONENT linux-desktop EXCLUDE_FROM_ALL)
     install(FILES packaging/linux/io.github.samyyy2311.CassetteCat.metainfo.xml
-        DESTINATION /usr/share/metainfo COMPONENT linux-desktop)
+        DESTINATION /usr/share/metainfo COMPONENT linux-desktop EXCLUDE_FROM_ALL)
     install(FILES assets/cassettecat_icon.png
         DESTINATION /usr/share/icons/hicolor/256x256/apps
         RENAME io.github.samyyy2311.CassetteCat.png
-        COMPONENT linux-desktop)
+        COMPONENT linux-desktop EXCLUDE_FROM_ALL)
     install(CODE [[
         file(MAKE_DIRECTORY "$ENV{DESTDIR}/usr/bin")
         file(CREATE_LINK /opt/cassettecat/bin/CassetteCat "$ENV{DESTDIR}/usr/bin/CassetteCat" SYMBOLIC)
-    ]] COMPONENT linux-desktop)
+    ]] COMPONENT linux-desktop EXCLUDE_FROM_ALL)
 endif()
 
 if(UNIX AND NOT APPLE)

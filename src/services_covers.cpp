@@ -133,6 +133,13 @@ QString coverService(const QUrl &url) {
 }
 } // namespace
 
+bool ServicesController::isWholeImage(const QByteArray &image) {
+    // Qt fills in the rest of a JPEG that was cut off, so its end marker has to follow its last picture data.
+    if (image.startsWith("\xFF\xD8") && image.lastIndexOf("\xFF\xD9") < image.lastIndexOf("\xFF\xDA"))
+        return false;
+    return !QImage::fromData(image).isNull();
+}
+
 void ServicesController::searchAlbumCovers(const QString &album, const QString &artist) {
     if (!onlineEnabled() || album.trimmed().isEmpty()) {
         emit coverSearchResultsReady({});
@@ -293,7 +300,7 @@ void ServicesController::applyAlbumCover(const QString &album, const QString &ar
         const QByteArray imageBytes = reply->readAll();
         // An error or sign-in page can come back in place of the cover, or a damaged one, and would be written into
         // the songs.
-        if (QImage::fromData(imageBytes).isNull()) {
+        if (!isWholeImage(imageBytes)) {
             emit coverSearchFailed(tr("Failed to download cover image"));
             return;
         }

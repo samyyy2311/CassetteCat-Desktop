@@ -152,6 +152,7 @@ class ServicesController : public QObject {
     void setScrobbleSignInNeeded(const QString &service, bool needed);
     QNetworkReply *submitToListenBrainz(const char *listenType, const QString &artist, const QString &title,
                                         const QString &album, qint64 listenedAt);
+    static bool isWholeImage(const QByteArray &image);
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
     /// How long to wait before the next MusicBrainz request, which allows one a second.
     int nextMusicBrainzSlotMs();

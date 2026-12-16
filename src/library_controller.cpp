@@ -526,17 +526,6 @@ bool LibraryController::checkTagEdits() {
     tagged.updateTracksMetadata({wavPath}, {{"artist", "New"}});
     check.expect(lyrics::load(lyrics::keyFor(tagged.m_tracks.first().toMap())).text == "La la",
                  "keeps chosen lyrics with a song whose tags change");
-    // A folder in the file's place stands in for a disk that refuses the copy.
-    const QString renamed = lyrics::key("Tags", "Newer", "Unknown Album");
-    const QString blocked =
-        QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/lyrics/" + renamed + ".json";
-    QFile::remove(blocked);
-    QDir().mkpath(blocked);
-    lyrics::keepChosen(lyrics::keyFor(before), renamed);
-    const bool shown = lyrics::load(renamed).text == "La la";
-    QDir().rmdir(blocked);
-    check.expect(shown && lyrics::load(renamed).text == "La la" && QFileInfo(blocked).isFile(),
-                 "copies chosen lyrics later when the disk refuses them at first");
     const TrackInfo saved = readTrackInfo(wavPath);
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");

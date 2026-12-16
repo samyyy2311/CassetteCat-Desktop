@@ -146,6 +146,7 @@ class LibraryController final : public QAbstractListModel {
     static bool checkRecap();
     static bool checkTagEdits();
     static bool checkFolders();
+    static bool checkPlaylistMatches();
     static bool checkSimilarTracks();
     // How often each song, by matchKey, was played within half an hour of a play of \p seed, and the songs played in
     // the last day.

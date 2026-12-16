@@ -798,6 +798,9 @@ QVariantList parseM3uPlaylist(const QString &playlistPath) {
             const QString path = playlistEntryPath(target, playlistDir);
             if (QFileInfo(path).isFile())
                 tracks.append(fileEntry(path, ext));
+            else
+                tracks.append(
+                    QVariantMap{{"filePath", path}, {"title", ext.title}, {"artist", ext.artist}, {"missing", true}});
         }
         ext = {};
     }

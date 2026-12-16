@@ -283,6 +283,7 @@ bool LibraryController::selfCheck() {
     check.expect(checkRecap(), "listening recap");
     check.expect(listening_import::selfCheck(), "listening history import");
     check.expect(checkTagEdits(), "tag edits");
+    check.expect(checkPlaylistMatches(), "playlists from another device");
     check.expect(checkSimilarTracks(), "similar tracks");
     check.expect(checkFolders(), "folders");
     return check.passed();
@@ -577,8 +578,124 @@ QString LibraryController::localPath(const QUrl &url) const {
     return url.toLocalFile();
 }
 
+namespace {
+// The file's name without its extension, as a phone often holds the same song in another format.
+QString songFileName(const QString &path) {
+    return QFileInfo(path).completeBaseName().toLower();
+}
+
+// How many names the two paths share counting back from the song: its own, its album folder's, and so on.
+int sharedPathEnd(const QString &left, const QString &right) {
+    if (songFileName(left) != songFileName(right))
+        return 0;
+    const QStringList a = left.split('/');
+    const QStringList b = right.split('/');
+    int shared = 1;
+    while (shared < qMin(a.size(), b.size()) &&
+           a[a.size() - 1 - shared].compare(b[b.size() - 1 - shared], Qt::CaseInsensitive) == 0)
+        ++shared;
+    return shared;
+}
+
+// 0 when the song isn't the one the playlist names. Names like "01.mp3" are common, so a file name alone counts only
+// when the playlist gives no title to check it against.
+int playlistMatchScore(const QVariantMap &entry, const QVariantMap &track) {
+    const bool sameSong = LibraryController::matchKey(entry) == LibraryController::matchKey(track);
+    const QString path = QDir::fromNativeSeparators(track.value("filePath").toString());
+    const int shared = sharedPathEnd(entry.value("filePath").toString(), path);
+    const QString title = entry.value("title").toString();
+    const bool sameTitle = title.compare(track.value("title").toString().trimmed(), Qt::CaseInsensitive) == 0;
+    const int sharedNeeded = title.isEmpty() ? 1 : sameTitle ? 2 : 3;
+    if (!sameSong && shared < sharedNeeded)
+        return 0;
+    // A copy on an unplugged drive is picked only when there's no other.
+    return (sameSong ? 1000 : 0) + (QFileInfo::exists(path) ? 500 : 0) + shared;
+}
+} // namespace
+
+// A playlist made on a phone or another computer names files by their place there, so those songs are found in the
+// library by the end of their path, or by title and artist.
 QVariantList LibraryController::parseM3u(const QString &filePath) const {
-    return parseM3uPlaylist(filePath);
+    QVariantList entries = parseM3uPlaylist(filePath);
+    QMultiHash<QString, int> byFileName;
+    QMultiHash<QString, int> bySong;
+    for (int i = 0; i < entries.size(); ++i) {
+        const QVariantMap entry = entries[i].toMap();
+        if (!entry.value("missing").toBool())
+            continue;
+        byFileName.insert(songFileName(entry.value("filePath").toString()), i);
+        if (!entry.value("title").toString().isEmpty())
+            bySong.insert(matchKey(entry), i);
+    }
+
+    struct Match {
+        QVariantMap track;
+        int score = 0;
+        bool unsure = false;
+    };
+    QHash<int, Match> matches;
+    if (!byFileName.isEmpty()) {
+        for (const QVariant &value : m_tracks) {
+            const QVariantMap track = value.toMap();
+            const QList<int> named = byFileName.values(songFileName(track.value("filePath").toString()));
+            const QList<int> titled = bySong.values(matchKey(track));
+            if ((named.isEmpty() && titled.isEmpty()) || !isAvailable(track))
+                continue;
+            for (int index : QSet<int>(named.cbegin(), named.cend()) + QSet<int>(titled.cbegin(), titled.cend())) {
+                const int score = playlistMatchScore(entries[index].toMap(), track);
+                Match &best = matches[index];
+                if (score > best.score)
+                    best = {track, score, false};
+                else if (score > 0 && score == best.score && matchKey(track) != matchKey(best.track))
+                    best.unsure = true;
+            }
+        }
+    }
+
+    QVariantList tracks;
+    for (int i = 0; i < entries.size(); ++i) {
+        if (!entries[i].toMap().value("missing").toBool())
+            tracks.append(entries[i]);
+        else if (const Match match = matches.value(i); match.score > 0 && !match.unsure)
+            tracks.append(match.track);
+    }
+    return tracks;
+}
+
+bool LibraryController::checkPlaylistMatches() {
+    SelfCheck check("Playlists from another device");
+    QTemporaryDir folder;
+    QFile playlist(folder.filePath("phone.m3u8"));
+    check.expect(playlist.open(QIODevice::WriteOnly), "playlist file opens");
+    playlist.write("#EXTM3U\n"
+                   "#EXTINF:200,Ann - One\n/storage/emulated/0/Music/Ann/First/01.mp3\n"
+                   "/storage/emulated/0/Music/Ann/Second/01.mp3\n"
+                   "#EXTINF:200,Ann - Renamed\n/storage/emulated/0/Download/x.mp3\n"
+                   "#EXTINF:200,Ann - Elsewhere\n/storage/emulated/0/Music/Bob/Third/01.mp3\n"
+                   "/storage/emulated/0/Other/01.mp3\n");
+    playlist.close();
+
+    const auto song = [](const QString &path, const char *title) {
+        return QVariantMap{{"filePath", path}, {"title", title}, {"artist", "Ann"}, {"durationSeconds", 200}};
+    };
+    LibraryController library;
+    library.m_tracks = {song("D:/Songs/Ann/First/01.flac", "One"), song("D:/Songs/Ann/Second/01.mp3", "Two"),
+                        song("D:/Songs/Ann/y.mp3", "Renamed")};
+    QFile copy(folder.filePath("One.flac"));
+    check.expect(copy.open(QIODevice::WriteOnly), "song file opens");
+    copy.close();
+    LibraryController withCopy;
+    withCopy.m_tracks = library.m_tracks + QVariantList{song(copy.fileName(), "One")};
+    check.expect(withCopy.parseM3u(playlist.fileName()).value(0).toMap().value("filePath") == copy.fileName(),
+                 "prefers a copy that's there over one on an unplugged drive");
+    QStringList found;
+    for (const QVariant &track : library.parseM3u(playlist.fileName()))
+        found.append(track.toMap().value("title").toString());
+    check.expect(found.value(0) == "One", "finds a song in another format by its folders");
+    check.expect(found.value(1) == "Two", "tells two files of one name apart by their folder");
+    check.expect(found.value(2) == "Renamed", "finds a renamed file by title and artist");
+    check.expect(found.size() == 3, "leaves out songs the library lacks or can't tell apart");
+    return check.passed();
 }
 
 QString LibraryController::matchKey(const QVariantMap &track) {
@@ -713,7 +830,7 @@ QVariantList LibraryController::openPaths(const QStringList &paths) {
         }
         const QString suffix = file.suffix().toLower();
         if (suffix == "m3u" || suffix == "m3u8") {
-            tracks += parseM3uPlaylist(file.absoluteFilePath());
+            tracks += parseM3u(file.absoluteFilePath());
             continue;
         }
         // Anything the player can decode, so audio in a video container plays too; images and text are skipped.

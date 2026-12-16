@@ -20,9 +20,12 @@ Item {
         const target = (rawDim > 10 ? rawDim : 256) * (Screen.devicePixelRatio || 1)
         return Math.max(64, Math.min(1536, sizeStep(target)))
     }
+    // The short edge goes up in much smaller steps: a rounded cover in another shape than its card has its corners cut off.
+    function edgeFor(side) {
+        return Math.max(4, Math.round(requestedLongEdge * side / Math.max(width, height) / 4) * 4)
+    }
     readonly property size requestedSourceSize: providerRounded && width > 0 && height > 0
-        ? Qt.size(sizeStep(requestedLongEdge * width / Math.max(width, height)),
-                  sizeStep(requestedLongEdge * height / Math.max(width, height)))
+        ? Qt.size(edgeFor(width), edgeFor(height))
         : Qt.size(requestedLongEdge, requestedLongEdge)
 
     function normalizeUrl(val) {

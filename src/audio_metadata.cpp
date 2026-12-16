@@ -13,7 +13,6 @@
 #include <QStandardPaths>
 #include <QTextStream>
 #include <QUrl>
-#include <QtEndian>
 #include <cmath>
 
 #include <taglib/audioproperties.h>
@@ -176,40 +175,18 @@ QString mp3Artwork(const QString &filePath, int maxDimension) {
     return {};
 }
 
-// The image in a FLAC picture block, which Ogg files carry base64-encoded in METADATA_BLOCK_PICTURE.
-QByteArray pictureFromBlock(const QByteArray &block, bool &png) {
-    if (block.size() <= 32)
-        return {};
-    const quint32 mimeLen = qFromBigEndian<quint32>(block.constData() + 4);
-    if (mimeLen >= 128 || block.size() <= (int)(8 + mimeLen + 4))
-        return {};
-    png = block.mid(8, mimeLen).contains("png");
-    qsizetype offset = 8 + mimeLen;
-    const quint32 descLen = qFromBigEndian<quint32>(block.constData() + offset);
-    offset += 4 + qsizetype(descLen) + 16;
-    if (offset + 4 > block.size())
-        return {};
-    const quint32 picLen = qFromBigEndian<quint32>(block.constData() + offset);
-    offset += 4;
-    if (qsizetype(picLen) > block.size() - offset)
-        return {};
-    return block.mid(offset, picLen);
-}
-
-QString pictureBlockArtwork(const QString &filePath, int maxDimension) {
+// Ogg, Opus, WAV, AIFF and WMA files.
+QString otherArtwork(const QString &filePath, int maxDimension) {
     try {
         TagLib::FileRef fileRef(tagLibPath(filePath).c_str());
-        if (fileRef.isNull() || !fileRef.file() || !fileRef.file()->isValid())
+        if (fileRef.isNull())
             return {};
-        TagLib::PropertyMap props = fileRef.file()->properties();
-        if (!props.contains("METADATA_BLOCK_PICTURE") || props["METADATA_BLOCK_PICTURE"].isEmpty())
+        const auto pictures = fileRef.complexProperties("PICTURE");
+        if (pictures.isEmpty())
             return {};
-        const QByteArray block = QByteArray::fromBase64(
-            QString::fromStdWString(props["METADATA_BLOCK_PICTURE"].front().toWString()).toLatin1());
-        bool png = false;
-        const QByteArray picture = pictureFromBlock(block, png);
-        if (!picture.isEmpty())
-            return saveArtwork(filePath, picture, png, maxDimension);
+        const TagLib::ByteVector data = pictures.front().value("data").toByteVector();
+        const QByteArray image(data.data(), data.size());
+        return saveArtwork(filePath, image, image.startsWith("\x89PNG"), maxDimension);
     } catch (...) {
     }
     return {};
@@ -248,7 +225,7 @@ QString extractEmbeddedArtwork(const QString &filePath, int maxDimension) {
         return flacArtwork(filePath, maxDimension);
     if (suffix == "mp3")
         return mp3Artwork(filePath, maxDimension);
-    const QString tagged = pictureBlockArtwork(filePath, maxDimension);
+    const QString tagged = otherArtwork(filePath, maxDimension);
     return tagged.isEmpty() ? folderArtwork(filePath, kTagFallbackCovers) : tagged;
 }
 

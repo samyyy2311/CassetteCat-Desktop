@@ -596,6 +596,7 @@ bool LibraryController::checkTagEdits() {
     waitForChanges();
     check.expect(readTrackInfo(wavPath).title == "Keep", "keeps the tags when saving a cover");
     check.expect(tagged.hasEmbeddedArtwork(wavPath), "sees the saved cover");
+    check.expect(!extractEmbeddedArtwork(wavPath).isEmpty(), "shows the cover saved in a WAV file");
 
     const QString outsidePath = tagDir.filePath("outside.wav");
     QFile::copy(wavPath, outsidePath);

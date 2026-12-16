@@ -6,8 +6,13 @@
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
+#include <QWindow>
+
+#include <memory>
 
 class PortalShortcuts;
+
+struct HWND__;
 
 class GlobalShortcutController final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
@@ -66,5 +71,9 @@ class GlobalShortcutController final : public QObject, public QAbstractNativeEve
     QString m_status;
     QVariantMap m_shortcuts;
     QSet<int> m_registeredIds;
+#ifdef Q_OS_WIN
+    HWND__ *hotkeyWindow();
+    std::unique_ptr<QWindow> m_hotkeyWindow;
+#endif
     PortalShortcuts *m_portal = nullptr;
 };

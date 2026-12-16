@@ -455,6 +455,16 @@ void GlobalShortcutController::setAccessHintsVisible(bool visible) {
     emit accessHintsRequested(visible);
 }
 
+#ifdef Q_OS_WIN
+// Never shown. Keys sent to a window arrive even while a file dialog, menu or window drag runs its own loop, which
+// drops those sent to the thread.
+HWND__ *GlobalShortcutController::hotkeyWindow() {
+    if (!m_hotkeyWindow)
+        m_hotkeyWindow = std::make_unique<QWindow>();
+    return reinterpret_cast<HWND>(m_hotkeyWindow->winId());
+}
+#endif
+
 bool GlobalShortcutController::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) {
 #ifdef Q_OS_WIN
     if (eventType != "windows_generic_MSG")
@@ -490,7 +500,7 @@ bool GlobalShortcutController::registerShortcuts() {
             conflicts << tr(shortcut.label);
             continue;
         }
-        if (RegisterHotKey(nullptr, shortcut.id, modifiers | MOD_NOREPEAT, key)) {
+        if (RegisterHotKey(hotkeyWindow(), shortcut.id, modifiers | MOD_NOREPEAT, key)) {
             m_registeredIds.insert(shortcut.id);
             registeredCount++;
         } else {
@@ -578,7 +588,7 @@ bool GlobalShortcutController::selfCheck() {
 void GlobalShortcutController::unregisterShortcuts() {
 #ifdef Q_OS_WIN
     for (int id : m_registeredIds) {
-        UnregisterHotKey(nullptr, id);
+        UnregisterHotKey(hotkeyWindow(), id);
     }
     m_registeredIds.clear();
 #elif defined(CASSETTECAT_HAVE_DBUS)

@@ -58,6 +58,15 @@ void MacNowPlaying::initialize(Commands handlers) {
         }];
 }
 
+void MacNowPlaying::shutdown() {
+    MPRemoteCommandCenter *center = [MPRemoteCommandCenter sharedCommandCenter];
+    for (MPRemoteCommand *command in @[
+             center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.nextTrackCommand,
+             center.previousTrackCommand, center.changePlaybackPositionCommand
+         ])
+        [command removeTarget:nil];
+}
+
 void MacNowPlaying::setTrack(const QString &title, const QString &artist, const QString &album,
                              const QString &artworkPath) {
     MPNowPlayingInfoCenter *center = [MPNowPlayingInfoCenter defaultCenter];
@@ -86,10 +95,11 @@ void MacNowPlaying::setTrack(const QString &title, const QString &artist, const 
 }
 
 void MacNowPlaying::setPlaying(bool isPlaying) {
+    // The time since the last report was spent as it was before this change.
+    const qint64 elapsed = sinceReport.isValid() && playing ? sinceReport.elapsed() : 0;
     playing = isPlaying;
     [MPNowPlayingInfoCenter defaultCenter].playbackState =
         isPlaying ? MPNowPlayingPlaybackStatePlaying : MPNowPlayingPlaybackStatePaused;
-    const qint64 elapsed = sinceReport.isValid() && playing ? sinceReport.elapsed() : 0;
     reportTimeline(reportedPositionMs + elapsed, reportedDurationMs);
 }
 

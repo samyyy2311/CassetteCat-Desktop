@@ -217,7 +217,6 @@ struct ISystemMediaTransportControls2 : public IInspectable {
     virtual HRESULT STDMETHODCALLTYPE remove_AutoRepeatModeChangeRequested(EventRegistrationToken token) = 0;
 };
 
-typedef HRESULT(WINAPI *RoInitializeFunc)(int);
 typedef HRESULT(WINAPI *RoGetActivationFactoryFunc)(HSTRING, REFIID, void **);
 typedef HRESULT(WINAPI *RoActivateInstanceFunc)(HSTRING, IInspectable **);
 typedef HRESULT(WINAPI *WindowsCreateStringFunc)(PCNZWCH, UINT32, HSTRING *);
@@ -345,7 +344,6 @@ class SmtcController::Private {
 #ifdef Q_OS_WIN
     int thumbnailRequest = 0;
     HMODULE hCombase = nullptr;
-    RoInitializeFunc pRoInitialize = nullptr;
     RoGetActivationFactoryFunc pRoGetActivationFactory = nullptr;
     RoActivateInstanceFunc pRoActivateInstance = nullptr;
     WindowsCreateStringFunc pWindowsCreateString = nullptr;
@@ -453,7 +451,6 @@ class SmtcController::Private {
         hCombase = LoadLibraryW(L"combase.dll");
         if (!hCombase)
             return false;
-        pRoInitialize = reinterpret_cast<RoInitializeFunc>(GetProcAddress(hCombase, "RoInitialize"));
         pRoGetActivationFactory =
             reinterpret_cast<RoGetActivationFactoryFunc>(GetProcAddress(hCombase, "RoGetActivationFactory"));
         pRoActivateInstance = reinterpret_cast<RoActivateInstanceFunc>(GetProcAddress(hCombase, "RoActivateInstance"));
@@ -461,8 +458,7 @@ class SmtcController::Private {
             reinterpret_cast<WindowsCreateStringFunc>(GetProcAddress(hCombase, "WindowsCreateString"));
         pWindowsDeleteString =
             reinterpret_cast<WindowsDeleteStringFunc>(GetProcAddress(hCombase, "WindowsDeleteString"));
-        return pRoInitialize && pRoGetActivationFactory && pRoActivateInstance && pWindowsCreateString &&
-               pWindowsDeleteString;
+        return pRoGetActivationFactory && pRoActivateInstance && pWindowsCreateString && pWindowsDeleteString;
     }
 
     void installThumbButtons(SmtcController *owner, HWND hwnd);
@@ -658,6 +654,8 @@ SmtcController::~SmtcController() {
         FreeLibrary(d->hCombase);
         d->hCombase = nullptr;
     }
+#elif defined(Q_OS_MACOS)
+    MacNowPlaying::shutdown();
 #endif
     delete d;
 }
@@ -678,7 +676,7 @@ void SmtcController::initialize(quintptr hwnd) {
     if (!d->loadCombase())
         return;
 
-    d->pRoInitialize(1); // RO_INIT_MULTITHREADED
+    // main() has already set up COM on this thread, which the Windows Runtime shares.
     const HRESULT hr = d->createControls(reinterpret_cast<HWND>(hwnd));
     if (FAILED(hr) || !d->controls) {
         qWarning() << "[SMTC] Failed to initialize SMTC. hr=" << Qt::hex << hr;
@@ -689,13 +687,28 @@ void SmtcController::initialize(quintptr hwnd) {
     qDebug() << "[SMTC] Windows System Media Transport Controls initialized successfully!";
 #elif defined(Q_OS_MACOS)
     Q_UNUSED(hwnd);
+    // macOS may call these on a thread of its own.
+    const QPointer<SmtcController> self(this);
+    const auto onThisThread = [self](void (*act)(SmtcController *)) {
+        return [self, act] {
+            QMetaObject::invokeMethod(qApp, [self, act] {
+                if (self)
+                    act(self);
+            });
+        };
+    };
     MacNowPlaying::initialize({
-        [this] { emit playRequested(); },
-        [this] { emit pauseRequested(); },
-        [this] { togglePlayback(); },
-        [this] { emit nextRequested(); },
-        [this] { emit previousRequested(); },
-        [this](qint64 positionMs) { emit seekRequested(positionMs); },
+        onThisThread([](SmtcController *self) { emit self->playRequested(); }),
+        onThisThread([](SmtcController *self) { emit self->pauseRequested(); }),
+        onThisThread([](SmtcController *self) { self->togglePlayback(); }),
+        onThisThread([](SmtcController *self) { emit self->nextRequested(); }),
+        onThisThread([](SmtcController *self) { emit self->previousRequested(); }),
+        [self](qint64 positionMs) {
+            QMetaObject::invokeMethod(qApp, [self, positionMs] {
+                if (self)
+                    emit self->seekRequested(positionMs);
+            });
+        },
     });
 #else
     Q_UNUSED(hwnd);

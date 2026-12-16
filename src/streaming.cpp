@@ -987,10 +987,19 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
     return {};
 }
 
-QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId) const {
+QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId, const QString &player) {
     if (const QString file = downloadedFile(source + ':' + remoteId); !file.isEmpty())
         return QUrl::fromLocalFile(file);
-    return serverSource(source, remoteId, streamLimitKbps());
+    const QUrl server = serverSource(source, remoteId, streamLimitKbps());
+    if (server.isEmpty())
+        return {};
+    if (!m_relay) {
+        // On the relay's thread, where only the saved certificates are read.
+        m_relay = std::make_unique<StreamRelay>([this](QNetworkReply *reply, const QList<QSslError> &errors) {
+            handleSslErrors(reply, reply->url(), false, errors);
+        });
+    }
+    return m_relay->addressFor(player, server);
 }
 
 QUrl StreamingController::serverSource(const QString &source, const QString &remoteId, int kbps) const {

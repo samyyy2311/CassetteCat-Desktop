@@ -4,12 +4,16 @@
 #include <QFileInfo>
 #include <QHostAddress>
 #include <QNetworkInterface>
+#include <QNetworkReply>
 #include <QTcpSocket>
+#include <QTimer>
 #include <QUdpSocket>
 
 #include <memory>
 
 namespace {
+constexpr int kMaxRequestHead = 8192;
+
 struct ByteRange {
     qint64 start;
     qint64 end;
@@ -142,4 +146,82 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     };
     QObject::connect(socket, &QTcpSocket::bytesWritten, socket, pump);
     pump();
+}
+
+void onRequest(QTcpSocket *socket,
+               std::function<void(const QByteArray &method, const QByteArray &path, const QByteArray &range)> answer) {
+    QTimer::singleShot(5000, socket, [socket] {
+        if (socket->property("answered").isNull())
+            socket->abort();
+    });
+    const auto read = [socket, answer = std::move(answer)] {
+        if (!socket->property("answered").isNull())
+            return;
+        const QByteArray data = socket->peek(kMaxRequestHead);
+        const qsizetype headEnd = data.indexOf("\r\n\r\n");
+        if (headEnd < 0) {
+            if (data.size() >= kMaxRequestHead)
+                socket->abort();
+            return;
+        }
+        socket->setProperty("answered", true);
+        socket->read(headEnd + 4);
+        const QList<QByteArray> lines = data.left(headEnd).split('\n');
+        const QList<QByteArray> requestLine = lines.value(0).trimmed().split(' ');
+        QByteArray range;
+        for (const QByteArray &line : lines.mid(1)) {
+            if (line.toLower().startsWith("range:"))
+                range = line.mid(6).trimmed();
+        }
+        answer(requestLine.value(0), requestLine.value(1), range);
+    };
+    QObject::connect(socket, &QTcpSocket::readyRead, socket, read);
+    // The request can have arrived before this was called.
+    read();
+}
+
+void relayReply(QTcpSocket *socket, QNetworkReply *reply, const QByteArrayList &passedOn,
+                const QByteArray &extraHeaders) {
+    reply->setReadBufferSize(1024 * 1024);
+    QObject::connect(socket, &QTcpSocket::disconnected, reply, &QNetworkReply::abort);
+    auto headerSent = std::make_shared<bool>(false);
+    const auto sendHeader = [socket, reply, passedOn, extraHeaders, headerSent] {
+        if (*headerSent)
+            return;
+        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        if (status != 200 && status != 206)
+            return;
+        *headerSent = true;
+        QByteArray header =
+            "HTTP/1.1 " + QByteArray::number(status) + (status == 206 ? " Partial Content\r\n" : " OK\r\n");
+        for (const QByteArray &name : passedOn) {
+            if (reply->hasRawHeader(name))
+                header += name + ": " + reply->rawHeader(name) + "\r\n";
+        }
+        socket->write(header + extraHeaders + "Connection: close\r\n\r\n");
+    };
+    const auto pump = [socket, reply, sendHeader, headerSent] {
+        sendHeader();
+        while (*headerSent && reply->bytesAvailable() > 0 && socket->bytesToWrite() < 512 * 1024)
+            socket->write(reply->read(64 * 1024));
+    };
+    // An error status is passed on at once, rather than after a body that may never finish arriving.
+    QObject::connect(reply, &QNetworkReply::metaDataChanged, socket, [socket, reply] {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400)
+            return;
+        reply->disconnect(socket);
+        socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        socket->disconnectFromHost();
+        reply->abort();
+    });
+    QObject::connect(reply, &QNetworkReply::readyRead, socket, pump);
+    QObject::connect(socket, &QTcpSocket::bytesWritten, reply, pump);
+    QObject::connect(reply, &QNetworkReply::finished, socket, [socket, reply, pump, headerSent] {
+        pump();
+        if (!*headerSent)
+            socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        else
+            socket->write(reply->readAll());
+        socket->disconnectFromHost();
+    });
 }

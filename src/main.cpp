@@ -51,6 +51,7 @@
 #include "discord_presence.h"
 #include "remote_control.h"
 #include "speakers.h"
+#include "stream_relay.h"
 #include "image_cache.h"
 #include "library_controller.h"
 #include "library_scanner.h"
@@ -301,6 +302,7 @@ bool runAllSelfChecks() {
     check.expect(DiscordPresence::selfCheck(), "discord presence");
     check.expect(RemoteControlServer::selfCheck(), "remote control");
     check.expect(SpeakerController::selfCheck(), "speakers");
+    check.expect(StreamRelay::selfCheck(), "stream relay");
     QSize labelSize;
     const QString bundledLabel = QStringLiteral("0.5/qrc:/qt/qml/CassetteCat/assets/cassettecat_icon.png");
     check.expect(!CoverImageProvider().requestImage(bundledLabel, &labelSize, QSize(0, 0)).isNull(), "bundled cover");

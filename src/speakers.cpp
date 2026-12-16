@@ -25,7 +25,6 @@ namespace {
 constexpr int kSearchMs = 10000;
 constexpr quint16 kSsdpPort = 1900;
 constexpr quint16 kMdnsPort = 5353;
-constexpr int kMaxRequestHead = 8192;
 constexpr int kFailedPollsBeforeLost = 3;
 constexpr int kFailedSongsBeforeStop = 3;
 constexpr qint64 kStartTimeoutMs = 15000;
@@ -741,31 +740,7 @@ void SpeakerController::serve(QTcpSocket *socket) {
         socket->abort();
         return;
     }
-    QTimer::singleShot(5000, socket, [socket] {
-        if (socket->property("answered").isNull())
-            socket->abort();
-    });
-    connect(socket, &QTcpSocket::readyRead, socket, [this, socket] {
-        if (!socket->property("answered").isNull())
-            return;
-        const QByteArray data = socket->peek(kMaxRequestHead);
-        const qsizetype headEnd = data.indexOf("\r\n\r\n");
-        if (headEnd < 0) {
-            if (data.size() >= kMaxRequestHead)
-                socket->abort();
-            return;
-        }
-        socket->setProperty("answered", true);
-        socket->read(headEnd + 4);
-        const QList<QByteArray> lines = data.left(headEnd).split('\n');
-        const QList<QByteArray> requestLine = lines.value(0).trimmed().split(' ');
-        const QByteArray method = requestLine.value(0);
-        QByteArray range;
-        for (const QByteArray &line : lines.mid(1)) {
-            if (line.toLower().startsWith("range:"))
-                range = line.mid(6).trimmed();
-        }
-        const QByteArray path = requestLine.value(1);
+    onRequest(socket, [this, socket](const QByteArray &method, const QByteArray &path, const QByteArray &range) {
         if (!m_served.coverToken.isEmpty() && path == '/' + m_served.coverToken.toLatin1() && method == "GET") {
             streamFile(socket, m_served.coverPath,
                        m_served.coverPath.endsWith(u".png", Qt::CaseInsensitive) ? QByteArray("image/png")
@@ -802,7 +777,6 @@ void SpeakerController::serve(QTcpSocket *socket) {
     });
 }
 
-// Passes the server's answer on as it arrives, reading only as fast as the speaker takes it.
 void SpeakerController::proxy(QTcpSocket *socket, const QByteArray &range) {
     QNetworkReply *reply = m_streaming->openForSpeaker(m_served.source, m_served.remoteId, m_served.transcode,
                                                        m_served.transcode ? QByteArray() : range);
@@ -811,53 +785,9 @@ void SpeakerController::proxy(QTcpSocket *socket, const QByteArray &range) {
         socket->disconnectFromHost();
         return;
     }
-    reply->setReadBufferSize(1024 * 1024);
-    connect(socket, &QTcpSocket::disconnected, reply, &QNetworkReply::abort);
-    const QByteArray contentType = m_served.contentType;
-    const bool ranged = !m_served.transcode;
-    auto headerSent = std::make_shared<bool>(false);
-    const auto sendHeader = [socket, reply, contentType, ranged, headerSent] {
-        if (*headerSent)
-            return;
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (status != 200 && status != 206)
-            return;
-        *headerSent = true;
-        QByteArray header = "HTTP/1.1 " + QByteArray::number(status) +
-                            (status == 206 ? " Partial Content\r\n" : " OK\r\n") + "Content-Type: " + contentType +
-                            "\r\n";
-        for (const QByteArray &name : {QByteArray("Content-Length"), QByteArray("Content-Range")}) {
-            if (reply->hasRawHeader(name))
-                header += name + ": " + reply->rawHeader(name) + "\r\n";
-        }
-        if (ranged)
-            header += "Accept-Ranges: bytes\r\n";
-        socket->write(header + kDlnaHeaders + "Connection: close\r\n\r\n");
-    };
-    const auto pump = [socket, reply, sendHeader, headerSent] {
-        sendHeader();
-        while (*headerSent && reply->bytesAvailable() > 0 && socket->bytesToWrite() < 512 * 1024)
-            socket->write(reply->read(64 * 1024));
-    };
-    // An error status is passed on at once, rather than after a body that may never finish arriving.
-    connect(reply, &QNetworkReply::metaDataChanged, socket, [socket, reply] {
-        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400)
-            return;
-        reply->disconnect(socket);
-        socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        socket->disconnectFromHost();
-        reply->abort();
-    });
-    connect(reply, &QNetworkReply::readyRead, socket, pump);
-    connect(socket, &QTcpSocket::bytesWritten, reply, pump);
-    connect(reply, &QNetworkReply::finished, socket, [socket, reply, pump, headerSent] {
-        pump();
-        if (!*headerSent)
-            socket->write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        else
-            socket->write(reply->readAll());
-        socket->disconnectFromHost();
-    });
+    relayReply(socket, reply, {"Content-Length", "Content-Range"},
+               "Content-Type: " + m_served.contentType + "\r\n" +
+                   (m_served.transcode ? QByteArray() : QByteArray("Accept-Ranges: bytes\r\n")) + kDlnaHeaders);
 }
 
 bool SpeakerController::selfCheck() {

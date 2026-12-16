@@ -1262,7 +1262,7 @@ void PreviewPlayer::load(const QString &path) {
     QUrl source;
     if (StreamingController::isRemotePath(path)) {
         const qsizetype colon = path.indexOf(':');
-        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1));
+        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1), "preview");
     } else if (!path.isEmpty()) {
         source = QUrl::fromLocalFile(path);
     }

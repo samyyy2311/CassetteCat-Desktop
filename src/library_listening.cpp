@@ -659,6 +659,14 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     return recent;
 }
 
+// Whether \p entry is from this calendar date in an earlier year.
+bool isOnThisDay(const QJsonObject &entry, const QDate &today) {
+    if (isMonthTotal(entry) || logPlays(entry) <= 0)
+        return false;
+    const QDate day = localTime(logAt(entry)).date();
+    return day.year() < today.year() && day.month() == today.month() && day.day() == today.day();
+}
+
 // The songs played on this calendar date in earlier years, most played first. A phone listen logged before the song
 // was in the library has no path, so it counts for the library's song with the same title and artist.
 QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
@@ -667,10 +675,7 @@ QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
     QHash<QString, int> plays;
     QStringList paths;
     for (const QJsonObject &entry : entries) {
-        if (isMonthTotal(entry) || logPlays(entry) <= 0)
-            continue;
-        const QDate day = localTime(logAt(entry)).date();
-        if (day.year() >= today.year() || day.month() != today.month() || day.day() != today.day())
+        if (!isOnThisDay(entry, today))
             continue;
         QString path = entry.value("path").toString();
         if (path.isEmpty())
@@ -1385,10 +1390,11 @@ QStringList LibraryController::recentServerPaths(int count) const {
 
 QVariantList LibraryController::onThisDay(qint64 now) const {
     const QList<QJsonObject> entries = listeningLog().entries();
-    // Only a phone listen with no path needs the library's songs by title and artist.
+    // Only a phone listen from this date with no path needs the library's songs by title and artist.
+    const QDate today = QDateTime::fromMSecsSinceEpoch(now).date();
     QHash<QString, QString> pathBySong;
-    if (std::any_of(entries.cbegin(), entries.cend(), [](const QJsonObject &entry) {
-            return !isMonthTotal(entry) && entry.value("path").toString().isEmpty();
+    if (std::any_of(entries.cbegin(), entries.cend(), [&](const QJsonObject &entry) {
+            return entry.value("path").toString().isEmpty() && isOnThisDay(entry, today);
         })) {
         for (const QVariant &value : std::as_const(m_tracks)) {
             const QVariantMap track = value.toMap();

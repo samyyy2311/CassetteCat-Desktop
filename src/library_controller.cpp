@@ -1944,7 +1944,7 @@ void LibraryController::saveLibraryCache() {
     QSaveFile file(cachePath);
     if (!file.open(QIODevice::WriteOnly))
         return;
-    const QJsonDocument doc = QJsonDocument::fromVariant(m_tracks);
-    file.write(doc.toJson(QJsonDocument::Compact));
-    file.commit();
+    const QByteArray json = QJsonDocument::fromVariant(m_tracks).toJson(QJsonDocument::Compact);
+    if (file.write(json) != json.size() || !file.commit())
+        qWarning() << "Could not save the library cache:" << file.errorString();
 }

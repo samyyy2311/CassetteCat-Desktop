@@ -540,6 +540,10 @@ void RemoteControlServer::setPairedPhones(const QVariantList &phones) {
     emit pairedPhonesChanged();
 }
 
+bool RemoteControlServer::usedBefore() const {
+    return !m_code.isEmpty() || !m_pairedPhones.isEmpty();
+}
+
 void RemoteControlServer::unpairPhone(const QString &code) {
     QVariantList phones = m_pairedPhones;
     phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("code") == code; });
@@ -1595,9 +1599,15 @@ bool RemoteControlServer::checkPairing() {
     PlayerController player;
     LibraryController library;
     RemoteControlServer remote(&player, &library);
-    remote.setCode("ABC234");
     const QHostAddress lan("192.168.1.20");
     SelfCheck check("Remote control pairing");
+    // What the remote starts as when the setting was never saved.
+    check.expect(!remote.usedBefore(), "starts off on a new install");
+    remote.setPairedPhones({QVariantMap{{"name", "Pixel"}, {"code", "XYZ789"}}});
+    check.expect(remote.usedBefore(), "stays on with a paired phone");
+    remote.setPairedPhones({});
+    remote.setCode("ABC234");
+    check.expect(remote.usedBefore(), "stays on when a phone may have typed the code");
     const auto pairingId = [&] {
         return jsonOf(remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", lan).body)
             .value("id")

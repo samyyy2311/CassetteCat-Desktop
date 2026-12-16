@@ -75,6 +75,9 @@ class RemoteControlServer final : public QObject {
     QString codeWithCheck() const;
     QVariantList pairedPhones() const;
     void setPairedPhones(const QVariantList &phones);
+    /// Whether a phone may already be paired. A code is made the first time the remote is on, and a phone that typed it
+    /// isn't listed, so the code counts as well.
+    Q_INVOKABLE bool usedBefore() const;
     Q_INVOKABLE void unpairPhone(const QString &code);
     bool startFailed() const;
     QString address() const;

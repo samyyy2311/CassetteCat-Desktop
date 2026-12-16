@@ -463,7 +463,7 @@ ApplicationWindow {
     readonly property var defaultPlayerBarButtons: ["phone", "speakers", "lyrics", "queue", "miniPlayer", "nowPlaying"]
         .map(id => ({ id: id, shown: true }))
     property var playerBarButtons: defaultPlayerBarButtons
-    property bool svcPhoneRemote: true
+    property bool svcPhoneRemote: false
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -1024,13 +1024,13 @@ ApplicationWindow {
         svcDiscord = appSettings.value("services/discord", false)
         homeSections = savedChoices(appSettings.value("home/sections", ""), defaultHomeSections)
         playerBarButtons = savedChoices(appSettings.value("player/barButtons", ""), defaultPlayerBarButtons)
-        svcPhoneRemote = appSettings.value("services/phoneRemote", true)
         phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
         try {
             phoneRemote.pairedPhones = JSON.parse(appSettings.value("services/phoneRemotePhones", "[]"))
         } catch (e) {
             phoneRemote.pairedPhones = []
         }
+        svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         scrobbleListenBrainzEnabled = appSettings.value("scrobble/listenbrainz_enabled", false)
         scrobbleListenBrainzUser = appSettings.value("scrobble/listenbrainz_user", "")
         scrobbleListenBrainzConnected = services.hasListenBrainzSession()

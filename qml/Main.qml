@@ -6615,7 +6615,9 @@ ApplicationWindow {
         subtitle: phoneRemote.pairingRequestIsGuest ? qsTr("Party Mode") : qsTr("Only allow phones you own")
         message: phoneRemote.pairingRequestIsGuest
                  ? qsTr("This guest will be able to search your library and add up to 3 songs at a time to Up Next. They can't pause, skip or change anything else.")
-                 : qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
+                 : (phoneRemote.pairingNumber !== "" ? qsTr("Only allow this if your phone shows %1.").arg(phoneRemote.pairingNumber)
+                                                     : qsTr("This phone has an older version of CassetteCat, so there is no number to compare. If your phone does show a number, choose Deny."))
+                   + "\n\n" + qsTr("This phone will be able to control playback here, sync likes and playlists, and back up to this computer.")
         iconName: "smartphone"
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")

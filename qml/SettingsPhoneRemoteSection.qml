@@ -181,13 +181,13 @@ ColumnLayout {
             title: qsTr("Address")
             subtitle: qsTr("If your phone can't find this computer, enter this in the app under Settings, Desktop Remote")
 
-            Value { text: phoneRemote.address + "#" + (root.codeShown ? phoneRemote.code : "••••••") }
+            Value { text: phoneRemote.address + "#" + (root.codeShown ? phoneRemote.codeWithCheck : "••••••") }
 
             SettingButton {
                 text: copiedTimer.running ? qsTr("Copied") : qsTr("Copy")
                 iconName: copiedTimer.running ? "check" : ""
                 onClicked: {
-                    appSettings.copyToClipboard(phoneRemote.address + "#" + phoneRemote.code)
+                    appSettings.copyToClipboard(phoneRemote.address + "#" + phoneRemote.codeWithCheck)
                     copiedTimer.restart()
                 }
 
@@ -205,7 +205,7 @@ ColumnLayout {
             title: qsTr("Pairing Code")
             subtitle: qsTr("For pairing by address. A new code unpairs phones paired that way; phones listed above stay paired")
 
-            Value { text: root.codeShown ? phoneRemote.code : "••••••" }
+            Value { text: root.codeShown ? phoneRemote.codeWithCheck : "••••••" }
 
             SettingButton {
                 text: root.codeShown ? qsTr("Hide") : qsTr("Show")

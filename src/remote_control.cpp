@@ -29,6 +29,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QUrlQuery>
+#include <QtEndian>
 
 #include <algorithm>
 #include <utility>
@@ -75,6 +76,33 @@ QString randomCode() {
     for (int i = 0; i < 6; ++i)
         code += QChar(kCodeAlphabet[QRandomGenerator::system()->bounded(int(sizeof(kCodeAlphabet) - 1))]);
     return code;
+}
+
+// The end of a typed code. It mixes in the secret code, so nobody without it can make a certificate that matches.
+QString codeCheck(const QString &code, const QByteArray &fingerprint) {
+    const QByteArray digest = QCryptographicHash::hash(
+        QByteArrayLiteral("CassetteCat code 1\0") + code.toLatin1() + fingerprint, QCryptographicHash::Sha256);
+    QString check;
+    for (int i = 0; i < 4; ++i)
+        check += QChar(kCodeAlphabet[digest[i] & 31]);
+    return check;
+}
+
+// The number both screens show for a phone that asks to pair.
+QString matchingNumber(const QByteArray &fingerprint, const QByteArray &phoneBytes, const QByteArray &computerBytes) {
+    const QByteArray digest =
+        QCryptographicHash::hash(QByteArrayLiteral("CassetteCat number 1\0") + fingerprint + phoneBytes + computerBytes,
+                                 QCryptographicHash::Sha256);
+    const QString digits =
+        QString::number(qFromBigEndian<quint32>(digest.constData()) % 1000000).rightJustified(6, QLatin1Char('0'));
+    return digits.left(3) + ' ' + digits.mid(3);
+}
+
+// Bytes sent as lower case hex, or nothing when \p value isn't exactly that.
+QByteArray bytesFromHex(const QJsonValue &value, qsizetype size) {
+    const QByteArray hex = value.toString().toUtf8();
+    const QByteArray bytes = QByteArray::fromHex(hex);
+    return bytes.size() == size && bytes.toHex() == hex ? bytes : QByteArray();
 }
 
 // Commands to the phone where only the latest of a kind matters: a dragged slider sends many values, and play and
@@ -155,6 +183,7 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
         }
         m_pairingRequestId.clear();
         m_pairingRequestName.clear();
+        m_pairingCommit.clear();
         m_pairingRequestGuest = false;
         m_pairingAnswer = PairingAnswer::Waiting;
     });
@@ -205,6 +234,8 @@ void RemoteControlServer::setEnabled(bool enabled) {
             qWarning() << "Phone remote is off: no TLS certificate";
         } else {
             m_server.setSslConfiguration(tls);
+            m_fingerprint = tls.localCertificate().digest(QCryptographicHash::Sha256);
+            emit codeChanged();
             if (!m_server.listen(QHostAddress::Any, kPreferredPort) && !m_server.listen(QHostAddress::Any))
                 qWarning().noquote() << "Phone remote could not listen:" << m_server.errorString();
         }
@@ -305,7 +336,11 @@ void RemoteControlServer::sendToPhone(const QString &command) {
 }
 
 QString RemoteControlServer::pairingRequest() const {
-    return m_pairingAnswer == PairingAnswer::Waiting ? m_pairingRequestName : QString();
+    return m_pairingAnswer == PairingAnswer::Waiting && m_pairingCommit.isEmpty() ? m_pairingRequestName : QString();
+}
+
+QString RemoteControlServer::pairingNumber() const {
+    return m_pairingNumber;
 }
 
 void RemoteControlServer::answerPairing(bool allow) {
@@ -464,6 +499,10 @@ QString RemoteControlServer::code() const {
     return m_code;
 }
 
+QString RemoteControlServer::codeWithCheck() const {
+    return m_code.isEmpty() || m_fingerprint.isEmpty() ? m_code : m_code + '-' + codeCheck(m_code, m_fingerprint);
+}
+
 bool RemoteControlServer::startFailed() const {
     return m_enabled && !m_server.isListening();
 }
@@ -510,7 +549,8 @@ void RemoteControlServer::unpairPhone(const QString &code) {
 bool RemoteControlServer::acceptsCode(const QByteArray &code) const {
     if (code.isEmpty())
         return false;
-    if (code == m_code.toLatin1())
+    // A phone from before the check sends the code back with it, as it was typed.
+    if (code == m_code.toLatin1() || code == codeWithCheck().toLatin1())
         return true;
     return std::any_of(m_pairedPhones.cbegin(), m_pairedPhones.cend(), [&](const QVariant &phone) {
         return phone.toMap().value("code").toString().toLatin1() == code;
@@ -730,25 +770,63 @@ void RemoteControlServer::noteController(const QByteArray &deviceName) {
     }
 }
 
+RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonObject &request) {
+    const QString name = QString::fromUtf8(deviceNamePrefix(request.value("name").toString().toUtf8()));
+    const bool guest = request.value("guest").toBool();
+    const bool compares = !guest && request.contains("commit");
+    const QByteArray commit = bytesFromHex(request.value("commit"), 32);
+    if (name.trimmed().isEmpty() || (compares && commit.isEmpty()))
+        return {400, {}};
+    if (guest && !m_partyMode)
+        return {403, {}};
+    if (!m_pairingRequestId.isEmpty())
+        return {409, {}};
+    m_pairingRequestGuest = guest;
+    m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
+                         QString::number(QRandomGenerator::system()->generate64(), 16);
+    m_pairingRequestName = name.trimmed();
+    m_pairingAnswer = PairingAnswer::Waiting;
+    m_pairingNumber.clear();
+    m_pairingTimeout.start(60 * 1000);
+    QJsonObject answer{{"id", m_pairingRequestId}};
+    if (compares) {
+        quint32 random[4];
+        QRandomGenerator::system()->fillRange(random);
+        m_pairingCommit = commit;
+        m_pairingNonce = QByteArray(reinterpret_cast<const char *>(random), sizeof(random));
+        answer.insert("nonce", QString::fromLatin1(m_pairingNonce.toHex()));
+    } else {
+        emit pairingRequestChanged();
+    }
+    return {200, QJsonDocument(answer).toJson(QJsonDocument::Compact)};
+}
+
+// Both sides have fixed their random bytes by now, so nobody between them can search for a number that matches.
+RemoteControlServer::Response RemoteControlServer::revealPairRequest(const QJsonObject &request) {
+    if (m_pairingRequestId.isEmpty() || request.value("id").toString() != m_pairingRequestId)
+        return {404, {}};
+    if (m_pairingCommit.isEmpty() || m_pairingAnswer != PairingAnswer::Waiting)
+        return {400, {}};
+    const QByteArray phoneBytes = bytesFromHex(request.value("reveal"), 16);
+    const bool matches =
+        !phoneBytes.isEmpty() && QCryptographicHash::hash(phoneBytes, QCryptographicHash::Sha256) == m_pairingCommit;
+    m_pairingCommit.clear();
+    if (!matches) {
+        m_pairingTimeout.stop();
+        m_pairingRequestId.clear();
+        m_pairingRequestName.clear();
+        return {400, {}};
+    }
+    m_pairingNumber = matchingNumber(m_fingerprint, phoneBytes, m_pairingNonce);
+    emit pairingRequestChanged();
+    return {200, {}};
+}
+
 RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByteArray &method, const QUrl &url,
                                                                      const QByteArray &body) {
     if (method == "POST") {
         const QJsonObject request = QJsonDocument::fromJson(body).object();
-        const QString name = QString::fromUtf8(deviceNamePrefix(request.value("name").toString().toUtf8()));
-        if (name.trimmed().isEmpty())
-            return {400, {}};
-        if (request.value("guest").toBool() && !m_partyMode)
-            return {403, {}};
-        if (!m_pairingRequestId.isEmpty())
-            return {409, {}};
-        m_pairingRequestGuest = request.value("guest").toBool();
-        m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
-                             QString::number(QRandomGenerator::system()->generate64(), 16);
-        m_pairingRequestName = name.trimmed();
-        m_pairingAnswer = PairingAnswer::Waiting;
-        m_pairingTimeout.start(60 * 1000);
-        emit pairingRequestChanged();
-        return {200, QJsonDocument(QJsonObject{{"id", m_pairingRequestId}}).toJson(QJsonDocument::Compact)};
+        return request.contains("reveal") ? revealPairRequest(request) : startPairRequest(request);
     }
     if (m_pairingRequestId.isEmpty() || QUrlQuery(url).queryItemValue("id") != m_pairingRequestId)
         return {404, {}};
@@ -775,6 +853,7 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
     m_pairingTimeout.stop();
     m_pairingRequestId.clear();
     m_pairingRequestName.clear();
+    m_pairingCommit.clear();
     m_pairingAnswer = PairingAnswer::Waiting;
     m_pairingRequestGuest = false;
     return {200, QJsonDocument(allowed ? QJsonObject{{"status", "allowed"}, {"code", phoneCode}}
@@ -1571,6 +1650,67 @@ bool RemoteControlServer::checkPairing() {
     check.expect(
         remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", QHostAddress("8.8.8.8")).status == 403,
         "refuses pairing from outside the network");
+
+    // The values both apps are checked against.
+    const QByteArray fingerprint = QCryptographicHash::hash("example certificate", QCryptographicHash::Sha256);
+    const QByteArray phoneBytes = QByteArray::fromHex("000102030405060708090a0b0c0d0e0f");
+    const QByteArray commit = QCryptographicHash::hash(phoneBytes, QCryptographicHash::Sha256).toHex();
+    check.expect(codeCheck("ABC234", fingerprint) == "B2JT", "works out the end of the code");
+    check.expect(commit == "be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991", "hashes as phones do");
+    check.expect(matchingNumber(fingerprint, phoneBytes, QByteArray::fromHex("101112131415161718191a1b1c1d1e1f")) ==
+                     "179 574",
+                 "works out the number to compare");
+
+    check.expect(remote.codeWithCheck() == "ABC234", "shows the code alone without a certificate");
+    remote.m_fingerprint = fingerprint;
+    check.expect(remote.codeWithCheck() == "ABC234-B2JT", "shows the code with its end");
+    const auto mediaStatus = [&](const QByteArray &code) {
+        return remote.respond("GET", "/api/artwork?id=missing&code=" + code, {}, {}, lan).status;
+    };
+    check.expect(playbackStatus("Bearer ABC234") == 200 && playbackStatus("Bearer ABC234-B2JT") == 200 &&
+                     mediaStatus("ABC234") == 404 && mediaStatus("ABC234-B2JT") == 404,
+                 "accepts the code with and without its end");
+    check.expect(playbackStatus("Bearer ABC234-AAAA") == 401 && playbackStatus("Bearer ABC234-") == 401 &&
+                     playbackStatus("Bearer B2JT") == 401 && mediaStatus("ABC234-AAAA") == 401,
+                 "refuses a code with a wrong end");
+
+    const auto post = [&](const QJsonObject &request) {
+        return remote.respond("POST", "/api/pair-request", {}, QJsonDocument(request).toJson(), lan);
+    };
+    const auto ask = [&] { return jsonOf(post({{"name", "Pixel"}, {"commit", QString::fromLatin1(commit)}}).body); };
+    const QString reveal = QString::fromLatin1(phoneBytes.toHex());
+    const QJsonObject asked = ask();
+    const QString id = asked.value("id").toString();
+    const QByteArray nonce = QByteArray::fromHex(asked.value("nonce").toString().toLatin1());
+    check.expect(nonce.size() == 16, "answers with its own random bytes");
+    check.expect(remote.pairingRequest().isEmpty() && pairingStatus(id).value("status") == "waiting",
+                 "doesn't ask before the phone's bytes arrive");
+    check.expect(post({{"id", "guess"}, {"reveal", reveal}}).status == 404, "refuses bytes for an unknown request");
+    check.expect(post({{"id", id}, {"reveal", reveal}}).status == 200 && remote.pairingRequest() == "Pixel" &&
+                     remote.pairingNumber() == matchingNumber(fingerprint, phoneBytes, nonce),
+                 "asks with the number to compare");
+    const QString shown = remote.pairingNumber();
+    check.expect(post({{"id", id}, {"reveal", QString(32, '0')}}).status == 400 && remote.pairingNumber() == shown &&
+                     remote.pairingRequest() == "Pixel",
+                 "keeps the prompt when bytes are sent twice");
+    remote.answerPairing(true);
+    check.expect(pairingStatus(id).value("code").toString().size() == 6, "pairs a phone that showed a number");
+
+    const QJsonObject again = ask();
+    check.expect(again.value("nonce") != asked.value("nonce"), "picks new random bytes each time");
+    check.expect(post({{"id", again.value("id")}, {"reveal", QString(32, '0')}}).status == 400 &&
+                     remote.pairingRequest().isEmpty() && remote.m_pairingRequestId.isEmpty(),
+                 "drops a request whose bytes don't match");
+    for (const QJsonValue &bad : {QJsonValue("be45"), QJsonValue(QString(64, 'g')), QJsonValue(), QJsonValue(5)})
+        check.expect(post({{"name", "Pixel"}, {"commit", bad}}).status == 400, "refuses a damaged hash");
+
+    const QString oldId = pairingId();
+    check.expect(remote.pairingRequest() == "Pixel" && remote.pairingNumber().isEmpty(),
+                 "asks at once, with no number, for an older phone");
+    check.expect(post({{"id", oldId}, {"reveal", reveal}}).status == 400 && remote.pairingNumber().isEmpty(),
+                 "gives an older phone's request no number later");
+    remote.answerPairing(true);
+    check.expect(pairingStatus(oldId).value("status") == "allowed", "still pairs an older phone");
     return check.passed();
 }
 

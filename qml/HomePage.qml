@@ -341,7 +341,7 @@ Item {
                                     subtitle: qsTr("Your most played tracks")
                                     tracks: heavyRotation
                                     onTrackSelected: track => root.appWindow.playTrack(track)
-                                    onShuffleSelected: root.appWindow.shuffleAll()
+                                    onShuffleSelected: root.appWindow.shufflePlayback(heavyRotation)
                                 }
                             }
 

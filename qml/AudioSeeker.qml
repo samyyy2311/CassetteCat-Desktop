@@ -43,6 +43,9 @@ Item {
         }
     }
 
+    // Part of a scroll turn on one song doesn't count towards the next.
+    onDurationChanged: trackMouse.wheelTurn = 0
+
     readonly property int currentPosMs: isDragging ? dragPositionMs : (pendingSeek ? pendingSeekPos : root.position)
     readonly property real progressFraction: (root.duration > 0) ? Math.min(1.0, Math.max(0.0, currentPosMs / root.duration)) : 0.0
     property real shownFraction: progressFraction

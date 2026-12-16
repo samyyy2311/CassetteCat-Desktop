@@ -36,6 +36,14 @@ ColumnLayout {
     }
 
     Connections {
+        target: root.tagScan
+        function onApplied() {
+            root.refresh()
+            if (root.tagScan.applyProblem === "") root.view = "overview"
+        }
+    }
+
+    Connections {
         target: library
         function onMissingArtworkCounted(count) { root.missingCovers = count }
     }
@@ -78,13 +86,9 @@ ColumnLayout {
         SettingButton {
             visible: root.view === "tags"
             primary: true
-            enabled: root.acceptedCount > 0
+            enabled: root.acceptedCount > 0 && !root.tagScan.applying
             text: qsTr("Apply %n Change(s)", "", root.acceptedCount)
-            onClicked: {
-                root.tagScan.apply()
-                root.refresh()
-                if (root.tagScan.applyProblem === "") root.view = "overview"
-            }
+            onClicked: root.tagScan.apply()
         }
 
         SettingButton {

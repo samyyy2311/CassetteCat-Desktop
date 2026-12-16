@@ -5,16 +5,19 @@
 #include <QAbstractListModel>
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QJSValue>
 #include <QProcess>
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrl>
 #include <QVariantList>
 #include <QVariantMap>
 #include <QVector>
 
+#include <functional>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -94,14 +97,16 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QVariantMap homeRecommendations(const QVariantMap &playCounts, const QVariantMap &seenAt,
                                                 const QVariantMap &favorites, const QVariantList &history) const;
     Q_INVOKABLE QVariantMap updateTrackMetadata(const QVariantMap &metadata);
-    Q_INVOKABLE int updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes);
-    // Returns the files that couldn't be changed.
-    Q_INVOKABLE QStringList updateEachTrackMetadata(const QVariantList &tracks);
+    /// These write the files off the main thread, as a long list takes a while, then call \p done with the ones that
+    /// couldn't be changed.
+    Q_INVOKABLE void updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes,
+                                          const QJSValue &done);
+    Q_INVOKABLE void updateEachTrackMetadata(const QVariantList &tracks, const QJSValue &done);
     /// Returns the files that were moved.
     Q_INVOKABLE QStringList moveToTrash(const QStringList &filePaths);
     Q_INVOKABLE bool hasEmbeddedArtwork(const QString &filePath) const;
     Q_INVOKABLE void countMissingArtwork(const QStringList &filePaths);
-    Q_INVOKABLE int embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
+    Q_INVOKABLE void embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
     Q_INVOKABLE QVariantList similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
@@ -155,16 +160,21 @@ class LibraryController final : public QAbstractListModel {
 
     void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);
+    static void preloadListeningLog();
+    void changeFiles(const std::function<QStringList()> &change, std::function<void(const QStringList &)> finish);
     QVariantMap refreshTrack(const QString &filePath);
+    void applyTracks(QVariantList &tracks);
     void publishTrackChanges();
     void setFolderPaths(QStringList paths);
     void startScan();
-    void rescanFolder();
+    void rescanChangedFolders();
+    void finishScan();
     void updateFolderWatch();
     void setFilter(const QString &query, const QString &format, bool strictFormat, bool favoritesOnly,
                    const QVariantMap &favorites, const QString &sortMetric, bool ascending,
                    const QVariantList &excludedFolders, bool ignoreShortClips);
     void rebuildVisibleRows();
+    void filterVisibleRows();
     void loadLibraryCache();
     void saveLibraryCache();
     bool isAvailable(const QVariantMap &track) const;
@@ -194,6 +204,8 @@ class LibraryController final : public QAbstractListModel {
     mutable QVariantMap m_catalogGroups;
     mutable QHash<QString, QStringList> m_songTitlesByArtist;
     int m_lyricsRevision = 0;
+    // Every song that can play, in the chosen order, so a search only has to filter it.
+    QVector<int> m_sortedRows;
     QVector<int> m_visibleRows;
     QString m_query;
     QString m_format;
@@ -211,8 +223,16 @@ class LibraryController final : public QAbstractListModel {
     QTimer m_cacheSave;
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
-    QVariantList m_scannedTracks;
+    QHash<QString, QVariantList> m_scannedTracks;
     QString m_activeScanPath;
+    // Folders with changes since they were last scanned.
+    QSet<QString> m_changedFolders;
+    // Stops a scan that has stopped reading files, as on a network drive that went away.
+    QTimer m_scanStalled;
+    QThreadPool m_fileChanges;
+    // The file a scan is reading, and the ones that crashed one.
+    QString m_fileBeingScanned;
+    QStringList m_crashingFiles;
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
     bool m_loadingRecord = false;

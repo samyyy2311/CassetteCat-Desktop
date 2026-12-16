@@ -137,7 +137,10 @@ QByteArray reasonPhrase(int status) {
 RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryController *library, QObject *parent)
     : QObject(parent), m_player(player), m_library(library) {
     connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] { ++m_likesRevision; });
-    connect(m_library, &LibraryController::tracksChanged, this, [this] { ++m_likesRevision; });
+    connect(m_library, &LibraryController::tracksChanged, this, [this] {
+        ++m_likesRevision;
+        m_tracksById.clear();
+    });
     connect(&m_server, &QTcpServer::pendingConnectionAvailable, this, [this] {
         while (QTcpSocket *socket = m_server.nextPendingConnection())
             serve(socket);
@@ -1192,12 +1195,14 @@ RemoteControlServer::Response RemoteControlServer::savePhonePlaylist(const QJson
 }
 
 QVariantMap RemoteControlServer::libraryTrack(const QString &id) const {
-    for (const QVariant &value : m_library->playbackTracks()) {
-        const QVariantMap track = value.toMap();
-        if (libraryId(track) == id)
-            return track;
+    // Asked for each cover as a phone scrolls the library, so the ids are worked out once.
+    if (m_tracksById.isEmpty()) {
+        for (const QVariant &value : m_library->playbackTracks()) {
+            const QVariantMap track = value.toMap();
+            m_tracksById.insert(libraryId(track), track);
+        }
     }
-    return {};
+    return m_tracksById.value(id);
 }
 
 QHash<QString, QString> RemoteControlServer::libraryPathsByKey() const {

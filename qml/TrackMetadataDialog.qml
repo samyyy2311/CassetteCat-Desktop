@@ -17,6 +17,7 @@ Popup {
     property string errorText: ""
     property string noteText: ""
     property bool lookingUp: false
+    property bool saving: false
 
     parent: Overlay.overlay
     modal: true
@@ -265,6 +266,7 @@ Popup {
             SettingButton {
                 text: qsTr("Save")
                 primary: true
+                enabled: !root.saving
                 onClicked: {
                     const values = root.currentValues()
                     const changes = {}
@@ -276,16 +278,22 @@ Popup {
                         Object.keys(root.edited).forEach(field => changes[field] = values[field])
                         if (Object.keys(changes).length === 0) return root.close()
                         const paths = root.tracks.map(item => item.filePath)
-                        const saved = library.updateTracksMetadata(paths, changes)
-                        const playing = library.tracksForPaths([player.currentTrack.filePath])[0]
-                        if (playing)
-                            player.updateCurrentTrackMetadata(playing)
-                        if (saved === paths.length) {
-                            root.appWindow.clearTrackSelection()
-                            root.close()
-                        } else {
-                            root.errorText = qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(paths.length - saved)
-                        }
+                        const editing = root.tracks
+                        root.saving = true
+                        library.updateTracksMetadata(paths, changes, failed => {
+                            root.saving = false
+                            const playing = library.tracksForPaths([player.currentTrack.filePath])[0]
+                            if (playing)
+                                player.updateCurrentTrackMetadata(playing)
+                            // Closed, and maybe opened for other songs, while these were being saved.
+                            if (!root.visible || root.tracks !== editing) return
+                            if (failed.length === 0) {
+                                root.appWindow.clearTrackSelection()
+                                root.close()
+                            } else {
+                                root.errorText = qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(failed.length)
+                            }
+                        })
                         return
                     }
                     Object.keys(values).filter(field => values[field] !== root.original[field])

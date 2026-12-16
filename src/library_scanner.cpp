@@ -15,6 +15,7 @@
 #include <QVariantMap>
 
 #include <algorithm>
+#include <iostream>
 
 namespace {
 QHash<QString, TrackInfo> cachedTracks() {
@@ -50,7 +51,7 @@ QString folderCover(const QString &folderPath) {
 }
 } // namespace
 
-QVariantList scanTracks(const QString &folder) {
+QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
     const QStringList filters = {"*.aac", "*.aiff", "*.alac", "*.flac", "*.m4a",
                                  "*.mp3", "*.ogg",  "*.opus", "*.wav",  "*.wma"};
     QList<TrackInfo> trackList;
@@ -61,13 +62,16 @@ QVariantList scanTracks(const QString &folder) {
     while (iterator.hasNext()) {
         const QString filePath = iterator.next();
         const QFileInfo fileInfo(filePath);
-        if (fileInfo.fileName().startsWith('.') || fileInfo.isHidden()) {
+        if (fileInfo.fileName().startsWith('.') || fileInfo.isHidden() || skipped.contains(filePath)) {
             continue;
         }
 
         const QString folderPath = fileInfo.absolutePath();
-        if (!artworkByFolder.contains(folderPath))
+        if (!artworkByFolder.contains(folderPath)) {
+            // A line for each folder shows the scan is still going when none of its songs changed.
+            std::cerr << '\n';
             artworkByFolder.insert(folderPath, folderCover(folderPath));
+        }
 
         const qint64 fileSize = fileInfo.size();
         const qint64 lastModified = fileInfo.lastModified().toMSecsSinceEpoch();
@@ -78,6 +82,7 @@ QVariantList scanTracks(const QString &folder) {
             it->lyricsFilesModified == lyricsFilesModified(fileInfo)) {
             track = it.value();
         } else {
+            std::cerr << kScanReading << filePath.toUtf8().constData() << '\n';
             track = readTrackInfo(filePath);
             track.fileSize = fileSize;
             track.lastModified = lastModified;
@@ -123,7 +128,7 @@ bool scanSelfCheck() {
     dotTrack.close();
 
     const QVariantList tracks = scanTracks(folder.path());
-    if (tracks.size() != 1) {
+    if (tracks.size() != 1 || !scanTracks(folder.path(), {track.fileName()}).isEmpty()) {
         return false;
     }
 

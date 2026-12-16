@@ -182,6 +182,7 @@ class RemoteControlServer final : public QObject {
     QStringList m_favoritePaths;
     QVariantList m_playlists;
     int m_likesRevision = 0;
+    mutable QHash<QString, QVariantMap> m_tracksById;
     QVariantMap m_look;
     bool m_lookSyncEnabled = false;
     QSslServer m_server;

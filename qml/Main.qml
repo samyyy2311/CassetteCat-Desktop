@@ -2840,7 +2840,7 @@ ApplicationWindow {
             return
         }
         const local = services.localLyricsFor(track.filePath)
-        const embedded = track.lyrics || player.getLyrics(track.filePath)
+        const embedded = track.lyrics || ("lyrics" in track ? "" : player.getLyrics(track.filePath))
         if (preferLocalLyrics && local && local.trim().length) {
             applyLyrics(local, "Local file")
         } else if (embedded && embedded.trim().length) {

@@ -352,8 +352,15 @@ Item {
                 expandedWidth: 175
                 placeholder: qsTr("Search...")
                 text: root.searchQuery
-                onTextChanged: root.setSearchQuery(text)
+                onTextChanged: searchDelay.restart()
                 onCleared: root.setSearchQuery("")
+
+                // A server's library can be long, and each search goes through all of it.
+                Timer {
+                    id: searchDelay
+                    interval: 150
+                    onTriggered: root.setSearchQuery(searchBar.text)
+                }
             }
 
             PressDepthIconButton {

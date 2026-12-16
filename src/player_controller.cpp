@@ -22,9 +22,11 @@
 #include <QFile>
 #include <QMediaPlayer>
 #include <QRegularExpression>
+#include <QPointer>
 #include <QQuickWindow>
 #include <QSettings>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTimer>
 
 #ifdef _WIN32
@@ -928,14 +930,12 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         m_error.clear();
         emit errorChanged();
     }
-    if (m_currentTrack.value("artworkUrl").toString().isEmpty() && !StreamingController::isRemotePath(filePath)) {
-        m_currentTrack.insert("artworkUrl", extractEmbeddedArtwork(filePath, kFullArtworkSize));
-    }
     m_currentLyrics = track.value("lyrics").toString();
-    if (m_currentLyrics.isEmpty() && !StreamingController::isRemotePath(filePath)) {
+    // A song from the library comes with the lyrics in its file, or without any when it has none.
+    if (!track.contains("lyrics") && !StreamingController::isRemotePath(filePath)) {
         m_currentLyrics = extractEmbeddedLyrics(filePath);
     }
-    m_audioFormat = mediaSource.isLocalFile() ? readAudioFormat(filePath) : QVariantMap();
+    m_audioFormat.clear();
     m_position = 0;
     if (m_replayGainMode != QStringLiteral("off") && !StreamingController::isRemotePath(filePath)) {
         m_currentReplayGainDb = extractReplayGain(filePath, m_replayGainMode == QStringLiteral("album"));
@@ -956,7 +956,26 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     emit currentTrackChanged();
     emit currentLyricsChanged();
     emit positionChanged();
+    if (mediaSource.isLocalFile())
+        readTrackDetails(filePath);
     return true;
+}
+
+// Opening the file again for these can take a moment on a slow drive, and the song needn't wait for them.
+void PlayerController::readTrackDetails(const QString &filePath) {
+    const bool needsCover = m_currentTrack.value("artworkUrl").toString().isEmpty();
+    QThreadPool::globalInstance()->start([self = QPointer(this), filePath, needsCover, loaded = m_tracksLoaded] {
+        const QVariantMap format = readAudioFormat(filePath);
+        const QString cover = needsCover ? extractEmbeddedArtwork(filePath, kFullArtworkSize) : QString();
+        QMetaObject::invokeMethod(qApp, [self, format, cover, loaded] {
+            if (!self || self->m_tracksLoaded != loaded)
+                return;
+            self->m_audioFormat = format;
+            if (!cover.isEmpty() && self->m_currentTrack.value("artworkUrl").toString().isEmpty())
+                self->m_currentTrack.insert("artworkUrl", cover);
+            emit self->currentTrackChanged();
+        });
+    });
 }
 
 void PlayerController::openDeferredSource() {

@@ -45,6 +45,7 @@ TrayController::TrayController(const QIcon &icon, QObject *parent) : QObject(par
             emit showRequested();
         }
     });
+    connect(m_tray, &QSystemTrayIcon::messageClicked, this, &TrayController::showRequested);
 
     m_tray->setToolTip(QCoreApplication::applicationName());
 #ifdef Q_OS_LINUX

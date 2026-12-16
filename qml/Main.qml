@@ -148,6 +148,7 @@ ApplicationWindow {
             library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) {
+        pairingNotices = 0
         offerRewind()
         offerDiscordInvite()
     }
@@ -6619,6 +6620,20 @@ ApplicationWindow {
         appWindow: window
     }
 
+    property int pairingNotices: 0
+
+    // A pairing request only waits a minute. The window isn't raised, as anyone on the network can send one.
+    function pointOutPairing() {
+        if (phoneRemote.pairingRequest === "" || window.active) return
+        if (!inTray) {
+            window.alert(0)
+        } else if (pairingNotices < 3) {
+            // Any more wait until the window has been looked at, so a device can't keep sending them.
+            pairingNotices += 1
+            tray.showNotification(pairingPrompt.title, pairingPrompt.subtitle)
+        }
+    }
+
     ConfirmPopup {
         id: pairingPrompt
         title: phoneRemote.pairingRequestIsGuest ? qsTr("Let %1 add songs?").arg(phoneRemote.pairingRequest)
@@ -6639,8 +6654,12 @@ ApplicationWindow {
     Connections {
         target: phoneRemote
         function onPairingRequestChanged() {
-            if (phoneRemote.pairingRequest !== "") pairingPrompt.open()
-            else pairingPrompt.close()
+            if (phoneRemote.pairingRequest !== "") {
+                pairingPrompt.open()
+                Qt.callLater(window.pointOutPairing)
+            } else {
+                pairingPrompt.close()
+            }
         }
     }
 

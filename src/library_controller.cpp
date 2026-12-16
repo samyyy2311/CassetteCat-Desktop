@@ -941,8 +941,12 @@ QStringList LibraryController::moveToTrash(const QStringList &filePaths) {
             qWarning().noquote() << "TRASH_FAILED:" << filePath;
             continue;
         }
-        m_tracks.removeIf(
-            [&](const QVariant &track) { return track.toMap().value("filePath").toString() == filePath; });
+        const auto isMoved = [&](const QVariant &track) {
+            return track.toMap().value("filePath").toString() == filePath;
+        };
+        m_tracks.removeIf(isMoved);
+        // A scan still running would otherwise bring it back.
+        m_scannedTracks.removeIf(isMoved);
         moved.append(filePath);
     }
     if (!moved.isEmpty())

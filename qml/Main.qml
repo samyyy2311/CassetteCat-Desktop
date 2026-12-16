@@ -1266,7 +1266,7 @@ ApplicationWindow {
             DECADE_2020S: track => track.year >= 2020
         }
         // A rule this version doesn't know, from a newer app or a backup, is left out rather than breaking the list.
-        const known = rules.filter(rule => matches[rule] !== undefined)
+        const known = rules.filter(rule => Object.keys(matches).includes(rule))
         return availableTracks().filter(track => known.every(rule => matches[rule](track))).slice(0, 100)
     }
 

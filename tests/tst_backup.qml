@@ -18,7 +18,8 @@ TestCase {
             closeToTray: false, customAccentColor: { toString: null }, downloadRules: { liked: true, recent: { toString: null } }, unknown: true, favoriteTracks: { a: true, b: false },
             inAppShortcutBindings: { playPause: { toString: null }, next: "" },
             playlists: [null, playlist, { id: "c", name: "No songs" }, { id: "d", name: "Odd", trackPaths: [1, "s2"] }, smart,
-                        { id: {}, name: "Odd id", trackPaths: ["s1"] }, { id: "e", name: "Odd rule", rules: [{ toString: null }] }],
+                        { id: {}, name: "Odd id", trackPaths: ["s1"] }, { id: "e", name: "Odd rule", rules: [{ toString: null }] },
+                        { id: "f", name: "Odd songs", rules: [], trackPaths: "s1" }],
             radioFavorites: [null, { name: "No link" }, { streamUrl: "http://radio" }]
         }))
         compare(data, { trackDensity: "compact", closeToTray: false, downloadRules: { liked: true }, favoriteTracks: { a: true }, inAppShortcutBindings: { next: "" },

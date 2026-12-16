@@ -76,7 +76,8 @@ const otherFields = {
 
 function isPlaylist(item) {
     return isObject(item) && !!item.id && isText(item.id) && !!item.name && isText(item.name)
-        && (Array.isArray(item.rules) ? item.rules.every(isText) : Array.isArray(item.trackPaths))
+        && (Array.isArray(item.rules) ? item.rules.every(isText) && (item.trackPaths === undefined || Array.isArray(item.trackPaths))
+                                      : Array.isArray(item.trackPaths))
 }
 
 function entries(map, isGood) {
@@ -100,8 +101,9 @@ function read(text) {
         if (data[name] !== undefined && fields[name](data[name])) result[name] = data[name]
     })
     if (result.playlists) {
-        result.playlists = result.playlists.filter(isPlaylist).map(playlist => Array.isArray(playlist.trackPaths)
-            ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.filter(isText) }) : playlist)
+        result.playlists = result.playlists.filter(isPlaylist)
+        result.playlists.filter(playlist => playlist.trackPaths)
+            .forEach(playlist => playlist.trackPaths = playlist.trackPaths.filter(isText))
     }
     if (result.downloadRules) result.downloadRules = entries(result.downloadRules, value => typeof value !== "object")
     if (result.favoriteTracks) result.favoriteTracks = entries(result.favoriteTracks, value => value === true)

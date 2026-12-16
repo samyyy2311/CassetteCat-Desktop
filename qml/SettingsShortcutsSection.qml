@@ -11,6 +11,7 @@ ColumnLayout {
     property var inAppActions: []
     property var inAppShortcutBindings: ({})
     property string inAppShortcutStatus: ""
+    property bool inAppShortcutRefused: false
 
     signal globalShortcutsEnabledSelected(bool value)
     signal globalShortcutSelected(string action, string shortcut)
@@ -95,9 +96,7 @@ ColumnLayout {
             Layout.topMargin: 2
             Layout.bottomMargin: 6
             text: root.inAppShortcutStatus
-            color: root.inAppShortcutStatus.toLowerCase().includes("already")
-                ? danger
-                : (root.inAppShortcutStatus.toLowerCase().includes("cleared") ? textSecondary : success)
+            color: root.inAppShortcutRefused ? danger : success
             font.family: (typeof displayFont !== "undefined" ? displayFont : "Space Grotesk")
             font.pixelSize: 12
             font.weight: Font.Medium

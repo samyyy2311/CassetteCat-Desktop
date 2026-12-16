@@ -678,6 +678,11 @@ void StreamingController::disconnectServer(const QString &protocol) {
         removeProviderDownloads("subsonic:");
     } else if (protocol == "jellyfin") {
         cancelJellyfinQuickConnect();
+        // Best effort: the server forgets this sign-in too, if it can be reached.
+        const QString token = vault.loadSecret("jellyfin");
+        if (!blackoutEnabled() && !token.isEmpty())
+            trackReply(
+                m_net->post(jellyfinRequest(QUrl(serverBase("jellyfin") + "/Sessions/Logout"), token), QByteArray()));
         ++m_jellyConnectToken;
         ++m_jellyfinRefreshToken;
         vault.clearSecret("jellyfin");

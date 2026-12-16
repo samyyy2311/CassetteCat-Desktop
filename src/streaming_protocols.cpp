@@ -150,7 +150,7 @@ QString randomSalt() {
     salt.reserve(12);
     static const char digits[] = "0123456789abcdef";
     for (int i = 0; i < 12; ++i) {
-        salt.append(digits[QRandomGenerator::global()->bounded(16)]);
+        salt.append(digits[QRandomGenerator::system()->bounded(16)]);
     }
     return salt;
 }

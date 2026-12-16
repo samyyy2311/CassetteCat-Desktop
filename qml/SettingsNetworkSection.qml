@@ -96,7 +96,7 @@ ColumnLayout {
                     iconColor: modelData.iconColor ? modelData.iconColor : "transparent"
                     preserveIconColor: !!modelData.preserveColor
                     iconSize: 20
-                    title: modelData.title + (root.offlineBlackout ? " (paused)" : "")
+                    title: root.offlineBlackout ? qsTr("%1 (paused)").arg(modelData.title) : modelData.title
                     subtitle: modelData.subtitle
 
                     SettingSwitch {

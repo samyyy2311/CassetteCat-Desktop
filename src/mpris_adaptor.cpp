@@ -316,4 +316,10 @@ void notifyLinuxMprisLoopStatusChanged(void *backend) {
     }
 }
 
+void notifyLinuxMprisSeeked(void *backend, qint64 positionUs) {
+    auto *b = static_cast<LinuxMprisBackend *>(backend);
+    if (b && b->playerAdaptor)
+        emit b->playerAdaptor->Seeked(positionUs);
+}
+
 #endif // CASSETTECAT_HAVE_DBUS

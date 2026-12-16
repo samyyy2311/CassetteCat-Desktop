@@ -64,8 +64,14 @@ QString PortalShortcuts::portalTrigger(const QString &shortcut) {
             continue;
         }
         // The key itself is an XKB key name: lower case for letters and space, as named for the rest.
-        if (part.size() == 1)
-            trigger << (part == QStringLiteral("-") ? QStringLiteral("minus") : part.toLower());
+        static const QHash<QString, QString> names{
+            {"-", "minus"},      {"[", "bracketleft"},  {"]", "bracketright"},    {";", "semicolon"},
+            {"'", "apostrophe"}, {",", "comma"},        {".", "period"},          {"/", "slash"},
+            {"\\", "backslash"}, {"PageUp", "Page_Up"}, {"PageDown", "Page_Down"}};
+        if (names.contains(part))
+            trigger << names.value(part);
+        else if (part.size() == 1)
+            trigger << part.toLower();
         else if (part == QStringLiteral("Space") || part == QStringLiteral("Plus") || part == QStringLiteral("Equal"))
             trigger << part.toLower();
         else

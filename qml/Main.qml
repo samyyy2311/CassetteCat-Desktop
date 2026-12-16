@@ -378,6 +378,7 @@ ApplicationWindow {
     readonly property var globalShortcutBindings: globalShortcuts.shortcuts
     property var inAppShortcutBindings: ({})
     property string inAppShortcutStatus: ""
+    property bool inAppShortcutRefused: false
     property bool accessHintsVisible: false
     property int lyricsFontSize: 28
     property string defaultLaunchPage: "last"
@@ -1781,6 +1782,7 @@ ApplicationWindow {
         if (sequence.length > 0) {
             for (const item of shortcutDefinitions.inAppActions) {
                 if (item.action !== action && inAppShortcut(item.action) === sequence) {
+                    inAppShortcutRefused = true
                     inAppShortcutStatus = qsTr("%1 is already assigned to %2").arg(shortcut).arg(item.label)
                     return
                 }
@@ -1791,6 +1793,7 @@ ApplicationWindow {
         if (shortcut === matching.defaultKey || sequence === defaultSequence) delete updated[action]
         else updated[action] = sequence
         inAppShortcutBindings = updated
+        inAppShortcutRefused = false
         inAppShortcutStatus = shortcut === "" ? qsTr("Shortcut cleared") : qsTr("Shortcut saved")
     }
 
@@ -4893,6 +4896,7 @@ ApplicationWindow {
                                 inAppShortcutBindings: window.inAppShortcutBindings
                                 inAppShortcutActions: shortcutDefinitions.inAppActions
                                 inAppShortcutStatus: window.inAppShortcutStatus
+                                inAppShortcutRefused: window.inAppShortcutRefused
                                 miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop
                                 lyricsFontSize: window.lyricsFontSize
                                 defaultLaunchPage: window.defaultLaunchPage
@@ -5548,7 +5552,8 @@ ApplicationWindow {
                             iconName: shownPlaying ? "pause" : "play"
                             accented: true
                             iconColor: recordRed
-                            tooltipText: (shownPlaying ? qsTr("Pause") : qsTr("Play")) + (phoneInDock ? " on " + phonePlayback.name : "")
+                            tooltipText: !phoneInDock ? (shownPlaying ? qsTr("Pause") : qsTr("Play"))
+                                : (shownPlaying ? qsTr("Pause on %1") : qsTr("Play on %1")).arg(phonePlayback.name)
                             onClicked: {
                                 if (phoneInDock) {
                                     phonePlayer.togglePlay()

@@ -146,7 +146,7 @@ SettingCard {
         implicitHeight: 180
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
-        Accessible.name: band.label + " Hz, " + band.value.toFixed(1) + " dB"
+        Accessible.name: qsTr("%1 Hz, %2 dB").arg(band.label).arg(band.value.toFixed(1))
         Keys.onUpPressed: band.moved(Math.min(range, Math.round(band.value + 1)))
         Keys.onDownPressed: band.moved(Math.max(-range, Math.round(band.value - 1)))
 

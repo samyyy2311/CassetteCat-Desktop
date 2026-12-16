@@ -194,6 +194,14 @@ LibraryController::LibraryController(QObject *parent)
         ++m_lyricsRevision;
         emit lyricsChanged();
     });
+    // Edits come in batches, and writing a large library takes a moment.
+    m_cacheSave.setSingleShot(true);
+    m_cacheSave.setInterval(2000);
+    connect(&m_cacheSave, &QTimer::timeout, this, &LibraryController::saveLibraryCache);
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
+        if (m_cacheSave.isActive())
+            saveLibraryCache();
+    });
     connect(&m_folderWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_watchDebounce.start(); });
     connect(&m_watchDebounce, &QTimer::timeout, this, &LibraryController::rescanFolder);
     connect(&m_scanProcess, &QProcess::finished, this, [this](int exitCode, QProcess::ExitStatus exitStatus) {
@@ -499,7 +507,6 @@ bool LibraryController::checkFolders() {
     }
     QFile::remove(libraryCacheFilePath());
     QFile::remove(settingsFilePath());
-    QStandardPaths::setTestModeEnabled(false);
     return check.passed();
 }
 
@@ -1148,6 +1155,7 @@ QVariantMap LibraryController::refreshTrack(const QString &filePath) {
 }
 
 void LibraryController::publishTrackChanges() {
+    m_cacheSave.start();
     beginResetModel();
     rebuildVisibleRows();
     endResetModel();

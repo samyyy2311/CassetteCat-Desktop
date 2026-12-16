@@ -376,9 +376,6 @@ qt_add_qml_module(CassetteCat
         fonts/ibm_plex_mono_regular.ttf
         fonts/ibm_plex_mono_semibold.ttf
         fonts/silkscreen_regular.ttf
-        fonts/silkscreen_bold.ttf
-        fonts/vt323_regular.ttf
-        fonts/monocraft.ttf
 )
 
 # Translations come from Weblate as translations/cassettecat_<language>.ts. cassettecat_en.ts lists every string for

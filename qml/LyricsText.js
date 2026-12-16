@@ -1,9 +1,5 @@
 .pragma library
 
-function escape(text) {
-    return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-}
-
 function stampMs(minutes, seconds, fraction) {
     const ms = !fraction ? 0 : fraction.length === 1 ? Number(fraction) * 100 : fraction.length === 2 ? Number(fraction) * 10 : Number(fraction.substring(0, 3))
     return (Number(minutes) * 60 + Number(seconds)) * 1000 + ms

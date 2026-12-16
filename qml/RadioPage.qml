@@ -59,7 +59,7 @@ Item {
     function stationSubtitle(station) {
         const kbps = station.bitrate || 0
         const notable = kbps >= 256 || (kbps > 0 && kbps <= 64)
-        return stationTags(station) + (notable ? " \u2022 " + kbps + " kbps" : "")
+        return stationTags(station) + (notable ? " \u2022 " + qsTr("%1 kbps").arg(kbps) : "")
     }
 
     function stationTrack(station) {
@@ -436,7 +436,7 @@ Item {
 
                         Label {
                             visible: !!(modelData.bitrate && modelData.bitrate > 0)
-                            text: modelData.bitrate + " kbps"
+                            text: qsTr("%1 kbps").arg(modelData.bitrate)
                             color: silverDim
                             font.family: monoFont
                             font.pixelSize: 10

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
@@ -35,4 +36,6 @@ class SmtcController final : public QObject {
     class Private;
     Private *d = nullptr;
     PlayerController *m_player = nullptr;
+    qint64 m_timelinePosition = 0;
+    QElapsedTimer m_timelineAge;
 };

@@ -234,7 +234,6 @@ Item {
             cardHeight: 220
             track: itemData || ({})
             onClicked: appWindow.playTrack(itemData)
-            onFavoriteClicked: if (itemData && itemData.filePath) appWindow.toggleFavorite(itemData.filePath)
         }
     }
 

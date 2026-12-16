@@ -114,6 +114,7 @@ void notifyLinuxMprisPlayingChanged(void *backend);
 void notifyLinuxMprisVolumeChanged(void *backend);
 void notifyLinuxMprisShuffleChanged(void *backend);
 void notifyLinuxMprisLoopStatusChanged(void *backend);
+void notifyLinuxMprisSeeked(void *backend, qint64 positionUs);
 
 #else
 
@@ -126,5 +127,6 @@ inline void notifyLinuxMprisPlayingChanged(void *) {}
 inline void notifyLinuxMprisVolumeChanged(void *) {}
 inline void notifyLinuxMprisShuffleChanged(void *) {}
 inline void notifyLinuxMprisLoopStatusChanged(void *) {}
+inline void notifyLinuxMprisSeeked(void *, qint64) {}
 
 #endif // CASSETTECAT_HAVE_DBUS

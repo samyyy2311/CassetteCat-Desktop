@@ -52,6 +52,14 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build/ci --output-on-failure
 
+      - name: Check saved sign-ins
+        shell: pwsh
+        run: |
+          cmake -S tests/credential_vault -B build/vault-probe -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+          cmake --build build/vault-probe
+          .\build\vault-probe\credential_vault_probe.exe
+          exit $LASTEXITCODE
+
       - name: Package portable app
         shell: pwsh
         run: |

@@ -11,6 +11,7 @@
 #include <QApplication>
 #include <QFont>
 #include <QIcon>
+#include <QMessageBox>
 #include <QMutex>
 #include <QMutexLocker>
 #include <QQmlApplicationEngine>
@@ -77,7 +78,6 @@ constexpr auto kInstanceServerName = "CassetteCat.Desktop.Instance";
 constexpr qint64 kMaxDebugLogBytes = 1024 * 1024;
 QMutex gDebugLogMutex;
 QString gDebugLogPath;
-qint64 gDebugLogBytes = 0;
 #ifdef _WIN32
 #ifdef CASSETTECAT_DEV_BUILD
 constexpr auto kInstanceMutexName = L"CassetteCat.AudioEngine.Desktop.Dev.InstanceMutex";
@@ -178,20 +178,19 @@ void activateWindow(QQuickWindow *window) {
 }
 
 void rotateDebugLogIfNeeded(qint64 incomingBytes) {
-    if (gDebugLogPath.isEmpty() || gDebugLogBytes + incomingBytes <= kMaxDebugLogBytes)
+    if (gDebugLogPath.isEmpty() || QFileInfo(gDebugLogPath).size() + incomingBytes <= kMaxDebugLogBytes)
         return;
 
     const QString rotatedPath = gDebugLogPath + ".1";
     QFile::remove(rotatedPath);
-    if (QFile::exists(gDebugLogPath))
-        QFile::rename(gDebugLogPath, rotatedPath);
-    gDebugLogBytes = 0;
+    // Something else can hold the log open, and it mustn't grow for ever because of that.
+    if (!QFile::rename(gDebugLogPath, rotatedPath))
+        QFile::resize(gDebugLogPath, 0);
 }
 
 void initializeDebugLog() {
     QMutexLocker locker(&gDebugLogMutex);
     gDebugLogPath = debugLogFilePath();
-    gDebugLogBytes = QFileInfo(gDebugLogPath).size();
     rotateDebugLogIfNeeded(0);
 }
 
@@ -206,11 +205,8 @@ void writeDebugLog(QtMsgType, const QMessageLogContext &, const QString &message
     rotateDebugLogIfNeeded(line.size());
 
     QFile logFile(gDebugLogPath);
-    if (logFile.open(QIODevice::WriteOnly | QIODevice::Append)) {
-        const qint64 written = logFile.write(line);
-        if (written > 0)
-            gDebugLogBytes += written;
-    }
+    if (logFile.open(QIODevice::WriteOnly | QIODevice::Append))
+        logFile.write(line);
 }
 
 struct Fonts {
@@ -308,8 +304,11 @@ std::optional<int> runSelfCheck(int argc, char *argv[]) {
         {"--self-check", runAllSelfChecks},
     };
     for (const auto &[name, run] : checks) {
-        if (std::strcmp(flag, name) == 0)
-            return run() ? 0 : 1;
+        if (std::strcmp(flag, name) != 0)
+            continue;
+        // Keeps what the checks write out of the user's own data.
+        QStandardPaths::setTestModeEnabled(true);
+        return run() ? 0 : 1;
     }
     return std::nullopt;
 }
@@ -532,10 +531,9 @@ QIcon trayIconFor(const QIcon &appIcon) {
 
 void reportStartupFailure() {
     qCritical() << "FATAL: engine.rootObjects() is empty after loading Main module!";
-#ifdef Q_OS_WIN
-    MessageBoxA(NULL, "FATAL: QML root object creation failed. Check the CassetteCat log for details.",
-                "CassetteCat Error", MB_OK | MB_ICONERROR);
-#endif
+    QMessageBox::critical(nullptr, QStringLiteral("CassetteCat"),
+                          QCoreApplication::translate("main", "CassetteCat couldn't start. The log may say why:\n%1")
+                              .arg(QDir::toNativeSeparators(debugLogFilePath())));
 }
 
 bool startsInTray(const SettingsController &settings, const TrayController &tray) {

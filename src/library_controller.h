@@ -208,6 +208,7 @@ class LibraryController final : public QAbstractListModel {
     QHash<QString, QString> m_artworkUrls;
     QFileSystemWatcher m_folderWatcher;
     QTimer m_watchDebounce;
+    QTimer m_cacheSave;
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
     QVariantList m_scannedTracks;

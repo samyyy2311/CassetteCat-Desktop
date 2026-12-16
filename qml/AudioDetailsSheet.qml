@@ -75,7 +75,7 @@ BottomSheet {
         DetailRow {
             visible: root.audioFormat.bitrateKbps > 0
             label: qsTr("Bitrate")
-            value: root.audioFormat.bitrateKbps + " kbps"
+            value: qsTr("%1 kbps").arg(root.audioFormat.bitrateKbps)
         }
 
         DetailRow {

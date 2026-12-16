@@ -301,7 +301,7 @@ void ServicesController::setBlackoutEnabled(bool enabled) {
 
 void ServicesController::openExternalUrl(const QString &url) {
     const QUrl address(url);
-    if (!onlineEnabled() || (address.scheme() != u"https" && address.scheme() != u"http"))
+    if (address.scheme() != u"https" && address.scheme() != u"http")
         return;
     QDesktopServices::openUrl(address);
 }

@@ -214,6 +214,7 @@ Item {
         target: library
         // Listens synced from the phone show up at once.
         function onListensChanged() {
+            historyPage.revision++
             root.refreshRecord()
         }
         function onListeningRecordLoaded(record) {
@@ -2252,7 +2253,12 @@ Item {
     Rectangle {
         id: historyPage
         property int count: 0
-        readonly property var listens: visible && count > 0 ? root.toArray(library.recentListens(count)) : []
+        property int revision: 0
+        property var newestAt: 0
+        readonly property var listens: {
+            const changes = revision
+            return visible && count > 0 ? root.toArray(library.recentListens(count)) : []
+        }
         anchors.fill: parent
         visible: root.historyOpen
         color: surfaceDeep
@@ -2262,11 +2268,17 @@ Item {
             count = visible ? 200 : 0
         }
         Keys.onEscapePressed: root.historyOpen = false
-        // Rows are only added, so the list keeps its place as each page arrives.
+        // New listens go in at the top and older pages at the end, so the list keeps its place.
         onListensChanged: {
-            if (listens.length < historyRows.count) historyRows.clear()
-            for (let row = historyRows.count; row < listens.length; ++row)
-                historyRows.append({ day: dayText(listens[row].at), row: row })
+            for (let added = listens.findIndex(listen => listen.at === newestAt); added > 0 && historyRows.count > 0; --added)
+                historyRows.insert(0, { day: "" })
+            if (historyRows.count > listens.length) historyRows.remove(listens.length, historyRows.count - listens.length)
+            listens.forEach((listen, row) => {
+                const day = dayText(listen.at)
+                if (row >= historyRows.count) historyRows.append({ day: day })
+                else if (historyRows.get(row).day !== day) historyRows.setProperty(row, "day", day)
+            })
+            newestAt = listens.length ? listens[0].at : 0
         }
 
         ListModel {
@@ -2320,9 +2332,9 @@ Item {
                 onAtYEndChanged: if (atYEnd && historyPage.listens.length === historyPage.count) historyPage.count += 200
 
                 delegate: ListenRow {
-                    required property int row
+                    required property int index
                     width: historyList.width
-                    listen: historyPage.listens[row]
+                    listen: historyPage.listens[index]
                     whenText: new Date(listen.at).toLocaleTimeString(Qt.locale(), Locale.ShortFormat)
                 }
             }

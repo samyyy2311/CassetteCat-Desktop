@@ -13,6 +13,8 @@ QtObject {
     property string problem: ""
     // What the last Apply couldn't change.
     property string applyProblem: ""
+    property bool applying: false
+    signal applied()
     // Lookups in a row that MusicBrainz refused; a few in a row pause the check instead of skipping on.
     property int failuresInARow: 0
     readonly property bool paused: !running && checkedCount > 0 && checkedCount < songPaths.length
@@ -159,7 +161,6 @@ QtObject {
         })
         // A check can still be running, so only what was reviewed here leaves the lists; new finds stay.
         const reviewedSongs = details.map(item => item.song.filePath)
-        const failed = library.updateEachTrackMetadata(updates)
         const pending = {}
         covers.filter(item => !skippedCovers[item.releaseId]).forEach(item => {
             pending[item.songs[0].filePath] = item.songs.map(song => song.filePath)
@@ -167,16 +168,21 @@ QtObject {
                                      item.songs[0].filePath)
         })
         pendingCovers = Object.assign({}, pendingCovers, pending)
-        const playing = player.currentTrack && player.currentTrack.filePath
-                        ? library.tracksForPaths([player.currentTrack.filePath])[0] : null
-        if (playing) player.updateCurrentTrackMetadata(playing)
-        details = details.filter(item => !reviewedSongs.includes(item.song.filePath) || failed.includes(item.song.filePath))
-        applyProblem = failed.length > 0 ? qsTr("%n song(s) couldn't be changed. They are still listed here.", "", failed.length) : ""
         // The others leave the list once their cover is saved, so one that can't be downloaded stays.
         covers = covers.filter(item => !skippedCovers[item.releaseId])
-        skippedDetails = ({})
         skippedCovers = ({})
-        save()
+        applying = true
+        library.updateEachTrackMetadata(updates, (failed, changed) => {
+            applying = false
+            changed.forEach(track => player.updateCurrentTrackMetadata(track))
+            details = details.filter(item => !reviewedSongs.includes(item.song.filePath) || failed.includes(item.song.filePath))
+            applyProblem = failed.length > 0 ? qsTr("%n song(s) couldn't be changed. They are still listed here.", "", failed.length) : ""
+            const stillSkipped = {}
+            details.filter(item => skippedDetails[item.song.filePath]).forEach(item => stillSkipped[item.song.filePath] = true)
+            skippedDetails = stillSkipped
+            save()
+            applied()
+        })
     }
 
     function addCover(song, tags) {

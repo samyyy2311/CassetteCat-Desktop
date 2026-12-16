@@ -45,7 +45,7 @@ QByteArray soapEnvelope(const QString &service, const QString &action, const QSt
                           R"(<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" )"
                           R"(s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body>)"
                           R"(<u:%1 xmlns:u="%2"><InstanceID>0</InstanceID>%3</u:%1></s:Body></s:Envelope>)")
-        .arg(action, service, arguments)
+        .arg(action, service.toHtmlEscaped(), arguments)
         .toUtf8();
 }
 
@@ -83,7 +83,9 @@ qint64 dlnaMs(const QString &time) {
     const qint64 hours = parts[0].toLongLong(&hoursOk);
     const qint64 minutes = parts[1].toLongLong(&minutesOk);
     const double seconds = parts[2].toDouble(&secondsOk);
-    if (!hoursOk || !minutesOk || !secondsOk)
+    // The bounds also leave out "nan" and lengths too large to count.
+    if (!hoursOk || !minutesOk || !secondsOk || hours < 0 || hours > 9999 || minutes < 0 || minutes > 59 ||
+        !(seconds >= 0 && seconds < 60))
         return -1;
     return (hours * 3600 + minutes * 60) * 1000 + qint64(seconds * 1000);
 }

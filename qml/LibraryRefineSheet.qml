@@ -84,11 +84,10 @@ BottomSheet {
                 }
             }
 
-            MouseArea {
+            PressArea {
                 id: rstMouse
                 anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                name: qsTr("Reset")
                 onClicked: root.resetRequested()
             }
         }
@@ -162,11 +161,13 @@ BottomSheet {
                                 }
                             }
 
-                            MouseArea {
+                            PressArea {
                                 id: fMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                name: modelData.label
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.checkable: true
+                                Accessible.checked: parent.isSelected
                                 onClicked: root.filterSelected(modelData.id)
                             }
                         }
@@ -235,11 +236,13 @@ BottomSheet {
                                 font.weight: parent.isSelected ? Font.Bold : Font.DemiBold
                             }
 
-                            MouseArea {
+                            PressArea {
                                 id: tagMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                name: modelData
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.checkable: true
+                                Accessible.checked: parent.isSelected
                                 onClicked: root.radioTagSelected(modelData)
                             }
                         }
@@ -373,11 +376,14 @@ BottomSheet {
                                 }
                             }
 
-                            MouseArea {
+                            PressArea {
                                 id: sMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                name: modelData.label
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.checkable: true
+                                Accessible.checked: sortCard.isSelected
+                                Accessible.description: !sortCard.isSelected ? "" : root.currentSortAscending ? qsTr("Ascending") : qsTr("Descending")
                                 onClicked: {
                                     if (sortCard.isSelected) {
                                         root.sortDirectionToggled()

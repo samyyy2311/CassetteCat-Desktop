@@ -132,7 +132,10 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
                 return;
             }
             *remaining -= chunk.size();
-            socket->write(chunk);
+            if (socket->write(chunk) < 0) {
+                socket->disconnectFromHost();
+                return;
+            }
         }
         if (*remaining <= 0 || file->atEnd())
             socket->disconnectFromHost();

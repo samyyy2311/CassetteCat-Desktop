@@ -1591,7 +1591,7 @@ ApplicationWindow {
         const snapshotChanged = (left, right) => {
             if (!left || !right) return left !== right
             return ["filePath", "title", "fileName", "artist", "album", "genre", "artworkUrl",
-                    "duration", "durationSeconds", "format", "source", "remoteId"]
+                    "duration", "durationSeconds", "format", "source", "remoteId", "lyrics"]
                 .some(key => left[key] !== right[key])
         }
         const refreshTrack = track => {
@@ -2749,8 +2749,8 @@ ApplicationWindow {
             return
         }
         lyricsTapSyncing = false
-        const updated = library.updateTrackMetadata({ filePath: player.currentTrack.filePath, lyrics: LyricsText.toLrc(parsedLyrics, stamps) })
-        if (updated.filePath) player.updateCurrentTrackMetadata(updated)
+        library.updateEachTrackMetadata([{ filePath: player.currentTrack.filePath, lyrics: LyricsText.toLrc(parsedLyrics, stamps) }],
+                                        (failed, changed) => changed.forEach(track => player.updateCurrentTrackMetadata(track)))
     }
 
     function lyricsSyncKey(track) {
@@ -2840,7 +2840,7 @@ ApplicationWindow {
             return
         }
         const local = services.localLyricsFor(track.filePath)
-        const embedded = track.lyrics || player.getLyrics(track.filePath)
+        const embedded = track.lyrics || ("lyrics" in track ? "" : player.getLyrics(track.filePath))
         if (preferLocalLyrics && local && local.trim().length) {
             applyLyrics(local, "Local file")
         } else if (embedded && embedded.trim().length) {
@@ -3629,11 +3629,11 @@ ApplicationWindow {
                 streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {
+            lyricsTapSyncing = false
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
         }
         function onCurrentTrackChanged() {
-            lyricsTapSyncing = false
             const currentTrack = player.currentTrack || ({})
             const sameTrack = lastHandledTrack && currentTrack.filePath
                 && lastHandledTrack.filePath === currentTrack.filePath
@@ -3643,6 +3643,7 @@ ApplicationWindow {
                 if (historyTrackedTrack) historyTrackedTrack = currentTrack
                 return
             }
+            lyricsTapSyncing = false
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
             if (tray.available && currentTrack.title) {
                 const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
@@ -4148,6 +4149,7 @@ ApplicationWindow {
 
     Rectangle {
         id: customTitleBar
+        enabled: appArea.enabled
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -4575,6 +4577,8 @@ ApplicationWindow {
 
     Item {
         id: appArea
+        // Keeps Tab within Now Playing once it covers the page.
+        enabled: !(nowPlayingOpen && nowPlayingLoader.item && nowPlayingLoader.item.opacity === 1)
         anchors.top: customTitleBar.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -6416,11 +6420,10 @@ ApplicationWindow {
                                 }
 
                             }
-                            MouseArea {
+                            PressArea {
                                 id: resultMouse
                                 anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
+                                name: [modelData.title || qsTr("Unknown track"), modelData.artist, modelData.syncedLyrics ? qsTr("SYNCED") : qsTr("PLAIN")].filter(part => part).join(", ")
                                 onClicked: {
                                     const lyrics = modelData.syncedLyrics || modelData.plainLyrics || ""
                                     services.cacheLyrics(player.currentTrack.title || player.currentTrack.fileName || "", player.currentTrack.artist || "", player.currentTrack.album || "", modelData.syncedLyrics || "", modelData.plainLyrics || "", "LRCLIB")

@@ -2582,6 +2582,13 @@ Try the track title, or add custom lyrics</source>
         <source>Later</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>Picking up %n minute(s) in</source>
+        <translation>
+            <numerusform>Picking up %n minute in</numerusform>
+            <numerusform>Picking up %n minutes in</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Milestones</name>
@@ -3865,6 +3872,34 @@ rewound.</source>
         <source>Disconnect</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n artist(s)</source>
+        <translation>
+            <numerusform>%n artist</numerusform>
+            <numerusform>%n artists</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n album(s)</source>
+        <translation>
+            <numerusform>%n album</numerusform>
+            <numerusform>%n albums</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n genre(s)</source>
+        <translation>
+            <numerusform>%n genre</numerusform>
+            <numerusform>%n genres</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n playlist(s)</source>
+        <translation>
+            <numerusform>%n playlist</numerusform>
+            <numerusform>%n playlists</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SearchPage</name>
@@ -4568,6 +4603,13 @@ rewound.</source>
         <source>Set every band and the preamp back to 0 dB</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n filter(s) in that file can&apos;t be used here and were left out.</source>
+        <translation>
+            <numerusform>%n filter in that file can&apos;t be used here and was left out.</numerusform>
+            <numerusform>%n filters in that file can&apos;t be used here and were left out.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SettingsLibraryHealthSection</name>
@@ -4793,6 +4835,13 @@ rewound.</source>
     <message>
         <source>Move to Recycle Bin</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Couldn&apos;t move %n song(s) to the Recycle Bin</source>
+        <translation>
+            <numerusform>Couldn&apos;t move %n song to the Recycle Bin</numerusform>
+            <numerusform>Couldn&apos;t move %n songs to the Recycle Bin</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -5927,6 +5976,13 @@ rewound.</source>
     <message>
         <source>MusicBrainz is busy right now. Continue in a few minutes, from where it stopped.</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>%n song(s) couldn&apos;t be changed. They are still listed here.</source>
+        <translation>
+            <numerusform>%n song couldn&apos;t be changed. It is still listed here.</numerusform>
+            <numerusform>%n songs couldn&apos;t be changed. They are still listed here.</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -470,9 +470,9 @@ QStringList commandLineArguments(int argc, char *argv[]) {
 }
 
 std::optional<int> scanLibraryCommand(const QStringList &arguments) {
-    if (arguments.size() != 3 || arguments.at(1) != "--scan-library")
+    if (arguments.size() < 3 || arguments.at(1) != "--scan-library")
         return std::nullopt;
-    const QVariantList tracks = scanTracks(arguments.at(2));
+    const QVariantList tracks = scanTracks(arguments.at(2), arguments.mid(3));
     // Checked after the scan, so a drive unplugged part way through isn't taken for a folder with fewer songs.
     if (!QFileInfo(arguments.at(2)).isDir())
         return 1;
@@ -619,6 +619,8 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 
 int main(int argc, char *argv[]) {
     qInstallMessageHandler(writeDebugLog);
+    // It uses globals that are gone once the app has quit.
+    std::atexit([] { qInstallMessageHandler(nullptr); });
 
     // Set before a scan, which finds the library's saved details by them.
     QCoreApplication::setOrganizationName("CassetteCat");

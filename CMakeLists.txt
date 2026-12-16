@@ -102,7 +102,6 @@ if(WIN32)
     )
 endif()
 
-set_source_files_properties(qml/Main.qml PROPERTIES QT_QML_SKIP_CACHEGEN TRUE)
 set_source_files_properties(qml/UiConstants.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(CassetteCat
@@ -216,6 +215,7 @@ qt_add_qml_module(CassetteCat
         qml/ConfirmPopup.qml
         qml/FilterChip.qml
         qml/PageTabs.qml
+        qml/PressArea.qml
         qml/PageToolbar.qml
         qml/SeeAllLink.qml
         qml/SettingColorPicker.qml
@@ -643,8 +643,9 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME lyrics-text COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_lyricstext.qml")
     add_test(NAME queue-model COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queuemodel.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME translatable-text COMMAND "${CMAKE_COMMAND}" -DQML_DIR=${CMAKE_CURRENT_SOURCE_DIR}/qml -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/check_translatable.cmake")
+    add_test(NAME press-area COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_pressarea.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME setting-choice-group COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_settingchoicegroup.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
-    set_tests_properties(library-scan streaming-protocol service-cancellation audio-meter catalog-tracklist setting-choice-group PROPERTIES
+    set_tests_properties(library-scan streaming-protocol service-cancellation audio-meter catalog-tracklist press-area setting-choice-group PROPERTIES
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )

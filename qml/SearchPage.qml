@@ -291,14 +291,14 @@ Item {
                         color: clearMouse.containsMouse ? textPrimary : silverDim
                     }
 
-                    MouseArea {
+                    PressArea {
                         id: clearMouse
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: qsTr("Clear search")
                         onClicked: {
                             pageSearchInput.text = ""
                             root.appWindow.searchQuery = ""
+                            pageSearchInput.forceActiveFocus()
                         }
                     }
                 }

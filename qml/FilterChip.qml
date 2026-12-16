@@ -17,11 +17,6 @@ Rectangle {
     radius: height / 2
     color: "transparent"
 
-    Accessible.role: Accessible.RadioButton
-    Accessible.name: text
-    Accessible.checked: selected
-    Accessible.onPressAction: root.clicked()
-
     ButtonFace {
         anchors.fill: parent
         hovered: chipMouse.containsMouse
@@ -50,11 +45,13 @@ Rectangle {
         }
     }
 
-    MouseArea {
+    PressArea {
         id: chipMouse
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        name: root.text
+        Accessible.role: Accessible.RadioButton
+        Accessible.checkable: true
+        Accessible.checked: root.selected
         onClicked: root.clicked()
     }
 }

@@ -56,7 +56,10 @@ Item {
     HoverHandler {
         id: artHoverHandler
     }
-    readonly property bool artHoverActive: artHoverHandler.hovered || artBackgroundDrag.containsMouse || root.miniPlayer.artSeeking || root.miniPlayer.volumePillVisible
+    readonly property bool artHoverActive: artHoverHandler.hovered || artBackgroundDrag.containsMouse || root.miniPlayer.artSeeking || root.miniPlayer.volumePillVisible || keyboardInUse
+    // Tab brings the controls up too; a button focused by a click doesn't keep them there.
+    readonly property bool keyboardInUse: !!root.miniPlayer.activeFocusItem && root.miniPlayer.activeFocusItem.activeFocusOnTab
+        && !root.miniPlayer.activeFocusItem.mouseFocused
 
     Item {
         id: artOverlays
@@ -77,7 +80,6 @@ Item {
             border.color: "#35FFFFFF"
             z: 20
             opacity: root.artHoverActive ? 1.0 : 0.0
-            visible: opacity > 0.001
 
             Behavior on opacity {
                 NumberAnimation {
@@ -106,11 +108,10 @@ Item {
                         icon: "pin"
                         color: root.miniPlayer.alwaysOnTop ? "#FFFFFF" : (artPinH.containsMouse ? "#FFFFFF" : "#C0FFFFFF")
                     }
-                    MouseArea {
+                    PressArea {
                         id: artPinH
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: root.miniPlayer.alwaysOnTop ? qsTr("Unpin from top") : qsTr("Keep on top")
                         onClicked: root.miniPlayer.toggleAlwaysOnTop()
                     }
                     AppToolTip {
@@ -133,11 +134,10 @@ Item {
                         icon: "minus"
                         color: artMinH.containsMouse ? "#FFFFFF" : "#C0FFFFFF"
                     }
-                    MouseArea {
+                    PressArea {
                         id: artMinH
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: qsTr("Minimize")
                         onClicked: root.miniPlayer.showMinimized()
                     }
                     AppToolTip {
@@ -160,11 +160,10 @@ Item {
                         icon: "pip"
                         color: artPopH.containsMouse ? "#FFFFFF" : "#C0FFFFFF"
                     }
-                    MouseArea {
+                    PressArea {
                         id: artPopH
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: qsTr("Compact mode")
                         onClicked: root.miniPlayer.mode = "compact"
                     }
                     AppToolTip {
@@ -187,11 +186,10 @@ Item {
                         icon: "maximize-2"
                         color: artExpandH.containsMouse ? "#FFFFFF" : "#C0FFFFFF"
                     }
-                    MouseArea {
+                    PressArea {
                         id: artExpandH
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: qsTr("Restore full player")
                         onClicked: root.miniPlayer.restoreRequested()
                     }
                     AppToolTip {
@@ -214,11 +212,10 @@ Item {
                         icon: "x"
                         color: artCloseH.containsMouse ? "#FFFFFF" : "#C0FFFFFF"
                     }
-                    MouseArea {
+                    PressArea {
                         id: artCloseH
                         anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                        name: qsTr("Close miniplayer")
                         onClicked: root.miniPlayer.closeRequested()
                     }
                     AppToolTip {
@@ -241,7 +238,6 @@ Item {
             border.width: 1
             border.color: "#30FFFFFF"
             opacity: root.artHoverActive ? 1.0 : 0.0
-            visible: opacity > 0.001
 
             Behavior on opacity {
                 NumberAnimation {

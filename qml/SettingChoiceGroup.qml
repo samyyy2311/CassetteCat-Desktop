@@ -11,6 +11,7 @@ SettingRow {
     signal optionSelected(var value)
 
     Item {
+        readonly property string rowTitle: root.title
         implicitWidth: root.useMenu ? menuButton.implicitWidth : segmentedControl.implicitWidth
         implicitHeight: root.useMenu ? menuButton.implicitHeight : segmentedControl.implicitHeight
 
@@ -39,6 +40,7 @@ SettingRow {
                 }
                 return qsTr("Choose")
             }
+            accessibleName: root.title + ": " + text
             iconName: choicePopup.visible ? "chevron-up" : "chevron-down"
             iconRight: true
             onClicked: {
@@ -109,6 +111,7 @@ SettingRow {
                 Keys.onReturnPressed: event => activateCurrent(event)
                 Keys.onEnterPressed: event => activateCurrent(event)
                 Keys.onSpacePressed: event => activateCurrent(event)
+                Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
 
                 function activateCurrent(event) {
                     if (currentIndex >= 0 && currentIndex < count) {

@@ -10,7 +10,10 @@ Item {
             return qsTr("%n song(s)", "", n)
         }
         const count = root.displayItems.length
-        return count + " " + root.activeTab
+        if (root.activeTab === "artists") return qsTr("%n artist(s)", "", count)
+        if (root.activeTab === "albums") return qsTr("%n album(s)", "", count)
+        if (root.activeTab === "genres") return qsTr("%n genre(s)", "", count)
+        return qsTr("%n playlist(s)", "", count)
     }
     required property var appWindow
     required property var streamingController
@@ -352,8 +355,15 @@ Item {
                 expandedWidth: 175
                 placeholder: qsTr("Search...")
                 text: root.searchQuery
-                onTextChanged: root.setSearchQuery(text)
+                onTextChanged: searchDelay.restart()
                 onCleared: root.setSearchQuery("")
+
+                // A server's library can be long, and each search goes through all of it.
+                Timer {
+                    id: searchDelay
+                    interval: 150
+                    onTriggered: root.setSearchQuery(searchBar.text)
+                }
             }
 
             PressDepthIconButton {

@@ -76,17 +76,16 @@ Item {
                 tracks: root.neverPlayedTracks
             }
         ]
-        const custom = (root.appWindow.playlists || []).map(p => ({
+        const q = (root.appWindow.libSearchQuery || "").toLowerCase().trim()
+        const named = p => p.name.toLowerCase().includes(q)
+        const custom = (root.appWindow.playlists || []).filter(named).map(p => ({
             id: p.id,
             name: p.name,
             isSmart: Array.isArray(p.rules),
             trackPaths: p.trackPaths,
             tracks: root.appWindow.playlistTracks(p)
         }))
-        const combined = smart.concat(custom)
-        const q = (root.appWindow.libSearchQuery || "").toLowerCase().trim()
-        if (!q.length) return combined
-        return combined.filter(p => p.name.toLowerCase().includes(q))
+        return smart.filter(named).concat(custom)
     }
 
     AppGridView {

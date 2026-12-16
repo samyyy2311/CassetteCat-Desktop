@@ -163,6 +163,7 @@ class PlayerController final : public QObject {
     // authenticated stream URL built in C++ so secrets never reach QML.
     QUrl resolveMediaSource(const QVariantMap &track) const;
     bool loadTrack(const QVariantMap &track);
+    void readTrackDetails(const QString &filePath);
     void openDeferredSource();
     void setAudioLevel(qreal level);
     void setPlaying(bool playing);

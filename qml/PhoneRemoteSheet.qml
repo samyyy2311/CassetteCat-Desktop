@@ -75,11 +75,15 @@ AppDialog {
                 font.family: bodyFont
                 font.pixelSize: 13
 
-                MouseArea {
+                PressArea {
                     anchors.fill: parent
-                    enabled: !root.showAddress
-                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: root.showAddress = true
+                    visible: !root.showAddress
+                    name: parent.text
+                    onClicked: {
+                        const keyboard = activeFocus
+                        root.showAddress = true
+                        if (keyboard) copyButton.forceActiveFocus()
+                    }
                 }
             }
 
@@ -98,6 +102,7 @@ AppDialog {
                 }
 
                 SettingButton {
+                    id: copyButton
                     text: qsTr("Copy")
                     onClicked: appSettings.copyToClipboard(root.remote.address + "#" + root.remote.code)
                 }

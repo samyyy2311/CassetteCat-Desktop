@@ -203,11 +203,10 @@ Item {
                             }
                         }
 
-                        MouseArea {
+                        PressArea {
                             id: searchPillMouse
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Choose lyrics")
                             onClicked: root.appWindow.openLyricsSearch()
                         }
                     }
@@ -243,11 +242,10 @@ Item {
                             }
                         }
 
-                        MouseArea {
+                        PressArea {
                             id: artPillMouse
                             anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
+                            name: qsTr("Album Art")
                             onClicked: {
                                 root.appWindow.nowPlayingMode = "controls"
                             }

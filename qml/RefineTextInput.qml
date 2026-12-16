@@ -66,11 +66,10 @@ Rectangle {
             color: eyeMouse.containsMouse ? textPrimary : silverDim
         }
 
-        MouseArea {
+        PressArea {
             id: eyeMouse
             anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            name: root.passwordVisible ? qsTr("Hide password") : qsTr("Show password")
             onClicked: root.passwordVisible = !root.passwordVisible
         }
 

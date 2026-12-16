@@ -17,6 +17,7 @@ Popup {
     property string errorText: ""
     property string noteText: ""
     property bool lookingUp: false
+    property bool saving: false
 
     parent: Overlay.overlay
     modal: true
@@ -39,6 +40,8 @@ Popup {
         if (tracks.length === 1) return openFor(tracks[0])
         track = ({})
         edited = ({})
+        original = ({})
+        saving = false
         errorText = ""
         noteText = ""
         lookingUp = false
@@ -63,6 +66,7 @@ Popup {
     function openFor(value) {
         tracks = []
         track = value || ({})
+        saving = false
         errorText = ""
         noteText = ""
         lookingUp = false
@@ -160,6 +164,7 @@ Popup {
 
             GridLayout {
                 id: metadataGrid
+                enabled: !root.saving
                 width: metadataScroll.availableWidth
                 columns: 2
                 columnSpacing: 14
@@ -248,7 +253,7 @@ Popup {
             }
             SettingButton {
                 visible: !root.batch
-                enabled: !root.lookingUp
+                enabled: !root.lookingUp && !root.saving
                 text: root.lookingUp ? qsTr("Looking up...") : qsTr("Fill from MusicBrainz")
                 iconName: "search"
                 onClicked: {
@@ -265,6 +270,7 @@ Popup {
             SettingButton {
                 text: qsTr("Save")
                 primary: true
+                enabled: !root.saving
                 onClicked: {
                     const values = root.currentValues()
                     const changes = {}
@@ -274,30 +280,28 @@ Popup {
                     }
                     if (root.batch) {
                         Object.keys(root.edited).forEach(field => changes[field] = values[field])
-                        if (Object.keys(changes).length === 0) return root.close()
-                        const paths = root.tracks.map(item => item.filePath)
-                        const saved = library.updateTracksMetadata(paths, changes)
-                        const playing = library.tracksForPaths([player.currentTrack.filePath])[0]
-                        if (playing)
-                            player.updateCurrentTrackMetadata(playing)
-                        if (saved === paths.length) {
-                            root.appWindow.clearTrackSelection()
-                            root.close()
-                        } else {
-                            root.errorText = qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(paths.length - saved)
-                        }
-                        return
-                    }
-                    Object.keys(values).filter(field => values[field] !== root.original[field])
-                        .forEach(field => changes[field] = values[field])
-                    if (Object.keys(changes).length === 0) return root.close()
-                    const updated = library.updateTrackMetadata(Object.assign({ filePath: root.track.filePath }, changes))
-                    if (updated.filePath) {
-                        player.updateCurrentTrackMetadata(updated)
-                        root.close()
                     } else {
-                        root.errorText = qsTr("Could not save metadata for this file.")
+                        Object.keys(values).filter(field => values[field] !== root.original[field])
+                            .forEach(field => changes[field] = values[field])
                     }
+                    if (Object.keys(changes).length === 0) return root.close()
+                    const paths = root.batch ? root.tracks.map(item => item.filePath) : [root.track.filePath]
+                    const editing = root.original
+                    root.errorText = ""
+                    root.saving = true
+                    library.updateTracksMetadata(paths, changes, (failed, changed) => {
+                        changed.forEach(track => player.updateCurrentTrackMetadata(track))
+                        // Closed, and maybe opened for other songs, while these were being saved.
+                        if (!root.visible || root.original !== editing) return
+                        root.saving = false
+                        if (failed.length > 0) {
+                            root.errorText = root.batch ? qsTr("%1 of %n file(s) could not be saved.", "", paths.length).arg(failed.length)
+                                                        : qsTr("Could not save metadata for this file.")
+                            return
+                        }
+                        if (root.batch) root.appWindow.clearTrackSelection()
+                        root.close()
+                    })
                 }
             }
         }

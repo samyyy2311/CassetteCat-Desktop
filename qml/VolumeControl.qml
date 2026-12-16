@@ -17,6 +17,26 @@ Item {
     readonly property color recordRedHover: accentHover
     readonly property string monoFont: (typeof monoFontFamily !== "undefined" && monoFontFamily.length > 0) ? monoFontFamily : "IBM Plex Mono"
 
+    readonly property int value: Math.round(root.volume * 100)
+    readonly property int minimumValue: 0
+    readonly property int maximumValue: 100
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Slider
+    Accessible.name: qsTr("Volume")
+    Accessible.onIncreaseAction: root.changeBy(0.05)
+    Accessible.onDecreaseAction: root.changeBy(-0.05)
+    Keys.onShortcutOverride: event => event.accepted = event.modifiers === Qt.NoModifier
+        && [Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down].includes(event.key)
+    Keys.onLeftPressed: root.changeBy(-0.05)
+    Keys.onDownPressed: root.changeBy(-0.05)
+    Keys.onRightPressed: root.changeBy(0.05)
+    Keys.onUpPressed: root.changeBy(0.05)
+
+    function changeBy(step) {
+        const next = Math.max(0.0, Math.min(1.0, root.volume + step))
+        if (next !== root.volume) root.volumeAdjusted(next)
+    }
+
     property real lastNonZeroVolume: 0.8
     property bool isDragging: false
 
@@ -53,11 +73,10 @@ Item {
                     : (root.volume <= 0.001 ? root.recordRed : (volTrackMouse.containsMouse ? textPrimary : silverDim))
             }
 
-            MouseArea {
+            PressArea {
                 id: iconMouse
                 anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
+                name: root.volume <= 0.001 ? qsTr("Unmute") : qsTr("Mute")
                 onClicked: root.toggleMute()
             }
 
@@ -78,7 +97,7 @@ Item {
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                height: (volTrackMouse.containsMouse || root.isDragging) ? 5 : 3
+                height: (volTrackMouse.containsMouse || root.isDragging || root.activeFocus) ? 5 : 3
                 radius: height / 2
                 color: Qt.alpha(textPrimary, 0.16)
                 border.width: 1
@@ -100,8 +119,8 @@ Item {
                 Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     x: Math.max(0, Math.min(trackGroove.width - width, Math.round(trackGroove.width * Math.min(1.0, Math.max(0.0, root.volume))) - width / 2))
-                    width: (volTrackMouse.containsMouse || root.isDragging) ? 10 : 7
-                    height: (volTrackMouse.containsMouse || root.isDragging) ? 16 : 11
+                    width: (volTrackMouse.containsMouse || root.isDragging || root.activeFocus) ? 10 : 7
+                    height: (volTrackMouse.containsMouse || root.isDragging || root.activeFocus) ? 16 : 11
                     radius: 4
                     color: textStrong
                     border.width: 1.5
@@ -175,8 +194,7 @@ Item {
                     wheelTurn += wheel.angleDelta.y
                     const percents = Math.trunc(wheelTurn / 24)
                     wheelTurn -= percents * 24
-                    const newVol = Math.max(0.0, Math.min(1.0, root.volume + percents / 100))
-                    if (newVol !== root.volume) root.volumeAdjusted(newVol)
+                    root.changeBy(percents / 100)
                 }
             }
         }

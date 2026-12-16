@@ -9,6 +9,8 @@ ColumnLayout {
     readonly property int segments: 12
 
     spacing: 0
+    Accessible.role: Accessible.ProgressBar
+    Accessible.name: qsTr("Winding through your record")
 
     // Winding on like an odometer: the last digit turns fastest and each one before it ten times slower.
     NumberAnimation on wound {

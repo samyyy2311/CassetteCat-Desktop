@@ -662,7 +662,7 @@ QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
     for (const QJsonObject &entry : entries) {
         if (isMonthTotal(entry) || logPlays(entry) <= 0)
             continue;
-        const QDate day = QDateTime::fromMSecsSinceEpoch(logAt(entry)).date();
+        const QDate day = localTime(logAt(entry)).date();
         if (day.year() >= today.year() || day.month() != today.month() || day.day() != today.day())
             continue;
         QString path = entry.value("path").toString();
@@ -1355,6 +1355,10 @@ void LibraryController::loadRewindOffer(int year, int month) {
 
 std::pair<QHash<QString, int>, QSet<QString>> LibraryController::listeningAround(const QVariantMap &seed) {
     return playedAround(listeningLog().entries(), matchKey(seed), QDateTime::currentMSecsSinceEpoch());
+}
+
+void LibraryController::preloadListeningLog() {
+    listeningLog().entries();
 }
 
 QVariantList LibraryController::recentListens(int count) const {

@@ -70,11 +70,12 @@ ColumnLayout {
             }
         }
 
-        MouseArea {
+        PressArea {
             id: m
             anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            name: itemRoot.itemData.title || ""
+            Accessible.role: Accessible.Link
+            Accessible.description: itemRoot.itemData.subtitle || ""
             onClicked: itemRoot.clicked()
         }
     }

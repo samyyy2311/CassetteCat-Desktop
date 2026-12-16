@@ -560,8 +560,8 @@ class SmtcController::Private {
         props->put_Title(hsTitle);
         props->put_Artist(hsArtist);
         IMusicDisplayProperties2 *props2 = nullptr;
-        if (!wAlbum.empty() &&
-            SUCCEEDED(props->QueryInterface(IID_IMusicDisplayProperties2, reinterpret_cast<void **>(&props2))) &&
+        // Set even when empty, or the last song's album stays.
+        if (SUCCEEDED(props->QueryInterface(IID_IMusicDisplayProperties2, reinterpret_cast<void **>(&props2))) &&
             props2) {
             props2->put_AlbumTitle(hsAlbum);
             props2->Release();

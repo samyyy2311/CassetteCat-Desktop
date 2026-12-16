@@ -87,7 +87,8 @@ bool splitShortcut(const QStringList &parts, UINT &modifiers, QString &keyText) 
 }
 
 UINT virtualKey(const QString &keyText) {
-    if (keyText.size() == 1 && keyText.at(0).isLetterOrNumber())
+    // Windows names only these keys by their character; a letter such as Ä would register some other key.
+    if (keyText.size() == 1 && keyText.at(0).unicode() < 128 && keyText.at(0).isLetterOrNumber())
         return keyText.at(0).toUpper().unicode();
     static const std::pair<const char *, UINT> namedKeys[] = {
         {"Space", VK_SPACE},   {"Left", VK_LEFT},   {"Right", VK_RIGHT},     {"Up", VK_UP},
@@ -295,6 +296,7 @@ bool GlobalShortcutController::registerOrRestore(const QString &action, const QS
         return true;
     m_shortcuts.insert(action, previous);
     registerShortcuts();
+    setStatus(tr("That shortcut couldn't be used. Another app may already have it."));
     return false;
 }
 #endif
@@ -547,6 +549,7 @@ bool GlobalShortcutController::selfCheck() {
     check.expect(keyFor("Ctrl+Shift+Plus") == VK_OEM_PLUS, "reads Plus");
     check.expect(keyFor(QStringLiteral("Ctrl+»")) == VK_OEM_PLUS, "reads a layout's own name for +");
     check.expect(keyFor("Ctrl+-") == VK_OEM_MINUS, "reads -");
+    check.expect(!parseShortcut(QStringLiteral("Ctrl+Ä"), &modifiers, &key), "refuses a letter Windows can't name");
     check.expect(normalizedShortcut(MOD_CONTROL, VK_OEM_PLUS) == "Ctrl+Equal", "names Equal");
     check.expect(normalizedShortcut(MOD_CONTROL | MOD_SHIFT, VK_OEM_PLUS) == "Ctrl+Shift+Plus", "names Plus");
     check.expect(normalizedShortcut(MOD_CONTROL, VK_OEM_MINUS) == "Ctrl+-", "names -");
@@ -566,6 +569,8 @@ bool GlobalShortcutController::selfCheck() {
     check.expect(PortalShortcuts::portalTrigger("Ctrl+Shift+F") == "CTRL+SHIFT+f", "portal letter");
     check.expect(PortalShortcuts::portalTrigger("Ctrl++") == "CTRL+plus", "portal plus");
     check.expect(PortalShortcuts::portalTrigger("Alt+F5") == "ALT+F5", "portal function key");
+    check.expect(PortalShortcuts::portalTrigger("Ctrl+[") == "CTRL+bracketleft", "portal bracket");
+    check.expect(PortalShortcuts::portalTrigger("Ctrl+PageUp") == "CTRL+Page_Up", "portal page up");
 #endif
     return check.passed();
 }

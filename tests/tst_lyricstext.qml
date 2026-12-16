@@ -29,6 +29,10 @@ TestCase {
         compare(lines[1].restMs, undefined)
     }
 
+    function test_lines_can_end_in_a_lone_carriage_return() {
+        compare(LyricsText.parseLrc("[00:10.00]A\r[00:20.00]B\r\n[00:30.00]C", 0).map(line => line.text), ["A", "B", "C"])
+    }
+
     function test_a_files_offset_brings_lyrics_forward() {
         compare(LyricsText.parseLrc("[offset:+500]\n[00:10.00]A", 100)[0].timeMs, 9600)
     }

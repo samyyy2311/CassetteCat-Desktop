@@ -214,6 +214,10 @@ AppDialog {
                 playerBarBlur: root.appWindow.playerBarBlur
                 appTheme: root.appWindow.appTheme
                 showRemainingTime: root.appWindow.showRemainingTime
+                trackDensity: root.appWindow.trackDensity
+                showFormatBadges: root.appWindow.showFormatBadges
+                onTrackDensitySelected: value => root.appWindow.trackDensity = value
+                onShowFormatBadgesSelected: value => root.appWindow.showFormatBadges = value
                 appFont: root.appWindow.appFont
                 fontFamilies: root.appWindow.fontFamilies
                 onAppFontSelected: value => root.appWindow.appFont = value
@@ -251,6 +255,7 @@ AppDialog {
                     : qsTr("On your phone, open CassetteCat on the same Wi-Fi, tap the devices button in Now Playing and choose %1. Then click Allow here.").arg(phoneRemote.computerName)
 
                 SettingSwitch {
+                    enabled: !root.appWindow.offlineBlackout
                     checked: root.appWindow.svcPhoneRemote
                     Accessible.name: qsTr("Phone Remote")
                     onToggled: val => root.appWindow.svcPhoneRemote = val

@@ -138,8 +138,7 @@ void ServicesController::fetchArtistImage(const QString &artist) {
     q.addQueryItem("q", artistName);
     url.setQuery(q);
 
-    QNetworkRequest request(url);
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    QNetworkRequest request = services::detail::request(url);
     auto *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, artistName, key]() {
         reply->deleteLater();
@@ -180,8 +179,7 @@ void ServicesController::pickDeezerArtist(const QString &artist, const QJsonArra
     QUrlQuery q;
     q.addQueryItem("q", QStringLiteral("artist:\"%1\" track:\"%2\"").arg(artist, songTitles.first()));
     url.setQuery(q);
-    QNetworkRequest request(url);
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    QNetworkRequest request = services::detail::request(url);
     auto *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, artist, namesakes, songTitles]() {
         reply->deleteLater();
@@ -344,8 +342,7 @@ void ServicesController::searchAudioDb(const QString &artist, std::function<void
     q.addQueryItem("s", artist);
     url.setQuery(q);
 
-    QNetworkRequest request(url);
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    QNetworkRequest request = services::detail::request(url);
     auto *reply = trackReply(m_net->get(request));
     connect(reply, &QNetworkReply::finished, this, [this, reply, artist, handle]() {
         reply->deleteLater();

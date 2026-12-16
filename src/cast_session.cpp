@@ -125,6 +125,10 @@ CastSession::CastSession(const QHostAddress &host, quint16 port, QObject *parent
             send(m_transportId, kMedia, {{"type", "GET_STATUS"}});
     });
     m_socket.connectToHostEncrypted(host.toString(), port);
+    QTimer::singleShot(kSilentMsBeforeLost, this, [this] {
+        if (!m_socket.isEncrypted())
+            close(false);
+    });
 }
 
 void CastSession::send(const QString &destination, const QString &nameSpace, QJsonObject payload) {

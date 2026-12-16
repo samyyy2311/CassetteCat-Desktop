@@ -33,6 +33,8 @@ class RemoteControlServer final : public QObject {
     /// Phones allowed from this computer, as {name, code}; removing one unpairs only that phone.
     Q_PROPERTY(QVariantList pairedPhones READ pairedPhones WRITE setPairedPhones NOTIFY pairedPhonesChanged)
     Q_PROPERTY(QString address READ address NOTIFY addressChanged)
+    /// Turned on, but phones can't connect because this computer couldn't start listening for them.
+    Q_PROPERTY(bool startFailed READ startFailed NOTIFY enabledChanged)
     Q_PROPERTY(QString computerName READ computerName CONSTANT)
     Q_PROPERTY(QString controllerName READ controllerName NOTIFY controllerChanged)
     /// What a paired phone is playing itself, as {name, title, artist, isPlaying, positionMs, durationMs, updatedAt,
@@ -69,6 +71,7 @@ class RemoteControlServer final : public QObject {
     QVariantList pairedPhones() const;
     void setPairedPhones(const QVariantList &phones);
     Q_INVOKABLE void unpairPhone(const QString &code);
+    bool startFailed() const;
     QString address() const;
     QString computerName() const;
     QString controllerName() const;

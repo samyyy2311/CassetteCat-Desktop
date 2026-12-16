@@ -47,8 +47,13 @@ TrayController::TrayController(const QIcon &icon, QObject *parent) : QObject(par
     });
 
     m_tray->setToolTip(QCoreApplication::applicationName());
+#ifdef Q_OS_LINUX
+    // The desktop draws the menu itself there, and may not say when the icon is right-clicked.
+    m_tray->setContextMenu(m_menu);
+#endif
     m_tray->show();
 
+#ifndef Q_OS_LINUX
     connect(m_tray, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
         if (reason != QSystemTrayIcon::Context || !m_menu)
             return;
@@ -56,6 +61,7 @@ TrayController::TrayController(const QIcon &icon, QObject *parent) : QObject(par
         const QPoint anchor = trayRect.isValid() ? QPoint(trayRect.center().x(), trayRect.bottom()) : QCursor::pos();
         m_menu->popup(anchor);
     });
+#endif
 }
 
 TrayController::~TrayController() {
@@ -80,7 +86,7 @@ void TrayController::setPlaying(bool playing) {
 
 void TrayController::notifyHidden() {
     if (m_tray && QSystemTrayIcon::supportsMessages()) {
-        m_tray->showMessage("CassetteCat", "CassetteCat is still available in the system tray.");
+        m_tray->showMessage("CassetteCat", tr("CassetteCat is still available in the system tray."));
     }
 }
 

@@ -7,6 +7,7 @@ ColumnLayout {
     property bool offlineBlackout: false
     property bool svcPhoneRemote: false
     property bool matchPhoneLook: false
+    property bool codeShown: false
     readonly property bool remoteOn: svcPhoneRemote && !offlineBlackout
     readonly property string phoneName: phoneRemote.controllerName || (phoneRemote.phonePlayback.name || "")
 
@@ -45,10 +46,12 @@ ColumnLayout {
             iconName: "link"
             title: phoneRemote.controllerName !== "" ? qsTr("Controlled from %1").arg(phoneRemote.controllerName)
                  : root.phoneName !== "" ? qsTr("%1 is playing").arg(root.phoneName)
+                 : phoneRemote.startFailed ? qsTr("Phone Remote Couldn't Start")
                  : phoneRemote.address !== "" ? qsTr("Pair a Phone") : qsTr("No Network Connection")
             subtitle: root.phoneName !== "" ? qsTr("Connected over Wi-Fi to %1").arg(phoneRemote.computerName)
                     : phoneRemote.address !== ""
                       ? qsTr("In the app, tap the devices button in Now Playing and choose %1, then allow it here").arg(phoneRemote.computerName)
+                      : phoneRemote.startFailed ? qsTr("Turn it off and on again. If that doesn't help, restart CassetteCat")
                       : qsTr("Connect this computer to Wi-Fi to pair a phone")
         }
 
@@ -178,7 +181,7 @@ ColumnLayout {
             title: qsTr("Address")
             subtitle: qsTr("If your phone can't find this computer, enter this in the app under Settings, Desktop Remote")
 
-            Value { text: phoneRemote.address + "#" + phoneRemote.code }
+            Value { text: phoneRemote.address + "#" + (root.codeShown ? phoneRemote.code : "••••••") }
 
             SettingButton {
                 text: copiedTimer.running ? qsTr("Copied") : qsTr("Copy")
@@ -202,7 +205,13 @@ ColumnLayout {
             title: qsTr("Pairing Code")
             subtitle: qsTr("For pairing by address. A new code unpairs phones paired that way; phones listed above stay paired")
 
-            Value { text: phoneRemote.code }
+            Value { text: root.codeShown ? phoneRemote.code : "••••••" }
+
+            SettingButton {
+                text: root.codeShown ? qsTr("Hide") : qsTr("Show")
+                accessibleName: root.codeShown ? qsTr("Hide pairing code") : qsTr("Show pairing code")
+                onClicked: root.codeShown = !root.codeShown
+            }
 
             SettingButton {
                 text: qsTr("New Code")

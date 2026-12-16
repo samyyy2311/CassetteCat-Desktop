@@ -288,6 +288,7 @@ ApplicationWindow {
     property double historyAccumulatedMs: 0
     property double historyPlayingSince: 0
     property double historyStartedAt: 0
+    property int openDialogs: 0
     property bool historyRecordedForTrack: false
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
@@ -377,6 +378,7 @@ ApplicationWindow {
     readonly property var globalShortcutBindings: globalShortcuts.shortcuts
     property var inAppShortcutBindings: ({})
     property string inAppShortcutStatus: ""
+    property bool inAppShortcutRefused: false
     property bool accessHintsVisible: false
     property int lyricsFontSize: 28
     property string defaultLaunchPage: "last"
@@ -575,8 +577,16 @@ ApplicationWindow {
             favoriteTracks = favs
             liked.forEach(track => services.loveTrack(track, true))
         }
+        function onServerFavoriteFailed(filePath) {
+            if (offlineBlackout) return
+            clearStatus()
+            playlistStatus = qsTr("Couldn't update the like on your server")
+        }
         function onRemoteLibraryLoadingChanged() {
-            if (!streaming.remoteLibraryLoading) {
+            if (streaming.remoteLibraryLoading) {
+                if (streaming.jellyfinConnected) jellyfinError = ""
+                if (streaming.subsonicConnected) subsonicError = ""
+            } else {
                 downloadSync.restart()
                 restoreLastPlayedTrack()
                 restorePlaybackQueue()
@@ -677,7 +687,7 @@ ApplicationWindow {
     }
 
     function uniqueTracks(source) {
-        const seen = {}
+        const seen = Object.create(null)
         return (source || []).filter(track => {
             const key = trackIdentity(track)
             if (!key || seen[key]) return false
@@ -732,7 +742,9 @@ ApplicationWindow {
             entries.push({ type: "header", title: qsTr("NOW PLAYING"), current: true })
             entries.push({ type: "current", track: player.currentTrack, title: player.currentTrack.title, fileName: player.currentTrack.fileName, filePath: player.currentTrack.filePath, artist: player.currentTrack.artist, album: player.currentTrack.album, duration: player.currentTrack.duration })
         }
-        const queue = activePlaybackQueue()
+        // With nothing playing or queued, Play shuffles the library, so there's no order to show yet.
+        const idle = !playbackQueue.length && !(player.currentTrack && player.currentTrack.filePath)
+        const queue = idle ? [] : activePlaybackQueue()
         const currentIndex = currentQueueIndex(queue)
         const upcoming = currentIndex >= 0 ? queue.slice(currentIndex + 1) : queue
         if (upcoming.length) {
@@ -771,6 +783,7 @@ ApplicationWindow {
     property string radioViewMode: "grid"
     property bool radioRefineOpen: false
     property bool radioLoading: false
+    property bool radioFailed: false
     readonly property bool radioIsCustomized: radioActiveTag !== "ALL" || radioCountryFilter.length > 0 || radioLanguageFilter.length > 0 || radioSortOrder !== "votes" || !radioSortDescending
 
     Connections {
@@ -787,8 +800,9 @@ ApplicationWindow {
             lyricSearchLoading = false
             lyricSearchResults = results || []
         }
-        function onRadioStationsLoaded(stations) {
+        function onRadioStationsLoaded(stations, failed) {
             radioLoading = false
+            radioFailed = failed
             radioStations = stations
         }
         function onListenBrainzValidationFinished(valid, userName, error) {
@@ -992,7 +1006,6 @@ ApplicationWindow {
         autoplayEnabled = appSettings.value("player/autoplayEnabled", false)
         crossfadeSeconds = Number(appSettings.value("player/crossfadeSeconds", 0))
         sleepFadeOut = appSettings.value("player/sleepFadeOut", true)
-        sleepTimerMode = appSettings.value("player/sleepTimerMode", "off")
         volumeLimitEnabled = appSettings.value("player/volumeLimitEnabled", false)
         maxVolumePercent = appSettings.value("player/maxVolumePercent", 80)
         replayGainMode = appSettings.value("player/replayGainMode", "off")
@@ -1042,7 +1055,8 @@ ApplicationWindow {
             launchSheet = true
         }
         if (appSettings.value("ui/lastSeenVersion", "") !== Qt.application.version) {
-            if (library.folders.length > 0 && whatsNewSheet.notes.length > 0) {
+            if ((library.folders.length > 0 || streaming.subsonicConnected || streaming.jellyfinConnected)
+                    && whatsNewSheet.notes.length > 0) {
                 Qt.callLater(whatsNewSheet.open)
                 launchSheet = true
             }
@@ -1116,7 +1130,8 @@ ApplicationWindow {
         restorePlaybackQueue()
         restorePlaybackHistory()
         if (page === "radio") Qt.callLater(refreshRadio)
-        if (!startMinimizedToTray) {
+        // Without a tray to start in, the window opens as usual.
+        if (!startMinimizedToTray || !tray.available) {
             Qt.callLater(function() {
                 if (wasMaximized) {
                     window.showMaximized()
@@ -1124,10 +1139,12 @@ ApplicationWindow {
                     window.showNormal()
                     const savedX = appSettings.value("window/x", -1)
                     const savedY = appSettings.value("window/y", -1)
-                    const validX = (savedX >= 0 && savedX < Screen.width - 100)
-                    const validY = (savedY >= 0 && savedY < Screen.height - 100)
-                    window.x = validX ? savedX : Math.max(0, Math.round((Screen.width - window.width) / 2))
-                    window.y = validY ? savedY : Math.max(0, Math.round((Screen.height - window.height) / 2))
+                    // A monitor left of or above the main one has positions below zero.
+                    const onScreen = appSettings.value("window/x", "") !== "" && Qt.application.screens.some(screen =>
+                        savedX + window.width > screen.virtualX + 100 && savedX < screen.virtualX + screen.width - 100
+                        && savedY >= screen.virtualY && savedY < screen.virtualY + screen.height - 100)
+                    window.x = onScreen ? savedX : Screen.virtualX + Math.max(0, Math.round((Screen.width - window.width) / 2))
+                    window.y = onScreen ? savedY : Screen.virtualY + Math.max(0, Math.round((Screen.height - window.height) / 2))
                 }
                 window.raise()
                 window.requestActivate()
@@ -1767,6 +1784,7 @@ ApplicationWindow {
         if (sequence.length > 0) {
             for (const item of shortcutDefinitions.inAppActions) {
                 if (item.action !== action && inAppShortcut(item.action) === sequence) {
+                    inAppShortcutRefused = true
                     inAppShortcutStatus = qsTr("%1 is already assigned to %2").arg(shortcut).arg(item.label)
                     return
                 }
@@ -1777,6 +1795,7 @@ ApplicationWindow {
         if (shortcut === matching.defaultKey || sequence === defaultSequence) delete updated[action]
         else updated[action] = sequence
         inAppShortcutBindings = updated
+        inAppShortcutRefused = false
         inAppShortcutStatus = shortcut === "" ? qsTr("Shortcut cleared") : qsTr("Shortcut saved")
     }
 
@@ -1998,7 +2017,6 @@ ApplicationWindow {
         updateVisibleLibrary()
     }
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
-    onSleepTimerModeChanged: saveSetting("player/sleepTimerMode", sleepTimerMode)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
     // Applied from here, so a limit set in Settings or restored from a backup takes effect at once.
@@ -2297,7 +2315,6 @@ ApplicationWindow {
             "player/autoplayEnabled": autoplayEnabled,
             "player/crossfadeSeconds": crossfadeSeconds,
             "player/sleepFadeOut": sleepFadeOut,
-            "player/sleepTimerMode": sleepTimerMode,
             "player/volumeLimitEnabled": volumeLimitEnabled,
             "player/maxVolumePercent": maxVolumePercent,
             "player/replayGainMode": replayGainMode,
@@ -2414,7 +2431,8 @@ ApplicationWindow {
         miniPlayerWindow.visible = true
         player.setWindowAlwaysOnTop(miniPlayerWindow, miniPlayerAlwaysOnTop)
         miniPlayerWindow.requestActivate()
-        window.showMinimized()
+        // Hidden in the tray it stays there; minimizing would put it back on the taskbar.
+        if (window.visible) window.showMinimized()
     }
 
     function toggleFullScreen() {
@@ -2476,12 +2494,30 @@ ApplicationWindow {
 
     Shortcut {
         sequence: inAppShortcut("closePlayerView")
-        // An open sheet handles Escape itself; two enabled shortcuts on one key would both be ignored as ambiguous.
-        enabled: shortcutAllowed(sequence) && !refineSheetOpen && !radioRefineOpen && !trackActionSheet.isOpen
+        // An open sheet or dialog handles Escape itself; two enabled shortcuts on one key would both be ignored as
+        // ambiguous.
+        enabled: shortcutAllowed(sequence) && openDialogs === 0
         onActivated: {
             if (visibility === Window.FullScreen) toggleFullScreen()
-            else nowPlayingOpen = false
+            else goBack()
         }
+    }
+
+    function goBack() {
+        if (nowPlayingOpen) nowPlayingOpen = false
+        else if (catalogDetailOpen) closeCatalogDetail()
+    }
+
+    Shortcut {
+        sequences: [StandardKey.Back]
+        enabled: shortcutAllowed("Alt+Left") && openDialogs === 0
+        onActivated: goBack()
+    }
+
+    TapHandler {
+        enabled: openDialogs === 0
+        acceptedButtons: Qt.BackButton
+        onTapped: goBack()
     }
 
     Shortcut {
@@ -2496,10 +2532,8 @@ ApplicationWindow {
         onActivated: {
             if (lyricsTapSyncing) {
                 stampLyricLine()
-            } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                playFromIdle()
             } else {
-                player.togglePlay()
+                playOrPause()
             }
         }
     }
@@ -2543,7 +2577,15 @@ ApplicationWindow {
     Shortcut {
         sequence: inAppShortcut("mute")
         enabled: shortcutAllowed(sequence)
-        onActivated: setPlayerVolume(player.volume > 0.001 ? 0.0 : 0.8)
+        property real audibleVolume: 0.8
+        onActivated: {
+            if (player.volume > 0.001) {
+                audibleVolume = player.volume
+                setPlayerVolume(0.0)
+            } else {
+                setPlayerVolume(audibleVolume)
+            }
+        }
     }
 
     function toggleMaximize() {
@@ -2667,10 +2709,20 @@ ApplicationWindow {
     }
 
     function removeCustomRadioStation(streamUrl) {
-        if (!streamUrl) return
-        const custom = (radioCustomStations || []).filter(s => s.streamUrl !== streamUrl)
-        radioCustomStations = custom
-        if (settingsInitialized) appSettings.setValue("radio/customStations", JSON.stringify(custom))
+        const index = (radioCustomStations || []).findIndex(s => s.streamUrl === streamUrl)
+        if (!streamUrl || index < 0) return
+        const removed = radioCustomStations[index]
+        const keep = stations => {
+            radioCustomStations = stations
+            if (settingsInitialized) appSettings.setValue("radio/customStations", JSON.stringify(stations))
+        }
+        keep(radioCustomStations.filter(s => s.streamUrl !== streamUrl))
+        showUndoable(qsTr("Deleted %1").arg(removed.name || qsTr("Live Station")), () => {
+            if (radioCustomStations.some(s => s.streamUrl === streamUrl)) return
+            const restored = radioCustomStations.slice()
+            restored.splice(index, 0, removed)
+            keep(restored)
+        })
     }
 
     function toggleRepeat() {
@@ -2878,8 +2930,17 @@ ApplicationWindow {
         }
     }
 
+    property int currentHour: new Date().getHours()
+    Timer {
+        interval: 60 * 1000
+        repeat: true
+        running: window.visible
+        triggeredOnStart: true
+        onTriggered: currentHour = new Date().getHours()
+    }
+
     function getDynamicGreeting() {
-        const hour = new Date().getHours()
+        const hour = currentHour
         if (hour >= 4 && hour < 7) return qsTr("Early dawn")
         if (hour >= 7 && hour < 11) return qsTr("Good morning")
         if (hour >= 11 && hour < 14) return qsTr("Midday groove")
@@ -2890,7 +2951,7 @@ ApplicationWindow {
     }
 
     function getDynamicGreetingSubtitle() {
-        const hour = new Date().getHours()
+        const hour = currentHour
         if (hour >= 4 && hour < 7) return qsTr("Quiet hours and mellow tunes")
         if (hour >= 7 && hour < 11) return qsTr("Start your day with high-fidelity sound")
         if (hour >= 11 && hour < 14) return qsTr("Your midday listening session")
@@ -3019,9 +3080,14 @@ ApplicationWindow {
         folderGroups = []
     }
 
-    function filterCatalogDetailTracks(mode, title, heroTrack) {
+    function groupTracks(mode, groups) {
+        const pool = availableTracks()
+        return groups.reduce((tracks, group) => tracks.concat(filterCatalogDetailTracks(mode, group.name, group.track, pool)), [])
+    }
+
+    function filterCatalogDetailTracks(mode, title, heroTrack, pool) {
         if (mode === "playlist") return playlistTracks(title)
-        const trackPool = (heroTrack && heroTrack.remoteId) ? playbackTracks() : availableTracks()
+        const trackPool = pool || ((heroTrack && heroTrack.remoteId) ? playbackTracks() : availableTracks())
         const normTitle = (title || "").trim().toLowerCase()
         const result = trackPool.filter(track => {
             if (!track) return false
@@ -3359,7 +3425,10 @@ ApplicationWindow {
         nextQueue.splice(index, 1)
         nextQueue.splice(currentIndex + 1, 0, track)
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
-        else playbackQueue = nextQueue
+        else {
+            playbackQueue = nextQueue
+            originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
+        }
         queueRevision++
     }
 
@@ -3409,13 +3478,11 @@ ApplicationWindow {
         const queue = activePlaybackQueue()
         if (!queue.length) return
         const currentIndex = currentQueueIndex(queue)
-        if (currentIndex < 0) {
-            playQueuedTrack(queue[0])
-        } else if (currentIndex < queue.length - 1) {
-            playQueuedTrack(queue[currentIndex + 1])
-        } else if (repeatMode === 1) {
-            playQueuedTrack(queue[0])
-        } else if (player.currentTrack && player.currentTrack.format !== "STREAM" && (autoplayEnabled || instantMixSeed)
+        // A song that can't be opened, such as one from a server signed out of since, is passed over.
+        if (queue.slice(currentIndex + 1).some(playQueuedTrack)) return
+        if (currentIndex >= 0 && repeatMode === 1) {
+            queue.slice(0, currentIndex + 1).some(playQueuedTrack)
+        } else if (currentIndex >= 0 && player.currentTrack && player.currentTrack.format !== "STREAM" && (autoplayEnabled || instantMixSeed)
                    && library.trackCount > 0) {
             continueWithSimilar()
         }
@@ -3477,6 +3544,11 @@ ApplicationWindow {
         const currentIndex = currentQueueIndex(queue)
         if (currentIndex > 0) playQueuedTrack(queue[currentIndex - 1])
         else player.seek(0)
+    }
+
+    function playOrPause() {
+        if (!player.currentTrack.filePath && library.trackCount > 0) playFromIdle()
+        else player.togglePlay()
     }
 
     // Play with nothing loaded starts a queue the party guests built, or else shuffles the library.
@@ -3896,9 +3968,8 @@ ApplicationWindow {
         }
         function onSearchRequested() {
             if (window.miniPlayerMode) window.toggleMiniPlayer()
-            window.nowPlayingOpen = false
-            window.page = "search"
             window.restoreWindow()
+            window.openSearchPage()
         }
         function onMiniPlayerRequested() {
             window.toggleMiniPlayer()
@@ -3910,6 +3981,7 @@ ApplicationWindow {
             const destinations = ({ H: "home", L: "library", I: "stats", J: "jellyfin", U: "subsonic", R: "radio", S: "search", T: "settings" })
             if (destinations[key] === undefined) return
             window.nowPlayingOpen = false
+            window.catalogDetailOpen = false
             window.page = destinations[key]
         }
     }
@@ -3969,6 +4041,10 @@ ApplicationWindow {
         window.sleepTimerStatus = qsTr("Off")
         window.sleepTimerRemainingSeconds = 0
         sleepCountdownTimer.stop()
+        if (fadeOutTimer.running) {
+            fadeOutTimer.stop()
+            player.setVolume(fadeOutTimer.preFadeVolume)
+        }
     }
 
     function triggerSleepTimerStop() {
@@ -4049,6 +4125,7 @@ ApplicationWindow {
                 if (!window.visible)
                     window.close()
             }
+            onPlayOrPause: window.playOrPause()
             onPlayPrevious: window.playPrevious()
             onPlayNext: window.playNext()
             onToggleRepeat: window.toggleRepeat()
@@ -4438,7 +4515,7 @@ ApplicationWindow {
     }
 
     Item {
-        visible: window.visibility !== Window.Maximized
+        visible: window.visibility !== Window.Maximized && window.visibility !== Window.FullScreen
         anchors.fill: parent
         z: 300
 
@@ -4821,6 +4898,7 @@ ApplicationWindow {
                                 inAppShortcutBindings: window.inAppShortcutBindings
                                 inAppShortcutActions: shortcutDefinitions.inAppActions
                                 inAppShortcutStatus: window.inAppShortcutStatus
+                                inAppShortcutRefused: window.inAppShortcutRefused
                                 miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop
                                 lyricsFontSize: window.lyricsFontSize
                                 defaultLaunchPage: window.defaultLaunchPage
@@ -5476,14 +5554,13 @@ ApplicationWindow {
                             iconName: shownPlaying ? "pause" : "play"
                             accented: true
                             iconColor: recordRed
-                            tooltipText: (shownPlaying ? qsTr("Pause") : qsTr("Play")) + (phoneInDock ? " on " + phonePlayback.name : "")
+                            tooltipText: !phoneInDock ? (shownPlaying ? qsTr("Pause") : qsTr("Play"))
+                                : (shownPlaying ? qsTr("Pause on %1") : qsTr("Play on %1")).arg(phonePlayback.name)
                             onClicked: {
                                 if (phoneInDock) {
                                     phonePlayer.togglePlay()
-                                } else if (!player.currentTrack.filePath && library.trackCount > 0) {
-                                    playFromIdle()
                                 } else {
-                                    player.togglePlay()
+                                    playOrPause()
                                 }
                             }
                         }
@@ -5606,6 +5683,7 @@ ApplicationWindow {
                             id: lyricsButton
 
                             PressDepthIconButton {
+                                enabled: !phoneInDock
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5629,6 +5707,7 @@ ApplicationWindow {
                             id: queueButton
 
                             PressDepthIconButton {
+                                enabled: !phoneInDock
                                 boxSize: 34
                                 face: false
                                 borderColor: "transparent"
@@ -5658,7 +5737,7 @@ ApplicationWindow {
                                 iconSize: 17
                                 iconName: "pip"
                                 tint: silverDim
-                                tooltipText: qsTr("Mini Player (Ctrl+M)")
+                                tooltipText: qsTr("Mini Player") + (inAppShortcut("toggleMiniPlayer") ? " (" + inAppShortcut("toggleMiniPlayer") + ")" : "")
                                 onClicked: toggleMiniPlayer()
                             }
                         }
@@ -6296,7 +6375,7 @@ ApplicationWindow {
                         ScrollBar.vertical: AutoHideScrollBar {}
 
                         delegate: Item {
-                            width: ListView.view.width
+                            width: ListView.view ? ListView.view.width : 0
                             height: 82
 
                             Rectangle {

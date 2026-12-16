@@ -97,7 +97,7 @@ Item {
                         to: 62.83185307179586
                         duration: 24000
                         loops: Animation.Infinite
-                        running: player.isPlaying && waveContainer.visible
+                        running: player.isPlaying && waveContainer.visible && root.Window.visibility !== Window.Minimized && root.Window.visibility !== Window.Hidden
                     }
 
                     Row {
@@ -145,7 +145,7 @@ Item {
 
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: qsTr("Instrumental")
+                        text: qsTr("No Lyrics Available")
                         color: textPrimary
                         font.family: displayFont
                         font.pixelSize: 28
@@ -155,7 +155,8 @@ Item {
 
                     Label {
                         Layout.alignment: Qt.AlignHCenter
-                        text: player.currentTrack.artist ? qsTr("Composed by %1").arg(player.currentTrack.artist) : (player.currentTrack.title ? qsTr("Track by %1").arg(player.currentTrack.artist || qsTr("Unknown Artist")) : qsTr("No lyrics available"))
+                        text: player.currentTrack.artist ? qsTr("Track by %1").arg(player.currentTrack.artist) : ""
+                        visible: text.length > 0
                         color: textSecondary
                         font.family: bodyFont
                         font.pixelSize: 14

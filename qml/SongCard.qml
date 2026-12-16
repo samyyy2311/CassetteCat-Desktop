@@ -11,8 +11,6 @@ CardBase {
     property bool isCurrent: !!(player.currentTrack && track && player.currentTrack.filePath === track.filePath)
     property bool isPlaying: isCurrent && player.isPlaying
 
-    signal favoriteClicked()
-
     accessibleName: root.track.title || root.track.fileName || ""
     onRightClicked: contextMenu.popup()
     Keys.onMenuPressed: contextMenu.popup(root, 0, root.height)

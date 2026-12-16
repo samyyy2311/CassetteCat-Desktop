@@ -347,7 +347,7 @@ ColumnLayout {
         LucideIcon { Layout.preferredWidth: 13; Layout.preferredHeight: 13; icon: "shield"; color: silverDim }
 
         Label {
-            text: qsTr("Stored securely in Windows Credential Locker")
+            text: Qt.platform.os === "windows" ? qsTr("Stored securely in Windows Credential Locker") : qsTr("Stored securely in your system's keyring")
             color: silverDim
             font.family: bodyFont
             font.pixelSize: 11

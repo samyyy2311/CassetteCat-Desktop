@@ -159,10 +159,10 @@ QString foldedForSearch(const QString &text) {
     const QString decomposed = text.normalized(QString::NormalizationForm_KD).toCaseFolded();
     QString folded;
     folded.reserve(decomposed.size());
-    for (const QChar c : decomposed) {
-        if (c.isLetterOrNumber())
-            folded += c;
-        else if (c.isMark() || c == '\'' || c == QChar(0x2019))
+    for (const char32_t c : decomposed.toUcs4()) {
+        if (QChar::isLetterOrNumber(c))
+            folded += QChar::fromUcs4(c);
+        else if (QChar::isMark(c) || c == U'\'' || c == 0x2019)
             continue;
         else if (!folded.isEmpty() && !folded.endsWith(' '))
             folded += ' ';
@@ -193,6 +193,14 @@ LibraryController::LibraryController(QObject *parent)
         m_lyricsRead = false;
         ++m_lyricsRevision;
         emit lyricsChanged();
+    });
+    // Edits come in batches, and writing a large library takes a moment.
+    m_cacheSave.setSingleShot(true);
+    m_cacheSave.setInterval(2000);
+    connect(&m_cacheSave, &QTimer::timeout, this, &LibraryController::saveLibraryCache);
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this, [this] {
+        if (m_cacheSave.isActive())
+            saveLibraryCache();
     });
     connect(&m_folderWatcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_watchDebounce.start(); });
     connect(&m_watchDebounce, &QTimer::timeout, this, &LibraryController::rescanFolder);
@@ -313,6 +321,15 @@ bool LibraryController::checkSortKeys() {
                      QStringList{QStringLiteral("A"), QStringLiteral("B"), QStringLiteral("C"), QStringLiteral("D"),
                                  QStringLiteral("E"), QStringLiteral("F")},
                  "splits artists at every delimiter");
+    LibraryController searched;
+    searched.m_tracks = {QVariantMap{{"filePath", "/a.flac"}, {"title", QStringLiteral("Déjà Vu")}, {"artist", "!!!"}}};
+    const auto finds = [&searched](const QString &query) {
+        searched.setSearchFilter(query, "ALL", {}, false);
+        return searched.visibleTracks().size() == 1;
+    };
+    check.expect(finds("deja vu") && finds("!!!") && !finds("dejb"), "finds songs without their accents");
+    searched.m_tracks = {QVariantMap{{"filePath", "/b.flac"}, {"title", QStringLiteral("野球")}}};
+    check.expect(finds(QStringLiteral("野球")) && !finds(QStringLiteral("𠮷野")), "tells rare characters apart");
     check.expect(sortKey(QStringLiteral("The Beatles")) == QStringLiteral("beatles"), "sorts without \"The\"");
     check.expect(sortKey(QStringLiteral("\"A\" Hero")) == QStringLiteral("hero"), "sorts without quoted articles");
     check.expect(sortKey(QStringLiteral("(Untitled)\u00a0")) == QStringLiteral("untitled"),
@@ -492,7 +509,6 @@ bool LibraryController::checkFolders() {
     }
     QFile::remove(libraryCacheFilePath());
     QFile::remove(settingsFilePath());
-    QStandardPaths::setTestModeEnabled(false);
     return check.passed();
 }
 
@@ -1141,6 +1157,7 @@ QVariantMap LibraryController::refreshTrack(const QString &filePath) {
 }
 
 void LibraryController::publishTrackChanges() {
+    m_cacheSave.start();
     beginResetModel();
     rebuildVisibleRows();
     endResetModel();
@@ -1599,9 +1616,22 @@ bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     return true;
 }
 
+// Folding every song's fields on each key typed is slow, so each text is folded once.
+const QString &foldedOnce(const QString &text) {
+    static QHash<QString, QString> folded;
+    auto it = folded.constFind(text);
+    if (it == folded.constEnd())
+        it = folded.insert(text, foldedForSearch(text));
+    return *it;
+}
+
 bool matchesQuery(const QVariantMap &track, const QString &query) {
-    return std::any_of(std::begin(kSearchFields), std::end(kSearchFields),
-                       [&](const char *field) { return track.value(field).toString().toLower().contains(query); });
+    const QString folded = foldedForSearch(query);
+    return std::any_of(std::begin(kSearchFields), std::end(kSearchFields), [&](const char *field) {
+        const QString text = track.value(field).toString();
+        // A search for symbols alone, such as "!!!", has nothing left once folded.
+        return folded.isEmpty() ? text.toLower().contains(query) : foldedOnce(text).contains(folded);
+    });
 }
 } // namespace
 

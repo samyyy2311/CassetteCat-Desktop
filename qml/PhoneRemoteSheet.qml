@@ -51,7 +51,8 @@ AppDialog {
         DialogText {
             visible: root.remoteOn && root.phoneName === ""
             text: root.remote.address === ""
-                  ? qsTr("Connect this computer to Wi-Fi to use your phone as a remote.")
+                  ? (root.remote.startFailed ? qsTr("Phone Remote couldn't start. Turn it off and on again in Settings, or restart CassetteCat.")
+                                             : qsTr("Connect this computer to Wi-Fi to use your phone as a remote."))
                   : qsTr("On your phone, open CassetteCat on the same Wi-Fi, tap the devices button in Now Playing and choose %1. Then click Allow here.")
                     .arg(root.remote.computerName)
         }
@@ -104,9 +105,19 @@ AppDialog {
                 SettingButton {
                     iconName: "refresh-cw"
                     accessibleName: qsTr("New pairing code. Paired phones will need to pair again.")
-                    onClicked: root.remote.regenerateCode()
+                    onClicked: newCodeConfirm.open()
                 }
             }
+        }
+
+        ConfirmPopup {
+            id: newCodeConfirm
+            iconName: "key-round"
+            title: qsTr("New Pairing Code?")
+            subtitle: qsTr("Phones paired by address will need it")
+            message: qsTr("Phones that paired by entering the address lose access until you give them the new code. Phones under Paired Phones stay connected.")
+            confirmText: qsTr("New Code")
+            onConfirmed: root.remote.regenerateCode()
         }
 
         RowLayout {

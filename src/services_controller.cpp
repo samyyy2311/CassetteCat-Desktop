@@ -81,6 +81,9 @@ bool ServicesController::selfCheck() {
         notes == QVariantList{QVariantMap{{"title", QString()}, {"notes", QStringList{"First."}}},
                               QVariantMap{{"title", "Lyrics"}, {"notes", QStringList{"Lyrics: synced.", "Faster."}}}},
         "release notes keep their parts");
+    check.expect(compareVersions("v1.10.0", "1.9.2") == 1 && compareVersions("1.3.0-beta.1", "1.3.0") == -1 &&
+                     compareVersions("1.3.0", "v1.3.0") == 0,
+                 "puts versions in order");
     class PendingReply final : public QNetworkReply {
       public:
         void abort() override {
@@ -265,13 +268,14 @@ void ServicesController::fetchRadioStations(const QString &searchQuery, const QS
         if (reply == m_radioReply)
             m_radioReply = nullptr;
         reply->deleteLater();
-        if (!onlineEnabled() || !serviceEnabled("radio") || requestToken != m_radioRequestToken)
+        if (requestToken != m_radioRequestToken)
             return;
-        if (reply->error() != QNetworkReply::NoError)
-            return;
-        const auto doc = QJsonDocument::fromJson(reply->readAll());
-        if (doc.isArray())
-            emit radioStationsLoaded(radioStationsFrom(doc.array()));
+        // A failure is sent too, so the page stops loading and offers to try again.
+        const bool failed = reply->error() != QNetworkReply::NoError;
+        emit radioStationsLoaded(onlineEnabled() && serviceEnabled("radio") && !failed
+                                     ? radioStationsFrom(QJsonDocument::fromJson(reply->readAll()).array())
+                                     : QVariantList(),
+                                 failed);
     });
 }
 
@@ -284,7 +288,10 @@ void ServicesController::cancelRadioRequests() {
 
 void ServicesController::cancelNetworkRequests() {
     ++m_lyricsRequestToken;
+    const bool loadingRadio = m_radioReply;
     cancelRadioRequests();
+    if (loadingRadio)
+        emit radioStationsLoaded({}, true);
     cancelNetworkReplies(m_pendingReplies);
 }
 
@@ -295,16 +302,17 @@ void ServicesController::setBlackoutEnabled(bool enabled) {
 }
 
 void ServicesController::openExternalUrl(const QString &url) {
-    if (!onlineEnabled())
+    const QUrl address(url);
+    if (address.scheme() != u"https" && address.scheme() != u"http")
         return;
-    QDesktopServices::openUrl(QUrl(url));
+    QDesktopServices::openUrl(address);
 }
 
 int ServicesController::compareVersions(const QString &v1, const QString &v2) {
     const auto parseVersion = [](QString v) -> QList<int> {
         if (v.startsWith('v', Qt::CaseInsensitive))
             v = v.mid(1);
-        const QStringList parts = v.split('.');
+        const QStringList parts = v.section('-', 0, 0).split('.');
         QList<int> numbers;
         for (const QString &part : parts) {
             numbers.append(part.toInt());
@@ -324,7 +332,8 @@ int ServicesController::compareVersions(const QString &v1, const QString &v2) {
         if (n1 < n2)
             return -1;
     }
-    return 0;
+    // A test version such as 1.3.0-beta.1 comes before 1.3.0.
+    return int(v2.contains('-')) - int(v1.contains('-'));
 }
 
 QVariantList ServicesController::releaseNotes(const QString &version) const {

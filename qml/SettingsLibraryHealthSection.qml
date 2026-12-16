@@ -242,7 +242,7 @@ ColumnLayout {
 
                     Image {
                         anchors.fill: parent
-                        source: "https://coverartarchive.org/release/" + coverRow.modelData.releaseId + "/front-250"
+                        source: window.offlineBlackout ? "" : "https://coverartarchive.org/release/" + coverRow.modelData.releaseId + "/front-250"
                         sourceSize: Qt.size(96, 96)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true

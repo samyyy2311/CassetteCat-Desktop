@@ -221,7 +221,9 @@ class StreamingController final : public QObject {
     void refreshJellyfin(const QString &base, const QString &userId, const QString &accessToken, int tokenSnapshot);
     void fetchJellyfinPage(const QString &base, const QString &userId, const QString &accessToken, int startIndex,
                            std::shared_ptr<QVariantList> out, int tokenSnapshot);
-    void completeJellyfinLogin(const QString &base, const QJsonObject &result, bool trustCert = false);
+    void completeJellyfinLogin(const QString &base, const QJsonObject &result, QNetworkReply *reply, bool trustCert);
+    static void saveCertificate(const QString &protocol, const QString &base, QNetworkReply *reply, bool trustCert,
+                                QSettings &settings);
 
     QString m_settingsPath;
     QVariantList m_remoteTracks;

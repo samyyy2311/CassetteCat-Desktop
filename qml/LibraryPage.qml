@@ -92,7 +92,7 @@ Item {
                     name: modelData.name
                     count: modelData.count
                     track: modelData.track
-                    onClicked: root.appWindow.openCatalogDetail(categoryTab.kind, modelData.name, modelData.track)
+                    onClicked: root.appWindow.openCatalogDetail(categoryTab.kind, modelData.name, modelData.track, modelData.path)
                 }
             }
         }
@@ -361,7 +361,6 @@ Item {
                             cardHeight: parent.height - 10
                             track: model.track
                             onClicked: root.appWindow.playTrack(model.track)
-                            onFavoriteClicked: root.appWindow.toggleFavorite(model.track.filePath)
                         }
                     }
                 }
@@ -770,7 +769,8 @@ Item {
         keys: ["text/uri-list"]
         onDropped: drop => {
             if (!drop.urls || drop.urls.length === 0) return
-            root.libraryModel.loadFolder(drop.urls[0])
+            const tracks = root.libraryModel.openPaths(drop.urls.map(url => root.libraryModel.localPath(url)))
+            if (tracks.length) player.requestPlayback(tracks, 0)
             drop.accepted = true
         }
 

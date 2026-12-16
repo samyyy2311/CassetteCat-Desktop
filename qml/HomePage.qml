@@ -324,9 +324,10 @@ Item {
                                     subtitle: qsTr("Handpicked from your library")
                                     tracks: quickPicks
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(quickPicks, 0, false)
                                     onShuffleSelected: {
                                         root.appWindow.refreshHomeRecommendations()
-                                        if (quickPicks.length > 0) root.appWindow.playTrack(quickPicks[0])
+                                        root.appWindow.startPlayback(quickPicks, 0, false)
                                     }
                                 }
                             }
@@ -341,6 +342,7 @@ Item {
                                     subtitle: qsTr("Your most played tracks")
                                     tracks: heavyRotation
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(heavyRotation, 0, false)
                                     onShuffleSelected: root.appWindow.shufflePlayback(heavyRotation)
                                 }
                             }
@@ -355,6 +357,7 @@ Item {
                                     subtitle: qsTr("Continue where you left off")
                                     tracks: recentlyPlayed
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(recentlyPlayed, 0, false)
                                     onShuffleSelected: root.appWindow.shufflePlayback(recentlyPlayed)
                                 }
                             }
@@ -369,6 +372,7 @@ Item {
                                     subtitle: qsTr("New to your library")
                                     tracks: recentlyAdded
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(recentlyAdded, 0, false)
                                     onShuffleSelected: root.appWindow.shufflePlayback(recentlyAdded)
                                 }
                             }
@@ -383,6 +387,7 @@ Item {
                                     subtitle: qsTr("Liked tracks waiting for another spin")
                                     tracks: forgottenFavs
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(forgottenFavs, 0, false)
                                     onShuffleSelected: root.appWindow.shufflePlayback(forgottenFavs)
                                 }
                             }
@@ -397,6 +402,7 @@ Item {
                                     subtitle: qsTr("Played on %1 in earlier years").arg(root.onThisDayDate.toLocaleDateString(Qt.locale(), "d MMMM"))
                                     tracks: root.onThisDay
                                     onTrackSelected: track => root.appWindow.playTrack(track)
+                                    onPlaySelected: root.appWindow.startPlayback(root.onThisDay, 0, false)
                                     onShuffleSelected: root.appWindow.shufflePlayback(root.onThisDay)
                                 }
                             }
@@ -412,10 +418,8 @@ Item {
                                     HomeSectionHeader {
                                         title: qsTr("Albums in Rotation")
                                         subtitle: qsTr("%n album(s) in your library", "", albumCount)
-                                        onPlayClicked: {
-                                            if (albumsRotation.length > 0) root.appWindow.playTrack(albumsRotation[0].track)
-                                        }
-                                        onShuffleClicked: root.appWindow.shuffleAll()
+                                        onPlayClicked: root.appWindow.startPlayback(root.appWindow.groupTracks("album", albumsRotation), 0, false)
+                                        onShuffleClicked: root.appWindow.shufflePlayback(root.appWindow.groupTracks("album", albumsRotation))
                                     }
 
                                     AppListView {
@@ -452,10 +456,8 @@ Item {
                                     HomeSectionHeader {
                                         title: qsTr("Artists")
                                         subtitle: qsTr("%n artist(s) in your library", "", artistCount)
-                                        onPlayClicked: {
-                                            if (artistsRotation.length > 0) root.appWindow.playTrack(artistsRotation[0].track)
-                                        }
-                                        onShuffleClicked: root.appWindow.shuffleAll()
+                                        onPlayClicked: root.appWindow.startPlayback(root.appWindow.groupTracks("artist", artistsRotation), 0, false)
+                                        onShuffleClicked: root.appWindow.shufflePlayback(root.appWindow.groupTracks("artist", artistsRotation))
                                     }
 
                                     AppListView {

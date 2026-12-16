@@ -37,7 +37,10 @@ ColumnLayout {
 
         SettingsPathList {
             paths: root.libraryFolders
-            onRemoveRequested: path => root.removeLibraryFolderRequested(path)
+            onRemoveRequested: path => {
+                removeFolderConfirm.path = path
+                removeFolderConfirm.open()
+            }
         }
 
         SettingDivider {}
@@ -57,6 +60,18 @@ ColumnLayout {
             paths: root.excludedFolders
             onRemoveRequested: path => root.removeExcludeRequested(path)
         }
+    }
+
+    ConfirmPopup {
+        id: removeFolderConfirm
+        property string path: ""
+        iconName: "folder"
+        title: qsTr("Remove This Folder?")
+        subtitle: path
+        message: qsTr("Its songs leave your library. The files stay where they are.")
+        confirmText: qsTr("Remove")
+        destructive: true
+        onConfirmed: root.removeLibraryFolderRequested(path)
     }
 
     SectionLabel { text: qsTr("Library Filtering") }

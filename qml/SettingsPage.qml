@@ -32,6 +32,7 @@ Item {
     property var inAppShortcutBindings: ({})
     property var inAppShortcutActions: []
     property string inAppShortcutStatus: ""
+    property bool inAppShortcutRefused: false
     property string sleepTimerMode: "off"
     property var downloadRules: ({})
     property string sleepTimerStatus: qsTr("Off")
@@ -525,6 +526,7 @@ Item {
                                         inAppShortcutBindings: root.inAppShortcutBindings
                                         inAppActions: root.inAppShortcutActions
                                         inAppShortcutStatus: root.inAppShortcutStatus
+                                        inAppShortcutRefused: root.inAppShortcutRefused
                                         onGlobalShortcutsEnabledSelected: value => root.globalShortcutsEnabledSelected(value)
                                         onGlobalShortcutSelected: (action, shortcut) => root.globalShortcutSelected(action, shortcut)
                                         onInAppShortcutSelected: (action, shortcut) => root.inAppShortcutSelected(action, shortcut)

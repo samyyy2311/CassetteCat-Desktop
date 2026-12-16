@@ -268,6 +268,7 @@ void ServicesController::saveScrobbleSession(const QString &service, const QStri
     setScrobbleSignInNeeded(service, false);
     SettingsController::setGlobalValue("scrobble/" + service + "_user", username.trimmed());
     SettingsController::setGlobalValue("scrobble/" + service + "_enabled", true);
+    m_scrobblesAgain = m_scrobblesSending;
     sendScrobbles();
 }
 
@@ -694,6 +695,11 @@ void ServicesController::finishLikesSync() {
     QStringList records;
     for (const QString &service : lovingServices())
         records.append(lovedKey(service));
+    QHash<QString, QSet<QString>> loved;
+    for (const QString &record : std::as_const(records)) {
+        const QStringList songs = lovedSongs(record);
+        loved.insert(record, QSet<QString>(songs.cbegin(), songs.cend()));
+    }
     for (const QVariant &value : sync.library) {
         const auto [artist, title, album] = scrobbleFields(value.toMap());
         const QString key = loveKey(artist, title);
@@ -701,7 +707,7 @@ void ServicesController::finishLikesSync() {
             continue;
         QStringList to;
         for (const QString &record : records) {
-            if (hasLove(record, key))
+            if (loved.value(record).contains(key) && !m_unloving.contains(unloveId(record, key)))
                 to.append(record);
         }
         if (!to.isEmpty())
@@ -814,6 +820,8 @@ void ServicesController::sendScrobbles() {
 void ServicesController::sendScrobble(qsizetype index, const QStringList &held) {
     if (index >= m_scrobbles.size() || !onlineEnabled()) {
         m_scrobblesSending = false;
+        if (std::exchange(m_scrobblesAgain, false))
+            sendScrobbles();
         return;
     }
     const Scrobble scrobble = m_scrobbles.at(index);

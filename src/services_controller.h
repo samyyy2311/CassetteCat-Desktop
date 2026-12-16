@@ -114,7 +114,7 @@ class ServicesController : public QObject {
     void musicBrainzTagsReady(const QString &filePath, const QVariantMap &tags, const QString &problem);
     void coverSearchFailed(const QString &error);
     void coverApplied(const QString &album, const QString &artist, const QString &artworkPath, const QString &filePath);
-    void radioStationsLoaded(const QVariantList &stations);
+    void radioStationsLoaded(const QVariantList &stations, bool failed);
     void artistBioLoaded(const QString &artist, const QString &bio);
     void albumBioLoaded(const QString &album, const QString &bio);
     void artistImageLoaded(const QString &artist, const QString &imageUrl);
@@ -179,6 +179,8 @@ class ServicesController : public QObject {
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
     bool m_scrobblesSending = false;
+    // Asked for during a pass, which may already have skipped songs it would now send.
+    bool m_scrobblesAgain = false;
     void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
     void saveScrobbles() const;

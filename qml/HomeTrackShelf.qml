@@ -7,6 +7,7 @@ Column {
     property var tracks: []
 
     signal trackSelected(var track)
+    signal playSelected()
     signal shuffleSelected()
 
     spacing: 16
@@ -14,9 +15,7 @@ Column {
     HomeSectionHeader {
         title: root.title
         subtitle: root.subtitle
-        onPlayClicked: {
-            if (root.tracks.length > 0) root.trackSelected(root.tracks[0])
-        }
+        onPlayClicked: root.playSelected()
         onShuffleClicked: root.shuffleSelected()
     }
 

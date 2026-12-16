@@ -146,7 +146,7 @@ SettingCard {
         implicitHeight: 180
         activeFocusOnTab: true
         Accessible.role: Accessible.Slider
-        Accessible.name: band.label + " Hz, " + band.value.toFixed(1) + " dB"
+        Accessible.name: qsTr("%1 Hz, %2 dB").arg(band.label).arg(band.value.toFixed(1))
         Keys.onUpPressed: band.moved(Math.min(range, Math.round(band.value + 1)))
         Keys.onDownPressed: band.moved(Math.max(-range, Math.round(band.value - 1)))
 
@@ -665,10 +665,20 @@ SettingCard {
             text: qsTr("Clear")
             destructive: true
             enabled: root.advancedFilters.length > 0
-            onClicked: {
-                root.finishEdit()
-                root.setAdvanced({ preamp: 0, filters: [] })
-            }
+            onClicked: clearConfirm.open()
+        }
+    }
+
+    ConfirmPopup {
+        id: clearConfirm
+        iconName: "sliders-horizontal"
+        title: qsTr("Clear All Filters?")
+        message: qsTr("Export them first if you want to keep them.")
+        confirmText: qsTr("Clear")
+        destructive: true
+        onConfirmed: {
+            root.finishEdit()
+            root.setAdvanced({ preamp: 0, filters: [] })
         }
     }
 
@@ -685,9 +695,11 @@ SettingCard {
                                                : qsTr("That file has no Filter lines to import.")
                 return
             }
+            const skipped = advanced.skipped || 0
+            delete advanced.skipped
             root.apply({ enabled: true, mode: "advanced", advanced: advanced })
-            // Cleared here too, as an import that changes nothing doesn't change the filters.
-            root.fileMessage = ""
+            // Set here too, as an import that changes nothing doesn't change the filters.
+            root.fileMessage = skipped > 0 ? qsTr("%n filter(s) in that file can't be used here and were left out.", "", skipped) : ""
         }
     }
 

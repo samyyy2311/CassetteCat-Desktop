@@ -291,7 +291,7 @@ AppDialog {
                                     Label {
                                         id: resLabel
                                         anchors.centerIn: parent
-                                        text: modelData.resolution || "HD"
+                                        text: modelData.resolution || qsTr("HD")
                                         color: textPrimary
                                         font.family: monoFont
                                         font.pixelSize: 8

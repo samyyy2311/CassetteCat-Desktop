@@ -13,6 +13,8 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
+#include <QPointer>
+#include <QThreadPool>
 #include <QUrl>
 #include <algorithm>
 #include <functional>
@@ -269,22 +271,22 @@ class ButtonHandler final : public ComHandler<ITypedEventHandler_ButtonPressed, 
     HRESULT STDMETHODCALLTYPE Invoke(ISystemMediaTransportControls *sender,
                                      ISystemMediaTransportControlsButtonPressedEventArgs *args) override {
         Q_UNUSED(sender);
-        if (!args || !m_parent)
+        if (!args)
             return S_OK;
         SystemMediaTransportControlsButton btn;
         if (SUCCEEDED(args->get_Button(&btn))) {
             switch (btn) {
             case SystemMediaTransportControlsButton_Play:
-                QMetaObject::invokeMethod(m_parent, "playRequested", Qt::QueuedConnection);
+                post(&SmtcController::playRequested);
                 break;
             case SystemMediaTransportControlsButton_Pause:
-                QMetaObject::invokeMethod(m_parent, "pauseRequested", Qt::QueuedConnection);
+                post(&SmtcController::pauseRequested);
                 break;
             case SystemMediaTransportControlsButton_Next:
-                QMetaObject::invokeMethod(m_parent, "nextRequested", Qt::QueuedConnection);
+                post(&SmtcController::nextRequested);
                 break;
             case SystemMediaTransportControlsButton_Previous:
-                QMetaObject::invokeMethod(m_parent, "previousRequested", Qt::QueuedConnection);
+                post(&SmtcController::previousRequested);
                 break;
             default:
                 break;
@@ -294,7 +296,19 @@ class ButtonHandler final : public ComHandler<ITypedEventHandler_ButtonPressed, 
     }
 
   private:
-    SmtcController *m_parent = nullptr;
+    // Windows calls this on its own thread, where the controller could be going away, so it's only used on the main
+    // one.
+    void post(void (SmtcController::*request)()) const {
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [parent = m_parent, request] {
+                if (parent)
+                    emit(parent->*request)();
+            },
+            Qt::QueuedConnection);
+    }
+
+    QPointer<SmtcController> m_parent;
 };
 
 class SeekHandler final
@@ -305,24 +319,31 @@ class SeekHandler final
     HRESULT STDMETHODCALLTYPE Invoke(ISystemMediaTransportControls2 *sender,
                                      IPlaybackPositionChangeRequestedEventArgs *args) override {
         Q_UNUSED(sender);
-        if (!args || !m_parent)
+        if (!args)
             return S_OK;
         TimeSpan span;
         if (SUCCEEDED(args->get_RequestedPlaybackPosition(&span))) {
             const qint64 ms = span.Duration / 10000;
-            QMetaObject::invokeMethod(m_parent, "seekRequested", Qt::QueuedConnection, Q_ARG(qint64, ms));
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [parent = m_parent, ms] {
+                    if (parent)
+                        emit parent->seekRequested(ms);
+                },
+                Qt::QueuedConnection);
         }
         return S_OK;
     }
 
   private:
-    SmtcController *m_parent = nullptr;
+    QPointer<SmtcController> m_parent;
 };
 #endif
 
 class SmtcController::Private {
   public:
 #ifdef Q_OS_WIN
+    int thumbnailRequest = 0;
     HMODULE hCombase = nullptr;
     RoInitializeFunc pRoInitialize = nullptr;
     RoGetActivationFactoryFunc pRoGetActivationFactory = nullptr;
@@ -370,8 +391,8 @@ class SmtcController::Private {
     }
 
     void addThumbButtons(bool playing) {
-        if (taskbar)
-            return;
+        // Explorer asks again after it restarts, and its new taskbar button has none.
+        releaseTaskbar();
         if (FAILED(CoCreateInstance(CLSID_TaskbarListLocal, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskbarList3Local,
                                     reinterpret_cast<void **>(&taskbar))) ||
             FAILED(taskbar->HrInit())) {
@@ -413,6 +434,10 @@ class SmtcController::Private {
         if (thumbFilter)
             QCoreApplication::instance()->removeNativeEventFilter(thumbFilter.get());
         thumbFilter.reset();
+        releaseTaskbar();
+    }
+
+    void releaseTaskbar() {
         if (taskbar)
             taskbar->Release();
         taskbar = nullptr;
@@ -481,20 +506,43 @@ class SmtcController::Private {
         }
     }
 
-    static void setThumbnail(ISystemMediaTransportControlsDisplayUpdater *updater, const QString &artworkPath) {
+    // Opening the file waits for Windows, so it's done on another thread and the cover follows the song's name.
+    void loadThumbnail(SmtcController *owner, const QString &artworkPath) {
+        const int wanted = ++thumbnailRequest;
         const QUrl artworkUrl(artworkPath);
         const QString localArtworkPath = artworkUrl.isLocalFile() ? artworkUrl.toLocalFile() : artworkPath;
         if (!QFileInfo::exists(localArtworkPath))
             return;
-        try {
-            const auto file = winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(
-                                  QDir::toNativeSeparators(localArtworkPath).toStdWString())
-                                  .get();
-            const auto thumbnail = winrt::Windows::Storage::Streams::RandomAccessStreamReference::CreateFromFile(file);
-            updater->put_Thumbnail(winrt::get_abi(thumbnail));
-        } catch (...) {
-            qWarning() << "[SMTC] Failed to load artwork:" << localArtworkPath;
-        }
+        QThreadPool::globalInstance()->start([owner = QPointer(owner), wanted, localArtworkPath] {
+            const bool joined = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+            try {
+                const auto file = winrt::Windows::Storage::StorageFile::GetFileFromPathAsync(
+                                      QDir::toNativeSeparators(localArtworkPath).toStdWString())
+                                      .get();
+                const auto thumbnail =
+                    winrt::Windows::Storage::Streams::RandomAccessStreamReference::CreateFromFile(file);
+                QMetaObject::invokeMethod(
+                    QCoreApplication::instance(),
+                    [owner, wanted, thumbnail] {
+                        if (owner && owner->d->thumbnailRequest == wanted)
+                            owner->d->showThumbnail(winrt::get_abi(thumbnail));
+                    },
+                    Qt::QueuedConnection);
+            } catch (...) {
+                qWarning() << "[SMTC] Failed to load artwork:" << localArtworkPath;
+            }
+            if (joined)
+                CoUninitialize();
+        });
+    }
+
+    void showThumbnail(void *thumbnail) const {
+        ISystemMediaTransportControlsDisplayUpdater *updater = nullptr;
+        if (!controls || FAILED(controls->get_DisplayUpdater(&updater)) || !updater)
+            return;
+        updater->put_Thumbnail(thumbnail);
+        updater->Update();
+        updater->Release();
     }
 
     void setMusicProperties(ISystemMediaTransportControlsDisplayUpdater *updater, const QString &title,
@@ -671,11 +719,12 @@ void SmtcController::updateTrack(const QString &title, const QString &artist, co
         updater->put_Type(MediaPlaybackType_Unknown);
     } else {
         updater->put_Type(MediaPlaybackType_Music);
-        Private::setThumbnail(updater, artworkPath);
+        updater->put_Thumbnail(nullptr);
         d->setMusicProperties(updater, title, artist, album);
     }
     updater->Update();
     updater->Release();
+    d->loadThumbnail(this, artworkPath);
 #elif defined(Q_OS_MACOS)
     MacNowPlaying::setTrack(title, artist, album, artworkPath);
 #else
@@ -699,6 +748,8 @@ void SmtcController::updatePlaybackStatus(bool isPlaying) {
 }
 
 void SmtcController::updateTimeline(qint64 positionMs, qint64 durationMs) {
+    m_timelinePosition = positionMs;
+    m_timelineAge.start();
 #ifdef Q_OS_WIN
     if (!d->controls2 || !d->initialized || durationMs <= 0)
         return;
@@ -745,6 +796,7 @@ void SmtcController::updateTimeline(qint64 positionMs, qint64 durationMs) {
 void SmtcController::onTrackChanged() {
     if (!m_player)
         return;
+    m_timelineAge.invalidate();
     const QVariantMap track = m_player->currentTrack();
     if (track.isEmpty()) {
         updateTrack(QString(), QString(), QString(), QString());
@@ -776,6 +828,10 @@ void SmtcController::onPlayingChanged() {
 
 void SmtcController::onPositionChanged() {
     if (!m_player)
+        return;
+    // The system counts on by itself, so it only needs telling about seeks and now and then.
+    if (m_timelineAge.isValid() && m_timelineAge.elapsed() < 5000 &&
+        qAbs(m_player->position() - m_timelinePosition - (m_player->isPlaying() ? m_timelineAge.elapsed() : 0)) < 1000)
         return;
     if (m_player->duration() > 0) {
         updateTimeline(m_player->position(), m_player->duration());

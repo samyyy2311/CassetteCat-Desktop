@@ -59,7 +59,7 @@ Item {
                 displaced: Transition { NumberAnimation { property: "y"; duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }
 
                 delegate: QueueTrackRow {
-                    width: ListView.view.width - 4
+                    width: ListView.view ? ListView.view.width - 4 : 0
                     entry: queueModel.entryByKey[model.key] || ({})
                     compact: true
                     allowCurrentActivation: true

@@ -60,6 +60,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
                                          const QString &secretName, const QString &secret, const QString &username,
                                          bool trustCert) {
     const int attempt = ++m_subConnectToken;
+    m_pendingCertDigests.clear();
     QNetworkRequest request(subsonicUrl(base, endpoint, auth));
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request), trustCert);
@@ -111,16 +112,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);
         settings.setValue("stream/subsonicTrustCert", trustCert);
-        if (trustCert) {
-            const QUrl url(base);
-            const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
-            const QString certDigest = m_pendingCertDigests.value(hostKey);
-            if (!certDigest.isEmpty()) {
-                settings.setValue("stream/subsonicCertDigest", certDigest);
-            }
-        } else {
-            settings.remove("stream/subsonicCertDigest");
-        }
+        saveCertificate("subsonic", base, reply, trustCert, settings);
         settings.setValue("stream/subsonicConnected", true);
         saveAwayUrl("subsonic", settings);
         settings.sync();
@@ -179,12 +171,14 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
             return;
         }
         const QJsonArray page = jsonArrayTolerant(response.value("albumList2").toObject(), "album");
+        // A server that ignores the offset sends the same page for ever.
+        const bool repeated = !page.isEmpty() && ids->contains(page.last().toObject().value("id").toString());
         for (const QJsonValue &entry : page) {
             const QString id = entry.toObject().value("id").toString();
-            if (!id.isEmpty())
+            if (!id.isEmpty() && !repeated)
                 ids->append(id);
         }
-        if (page.size() < kSubsonicPageSize) {
+        if (page.size() < kSubsonicPageSize || repeated) {
             fetchSubsonicAlbum(base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0), failed,
                                tokenSnapshot);
         } else {
@@ -201,7 +195,9 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
         if (*failed) {
-            const QString message = QString("Some Subsonic albums could not be loaded; keeping the previous library.");
+            // What did load is used, and the albums that didn't keep the songs known before.
+            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
+            const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
         } else {
@@ -226,7 +222,11 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
             --*activeRequests;
             const QJsonObject response = parseSubsonicBody(reply->readAll());
             if (response.contains("_error") || reply->error() != QNetworkReply::NoError) {
-                *failed = true;
+                // Each album gets a second try, after the rest.
+                if (ids->count(id) == 1)
+                    ids->append(id);
+                else
+                    *failed = true;
             } else {
                 const QJsonObject album = response.value("album").toObject();
                 const QString name = album.value("name").toString();
@@ -237,6 +237,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
                         continue;
 
                     QVariantMap track = subsonicTrackMap(song, name.isEmpty() ? QString("Unknown Album") : name, cover);
+                    track.insert("remoteAlbumId", id);
                     const QString artId = track.value("remoteArtId").toString();
                     if (!artId.isEmpty()) {
                         m_remoteArtSource.insert(
@@ -265,6 +266,7 @@ void StreamingController::connectJellyfin(const QString &serverUrl, const QStrin
         return;
     }
     const int attempt = ++m_jellyConnectToken;
+    m_pendingCertDigests.clear();
     QNetworkRequest request = jellyfinRequest(QUrl(base + "/Users/AuthenticateByName"));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     QJsonObject payload;
@@ -291,11 +293,12 @@ void StreamingController::connectJellyfin(const QString &serverUrl, const QStrin
             emit serverFailed("jellyfin", message);
             return;
         }
-        completeJellyfinLogin(base, result, trustCert);
+        completeJellyfinLogin(base, result, reply, trustCert);
     });
 }
 
-void StreamingController::completeJellyfinLogin(const QString &base, const QJsonObject &result, bool trustCert) {
+void StreamingController::completeJellyfinLogin(const QString &base, const QJsonObject &result, QNetworkReply *reply,
+                                                bool trustCert) {
     const QString accessToken = result.value("AccessToken").toString();
     const QJsonObject user = result.value("User").toObject();
     const QString userId = user.value("Id").toString();
@@ -325,17 +328,9 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     settings.setValue("stream/jellyfinUrl", base);
     settings.setValue("stream/jellyfinUsername", user.value("Name").toString());
     settings.setValue("stream/jellyfinUserId", userId);
+    settings.setValue("stream/jellyfinServerId", result.value("ServerId").toString());
     settings.setValue("stream/jellyfinTrustCert", trustCert);
-    if (trustCert) {
-        const QUrl url(base);
-        const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
-        const QString certDigest = m_pendingCertDigests.value(hostKey);
-        if (!certDigest.isEmpty()) {
-            settings.setValue("stream/jellyfinCertDigest", certDigest);
-        }
-    } else {
-        settings.remove("stream/jellyfinCertDigest");
-    }
+    saveCertificate("jellyfin", base, reply, trustCert, settings);
     settings.setValue("stream/jellyfinConnected", true);
     saveAwayUrl("jellyfin", settings);
     settings.sync();
@@ -364,6 +359,7 @@ void StreamingController::startJellyfinQuickConnect(const QString &serverUrl, bo
     }
 
     const int attempt = ++m_jellyfinQuickConnectToken;
+    m_pendingCertDigests.clear();
     m_jellyfinQuickConnecting = true;
     m_jellyfinQuickConnectCode.clear();
     emit jellyfinQuickConnectChanged();
@@ -402,6 +398,9 @@ void StreamingController::pollJellyfinQuickConnect(const QString &base, const QS
         return;
     if (count >= 120) {
         cancelJellyfinQuickConnect();
+        const QString message = tr("The Quick Connect code expired before it was approved. Try again for a new one.");
+        setStatus("jellyfin", false, message);
+        emit serverFailed("jellyfin", message);
         return;
     }
     QTimer::singleShot(2000, this, [=, this] {
@@ -440,7 +439,7 @@ void StreamingController::authenticateJellyfinQuickConnect(const QString &base, 
             emit serverFailed("jellyfin", message);
             return;
         }
-        completeJellyfinLogin(base, QJsonDocument::fromJson(authReply->readAll()).object(), trustCert);
+        completeJellyfinLogin(base, QJsonDocument::fromJson(authReply->readAll()).object(), authReply, trustCert);
     });
 }
 
@@ -497,7 +496,11 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         }
 
         const QJsonArray items = doc.object().value("Items").toArray();
-        for (const QJsonValue &entry : items) {
+        // A server that ignores StartIndex sends the same page for ever.
+        const bool repeated =
+            !items.isEmpty() && !out->isEmpty() &&
+            out->last().toMap().value("remoteId").toString() == items.last().toObject().value("Id").toString();
+        for (const QJsonValue &entry : repeated ? QJsonArray() : items) {
             const QJsonObject item = entry.toObject();
             if (item.value("Id").toString().isEmpty())
                 continue;
@@ -505,7 +508,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
             QVariantMap track = jellyfinTrackMap(item);
             const QString artItem = track.value("remoteArtId").toString();
             if (!artItem.isEmpty()) {
-                QUrl artUrl(base + "/Items/" + artItem + "/Images/Primary");
+                QUrl artUrl(base + "/Items/" + QUrl::toPercentEncoding(artItem) + "/Images/Primary");
                 QUrlQuery aq;
                 aq.addQueryItem("api_key", accessToken);
                 aq.addQueryItem("fillWidth", "500");
@@ -518,7 +521,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
             out->append(track);
         }
 
-        if (items.size() < kJellyfinPageSize) {
+        if (items.size() < kJellyfinPageSize || repeated) {
             replaceProviderTracks("jellyfin:", *out);
             setStatus("jellyfin", true, QString());
             finishRefreshStage("jellyfin");

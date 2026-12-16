@@ -35,6 +35,9 @@ QUrl subsonicUrl(const QString &base, const QString &endpoint, const SubsonicAut
 QJsonArray jsonArrayTolerant(const QJsonObject &object, const char *key);
 QJsonObject parseSubsonicBody(const QByteArray &body);
 QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, const QString &albumCover);
+/// What \p loaded brought, and the \p known songs of the server's \p albums that couldn't be loaded.
+QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
+                                       const QStringList &albums);
 QString jellyfinAuthHeader(const QString &deviceId, const QString &accessToken);
 QVariantMap jellyfinTrackMap(const QJsonObject &item);
 

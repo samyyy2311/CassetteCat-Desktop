@@ -18,7 +18,7 @@ ISC License. The full notice is below.
 
 ## Fonts
 
-The bundled IBM Plex, Space Grotesk, Silkscreen, VT323, and Monocraft fonts use
+The bundled IBM Plex, Space Grotesk and Silkscreen fonts use
 their own terms. Keep their license files with any distributed release.
 
 ---

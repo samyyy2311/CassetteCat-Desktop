@@ -59,6 +59,12 @@ void logSecretServiceError(const char *operation, GError *error) {
 
 } // namespace
 
+static bool g_unavailable = false;
+
+bool CredentialVault::unavailable() {
+    return g_unavailable;
+}
+
 bool CredentialVault::saveSecret(const QString &key, const QString &secret) {
     if (key.isEmpty() || secret.isEmpty()) {
         return false;
@@ -138,6 +144,7 @@ QString CredentialVault::loadSecret(const QString &key) const {
     GError *error = nullptr;
     gchar *password =
         secret_password_lookup_sync(credentialSchema(), nullptr, &error, "key", keyUtf8.constData(), nullptr);
+    g_unavailable = error != nullptr;
     if (error) {
         logSecretServiceError("read", error);
         return {};

@@ -201,9 +201,20 @@ ColumnLayout {
                 accessibleName: qsTr("Remove all downloaded songs and turn off downloading")
                 enabled: streaming.downloadedCount > 0 || streaming.downloadsWaiting > 0 || root.downloadRules.liked === true
                          || root.downloadRules.mostPlayed > 0 || root.downloadRules.recent > 0
-                onClicked: root.downloadsRemoveRequested()
+                onClicked: removeDownloadsConfirm.open()
             }
         }
+    }
+
+    ConfirmPopup {
+        id: removeDownloadsConfirm
+        iconName: "archive"
+        title: qsTr("Remove All Downloads?")
+        subtitle: ""
+        message: qsTr("Downloaded songs are deleted from this computer and downloading is turned off. They stay on your server.")
+        confirmText: qsTr("Remove All")
+        destructive: true
+        onConfirmed: root.downloadsRemoveRequested()
     }
 
     SectionLabel { text: qsTr("Sleep Timer") }

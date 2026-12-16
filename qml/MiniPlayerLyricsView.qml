@@ -63,7 +63,7 @@ Item {
                                 to: 62.83185307179586
                                 duration: 24000
                                 loops: Animation.Infinite
-                                running: root.miniPlayer.playerController.isPlaying && waveContainer.visible
+                                running: root.miniPlayer.playerController.isPlaying && waveContainer.visible && root.miniPlayer.visible
                             }
 
                             Row {
@@ -107,7 +107,7 @@ Item {
 
                         Label {
                             Layout.alignment: Qt.AlignHCenter
-                            text: root.miniPlayer.playerController.currentTrack && root.miniPlayer.playerController.currentTrack.filePath ? qsTr("No Lyrics Available") : qsTr("Instrumental")
+                            text: qsTr("No Lyrics Available")
                             color: root.miniPlayer.silverDim
                             font.family: root.miniPlayer.displayFont
                             font.pixelSize: 13

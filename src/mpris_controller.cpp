@@ -63,7 +63,16 @@ void MprisController::onShuffleChanged() {
     notifyLinuxMprisShuffleChanged(m_backend);
 }
 
-void MprisController::onPositionChanged() {}
+// Desktops count on from the last position they were given, so they're told when it jumps.
+void MprisController::onPositionChanged() {
+    const qint64 position = m_player->position();
+    const qint64 expected =
+        m_position + (m_player->isPlaying() && m_positionAge.isValid() ? m_positionAge.elapsed() : 0);
+    if (qAbs(position - expected) > 1000)
+        notifyLinuxMprisSeeked(m_backend, position * 1000);
+    m_position = position;
+    m_positionAge.start();
+}
 
 QString MprisController::playbackStatusString(bool isPlaying, bool hasTrack) {
     if (isPlaying)
@@ -147,7 +156,12 @@ QVariantMap MprisController::buildMetadata(const QVariantMap &track, qint64 dura
 
     const QString filePath = track.value(QStringLiteral("filePath")).toString().trimmed();
     const QString streamUrl = track.value(QStringLiteral("streamUrl")).toString().trimmed();
-    const QString url = filePath.isEmpty() ? streamUrl : QUrl::fromLocalFile(filePath).toString();
+    // A radio station's path is its address, and a server song's is an id that means nothing outside the app.
+    const bool web = filePath.startsWith(u"http://") || filePath.startsWith(u"https://");
+    const bool onServer = filePath.startsWith(u"subsonic:") || filePath.startsWith(u"jellyfin:");
+    const QString url = filePath.isEmpty() || onServer ? streamUrl
+                        : web                          ? filePath
+                                                       : QUrl::fromLocalFile(filePath).toString();
     if (!url.isEmpty())
         meta.insert(QStringLiteral("xesam:url"), url);
 
@@ -187,6 +201,10 @@ bool MprisController::selfCheck() {
     sampleTrack.insert(QStringLiteral("album"), QStringLiteral("Test Album"));
     sampleTrack.insert(QStringLiteral("filePath"), QStringLiteral("/music/test.flac"));
     sampleTrack.insert(QStringLiteral("artworkUrl"), QStringLiteral("https://example.com/cover.jpg"));
+    check.expect(buildMetadata({{"filePath", "https://radio.example/live"}}, 0).value("xesam:url") ==
+                         "https://radio.example/live" &&
+                     !buildMetadata({{"filePath", "subsonic:12"}}, 0).contains("xesam:url"),
+                 "gives a station's address and no address for a server song");
     const QVariantMap fullMeta = buildMetadata(sampleTrack, 120000);
     const QString expectedTrackId =
         QStringLiteral("/io/github/samyyy2311/CassetteCat/Track/") +

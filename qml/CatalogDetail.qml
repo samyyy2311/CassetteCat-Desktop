@@ -21,7 +21,7 @@ Rectangle {
         ? qsTr("%1h %2m").arg(Math.floor(totalSeconds / 3600)).arg(Math.floor((totalSeconds % 3600) / 60))
         : qsTr("%1 min").arg(Math.floor(totalSeconds / 60))
     readonly property var albumGroups: {
-        const groups = {}
+        const groups = Object.create(null)
         tracks.forEach(track => {
             const name = track.album || "Unknown Album"
             if (!groups[name]) groups[name] = { name: name, track: track, count: 0, year: 0 }

@@ -133,7 +133,7 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
             continue;
         const QUrl control = base.resolved(QUrl(renderer.value(key).toString()));
         // Playback requests carry the song's address, so they only go to the device that answered discovery.
-        if (control.host() != location.host())
+        if (control.host() != location.host() || control.scheme() != u"http")
             return {};
         renderer.insert(key, control);
     }
@@ -292,11 +292,12 @@ void SpeakerController::readDiscovery() {
         if (offline() || !isLocalPeer(datagram.senderAddress()))
             continue;
         for (const QByteArray &line : datagram.data().split('\n')) {
-            if (!line.toLower().startsWith("location:"))
+            if (!line.toLower().startsWith("location:") || m_described.size() >= 64)
                 continue;
             const QUrl location(QString::fromLatin1(line.mid(9).trimmed()));
-            // Only descriptions on the home network are read, so a reply can't send this computer elsewhere.
-            if (location.scheme() == u"http" && isLocalPeer(QHostAddress(location.host())) &&
+            // Only a description on the device that answered is read, so a reply can't send this computer elsewhere.
+            if (location.scheme() == u"http" &&
+                QHostAddress(location.host()).isEqual(datagram.senderAddress(), QHostAddress::ConvertV4MappedToIPv4) &&
                 !m_described.contains(location.toString())) {
                 m_described.insert(location.toString());
                 describe(location);
@@ -323,12 +324,18 @@ void SpeakerController::readCastDiscovery() {
     }
 }
 
+namespace {
+constexpr qint64 maxReplyBytes = 256 * 1024;
+}
+
 void SpeakerController::describe(const QUrl &location) {
     QNetworkRequest request(location);
     request.setTransferTimeout(5000);
     // Not followed, so a redirect can't lead off the device that answered discovery.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_net->get(request);
+    // A longer answer stalls here until it times out.
+    reply->setReadBufferSize(maxReplyBytes);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
         // A failed read is tried again at the device's next answer in this search.
@@ -336,7 +343,7 @@ void SpeakerController::describe(const QUrl &location) {
             m_described.remove(location.toString());
             return;
         }
-        const QVariantMap renderer = rendererFrom(reply->read(256 * 1024), location);
+        const QVariantMap renderer = rendererFrom(reply->readAll(), location);
         if (renderer.isEmpty())
             return;
         m_seen.insert(renderer.value("id").toString());
@@ -587,6 +594,7 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
     request.setRawHeader("SOAPACTION", ('"' + serviceType + '#' + action + '"').toUtf8());
     request.setTransferTimeout(4000);
     QNetworkReply *reply = m_net->post(request, soapEnvelope(serviceType, action, arguments));
+    reply->setReadBufferSize(maxReplyBytes);
     const quint64 generation = m_generation;
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation, answered] {
         reply->deleteLater();
@@ -638,6 +646,7 @@ void SpeakerController::poll() {
              const QString state = soapValue(answer, u"CurrentTransportState");
              if (state == u"PLAYING") {
                  m_playConfirmed = true;
+                 m_wantPlaying = true;
                  if (!m_seenPlaying) {
                      m_seenPlaying = true;
                      m_failedSongs = 0;
@@ -646,6 +655,10 @@ void SpeakerController::poll() {
                  }
                  emit playingChanged(true);
              } else if (state == u"PAUSED_PLAYBACK") {
+                 // Paused on the speaker itself, which can stop later; that isn't the end of the song. One
+                 // that never started is still waited for.
+                 if (m_playConfirmed)
+                     m_wantPlaying = false;
                  emit playingChanged(false);
              } else if (state == u"STOPPED" || state == u"NO_MEDIA_PRESENT") {
                  if (m_seenPlaying && m_wantPlaying) {

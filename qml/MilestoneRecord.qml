@@ -45,7 +45,7 @@ Item {
         Rectangle {
             visible: root.artist === ""
             anchors.centerIn: parent
-            width: root.width * 0.38 * 2
+            width: root.width * 0.42
             height: width
             radius: width / 2
             color: root.tierColor

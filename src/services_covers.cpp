@@ -290,6 +290,10 @@ void ServicesController::applyAlbumCover(const QString &album, const QString &ar
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
 
     auto *reply = trackReply(m_net->get(request));
+    connect(reply, &QNetworkReply::downloadProgress, reply, [reply](qint64 received) {
+        if (received > 32 * 1024 * 1024)
+            reply->abort();
+    });
     connect(reply, &QNetworkReply::finished, this, [this, reply, allowed, album, artist, filePath]() {
         reply->deleteLater();
         if (!allowed() || reply->error() != QNetworkReply::NoError) {

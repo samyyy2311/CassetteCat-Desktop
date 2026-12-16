@@ -938,7 +938,6 @@ bool checkCutLine() {
     const bool added = log.append({phoneListen("Second")}, log.generation());
     const QList<QJsonObject> entries = log.entries();
     log.clear();
-    QStandardPaths::setTestModeEnabled(false);
     return cut && added && entries.size() == 2 && entries.last().value("title") == "Second";
 }
 

@@ -1,9 +1,5 @@
 .pragma library
 
-function escape(text) {
-    return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-}
-
 function stampMs(minutes, seconds, fraction) {
     const ms = !fraction ? 0 : fraction.length === 1 ? Number(fraction) * 100 : fraction.length === 2 ? Number(fraction) * 10 : Number(fraction.substring(0, 3))
     return (Number(minutes) * 60 + Number(seconds)) * 1000 + ms
@@ -55,7 +51,7 @@ function parseLrc(raw, offsetMs) {
     const shift = (offsetMs || 0) - (offsetTag ? Number(offsetTag[1]) : 0)
     const timed = []
     const plain = []
-    raw.split(/\r?\n/).forEach(row => {
+    raw.split(/\r\n?|\n/).forEach(row => {
         let rest = row.trim()
         if (!rest || /^\[[a-zA-Z]+:.*\]$/.test(rest)) return
         // A repeated line can be written once with each of its times in front.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QString>
 #include <QVariantMap>
@@ -50,4 +51,6 @@ class MprisController final : public QObject {
     PlayerController *m_player = nullptr;
     int m_repeatMode = 0;
     void *m_backend = nullptr;
+    qint64 m_position = 0;
+    QElapsedTimer m_positionAge;
 };

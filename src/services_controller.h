@@ -172,6 +172,7 @@ class ServicesController : public QObject {
     };
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
+    mutable bool m_scrobbleSaveRetry = false;
     bool m_scrobblesSending = false;
     // Requested mid-pass, which may have skipped songs it would now send.
     bool m_scrobblesAgain = false;

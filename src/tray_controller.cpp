@@ -11,6 +11,7 @@
 #include <QCoreApplication>
 #include <QCursor>
 #include <QMenu>
+#include <QQmlEngine>
 #include <QSystemTrayIcon>
 
 TrayController::TrayController(const QIcon &icon, QObject *parent) : QObject(parent) {
@@ -91,7 +92,9 @@ void TrayController::notifyHidden() {
     }
 }
 
-void TrayController::releaseMemory() {
+void TrayController::releaseMemory(QObject *window) {
+    if (QQmlEngine *engine = qmlEngine(window))
+        engine->trimComponentCache();
 #ifdef Q_OS_WIN
     _heapmin();
     SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));

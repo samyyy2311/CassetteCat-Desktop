@@ -244,6 +244,8 @@ ApplicationWindow {
     property string nowPlayingMode: "controls" // "controls", "lyrics", "queue"
     // In the tray, pages and Now Playing are dropped and rebuilt on return.
     readonly property bool inTray: !window.visible
+    // Pages are dropped behind the mini player too, and come back when the window does.
+    readonly property bool pagesAway: inTray || (miniPlayerMode && visibility === Window.Minimized)
     property bool sidebarCollapsed: false
     property var favoriteTracks: ({})
     property var playlists: []
@@ -2158,17 +2160,17 @@ ApplicationWindow {
         phoneRemote.repeatMode = repeatMode
     }
 
-    onInTrayChanged: if (inTray) trayMemoryTimer.restart()
+    onPagesAwayChanged: if (pagesAway) trayMemoryTimer.restart()
 
     // Once dropped pages are gone, so their memory returns to the system.
     Timer {
         id: trayMemoryTimer
         interval: 2000
         onTriggered: {
-            if (!window.inTray)
+            if (!window.pagesAway)
                 return
             gc()
-            tray.releaseMemory()
+            tray.releaseMemory(window)
         }
     }
 
@@ -4768,7 +4770,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         asynchronous: true
                         // Waits for the saved page, or Home is built and discarded.
-                        active: settingsInitialized && (page === "home" || shownPage === "home") && !inTray
+                        active: settingsInitialized && (page === "home" || shownPage === "home") && !pagesAway
 
                         sourceComponent: Component {
                             HomePage {
@@ -4799,7 +4801,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "library" || shownPage === "library") && !inTray
+                        active: (page === "library" || shownPage === "library") && !pagesAway
 
                         sourceComponent: Component {
                             LibraryPage {
@@ -4814,7 +4816,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "search" || shownPage === "search") && !inTray
+                        active: (page === "search" || shownPage === "search") && !pagesAway
                         property bool focusOnShow: false
                         onLoaded: if (focusOnShow && window.shownPage === "search") {
                             focusOnShow = false
@@ -4835,7 +4837,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "radio" || shownPage === "radio") && !inTray
+                        active: (page === "radio" || shownPage === "radio") && !pagesAway
 
                         sourceComponent: Component {
                             RadioPage {
@@ -4850,7 +4852,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "jellyfin" || shownPage === "jellyfin") && !inTray
+                        active: (page === "jellyfin" || shownPage === "jellyfin") && !pagesAway
 
                         sourceComponent: Component {
                             JellyfinPage {
@@ -4865,7 +4867,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "subsonic" || shownPage === "subsonic") && !inTray
+                        active: (page === "subsonic" || shownPage === "subsonic") && !pagesAway
 
                         sourceComponent: Component {
                             SubsonicPage {
@@ -4880,7 +4882,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "stats" || shownPage === "stats") && !inTray
+                        active: (page === "stats" || shownPage === "stats") && !pagesAway
 
                         sourceComponent: Component {
                             ListeningRecordPage {
@@ -4898,7 +4900,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        active: (page === "settings" || shownPage === "settings") && !inTray
+                        active: (page === "settings" || shownPage === "settings") && !pagesAway
                         sourceComponent: Component {
                             SettingsPage {
                                 id: settingsRoot
@@ -5110,7 +5112,7 @@ ApplicationWindow {
             z: 350
             // Held until the exit animation ends, or the page unloads briefly before it and flashes on reload.
             property bool kept: false
-            active: (catalogDetailOpen || kept) && !inTray
+            active: (catalogDetailOpen || kept) && !pagesAway
             transform: Translate { id: detailShift }
             onLoaded: {
                 kept = true
@@ -5865,7 +5867,7 @@ ApplicationWindow {
         z: 500
         // Built in the background so opening later doesn't stall.
         asynchronous: true
-        active: (shownPage !== "" || nowPlayingOpen) && !inTray
+        active: (shownPage !== "" || nowPlayingOpen) && !pagesAway
         onLoaded: window.queueRowsPrimed = false
         sourceComponent: Component {
             Rectangle {

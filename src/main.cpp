@@ -775,6 +775,10 @@ int main(int argc, char *argv[]) {
     }
 
     mainWindow = firstWindow(engine);
+    if (mainWindow) {
+        // Hidden in the tray, the window gives its graphics memory back.
+        mainWindow->setPersistentGraphics(false);
+    }
     if (mainWindow)
         showMainWindow(mainWindow, startsInTray(appSettings, tray), smtc, appIcon);
 #ifdef Q_OS_MACOS

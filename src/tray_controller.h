@@ -21,7 +21,8 @@ class TrayController final : public QObject {
     Q_INVOKABLE void setPlaying(bool playing);
     Q_INVOKABLE void notifyHidden();
     /// Called once hidden to the tray.
-    Q_INVOKABLE void releaseMemory();
+    /// The window's engine also drops what only the unloaded pages used.
+    Q_INVOKABLE void releaseMemory(QObject *window);
     Q_INVOKABLE void showNotification(const QString &title, const QString &message);
 
   signals:

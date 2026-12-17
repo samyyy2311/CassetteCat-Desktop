@@ -1,6 +1,5 @@
 import QtQuick
 
-// A MouseArea that Tab can also reach and the keyboard can press, with a name for screen readers.
 MouseArea {
     id: root
     property string name: ""
@@ -15,7 +14,7 @@ MouseArea {
     Accessible.onToggleAction: if (root.enabled) root.clicked(null)
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) root.clicked(null) }
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat) root.clicked(null) }
-    // Space presses it rather than reaching the play/pause shortcut.
+    // Space presses it instead of play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked(null) }
 

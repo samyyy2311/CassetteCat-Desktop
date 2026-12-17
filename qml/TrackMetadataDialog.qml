@@ -7,11 +7,11 @@ AppDialog {
     id: root
 
     property var track: ({})
-    // Set when editing several songs: only shared fields are shown and only edited ones are saved.
+    // Several songs: only shared fields show and only edited ones save.
     property var tracks: []
     readonly property bool batch: tracks.length > 1
     property var edited: ({})
-    // The fields as a song was opened, so only changes are written to its file.
+    // So only changes are written.
     property var original: ({})
     required property var appWindow
     property string errorText: ""
@@ -246,7 +246,7 @@ AppDialog {
                 onClicked: {
                     root.lookingUp = true
                     root.noteText = ""
-                    // The fields as they are now, so a corrected title or artist finds the right song.
+                    // Current fields, so a corrected title finds the right song.
                     services.findMusicBrainzTags({ filePath: root.track.filePath, title: titleInput.text,
                                                    artist: artistInput.text, album: albumInput.text,
                                                    durationSeconds: root.track.durationSeconds })
@@ -278,7 +278,7 @@ AppDialog {
                     root.saving = true
                     library.updateTracksMetadata(paths, changes, (failed, changed) => {
                         changed.forEach(track => player.updateCurrentTrackMetadata(track))
-                        // Closed, and maybe opened for other songs, while these were being saved.
+                        // Closed, maybe reopened for other songs, while saving.
                         const editorClosed = !root.visible || root.original !== editing
                         if (!editorClosed) root.saving = false
                         if (failed.length > 0) {

@@ -29,7 +29,7 @@ Rectangle {
     Accessible.role: Accessible.Button
     Accessible.onPressAction: if (root.enabled) root.clicked()
 
-    // Only what's drawn sinks when pressed, so a press near the edge still releases on the button.
+    // Only what's drawn sinks, so a press near the edge still releases on it.
     Item {
         anchors.fill: parent
         transform: Translate {
@@ -100,7 +100,7 @@ Rectangle {
 
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
-    // Space presses the focused button rather than reaching the play/pause shortcut.
+    // Space presses it instead of play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked() }
     activeFocusOnTab: true

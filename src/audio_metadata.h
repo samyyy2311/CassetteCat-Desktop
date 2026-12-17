@@ -74,14 +74,14 @@ struct TrackInfo {
     }
 };
 
-// Covers shown large (Now Playing, the phone remote) are extracted at this size; lists use the 512 px default.
+// For large views; lists use 512 px.
 constexpr int kFullArtworkSize = 1536;
 
 QString formatDuration(int totalSeconds);
 QString saveArtwork(const QString &filePath, const QByteArray &image, bool png, int maxDimension = 512);
 QString saveFolderArtwork(const QString &filePath, int maxDimension = 512);
 QString extractEmbeddedArtwork(const QString &filePath, int maxDimension = 512);
-/// Changes when a lyrics file beside the song is added, edited or removed; 0 when there is none.
+/// 0 when there is none.
 qint64 lyricsFilesModified(const QFileInfo &song);
 QString extractEmbeddedLyrics(const QString &filePath);
 float extractReplayGain(const QString &filePath, bool albumMode = false);
@@ -90,5 +90,5 @@ TrackInfo readTrackInfo(const QString &filePath);
 bool writeTrackInfo(const QVariantMap &metadata, QString *error = nullptr);
 bool hasEmbeddedArtwork(const QString &filePath);
 bool writeEmbeddedArtwork(const QString &filePath, const QByteArray &image, QString *error = nullptr);
-// Files that aren't on this computer are marked "missing" and carry only what the playlist says about them.
+// Missing files carry only what the playlist says.
 QVariantList parseM3uPlaylist(const QString &playlistPath);

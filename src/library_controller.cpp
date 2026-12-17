@@ -49,14 +49,14 @@ QString normalizedPath(QString path) {
     return path;
 }
 
-// A custom cover whose image was deleted is ignored so the track falls back to its own artwork.
+// Falls back to the track's own art when the custom image was deleted.
 QString customArtwork(const QString &filePath) {
     const QString custom = SettingsController::globalValue("artwork/custom/" + filePath).toString();
     const QString local = custom.startsWith("file:") ? QUrl(custom).toLocalFile() : custom;
     return !custom.isEmpty() && QFileInfo::exists(local) ? custom : QString();
 }
 
-// Adds a trailing separator so a folder does not also match siblings that share its name as a prefix.
+// Trailing separator, so a sibling sharing the prefix doesn't match.
 QString folderPrefix(const QString &folder) {
     QString prefix = normalizedPath(folder);
     if (!prefix.endsWith('/'))
@@ -77,7 +77,7 @@ QVariantList tracksInFolders(const QVariantList &tracks, const QStringList &fold
     return result;
 }
 
-// Matches saved queue, history, and playlist entries, which may be file URLs or differently separated paths.
+// Entries may be file URLs or use other separators.
 QString pathKey(QString path) {
     path = path.trimmed();
     if (path.isEmpty() || path.startsWith('#'))
@@ -87,12 +87,12 @@ QString pathKey(QString path) {
     return normalizedPath(path);
 }
 
-// Favorites are stored under the lowercased path QML's toggleFavorite() writes, or under the raw path.
+// Stored lowercased by QML's toggleFavorite(), or raw.
 QString favoriteKey(const QString &path) {
     return pathKey(path).toLower();
 }
 
-// Same identity the QML queue uses to treat one song in several files as a single entry.
+// Same identity the QML queue uses.
 QString trackIdentity(const QVariantMap &track) {
     QString title = track.value("title").toString();
     if (title.isEmpty())
@@ -108,7 +108,7 @@ QStringList splitArtists(const QString &artist) {
     static const QRegularExpression separator(
         QStringLiteral("\\s*(?:[,&;/]|(?:\\b(?:feat|ft)\\b\\.?)|\\bfeaturing\\b)\\s*"),
         QRegularExpression::CaseInsensitiveOption);
-    // A listening record splits each listen's artists several times, and the expression is the slow part.
+    // Splitting is the slow part, and records split each listen several times.
     static thread_local QHash<QString, QStringList> splits;
     const auto known = splits.constFind(artist);
     if (known != splits.cend())
@@ -131,7 +131,7 @@ QString sortKey(const QString &value) {
                                                    QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression edgePunctuation(QStringLiteral(R"(^[\s'"\[\](){}#._-]+|[\s'"\[\](){}#._-]+$)"),
                                                     QRegularExpression::UseUnicodePropertiesOption);
-    // Sorting compares each name many times, and the expressions above are the slow part, so each key is made once.
+    // Sorting compares names many times, so each key is made once.
     static thread_local QHash<QString, QString> keys;
     const auto known = keys.constFind(value);
     if (known != keys.cend())
@@ -156,7 +156,7 @@ int compareSortKeys(const QString &left, const QString &right) {
     return QString::localeAwareCompare(keyA, keyB);
 }
 
-// Case-, accent- and punctuation-insensitive; apostrophes are dropped so "don't" matches "dont".
+// Apostrophes are dropped so "don't" matches "dont".
 QString foldedForSearch(const QString &text) {
     const QString decomposed = text.normalized(QString::NormalizationForm_KD).toCaseFolded();
     QString folded;
@@ -197,7 +197,7 @@ LibraryController::LibraryController(QObject *parent)
         ++m_lyricsRevision;
         emit lyricsChanged();
     });
-    // Edits come in batches, and writing a large library takes a moment.
+    // Edits come in batches.
     m_cacheSave.setSingleShot(true);
     m_cacheSave.setInterval(2000);
     connect(&m_cacheSave, &QTimer::timeout, this, &LibraryController::saveLibraryCache);
@@ -218,7 +218,7 @@ LibraryController::LibraryController(QObject *parent)
     m_scanStalled.setInterval(2 * 60 * 1000);
     connect(&m_scanStalled, &QTimer::timeout, this, [this] {
         qWarning().noquote() << "SCAN_STALLED:" << m_activeScanPath << m_fileBeingScanned;
-        // A file that's only slow isn't left out of the next scan.
+        // A merely slow file isn't skipped next scan.
         m_fileBeingScanned.clear();
         m_scanProcess.kill();
     });
@@ -248,7 +248,7 @@ LibraryController::LibraryController(QObject *parent)
                 m_scannedTracks.insert(m_activeScanPath, document.toVariant().toList());
             } else if (exitStatus == QProcess::CrashExit && !m_fileBeingScanned.isEmpty() &&
                        !m_crashingFiles.contains(m_fileBeingScanned) && m_crashingFiles.size() < 10) {
-                // One damaged file mustn't keep the rest of its folder out of the library.
+                // One damaged file mustn't keep its folder out.
                 qWarning().noquote() << "SCAN_CRASHED:" << m_fileBeingScanned;
                 m_crashingFiles.append(m_fileBeingScanned);
                 m_pendingScanPaths.prepend(m_activeScanPath);
@@ -269,7 +269,7 @@ LibraryController::LibraryController(QObject *parent)
     loadLibraryCache();
 
     if (!savedFolders.isEmpty()) {
-        // Read ahead, so the first song played or page opened doesn't wait for years of listens.
+        // Read ahead, so the first play doesn't wait for years of listens.
         QThreadPool::globalInstance()->start([] { preloadListeningLog(); });
         QTimer::singleShot(100, this, [this] { setFolderPaths(m_folders); });
     }
@@ -284,7 +284,7 @@ void LibraryController::finishScan() {
     QSet<QString> seenPaths;
     QVariantList tracks;
     for (const QString &folder : std::as_const(m_folders)) {
-        // A folder that didn't change, or couldn't be read, such as one on an unplugged drive, keeps the songs it had.
+        // Unchanged or unreadable folders, like an unplugged drive, keep their songs.
         const QVariantList found =
             m_scannedTracks.contains(folder) ? m_scannedTracks.value(folder) : tracksInFolders(m_tracks, {folder});
         for (const QVariant &value : found) {
@@ -293,7 +293,7 @@ void LibraryController::finishScan() {
             if (path.isEmpty() || seenPaths.contains(path))
                 continue;
             seenPaths.insert(path);
-            // A folder inside another may keep its songs while the scan of the outer one just read them again.
+            // A nested folder may keep songs the outer scan just reread.
             track = m_changedDuringScan.value(path, scanned.value(path, track)).toMap();
             const QString custom = customArtwork(path);
             if (!custom.isEmpty())
@@ -305,7 +305,7 @@ void LibraryController::finishScan() {
     m_changedDuringScan.clear();
 
     updateFolderWatch();
-    // A scan usually finds what the cache already restored; announcing it anyway rebuilt every page.
+    // Announcing an unchanged list rebuilt every page.
     if (tracks == m_tracks)
         return;
 
@@ -486,7 +486,7 @@ bool LibraryController::checkFilters() {
         QVariantMap{{"filePath", "/Music/Live Sessions/song.flac"}},
         QVariantMap{{"filePath", "/Music/live/song.flac"}},
     };
-    // Windows paths ignore case, so the lowercase folder is excluded there too.
+    // Windows paths ignore case.
 #ifdef Q_OS_WIN
     const int outsideLive = 1;
 #else
@@ -533,10 +533,10 @@ bool LibraryController::checkLyricSearch() {
 
 bool LibraryController::checkFolders() {
     SelfCheck check("Library folders");
-    // Keeps the folders and songs set here out of the real library.
+    // Keeps test folders out of the real library.
     QStandardPaths::setTestModeEnabled(true);
     QTemporaryDir music;
-    // A name in another script than the system's, with a "file" for the scan to find by its extension.
+    // A non-system script name, with a file the scan finds by extension.
     const QString present = music.filePath(QStringLiteral("\u0938\u0902\u0917\u0940\u0924"));
     const QString missing = music.filePath("Unplugged");
     QDir().mkpath(present);
@@ -579,7 +579,7 @@ bool LibraryController::checkFolders() {
 
 bool LibraryController::checkTagEdits() {
     SelfCheck check("Library tag edits");
-    // Half a second of 8 kHz mono silence is enough for TagLib to accept the file.
+    // Half a second of 8 kHz silence is enough for TagLib.
     QTemporaryDir tagDir;
     const QString wavPath = tagDir.filePath("tags.wav");
     QFile wav(wavPath);
@@ -701,12 +701,12 @@ QString LibraryController::localPath(const QUrl &url) const {
 }
 
 namespace {
-// The file's name without its extension, as a phone often holds the same song in another format.
+// Without extension, as a phone often has another format.
 QString songFileName(const QString &path) {
     return QFileInfo(path).completeBaseName().toLower();
 }
 
-// How many names the two paths share counting back from the song: its own, its album folder's, and so on.
+// Counting back from the song: its name, album folder, and so on.
 int sharedPathEnd(const QString &left, const QString &right) {
     if (songFileName(left) != songFileName(right))
         return 0;
@@ -719,8 +719,7 @@ int sharedPathEnd(const QString &left, const QString &right) {
     return shared;
 }
 
-// 0 when the song isn't the one the playlist names. Names like "01.mp3" are common, so a file name alone counts only
-// when the playlist gives no title to check it against.
+// Names like "01.mp3" are common, so a file name alone counts only without a title.
 int playlistMatchScore(const QVariantMap &entry, const QVariantMap &track) {
     const bool sameSong = LibraryController::matchKey(entry) == LibraryController::matchKey(track);
     const QString path = QDir::fromNativeSeparators(track.value("filePath").toString());
@@ -730,13 +729,12 @@ int playlistMatchScore(const QVariantMap &entry, const QVariantMap &track) {
     const int sharedNeeded = title.isEmpty() ? 1 : sameTitle ? 2 : 3;
     if (!sameSong && shared < sharedNeeded)
         return 0;
-    // A copy on an unplugged drive is picked only when there's no other.
+    // A copy on an unplugged drive is the last resort.
     return (sameSong ? 1000 : 0) + (QFileInfo::exists(path) ? 500 : 0) + shared;
 }
 } // namespace
 
-// A playlist made on a phone or another computer names files by their place there, so those songs are found in the
-// library by the end of their path, or by title and artist.
+// Playlists from other devices name foreign paths, so songs match by path tail or title and artist.
 QVariantList LibraryController::parseM3u(const QString &filePath) const {
     QVariantList entries = parseM3uPlaylist(filePath);
     QMultiHash<QString, int> byFileName;
@@ -955,7 +953,7 @@ QVariantList LibraryController::openPaths(const QStringList &paths) {
             tracks += parseM3u(file.absoluteFilePath());
             continue;
         }
-        // Anything the player can decode, so audio in a video container plays too; images and text are skipped.
+        // Anything decodable, so audio in video containers plays.
         const QString mime = mimeTypes.mimeTypeForFile(file).name();
         if (!file.isFile() || !(mime.startsWith("audio/") || mime.startsWith("video/")))
             continue;
@@ -974,7 +972,7 @@ QVariantList LibraryController::openPaths(const QStringList &paths) {
 
 QString LibraryController::indexLetter(const QString &name) {
     const QString key = sortKey(name);
-    // An accented letter is sorted with its plain one, so É is filed under E.
+    // Accented letters sort with their plain one.
     const QChar first =
         key.isEmpty() ? QChar() : QString(key.at(0)).normalized(QString::NormalizationForm_D).at(0).toUpper();
     return first >= QLatin1Char('A') && first <= QLatin1Char('Z') ? QString(first) : QStringLiteral("#");
@@ -1005,7 +1003,7 @@ QStringList LibraryController::artistNames(const QString &artist) {
 }
 
 QStringList LibraryController::songTitlesBy(const QString &artist) const {
-    // Asked for each artist whose name others share as their photos load, so the whole library is gone through once.
+    // Built once, as photos load for every artist whose name others share.
     if (m_songTitlesByArtist.isEmpty()) {
         for (const QVariant &value : m_tracks) {
             const QVariantMap track = value.toMap();
@@ -1105,7 +1103,7 @@ QVariantMap LibraryController::homeRecommendations(const QVariantMap &playCounts
 
     QRandomGenerator *random = QRandomGenerator::global();
     std::shuffle(unplayed.begin(), unplayed.end(), *random);
-    // Shuffle first so tracks with equal play counts do not always appear in library order.
+    // Shuffled first so equal counts don't follow library order.
     std::shuffle(ranked.begin(), ranked.end(), *random);
     std::stable_sort(ranked.begin(), ranked.end(), [&](const QVariantMap &left, const QVariantMap &right) {
         return playCounts.value(path(left)).toInt() > playCounts.value(path(right)).toInt();
@@ -1142,7 +1140,7 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             for (const QVariant &value : tracks) {
                 const QVariantMap metadata = value.toMap();
                 const QString filePath = metadata.value("filePath").toString();
-                // From the file, as a scan can put the new tags in the library before this is done.
+                // From the file, as a scan can apply the new tags first.
                 const QString lyricsBefore = lyrics::keyFor(readTrackInfo(filePath).toMap());
                 QString error;
                 if (writeTrackInfo(metadata, &error)) {
@@ -1155,7 +1153,7 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             }
             return failed;
         },
-        // On the main thread, where lyrics are chosen, so a choice made meanwhile isn't overwritten.
+        // On the main thread, so a lyrics choice made meanwhile isn't overwritten.
         [this, changed, lyricsKeys, done](const QStringList &failed) {
             for (const auto &[before, after] : std::as_const(*lyricsKeys))
                 lyrics::keepChosen(before, after);
@@ -1169,9 +1167,9 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
 
 void LibraryController::changeFiles(const std::function<QStringList()> &change,
                                     std::function<void(const QStringList &)> finish) {
-    // One at a time, so two changes to the same file can't meet.
+    // One at a time, so two changes to a file can't collide.
     m_fileChanges.setMaxThreadCount(1);
-    // finish can hold a QML callback, so it's moved on to the main thread rather than left to end on this one.
+    // finish can hold a QML callback, so it's released on the main thread.
     m_fileChanges.start([self = QPointer(this), change, finish = std::move(finish)]() mutable {
         const QStringList paths = change();
         QMetaObject::invokeMethod(qApp, [self, finish = std::move(finish), paths] {
@@ -1192,7 +1190,7 @@ QStringList LibraryController::moveToTrash(const QStringList &filePaths) {
             return track.toMap().value("filePath").toString() == filePath;
         };
         m_tracks.removeIf(isMoved);
-        // A scan still running would otherwise bring it back.
+        // A running scan would otherwise bring it back.
         for (QVariantList &found : m_scannedTracks)
             found.removeIf(isMoved);
         moved.append(filePath);
@@ -1207,13 +1205,13 @@ bool LibraryController::hasEmbeddedArtwork(const QString &filePath) const {
 }
 
 void LibraryController::countMissingArtwork(const QStringList &filePaths) {
-    // Opening every file of a large library takes seconds, which would freeze the window.
+    // Opening every file takes seconds.
     const int count = ++m_missingArtworkCount;
     QThreadPool::globalInstance()->start([self = QPointer(this), filePaths, count] {
         const auto missing = std::count_if(filePaths.cbegin(), filePaths.cend(),
                                            [](const QString &path) { return !::hasEmbeddedArtwork(path); });
         QMetaObject::invokeMethod(qApp, [self, missing, count] {
-            // A count asked for since then is the one that's up to date.
+            // A newer request is the one that counts.
             if (self && count == self->m_missingArtworkCount)
                 emit self->missingArtworkCounted(int(missing));
         });
@@ -1238,7 +1236,6 @@ void LibraryController::embedArtwork(const QStringList &filePaths, const QString
         [](const QStringList &) {});
 }
 
-// Puts songs' new details in the library, with the covers and chosen lyrics they had.
 void LibraryController::applyTracks(QVariantList &tracks) {
     QHash<QString, QVariant *> changedByPath;
     for (QVariant &track : tracks)
@@ -1289,9 +1286,7 @@ QVariantList LibraryController::playbackTracks() const {
     return result;
 }
 
-// Picks for Autoplay and Instant Mix, drawn by weight: songs often played around the seed count most, then the
-// same or a shared artist, shared genres, a release within five years, favourites and play counts. Songs the server
-// says sound alike come first.
+// Weighted by co-listening, artist, genre, era, favourites and plays; server matches first.
 QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
                                               const QVariantMap &favorites, const QVariantMap &playCounts,
                                               const QVariantMap &previous, const QVariantList &serverTracks,
@@ -1319,7 +1314,7 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
     const auto [playedTogether, playedRecently] = listeningAround(seed);
     const QSet<QString> liked = likedKeys(favorites);
 
-    // The phone's weights, so a mix from the same song feels alike on both.
+    // The phone's weights, so mixes feel alike on both.
     QList<QPair<double, QVariantMap>> keyed;
     for (const QVariant &value : playbackTracks() + serverTracks) {
         const QVariantMap track = value.toMap();
@@ -1348,22 +1343,21 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
             weight += 1;
         if (liked.contains(favoriteKey(path)))
             weight += 1.5;
-        // Closer sounds-alike matches tend to come first, a close one counting about as much as the same artist.
+        // A close match counts about as much as the same artist.
         weight += 4 * soundsAlike.value(path).toDouble();
         weight += std::log(playCounts.value(path).toDouble() + 1);
         const QString key = matchKey(track);
         weight += 3 * std::log(playedTogether.value(key) + 1.0);
-        // Pushed down rather than left out, so a small library still has something to play.
+        // Pushed down rather than left out, so a small library still has something.
         if (playedRecently.contains(key))
             weight *= 0.2;
-        // A weighted draw: heavier songs tend to come first, and each mix comes out a little different. Songs the
-        // server says sound alike come before the rest, as its picks are the best guess there is.
+        // Weighted random draw, so each mix differs a little.
         const double draw = std::pow(QRandomGenerator::global()->generateDouble(), 1 / weight);
         keyed.append({soundsAlike.contains(path) ? draw + 1 : draw, track});
     }
     std::sort(keyed.begin(), keyed.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
 
-    // The same artist twice in a row only when no one else is left, counting each artist of a collaboration.
+    // Repeats an artist only when no one else is left.
     QVariantList result;
     QSet<QString> lastArtists = artists(previous);
     while (result.size() < limit && !keyed.isEmpty()) {
@@ -1410,7 +1404,7 @@ struct FormatCounts {
     }
 };
 
-// A song's folder and the name shown for it; songs at the top of a drive go under Music.
+// Songs at a drive's root go under Music.
 std::pair<QString, QString> folderOf(const QString &path) {
     const int slash = path.lastIndexOf('/');
     const QString folderPath = slash < 0 ? QString("Music") : path.left(slash);
@@ -1418,8 +1412,7 @@ std::pair<QString, QString> folderOf(const QString &path) {
     return {folderPath, folderName.isEmpty() ? QString("Music") : folderName};
 }
 
-// Sorted here, with each group's place in name order as "rank", so the pages can order them by comparing numbers
-// instead of calling back for every pair of names.
+// "rank" lets pages sort by number instead of calling back per pair.
 QList<QVariantMap> sortedByName(const QHash<QString, QVariantMap> &groups) {
     QList<QVariantMap> list = groups.values();
     std::sort(list.begin(), list.end(), [](const QVariantMap &a, const QVariantMap &b) {
@@ -1450,7 +1443,7 @@ QVariantList toVariantList(const QList<QVariantMap> &groups) {
 } // namespace
 
 QVariantMap LibraryController::catalogGroups() const {
-    // Kept until the tracks change, since the Library and Search pages ask for them each time they open.
+    // Library and Search ask on every open.
     if (!m_catalogGroups.isEmpty())
         return m_catalogGroups;
     QHash<QString, QVariantMap> artists;
@@ -1584,7 +1577,7 @@ void LibraryController::loadLyrics() {
     m_lyricsWanted = true;
     if (m_lyricsRead || m_lyricsLoading)
         return;
-    // Every saved lyrics file is read, which took over half a second on the interface thread.
+    // Reading every lyrics file took over half a second on the UI thread.
     m_lyricsLoading = true;
     const int revision = m_lyricsRevision;
     QThreadPool::globalInstance()->start([self = QPointer(this), sources = lyricsSources(), revision] {
@@ -1616,7 +1609,7 @@ void LibraryController::releaseLyrics() {
 LibraryController::TrackLyrics LibraryController::indexedLyrics(int row, const QStringList &lines) {
     TrackLyrics song{row, lines, {}};
     song.folded.reserve(lines.size());
-    // A leading space lets a word be matched from its start with a single contains().
+    // A leading space lets one contains() match word starts.
     for (const QString &line : lines)
         song.folded.append(' ' + foldedForSearch(line));
     return song;
@@ -1624,7 +1617,7 @@ LibraryController::TrackLyrics LibraryController::indexedLyrics(int row, const Q
 
 void LibraryController::addLyrics(const QString &key, const QString &text) {
     const QStringList lines = sungLines(text);
-    // An index being built may have read this song already; a new revision makes it start again.
+    // An index being built may have read this song already.
     if (m_lyricsLoading && !lines.isEmpty())
         ++m_lyricsRevision;
     if (!m_lyricsRead || lines.isEmpty())
@@ -1712,7 +1705,7 @@ bool LibraryController::isAvailable(const QVariantMap &track) const {
 namespace {
 constexpr const char *kSearchFields[] = {"title", "fileName", "artist", "album"};
 
-// The FLAC filter also takes the other lossless formats unless it's strict.
+// Non-strict FLAC also matches other lossless formats.
 bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     if (filter == "FLAC")
         return format == "FLAC" || (!strict && (format == "WAV" || format == "ALAC"));
@@ -1728,7 +1721,7 @@ bool matchesFormat(const QString &filter, bool strict, const QString &format) {
 bool LibraryController::matchesQuery(const QVariantMap &track, const QString &query, const QString &folded) {
     return std::any_of(std::begin(kSearchFields), std::end(kSearchFields), [&](const char *field) {
         const QString text = track.value(field).toString();
-        // A search for symbols alone, such as "!!!", has nothing left once folded.
+        // Symbols alone fold to nothing.
         if (folded.isEmpty())
             return text.toLower().contains(query);
         auto it = m_foldedTexts.constFind(text);
@@ -1752,7 +1745,7 @@ int compareField(const QVariantMap &a, const QVariantMap &b, const char *field) 
 int compareByAlbum(const QVariantMap &a, const QVariantMap &b) {
     if (const int album = compareField(a, b, "album"); album != 0)
         return album;
-    // A song without a disc number counts as on the first, and one without a track number goes last on its disc.
+    // No disc counts as disc one; no track number goes last.
     const auto place = [](const QVariantMap &track) {
         const int number = track.value("trackNumber").toInt();
         return std::pair(std::max(1, track.value("discNumber").toInt()), number > 0 ? number : INT_MAX);
@@ -1812,7 +1805,7 @@ void LibraryController::filterVisibleRows() {
 
 void LibraryController::setFolderPaths(QStringList paths) {
     paths.removeAll(QString());
-    // A folder that isn't there now, such as one on an unplugged drive, stays until it's removed in Settings.
+    // Missing folders, like unplugged drives, stay until removed in Settings.
     for (QString &path : paths)
         path = QFileInfo(path).absoluteFilePath();
     paths.removeDuplicates();
@@ -1852,7 +1845,7 @@ void LibraryController::setFolderPaths(QStringList paths) {
 }
 
 void LibraryController::rescanChangedFolders() {
-    // A scan under way finishes first, or files that keep arriving would restart it for ever.
+    // Finishes first, or steadily arriving files would restart it forever.
     if (m_scanProcess.state() != QProcess::NotRunning) {
         m_watchDebounce.start();
         return;
@@ -1870,7 +1863,7 @@ void LibraryController::rescanChangedFolders() {
 }
 
 void LibraryController::updateFolderWatch() {
-    // Listing a large library's folders takes a while, above all on a network drive.
+    // Listing a large library is slow, above all on network drives.
     const int request = ++m_folderWatchRequest;
     QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders, request] {
         QStringList directories;
@@ -1918,7 +1911,7 @@ void LibraryController::loadLibraryCache() {
     if (!doc.isArray())
         return;
 
-    // Folders can be removed while tracks are cached, so only tracks inside a current folder are restored.
+    // Folders can be removed while cached.
     QVariantList list = tracksInFolders(doc.toVariant().toList(), m_folders);
     if (list.isEmpty())
         return;

@@ -124,7 +124,7 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
     return covers;
 }
 
-// The switch in Settings for the service a cover comes from.
+// The Settings switch for the cover's service.
 QString coverService(const QUrl &url) {
     const QString host = url.host();
     if (host.endsWith("coverartarchive.org"))
@@ -136,7 +136,7 @@ QString coverService(const QUrl &url) {
 } // namespace
 
 bool ServicesController::isWholeImage(const QByteArray &image) {
-    // Qt fills in the rest of a JPEG that was cut off, so its end marker has to follow its last picture data.
+    // Qt fills in a truncated JPEG, so the end marker must follow the last data.
     if (image.startsWith("\xFF\xD8") && image.lastIndexOf("\xFF\xD9") < image.lastIndexOf("\xFF\xDA"))
         return false;
     return !QImage::fromData(image).isNull();
@@ -305,8 +305,7 @@ void ServicesController::applyAlbumCover(const QString &album, const QString &ar
         }
 
         const QByteArray imageBytes = reply->readAll();
-        // An error or sign-in page can come back in place of the cover, or a damaged one, and would be written into
-        // the songs.
+        // An error page or damaged image would be written into the songs.
         if (!isWholeImage(imageBytes)) {
             emit coverSearchFailed(tr("Failed to download cover image"));
             return;

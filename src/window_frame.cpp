@@ -34,9 +34,7 @@ void WindowFrame::setMaximizeButton(QQuickItem *button) {
     m_button = button;
 }
 
-// Qt leaves full screen by putting the window back at its normal size before maximizing it, which shows the smaller
-// window for a moment, so the window keeps its full-screen size until it's maximized and gets its normal size back
-// after.
+// Qt restores the normal size before maximizing, flashing the small window, so the full-screen size is kept until maximized.
 void WindowFrame::showMaximizedFromFullScreen(QWindow *window) {
 #ifdef Q_OS_WIN
     m_keepFullScreenSize = true;
@@ -49,7 +47,7 @@ void WindowFrame::showMaximizedFromFullScreen(QWindow *window) {
     if (!m_normalFrame.isValid() || !GetWindowPlacement(hwnd, &placement) ||
         !GetMonitorInfo(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
         return;
-    // The normal place is kept relative to the work area, which a taskbar on the left or top moves.
+    // Relative to the work area, which a left or top taskbar moves.
     const int dx = monitor.rcWork.left - monitor.rcMonitor.left;
     const int dy = monitor.rcWork.top - monitor.rcMonitor.top;
     placement.rcNormalPosition = {m_normalFrame.left() - dx, m_normalFrame.top() - dy,
@@ -88,7 +86,7 @@ QStringList WindowFrame::readLinuxButtons() {
     const QStringList usual{QStringLiteral("minimize"), QStringLiteral("maximize"), QStringLiteral("close")};
     QString layout;
     if (qEnvironmentVariable("XDG_CURRENT_DESKTOP").toUpper().contains(QLatin1String("KDE"))) {
-        // KDE keeps its buttons in KWin's settings as letters: I minimizes, A maximizes, X closes.
+        // KWin letters: I minimizes, A maximizes, X closes.
         const QSettings kwin(QDir::homePath() + QStringLiteral("/.config/kwinrc"), QSettings::IniFormat);
         const QString right =
             kwin.value(QStringLiteral("org.kde.kdecoration2/ButtonsOnRight"), QStringLiteral("IAX")).toString();
@@ -104,8 +102,7 @@ QStringList WindowFrame::readLinuxButtons() {
         };
         layout = names(left) + QLatin1Char(':') + names(right);
     } else {
-        // GNOME's setting, which GTK desktops such as Cinnamon, MATE and Budgie answer for too, read through the
-        // desktop portal so it also reaches a Flatpak: "appmenu:close", for one.
+        // Read through the portal so it reaches Flatpak too; GTK desktops answer it, e.g. "appmenu:close".
         QDBusMessage read = QDBusMessage::createMethodCall(
             QStringLiteral("org.freedesktop.portal.Desktop"), QStringLiteral("/org/freedesktop/portal/desktop"),
             QStringLiteral("org.freedesktop.portal.Settings"), QStringLiteral("ReadOne"));
@@ -121,7 +118,7 @@ QStringList WindowFrame::readLinuxButtons() {
     if (!layout.contains(QLatin1Char(':')))
         return usual;
     QStringList buttons;
-    // Buttons set for the left go on the right too, after the others, rather than over the sidebar.
+    // Left-side buttons go right too, rather than over the sidebar.
     const QStringList sides = layout.split(QLatin1Char(':'));
     for (const QString &name : (sides.value(1) + QLatin1Char(',') + sides.value(0)).split(QLatin1Char(','))) {
         const QString button = name.trimmed();
@@ -166,8 +163,7 @@ bool WindowFrame::overButton(int x, int y) const {
 
 bool WindowFrame::nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) {
 #ifdef Q_OS_WIN
-    // Without a native window yet, winId() would create one in the middle of another window's message and crash,
-    // as on the way back from the mini player.
+    // Without a native window, winId() would create one mid-message and crash.
     if (eventType != "windows_generic_MSG" || !m_button || !m_button->window() || !m_button->window()->handle())
         return false;
     const MSG *msg = static_cast<const MSG *>(message);
@@ -185,14 +181,13 @@ bool WindowFrame::nativeEventFilter(const QByteArray &eventType, void *message, 
 #ifdef Q_OS_WIN
 bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
     switch (msg->message) {
-    // The whole window is client area, so the frame Windows needs for snapping stays invisible.
+    // All client area, so the frame Windows needs for snapping stays invisible.
     case WM_NCCALCSIZE:
         if (!msg->wParam)
             return false;
         *result = 0;
         return true;
-    // Windows still paints its own title bar for these while the frame changes, as on leaving full screen, and on
-    // focus changes, as when a screen snip closes.
+    // Windows still paints its title bar here during frame changes and focus changes.
     case WM_NCPAINT:
         *result = 0;
         return true;
@@ -205,7 +200,7 @@ bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
         if (!m_keepFullScreenSize || (pos->flags & SWP_NOSIZE) ||
             !GetMonitorInfo(MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
             return false;
-        // Only the maximized place covers the whole work area.
+        // Only maximized covers the whole work area.
         const RECT &work = monitor.rcWork;
         if (pos->x <= work.left && pos->y <= work.top && pos->x + pos->cx >= work.right &&
             pos->y + pos->cy >= work.bottom)
@@ -214,7 +209,7 @@ bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
         pos->flags |= SWP_NOMOVE | SWP_NOSIZE;
         return false;
     }
-    // Windows places a maximized sizable window past the screen edges by its frame, whatever Qt asks for.
+    // Windows offsets a maximized sizable window past the edges by its frame.
     case WM_SIZE: {
         int overhang = 0;
         MONITORINFO monitor{sizeof(monitor)};
@@ -223,8 +218,7 @@ bool WindowFrame::frameMessage(const MSG *msg, qintptr *result) {
             GetMonitorInfo(MonitorFromWindow(msg->hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
             overhang = monitor.rcWork.left - frame.left;
         setMaximizedMargin(overhang / m_button->window()->devicePixelRatio());
-        // Windows 11 keeps a frameless window's rounded corners when it's maximized, so square them while it fills
-        // the screen.
+        // Windows 11 keeps rounded corners when maximized.
         const DWORD corners = msg->wParam == SIZE_MAXIMIZED ? 1 /* DWMWCP_DONOTROUND */ : 2 /* DWMWCP_ROUND */;
         DwmSetWindowAttribute(msg->hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &corners, sizeof(corners));
         return false;
@@ -253,8 +247,7 @@ bool WindowFrame::buttonMessage(const MSG *msg, qintptr *result) {
     case WM_MOUSEMOVE:
         setHovered(false);
         return false;
-    // Qt filters input messages before dispatching them, without a result. Swallowing them there keeps Windows from
-    // drawing its own button or maximizing on press.
+    // Qt filters input without a result; swallowing them stops Windows drawing its button or maximizing on press.
     case WM_NCLBUTTONDOWN:
     case WM_NCLBUTTONDBLCLK:
         return msg->wParam == HTMAXBUTTON;

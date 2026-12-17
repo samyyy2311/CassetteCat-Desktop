@@ -16,7 +16,7 @@ enum ShortcutId { PlayPause = 1, Previous, Next, Favorite, Search, MiniPlayer };
 struct Shortcut {
     int id;
     const char *action;
-    // Matches the row label in Settings so status messages name what the user sees.
+    // Matches the Settings label.
     const char *label;
 };
 
@@ -31,7 +31,7 @@ constexpr Shortcut shortcutDefinitions[] = {
 #ifdef CASSETTECAT_HAVE_DBUS
 bool isPortalShortcut(const QString &shortcut) {
     QStringList parts = shortcut.split(QLatin1Char('+'), Qt::SkipEmptyParts);
-    // "Ctrl++" splits to just "Ctrl"; its key is the plus, as the portal trigger reads it.
+    // "Ctrl++" splits to "Ctrl"; its key is the plus.
     if (shortcut.endsWith(QStringLiteral("++")))
         parts.append(QStringLiteral("Plus"));
     static const QStringList modifiers{QStringLiteral("Ctrl"), QStringLiteral("Alt"), QStringLiteral("Shift")};
@@ -87,7 +87,7 @@ bool splitShortcut(const QStringList &parts, UINT &modifiers, QString &keyText) 
 }
 
 UINT virtualKey(const QString &keyText) {
-    // Windows names only these keys by their character; a letter such as Ä would register some other key.
+    // Windows names only ASCII letters and digits by character; others register the wrong key.
     if (keyText.size() == 1 && keyText.at(0).unicode() < 128 && keyText.at(0).isLetterOrNumber())
         return keyText.at(0).toUpper().unicode();
     static const std::pair<const char *, UINT> namedKeys[] = {
@@ -99,7 +99,7 @@ UINT virtualKey(const QString &keyText) {
         if (keyText.compare(QLatin1String(name), Qt::CaseInsensitive) == 0)
             return key;
     }
-    // Some keyboard layouts name the =/+ key after the character it types there.
+    // Some layouts name the =/+ key after what it types.
     if (keyText == QStringLiteral("»"))
         return VK_OEM_PLUS;
     if (!keyText.startsWith('F', Qt::CaseInsensitive))
@@ -290,7 +290,7 @@ void GlobalShortcutController::setEnabled(bool enabled) {
 }
 
 #ifdef Q_OS_WIN
-// Puts the previous shortcut back when the new one can't be registered, such as one another app already holds.
+// Restores the previous shortcut when the new one is taken.
 bool GlobalShortcutController::registerOrRestore(const QString &action, const QString &previous) {
     if (registerShortcuts() && m_registeredIds.contains(shortcutId(action)))
         return true;
@@ -365,7 +365,7 @@ void GlobalShortcutController::setShortcuts(const QVariantMap &shortcuts) {
             changed.append(it.key());
         }
     }
-    // Gives an action its earlier key back, and so on for an action that took that key.
+    // Cascades to an action that took that key.
     const std::function<void(const QString &)> restore = [&](const QString &action) {
         changed.removeOne(action);
         const QVariant key = previous.value(action);
@@ -381,7 +381,7 @@ void GlobalShortcutController::setShortcuts(const QVariantMap &shortcuts) {
     }
     setEnabled(wasEnabled);
 #ifdef Q_OS_WIN
-    // Another app can hold a key, which shows only once it's registered.
+    // Another app's hold shows only on registration.
     bool restored = false;
     for (const QString &action : QStringList(changed)) {
         if (!wasEnabled || !changed.contains(action) || m_registeredIds.contains(shortcutId(action)) ||
@@ -400,17 +400,16 @@ void GlobalShortcutController::setShortcuts(const QVariantMap &shortcuts) {
     emit shortcutsChanged();
 }
 
-// Alt shows the letters that open each page, as Windows apps do, on every platform: holding it shows them after a
-// moment and tapping it shows or hides them. They stay up until a letter, Esc, a click or another key.
+// Alt shows page letters as on Windows, on every platform.
 bool GlobalShortcutController::eventFilter(QObject *watched, QEvent *event) {
-    // A key event goes to the window and then on to its items; the window's copy is the one that counts.
+    // Events reach the window, then its items; the window's copy counts.
     if (!qobject_cast<QWindow *>(watched))
         return false;
     switch (event->type()) {
     case QEvent::KeyPress: {
         const auto *key = static_cast<QKeyEvent *>(event);
         if (key->key() == Qt::Key_Alt) {
-            // Some Linux setups report Alt's own press without Alt among the modifiers.
+            // Some Linux setups report Alt's press without the Alt modifier.
             if (!key->isAutoRepeat() && (key->modifiers() & ~Qt::AltModifier) == Qt::NoModifier) {
                 m_altAlone = true;
                 m_hintsShownByHold = false;
@@ -456,8 +455,7 @@ void GlobalShortcutController::setAccessHintsVisible(bool visible) {
 }
 
 #ifdef Q_OS_WIN
-// Never shown. Keys sent to a window arrive even while a file dialog, menu or window drag runs its own loop, which
-// drops those sent to the thread.
+// Never shown. Window messages arrive during modal loops, which drop thread messages.
 HWND__ *GlobalShortcutController::hotkeyWindow() {
     if (!m_hotkeyWindow)
         m_hotkeyWindow = std::make_unique<QWindow>();
@@ -525,7 +523,7 @@ bool GlobalShortcutController::registerShortcuts() {
         setStatus(tr("Global shortcuts are not available on this platform"));
         return false;
     }
-    // The desktop may ask first, so the result comes later, through bound() or failed().
+    // The desktop may ask first, so results arrive via bound() or failed().
     QList<QPair<QString, QPair<QString, QString>>> shortcuts;
     for (const auto &entry : shortcutDefinitions) {
         const QString action = QString::fromLatin1(entry.action);

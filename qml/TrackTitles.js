@@ -1,8 +1,6 @@
 .pragma library
 
-// Card and row labels move "(feat. X)" / "[with X]" from the title to the artist line, so titles fit.
-// The stored title stays untouched for search, scrobbling and metadata.
-// Only a lowercase "with" names a guest; "(With You)" is part of the title.
+// Moves "(feat. X)" to the artist line for display only. Only lowercase "with" names a guest.
 const featuring = /\s*[(\[]\s*(?:[Ff][Ee][Aa][Tt]\.?|[Ff][Tt]\.?|[Ff][Ee][Aa][Tt][Uu][Rr][Ii][Nn][Gg]|with)\s+([^)\]]+)[)\]]/
 const separators = /\s*(?:,|&|\band\b)\s*/i
 
@@ -23,7 +21,7 @@ function artist(track) {
     return main ? main + ", " + guests.join(", ") : guests.join(", ")
 }
 
-// Leaves out the artist whose page or album is being shown; other credits are kept as written.
+// Other credits are kept as written.
 function otherArtists(track, omit) {
     const credited = artist(track)
     const names = credited.split(separators).filter(name => name)

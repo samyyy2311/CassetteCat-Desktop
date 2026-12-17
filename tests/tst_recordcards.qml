@@ -39,7 +39,6 @@ TestCase {
         verify(cards.every(card => card.label === "Cassette Rewind 2026"))
     }
 
-    // The busiest month plays its own song on repeat, and the summary ends on the top song.
     function test_other_cards_each_play_a_song_not_heard_yet() {
         const songs = RecordCards.overview("", year(true)).map(card => RecordCards.songKey(card.song))
         const top = songs[2]
@@ -123,7 +122,7 @@ TestCase {
         const now = new Date(2026, 0, 10)
         compare(RecordCards.sinceLine(3000, new Date(2026, 0, 1, 20).getTime(), now),
                 qsTr("About %n hour(s) a day since %1", "", 5).arg(Qt.locale().standaloneMonthName(0, Locale.LongFormat) + " 2026"))
-        // Two calendar days, though where the clocks go forward they're 47 hours apart.
+        // 47 hours apart where clocks go forward.
         compare(RecordCards.sinceLine(120, new Date(2026, 2, 8).getTime(), new Date(2026, 2, 9)),
                 qsTr("About %n hour(s) a day since %1", "", 1).arg(Qt.locale().standaloneMonthName(2, Locale.LongFormat) + " 2026"))
     }

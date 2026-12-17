@@ -53,7 +53,7 @@ AppDialog {
             // A library check applies covers too.
             if (!root.applyingCover || filePath !== root.targetFilePath) return
             if (root.appWindow.embedCoversInFiles) {
-                // A chosen cover is the whole album's, so every local song of it gets it in its file.
+                // A chosen cover goes into every local song of the album.
                 const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase()
                 const paths = root.appWindow.availableTracks()
                     .filter(track => !track.remoteId && (track.filePath === filePath

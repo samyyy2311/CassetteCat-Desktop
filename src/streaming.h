@@ -27,9 +27,7 @@ namespace streaming::detail {
 inline constexpr int requestTimeoutMs = 60'000;
 }
 
-// Subsonic, Navidrome and Jellyfin servers, as the Android app's data/streaming clients handle them. Secrets
-// stay in the system's credential store and in memory for a request; QSettings holds the rest of the
-// settings. QML only ever sees track details, never passwords, tokens or session keys.
+// Secrets stay in the credential store and briefly in memory; QML never sees passwords, tokens or session keys.
 class StreamingController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantList remoteTracks READ remoteTracks NOTIFY remoteTracksChanged)
@@ -46,7 +44,7 @@ class StreamingController final : public QObject {
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY downloadsChanged)
     Q_PROPERTY(qint64 downloadedBytes READ downloadedBytes NOTIFY downloadsChanged)
     Q_PROPERTY(int downloadsWaiting READ downloadsWaiting NOTIFY downloadsChanged)
-    /// Why downloads are held back, such as a metered connection; empty while they can run.
+    /// Empty while downloads can run.
     Q_PROPERTY(QString downloadsHeldBy READ downloadsHeldBy NOTIFY downloadsChanged)
 
   public:
@@ -97,15 +95,13 @@ class StreamingController final : public QObject {
     }
     QString downloadsHeldBy() const;
 
-    /// Keeps \p filePaths, server songs with the most wanted first, on this computer so they play without the server.
-    /// Missing ones are fetched one at a time at \p kbps (0 for the original file), songs no longer listed are
-    /// deleted, and the list is cut where \p limitBytes runs out.
+    /// Fetches missing ones one at a time at \p kbps (0 is original), deletes unlisted ones, and stops at \p limitBytes.
     Q_INVOKABLE void syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps);
     Q_INVOKABLE void removeDownloads();
 
     Q_INVOKABLE void connectSubsonic(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
-    /// Signs in with a key made for this app in the server's settings, so the password is never kept.
+    /// So the password is never kept.
     Q_INVOKABLE void connectSubsonicWithKey(const QString &serverUrl, const QString &key, bool trustCert = false);
     Q_INVOKABLE void connectJellyfin(const QString &serverUrl, const QString &username, const QString &password,
                                      bool trustCert = false);
@@ -113,9 +109,7 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void startJellyfinQuickConnect(const QString &serverUrl, bool trustCert = false);
     Q_INVOKABLE void cancelJellyfinQuickConnect();
     Q_INVOKABLE bool isUnencryptedPublicUrl(const QString &serverUrl) const;
-    /// Whether \p serverUrl, as typed, is the \p protocol server saved now.
     Q_INVOKABLE bool isSavedServer(const QString &protocol, const QString &serverUrl) const;
-    /// Whether \p typed, an address as entered for \p protocol, leads to the same server as \p url.
     Q_INVOKABLE bool isSameServer(const QString &protocol, const QString &typed, const QUrl &url) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
@@ -123,26 +117,24 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
     Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
-    /// Asks the Subsonic server which songs sound like \p filePath; servers that can't tell send nothing back.
+    /// Servers that can't tell send nothing.
     Q_INVOKABLE void fetchSoundsAlike(const QString &filePath);
 
-    /// Where \p player can read a server song: its downloaded file, or an address on this computer that passes it on.
+    /// The downloaded file, or a local relay address.
     QUrl streamSourceFor(const QString &source, const QString &remoteId, const QString &player = "player");
-    /// Opens a server song for a speaker, passing \p range on. With \p transcode the server sends MP3 at 320 kbps.
-    /// Unlike other requests it has no overall time limit, as a speaker reads a song only as fast as it plays it.
-    /// The chosen stream quality for the current connection, or 0 for the original file.
+    /// No overall time limit, as a speaker reads at playback speed. 0 is the original file.
     int streamLimitKbps() const;
     QNetworkReply *openForSpeaker(const QString &source, const QString &remoteId, bool transcode,
                                   const QByteArray &range);
     static bool isRemotePath(const QString &filePath);
 
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
-    /// Checks \p url and keeps it as \p protocol's away address, saved once signing in succeeds.
+    /// Saved once signing in succeeds.
     Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
     Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
     Q_INVOKABLE void saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs);
     Q_INVOKABLE void checkServerQueue();
-    /// Uses whichever of each connected server's addresses answers, its home network one first.
+    /// Home network first.
     Q_INVOKABLE void checkServerAddresses();
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
@@ -154,23 +146,22 @@ class StreamingController final : public QObject {
     void remoteLibraryLoadingChanged();
     void serverConnected(const QString &protocol, const QString &displayName);
     void serverFailed(const QString &protocol, const QString &message);
-    /// A sign-in stopped before sending anything, as the server at \p host showed a self-signed certificate nobody has
-    /// approved. Signing in again after approveCertificate with this fingerprint goes through.
+    /// Stopped before sending anything; signing in again after approveCertificate goes through.
     void certificateApprovalNeeded(const QString &host, const QString &fingerprint, const QUrl &server);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
-    /// Each song's file path with how closely it sounds like \p filePath, from 0 to 1.
+    /// 0 to 1 per file path.
     void soundsAlikeFound(const QString &filePath, const QVariantMap &scores);
     void downloadsChanged();
     void serverQueueFound(const QStringList &filePaths, const QString &currentPath, qint64 positionMs,
                           const QString &from);
 
   private:
-    /// The server's stream of a song at \p kbps, 0 for the original file.
+    /// 0 is the original file.
     QUrl serverSource(const QString &source, const QString &remoteId, int kbps) const;
     QString downloadsDir() const;
-    /// The downloaded copy of a server song, or empty when there is none.
+    /// Empty when none.
     QString downloadedFile(const QString &filePath) const;
     QVariantList downloadedTracks() const;
     QHash<QString, QString> downloadedFiles() const;
@@ -180,10 +171,10 @@ class StreamingController final : public QObject {
     void downloadNext();
     void stopDownload();
     void countDownloads();
-    /// The address requests for the server go to: its away address when only that answers.
+    /// The away address when only that answers.
     QString serverBase(const QString &protocol) const;
     QUrl signedSubsonicUrl(const QString &endpoint, const QList<QPair<QString, QString>> &extra = {}) const;
-    /// The saved app key, else the saved password; empty when neither is saved.
+    /// App key first, else password; empty when neither.
     streaming::protocol::SubsonicAuth savedSubsonicAuth() const;
     void signInSubsonic(const QString &base, const QString &endpoint, const streaming::protocol::SubsonicAuth &auth,
                         const QString &secretName, const QString &secret, const QString &username, bool trustCert);
@@ -203,15 +194,13 @@ class StreamingController final : public QObject {
     void setRemoteLibraryLoading(bool loading);
     bool blackoutEnabled() const;
     QString deviceId();
-    /// Tracks \p reply and optionally accepts only its self-signed trust errors.
-    /// Registers \p reply for cancelling and trusted-certificate handling, and deletes it once its own queued
-    /// handlers have run. Without \p deadline it has no overall time limit, for a song download or a speaker stream.
+    /// Deleted after its queued handlers run. Without \p deadline there's no overall limit, for downloads and speaker streams.
     QNetworkReply *trackReply(QNetworkReply *reply, bool allowSelfSigned = false, bool deadline = true);
     void pollJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert, int count);
     void authenticateJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert);
     void handleSslErrors(QNetworkReply *reply, const QUrl &originalUrl, bool allowSelfSigned,
                          const QList<QSslError> &errors);
-    /// Whether to accept \p cert from \p url; \p connecting is true while the user is adding the server.
+    /// \p connecting is true while the user adds the server.
     bool acceptsCertificate(const QUrl &url, const QSslCertificate &cert, bool connecting);
     bool isServerCertTrusted(const QUrl &url, const QSslCertificate &cert = QSslCertificate()) const;
     QString friendlyError(QNetworkReply *reply, const QString &fallback);
@@ -266,13 +255,12 @@ class StreamingController final : public QObject {
     QString m_approvedCertDigest;
     QStringList m_downloadWanted;
     QStringList m_downloadQueue;
-    // Too large for the space, or refused by the server; tried again when the space or quality changes.
+    // Retried when space or quality changes.
     QSet<QString> m_downloadSkipped;
-    // Failed on the server or network; asked for again at the next sync, so one failure doesn't hold up the rest.
+    // Retried next sync, so one failure doesn't hold up the rest.
     QSet<QString> m_downloadFailed;
     QSet<QString> m_staleDownloads;
-    // Stale files a plan let go while still the right song, so they're used again if wanted. Not kept past a restart,
-    // when they can usually be deleted.
+    // Reused if wanted again; not kept past a restart.
     QSet<QString> m_setAsideDownloads;
     QPointer<QNetworkReply> m_download;
     QString m_downloadPath;
@@ -280,13 +268,13 @@ class StreamingController final : public QObject {
     int m_downloadKbps = 0;
     int m_downloadedCount = 0;
     qint64 m_downloadedBytes = 0;
-    // Last, so its thread has ended before anything it reads is gone.
+    // Last, so its thread ends before what it reads is gone.
     std::unique_ptr<StreamRelay> m_relay;
 };
 
 namespace streaming {
 
-// The vault probe is opt-in, as some unattended Windows sessions can't reach Credential Manager.
+// Opt-in, as some unattended Windows sessions can't reach Credential Manager.
 bool runSelfChecks(bool includeVaultProbe = false);
 bool runDownloadSelfChecks();
 

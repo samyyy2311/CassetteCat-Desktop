@@ -40,8 +40,7 @@ Rectangle {
     border.width: root.activeFocus ? 2 : 1
     border.color: root.activeFocus ? accentColor : borderCard
 
-    // Closes a moment after the pointer leaves, rather than on a click elsewhere: a window-wide catcher for that
-    // click also sat above the slider, so the slider itself could never be used.
+    // Closes on leave, as a window-wide click catcher also blocked the slider.
     HoverHandler { id: pillHover }
     Timer {
         interval: 1200

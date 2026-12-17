@@ -1,6 +1,5 @@
 import QtQuick
 
-// A level meter in segments, lit up to its progress, like a deck's.
 Row {
     id: root
     property real progress: 0

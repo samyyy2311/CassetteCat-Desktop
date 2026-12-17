@@ -295,8 +295,7 @@ class ButtonHandler final : public ComHandler<ITypedEventHandler_ButtonPressed, 
     }
 
   private:
-    // Windows calls this on its own thread, where the controller could be going away, so it's only used on the main
-    // one.
+    // Windows calls on its own thread, where the controller may be dying.
     void post(void (SmtcController::*request)()) const {
         QMetaObject::invokeMethod(
             QCoreApplication::instance(),
@@ -354,7 +353,7 @@ class SmtcController::Private {
     EventRegistrationToken seekToken = {0};
     bool initialized = false;
 
-    // Previous, play/pause and next in the taskbar thumbnail, added once Windows says the taskbar button exists.
+    // Added once Windows reports the taskbar button.
     enum ThumbButton : UINT { ThumbPrevious = 1, ThumbPlayPause, ThumbNext };
     HWND window = nullptr;
     UINT taskbarCreatedMessage = 0;
@@ -389,7 +388,7 @@ class SmtcController::Private {
     }
 
     void addThumbButtons(bool playing) {
-        // Explorer asks again after it restarts, and its new taskbar button has none.
+        // Explorer asks again after restarting, with a fresh button.
         releaseTaskbar();
         if (FAILED(CoCreateInstance(CLSID_TaskbarListLocal, nullptr, CLSCTX_INPROC_SERVER, IID_ITaskbarList3Local,
                                     reinterpret_cast<void **>(&taskbar))) ||
@@ -492,7 +491,7 @@ class SmtcController::Private {
         controls->add_ButtonPressed(handler, &buttonToken);
         handler->Release();
 
-        // Seeking from the flyout needs the newer interface, which older Windows 10 builds lack.
+        // Flyout seeking needs a newer interface than old Windows 10 builds have.
         const HRESULT hr =
             controls->QueryInterface(IID_ISystemMediaTransportControls2, reinterpret_cast<void **>(&controls2));
         if (SUCCEEDED(hr) && controls2) {
@@ -502,7 +501,7 @@ class SmtcController::Private {
         }
     }
 
-    // Opening the file waits for Windows, so it's done on another thread and the cover follows the song's name.
+    // Opening waits on Windows, so it runs elsewhere and the cover follows the title.
     void loadThumbnail(SmtcController *owner, const QString &artworkPath) {
         const int wanted = ++thumbnailRequest;
         const QUrl artworkUrl(artworkPath);
@@ -556,7 +555,7 @@ class SmtcController::Private {
         props->put_Title(hsTitle);
         props->put_Artist(hsArtist);
         IMusicDisplayProperties2 *props2 = nullptr;
-        // Set even when empty, or the last song's album stays.
+        // Set even when empty, or the last album stays.
         if (SUCCEEDED(props->QueryInterface(IID_IMusicDisplayProperties2, reinterpret_cast<void **>(&props2))) &&
             props2) {
             props2->put_AlbumTitle(hsAlbum);
@@ -676,7 +675,7 @@ void SmtcController::initialize(quintptr hwnd) {
     if (!d->loadCombase())
         return;
 
-    // main() has already set up COM on this thread, which the Windows Runtime shares.
+    // main() already initialised COM here, which WinRT shares.
     const HRESULT hr = d->createControls(reinterpret_cast<HWND>(hwnd));
     if (FAILED(hr) || !d->controls) {
         qWarning() << "[SMTC] Failed to initialize SMTC. hr=" << Qt::hex << hr;
@@ -687,7 +686,7 @@ void SmtcController::initialize(quintptr hwnd) {
     qDebug() << "[SMTC] Windows System Media Transport Controls initialized successfully!";
 #elif defined(Q_OS_MACOS)
     Q_UNUSED(hwnd);
-    // macOS may call these on a thread of its own.
+    // macOS may call these on its own thread.
     const QPointer<SmtcController> self(this);
     const auto onThisThread = [self](void (*act)(SmtcController *)) {
         return [self, act] {
@@ -842,7 +841,7 @@ void SmtcController::onPlayingChanged() {
 void SmtcController::onPositionChanged() {
     if (!m_player)
         return;
-    // The system counts on by itself, so it only needs telling about seeks and now and then.
+    // The system extrapolates, so it only needs seeks and an occasional update.
     if (m_timelineAge.isValid() && m_timelineAge.elapsed() < 5000 &&
         qAbs(m_player->position() - m_timelinePosition - (m_player->isPlaying() ? m_timelineAge.elapsed() : 0)) < 1000)
         return;

@@ -15,7 +15,7 @@
 
 namespace {
 
-// Server ids can hold characters a file name can't, so a downloaded song is named by its server and a hash of its id.
+// Ids can hold characters file names can't, so a hash is used.
 QString downloadStem(const QString &filePath) {
     const qsizetype colon = filePath.indexOf(':');
     const QString source = filePath.left(colon);
@@ -49,7 +49,7 @@ QString StreamingController::downloadedFile(const QString &filePath) const {
     return stem.isEmpty() ? QString() : downloadedFiles().value(stem);
 }
 
-// Finished downloads by name stem, listed once for callers that look up many songs.
+// Listed once for callers that look up many songs.
 QHash<QString, QString> StreamingController::downloadedFiles() const {
     QHash<QString, QString> files;
     const QDir dir(downloadsDir());
@@ -77,7 +77,7 @@ void StreamingController::syncDownloads(const QStringList &filePaths, qint64 lim
             wanted.append(path);
         }
     }
-    // Songs that missed out may fit once the space, quality or wanted songs change.
+    // Skipped songs may fit once space, quality or wants change.
     if (limitBytes != m_downloadLimit || kbps != m_downloadKbps || m_downloadWanted != wanted)
         m_downloadSkipped.clear();
     m_downloadFailed.clear();
@@ -88,8 +88,7 @@ void StreamingController::syncDownloads(const QStringList &filePaths, qint64 lim
     downloadNext();
 }
 
-// Walks the wanted songs from the most wanted, keeping the downloaded ones that fit and queueing the missing ones,
-// until the space runs out. Everything after that point is deleted, along with songs no longer wanted.
+// Keeps what fits from the most wanted down; the rest is deleted.
 void StreamingController::planDownloads() {
     QDir dir(downloadsDir());
     if (!m_downloadWanted.isEmpty())
@@ -115,8 +114,7 @@ void StreamingController::planDownloads() {
         }
         const qint64 size = QFileInfo(file).size();
         if (used + size > m_downloadLimit) {
-            // A song that doesn't fit in the space left is skipped for this session, rather than fetched and
-            // deleted again at each plan.
+            // Skipped for the session rather than fetched and deleted each plan.
             m_downloadSkipped.insert(path);
             full = true;
             continue;
@@ -141,7 +139,7 @@ void StreamingController::planDownloads() {
             m_setAsideDownloads.remove(entry.fileName());
             staleChanged |= m_staleDownloads.remove(entry.fileName());
         } else if (entry.suffix() != u"part" && !m_staleDownloads.contains(entry.fileName())) {
-            // Let go but still on disk, such as the song playing: it goes at a later plan unless it's wanted again.
+            // Still on disk, like the playing song; removed later unless wanted.
             m_staleDownloads.insert(entry.fileName());
             m_setAsideDownloads.insert(entry.fileName());
             staleChanged = true;
@@ -172,7 +170,7 @@ void StreamingController::stopDownload() {
 }
 
 void StreamingController::downloadNext() {
-    // Going metered stops the song in progress too; planning puts it back in the queue for later.
+    // Going metered stops the current download too.
     if (m_download && !downloadsHeldBy().isEmpty())
         stopDownload();
     QString path;
@@ -196,47 +194,45 @@ void StreamingController::downloadNext() {
         return;
     }
     QNetworkRequest request(url);
-    // Times out only when no data arrives for this long, so a large song on a slow connection still finishes.
+    // Only idle time counts, so large songs on slow links finish.
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request), false, false);
     m_download = reply;
     m_downloadPath = path;
-    // A short write would leave a song that looks whole but is cut off.
+    // A short write would leave a truncated song that looks whole.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
     connect(reply, &QNetworkReply::readyRead, this, [this, reply, part, path, write] {
-        // A full disk, or a song bigger than all the space, isn't tried again until something changes. Lower songs
-        // are only let go once this one is whole, so it's measured against all the space.
+        // Not retried until something changes; measured against all space, as lower songs are only let go once this is whole.
         if (!write(reply->readAll()) || part->size() > m_downloadLimit) {
             m_downloadSkipped.insert(path);
             reply->abort();
         }
     });
-    // Queued, as abort() can finish a reply at once, in the middle of planning what to keep.
+    // Queued, as abort() can finish a reply mid-plan.
     connect(
         reply, &QNetworkReply::finished, this,
         [this, reply, part, dir, stem, path, write] {
             const bool written = write(reply->readAll()) && part->flush();
             part->close();
             const QString type = reply->header(QNetworkRequest::ContentTypeHeader).toString().toLower();
-            // A server answering with a sign-in or error page instead of the song.
+            // A sign-in or error page instead of the song.
             const bool document = type.startsWith(u"text/") || type.contains(u"json") || type.contains(u"xml");
             const bool ok = written && reply->error() == QNetworkReply::NoError &&
                             reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 200 &&
                             part->size() > 0 && !document;
             const QString name = stem + '.' + extensionFor(type);
-            // An old file set aside under this name goes first, now that it may no longer be in use.
+            // An old file under this name goes first.
             if (ok && m_staleDownloads.contains(name) && QFile::remove(dir.filePath(name)) &&
                 m_staleDownloads.remove(name))
                 saveStaleDownloads();
             const bool installed = ok && part->rename(dir.filePath(name));
             if (!installed)
                 part->remove();
-            // The old file under this name has gone at last, and this one is the song wanted now.
+            // The old file is finally gone.
             else if (m_staleDownloads.remove(name))
                 saveStaleDownloads();
             m_setAsideDownloads.remove(name);
-            // A failed song waits for the next sync instead of being asked for again at once, ahead of the rest. One
-            // stopped here, by planning or a metered connection, is simply queued again.
+            // Failures wait for the next sync; planned or metered stops just requeue.
             if (!installed && !reply->property("stopped").toBool())
                 m_downloadFailed.insert(path);
             m_download = nullptr;
@@ -254,15 +250,15 @@ QNetworkReply *StreamingController::openForSpeaker(const QString &source, const 
     const QUrl url = serverSource(source, remoteId, transcode ? (limit > 0 ? limit : 320) : 0);
     if (url.isEmpty())
         return nullptr;
-    // No transfer timeout: a paused speaker stops reading for as long as it likes, and its leaving aborts the reply.
+    // No transfer timeout: a paused speaker stops reading as long as it likes.
     QNetworkRequest request(url);
-    // A range counts bytes of the original file, which don't line up with the transcoded stream.
+    // Ranges count original bytes, which don't match a transcode.
     if (!range.isEmpty() && !transcode)
         request.setRawHeader("Range", range);
     return trackReply(m_net->get(request), false, false);
 }
 
-// Kept across restarts, as the file can still be there and would otherwise be taken for the new server's song.
+// Kept across restarts, or an old file could pass for the new server's song.
 void StreamingController::saveStaleDownloads() {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (m_staleDownloads.isEmpty())
@@ -271,7 +267,7 @@ void StreamingController::saveStaleDownloads() {
         settings.setValue("stream/staleDownloads", QStringList(m_staleDownloads.cbegin(), m_staleDownloads.cend()));
 }
 
-// Offline Blackout keeps only the server songs that can still play.
+// Blackout keeps only server songs that can still play.
 QVariantList StreamingController::downloadedTracks() const {
     QVariantList kept;
     const QHash<QString, QString> files = downloadedFiles();
@@ -282,14 +278,14 @@ QVariantList StreamingController::downloadedTracks() const {
     return kept;
 }
 
-// Downloads are named by the server's song id, which a different server can reuse for another song.
+// Another server can reuse song ids.
 void StreamingController::removeProviderDownloads(const QString &prefix) {
     const auto fromProvider = [&prefix](const QString &path) { return path.startsWith(prefix); };
     m_downloadWanted.removeIf(fromProvider);
     m_downloadQueue.removeIf(fromProvider);
     if (m_download && fromProvider(m_downloadPath))
         stopDownload();
-    // A file that can't go yet, such as one still playing, is never used again and is retried at the next plan.
+    // A file in use is never reused and retried next plan.
     QDir dir(downloadsDir());
     for (const QString &name : dir.entryList({prefix.chopped(1) + "-*"}, QDir::Files)) {
         m_setAsideDownloads.remove(name);
@@ -312,7 +308,7 @@ void StreamingController::removeDownloads() {
         stopDownload();
     QDir dir(downloadsDir());
     if (!dir.removeRecursively()) {
-        // Left by a file still in use, such as the song playing; it's never used again and goes at the next plan.
+        // Left by a file in use; removed next plan.
         for (const QString &name : dir.entryList(QDir::Files))
             m_staleDownloads.insert(name);
         saveStaleDownloads();
@@ -346,7 +342,7 @@ bool runDownloadSelfChecks() {
     check(controller.streamSourceFor("subsonic", "c").isEmpty(), "downloads-drop-past-limit");
     check(controller.downloadsWaiting() == 0, "downloads-queue-nothing-past-limit");
     {
-        // Held open as a playing song would be. Only Windows refuses to delete it, so elsewhere this is skipped.
+        // Only Windows refuses to delete an open file.
         QFile held(dir.filePath("downloads/" + downloadStem("subsonic:b") + ".mp3"));
         check(held.open(QIODevice::ReadOnly), "downloads-held-open");
         controller.syncDownloads({"subsonic:a", "file:local"}, 250, 0);

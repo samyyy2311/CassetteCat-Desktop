@@ -5,7 +5,7 @@ Menu {
     id: root
     property var appWindow
     property var track: ({})
-    // Smart playlists fill themselves from their rules, so only standard ones take songs.
+    // Smart playlists fill from rules, so only standard ones take songs.
     readonly property var standardPlaylists: (appWindow.playlists || []).filter(playlist => !!playlist.trackPaths)
 
     implicitWidth: 220

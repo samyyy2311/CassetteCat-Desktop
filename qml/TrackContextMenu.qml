@@ -6,7 +6,7 @@ Menu {
     property var appWindow: (typeof window !== "undefined") ? window : null
     property var track: ({})
     readonly property var artists: track && track.artist ? library.artistNames(track.artist) : []
-    // A property rather than a child, which a Menu would turn into a submenu; it opens once this menu has closed.
+    // A property, as a child would become a submenu; opens once this menu closes.
     readonly property PlaylistPickerMenu playlistMenu: PlaylistPickerMenu {
         parent: root.parent
         appWindow: root.appWindow
@@ -65,7 +65,7 @@ Menu {
         onTriggered: if (root.appWindow && root.track) root.appWindow.toggleFavorite(root.track.filePath)
     }
 
-    // One entry per artist, so every artist on a collaboration can be reached; inserted above Go to Album.
+    // One per artist, so every collaborator is reachable.
     Instantiator {
         model: root.artists
         delegate: AppMenuItem {

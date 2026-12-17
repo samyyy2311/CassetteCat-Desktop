@@ -41,7 +41,7 @@ bool ServicesController::chooseArtistImage(const QString &artist, const QUrl &fi
     if (decoded.isNull())
         return false;
     bool png = fileUrl.toLocalFile().endsWith(".png", Qt::CaseInsensitive);
-    // A phone's photo is often stored on its side with a note to turn it, which a small one kept as it is would lose.
+    // Phone photos often rely on an orientation tag, which a copy kept as is would lose.
     if (reader.transformation() != QImageIOHandler::TransformationNone) {
         QByteArray turned;
         QBuffer output(&turned);
@@ -50,7 +50,7 @@ bool ServicesController::chooseArtistImage(const QString &artist, const QUrl &fi
         image = turned;
         png = true;
     }
-    // Named by its content, so a picture chosen later isn't mistaken for this one already saved.
+    // Named by content, so a later choice isn't mistaken for this one.
     const QString key = canonicalArtistName(artist.trimmed());
     const QString saved = saveCachedImage(
         image, "artist-chosen-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(), png,
@@ -67,7 +67,7 @@ void ServicesController::hideArtistImage(const QString &artist) {
 
 void ServicesController::findArtistImageAgain(const QString &artist) {
     const QString key = canonicalArtistName(artist.trimmed());
-    // A download is saved under the artist's name, so the picture found before would be taken for the new one.
+    // Downloads save under the artist's name, so the old one would be taken for the new.
     const QUrl found(m_artistImages.take(key));
     if (found.isLocalFile())
         QFile::remove(found.toLocalFile());
@@ -157,7 +157,7 @@ void ServicesController::fetchArtistImage(const QString &artist) {
     });
 }
 
-// The artists Deezer found under the name. Its search is fuzzy, and a missing portrait beats the wrong artist.
+// Deezer's search is fuzzy, and no portrait beats the wrong artist.
 QJsonArray ServicesController::deezerNamesakes(const QJsonArray &artists, const QString &key) {
     QJsonArray namesakes;
     for (const QJsonValue &value : artists) {
@@ -167,8 +167,7 @@ QJsonArray ServicesController::deezerNamesakes(const QJsonArray &artists, const 
     return namesakes;
 }
 
-// Of artists sharing a name, the one a few of the library's songs by that name are found under, or else the one with
-// the most fans, as the others are mostly near-empty copies of the same artist.
+// Prefers the namesake with the library's songs, else the most fans; the rest are mostly empty duplicates.
 void ServicesController::pickDeezerArtist(const QString &artist, const QJsonArray &namesakes,
                                           const QStringList &songTitles) {
     if (songTitles.isEmpty()) {
@@ -211,7 +210,7 @@ QJsonObject ServicesController::mostFollowed(const QJsonArray &namesakes) {
     return most;
 }
 
-// The artist's largest picture, or TheAudioDB's when Deezer only has its placeholder for artists without one.
+// TheAudioDB's when Deezer only has its placeholder.
 void ServicesController::useDeezerArtist(const QString &artist, const QJsonObject &entry) {
     QString image;
     for (const char *size : {"picture_xl", "picture_big", "picture_medium"}) {
@@ -231,7 +230,7 @@ QString ServicesController::canonicalArtistName(const QString &artist) {
         if (character.isLetterOrNumber())
             canonical.append(character);
     }
-    // A name made only of symbols, such as "!!!", keeps them, in a form that can name a setting and no other name has.
+    // Symbol-only names, like "!!!", keep a unique settings-safe form.
     const QByteArray symbols = artist.trimmed().toUtf8().toHex();
     return canonical.isEmpty() && !symbols.isEmpty() ? '_' + QString::fromLatin1(symbols) : canonical;
 }
@@ -240,7 +239,7 @@ void ServicesController::publishArtistImage(const QString &artist, const QString
     const QString key = canonicalArtistName(artist);
     m_artistImages.insert(key, imageUrl);
     SettingsController::setGlobalValue("artist_images/" + key, imageUrl);
-    // A photo chosen, or none, while the download ran still comes first.
+    // A photo chosen meanwhile still wins.
     emit artistImageLoaded(artist, getArtistImage(artist));
 }
 
@@ -325,7 +324,7 @@ void ServicesController::downloadArtistImage(const QString &artist, const QStrin
         if (image.size() <= 32 || image.size() > 3 * 1024 * 1024) {
             return;
         }
-        // Named by its content, so a photo found again shows rather than the one cached on screen under the old name.
+        // Named by content, so a refound photo replaces the cached one.
         const QString local = saveCachedImage(
             image, "artist-" + key + QCryptographicHash::hash(image, QCryptographicHash::Sha1).toHex(),
             reply->header(QNetworkRequest::ContentTypeHeader).toString().contains("png", Qt::CaseInsensitive),
@@ -375,7 +374,7 @@ void ServicesController::fetchArtistImageFromAudioDb(const QString &artist) {
 
 void ServicesController::fetchArtistBioFromAudioDb(const QString &artist) {
     searchAudioDb(artist, [this, artist](const QJsonArray &artists) {
-        // Its search is fuzzy, and no biography beats someone else's.
+        // Fuzzy search; no biography beats someone else's.
         for (const QJsonValue &found : artists) {
             if (canonicalArtistName(found["strArtist"].toString()) != canonicalArtistName(artist))
                 continue;

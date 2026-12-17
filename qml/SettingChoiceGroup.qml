@@ -54,10 +54,9 @@ SettingRow {
 
         Popup {
             id: choicePopup
-            // Parented to the button so a press on it toggles the popup instead of closing and reopening it.
+            // So a press on the button toggles instead of closing and reopening.
             parent: menuButton
-            // mapToItem() is not tracked by bindings, so the position is computed each time the popup opens.
-            // It is placed in window coordinates, then converted to the button's.
+            // mapToItem() isn't tracked by bindings, so it's computed on open.
             function reposition() {
                 const pt = menuButton.mapToItem(Overlay.overlay, 0, 0)
                 x = Math.max(10, Math.min(Overlay.overlay.width - width - 10, pt.x + menuButton.width - width)) - pt.x
@@ -65,10 +64,9 @@ SettingRow {
                     ? Math.max(10, pt.y - height - 4)
                     : pt.y + menuButton.height + 4) - pt.y
             }
-            // The choices are built the first time it opens. Built with the page, every dropdown's rows were
-            // made up front, and the font list alone draws a row in each installed font.
+            // Built on first open; the font list alone draws a row in every installed font.
             property bool listBuilt: false
-            // Closes the player view's Escape off while this takes it, as AppDialog does.
+            // Turns off the player view's Escape while this takes it, as AppDialog does.
             property bool counted: false
             function countOpen(open) {
                 if (counted === open || typeof window === "undefined") return

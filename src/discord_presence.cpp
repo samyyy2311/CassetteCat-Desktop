@@ -32,7 +32,7 @@ constexpr auto kClientId = "1553132340107149476";
 
 enum Opcode : quint32 { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 };
 
-// Which field the member list shows after "Listening to": 2 is details, the song.
+// 2 shows details, the song.
 constexpr int kShowDetails = 2;
 
 QString artworkKey(const QVariantMap &track) {
@@ -56,7 +56,7 @@ QStringList ipcCandidates() {
     for (int i = 0; i < 10; ++i)
         names.append(QStringLiteral("discord-ipc-%1").arg(i));
 #else
-    // Discord creates its socket in the runtime or temp directory; Flatpak and Snap builds use a subdirectory.
+    // Flatpak and Snap use a subdirectory.
     const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
     QStringList dirs;
     if (!runtime.isEmpty())
@@ -66,7 +66,7 @@ QStringList ipcCandidates() {
     for (const QString &dir : std::as_const(dirs)) {
         for (int i = 0; i < 10; ++i) {
             const QString path = dir + QStringLiteral("/discord-ipc-%1").arg(i);
-            // Anyone on this computer can put a socket in /tmp, so only this person's own is used.
+            // Anyone can create sockets in /tmp, so only the user's own is used.
             if (const QFileInfo socket(path); socket.exists() && socket.ownerId() == geteuid())
                 names.append(path);
         }
@@ -134,7 +134,7 @@ DiscordPresence::DiscordPresence(PlayerController *player, QObject *parent)
     connect(m_player, &PlayerController::currentTrackChanged, this, &DiscordPresence::scheduleUpdate);
     connect(m_player, &PlayerController::isPlayingChanged, this, &DiscordPresence::scheduleUpdate);
     connect(m_player, &PlayerController::durationChanged, this, &DiscordPresence::scheduleUpdate);
-    // A seek moves the song's start time; resend so Discord's progress bar stays in step.
+    // A seek moves the start time, so resend to keep the progress bar right.
     connect(m_player, &PlayerController::positionChanged, this, [this] {
         if (!m_ready || m_sentStartMs == 0 || !m_player->isPlaying())
             return;
@@ -145,7 +145,7 @@ DiscordPresence::DiscordPresence(PlayerController *player, QObject *parent)
 }
 
 DiscordPresence::~DiscordPresence() {
-    // The socket reports its disconnection while it is destroyed, after the timers it would restart are gone.
+    // The socket reports disconnection during destruction, after its timers are gone.
     disconnect(&m_socket, nullptr, this, nullptr);
 }
 
@@ -179,7 +179,7 @@ QJsonObject DiscordPresence::activityFor(const QVariantMap &track, bool playing,
     QString title = track.value("title").toString().trimmed();
     if (title.isEmpty())
         title = track.value("fileName").toString().trimmed();
-    // Discord rejects text fields shorter than two characters.
+    // Discord rejects text under two characters.
     if (!playing || title.size() < 2)
         return {};
 
@@ -187,7 +187,7 @@ QJsonObject DiscordPresence::activityFor(const QVariantMap &track, bool playing,
     const QString artist = track.value("artist").toString().trimmed();
     if (artist.size() >= 2) {
         activity.insert("state", artist.left(128));
-        // Discord turns down a button link over 512 characters, and a shortened one would lead nowhere.
+        // Discord rejects button links over 512 characters.
         const QString url = lastFmUrl(artist, title);
         if (url.size() <= 512)
             activity.insert("buttons", QJsonArray{QJsonObject{{"label", "Open on Last.fm"}, {"url", url}}});
@@ -215,7 +215,7 @@ void DiscordPresence::connectToNextCandidate() {
     if (!m_enabled)
         return;
     if (m_candidate >= m_candidates.size()) {
-        // Discord is not running; try again later without logging, since this is the normal case.
+        // Discord isn't running; normal, so no log.
         m_retryTimer.start();
         return;
     }
@@ -224,7 +224,7 @@ void DiscordPresence::connectToNextCandidate() {
 
 void DiscordPresence::readFrames() {
     m_buffer += m_socket.readAll();
-    // Discord's frames are a few kilobytes, so anything this long isn't one.
+    // Discord frames are a few kilobytes.
     if (m_buffer.size() > 1024 * 1024) {
         m_buffer.clear();
         m_socket.abort();
@@ -249,10 +249,10 @@ void DiscordPresence::readFrames() {
 }
 
 void DiscordPresence::scheduleUpdate() {
-    // Restarting a pending update would let steady position ticks postpone it forever.
+    // Restarting would let position ticks postpone it forever.
     if (!m_ready || m_updateTimer.isActive())
         return;
-    // Discord accepts about five updates every 20 seconds, so bursts of changes are combined.
+    // Discord accepts about five updates per 20 seconds.
     const qint64 sinceLastMs = QDateTime::currentMSecsSinceEpoch() - m_lastSentMs;
     m_updateTimer.start(static_cast<int>(qMax<qint64>(1000, 4000 - sinceLastMs)));
 }
@@ -266,8 +266,7 @@ void DiscordPresence::sendActivity() {
     const QString key = artworkKey(track);
     if (key != m_artworkFailed)
         m_artworkFailed.clear();
-    // Waiting for the cover sends the song once, rather than without it and again a moment later. A pause clears
-    // the status straight away, and a lookup that failed shows the logo until the song comes round again.
+    // Waits for the cover so the song is sent once. Pauses clear at once.
     const bool wantsCover = SettingsController::globalValue("services/itunes", true).toBool();
     if (wantsCover && m_player->isPlaying() && !key.isEmpty() && !m_artwork.contains(key) && key != m_artworkFailed) {
         lookUpArtwork(track);
@@ -281,8 +280,7 @@ void DiscordPresence::sendActivity() {
 }
 
 namespace {
-// A title without credits for other artists, which tags and iTunes write differently, such as "(feat. ...)". Other
-// bracketed parts, like "(Part One)", are kept, so different songs stay different.
+// Drops credits like "(feat. ...)" but keeps other brackets, so different songs stay different.
 QString baseTitle(const QString &title) {
     static const QRegularExpression credit(
         QStringLiteral(R"(\s*[(\[]\s*(feat\.?|ft\.?|featuring|with|prod\.?)\s[^)\]]*[)\]])"),
@@ -290,8 +288,7 @@ QString baseTitle(const QString &title) {
     return QString(title).remove(credit).trimmed();
 }
 
-// The cover of the search result that is this song, from the song's own album when iTunes has it there too, as the
-// same song is often on a single, the album and a deluxe edition, each with its own cover.
+// Prefers the song's own album, as singles and deluxe editions have other covers.
 QString coverFor(const QJsonArray &results, const QVariantMap &track) {
     const QString title = baseTitle(track.value("title").toString());
     const QString artist = track.value("artist").toString().trimmed();
@@ -299,7 +296,7 @@ QString coverFor(const QJsonArray &results, const QVariantMap &track) {
     QString cover;
     for (const QJsonValue &result : results) {
         const QJsonObject song = result.toObject();
-        // Collaborations are credited differently in tags and on iTunes, so either name may hold the other.
+        // Collaborations are credited differently, so either name may contain the other.
         const QString resultArtist = song.value("artistName").toString();
         const bool sameArtist =
             resultArtist.contains(artist, Qt::CaseInsensitive) || artist.contains(resultArtist, Qt::CaseInsensitive);
@@ -320,8 +317,7 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
     if (m_artworkLookup == key)
         return;
     m_artworkLookup = key;
-    // iTunes search returns a public cover URL from one request, without a key. Searching by song rather than
-    // album finds soundtracks and compilations, whose album artist isn't the song's artist.
+    // No key needed. Searching by song finds soundtracks and compilations whose album artist differs.
     QUrl url(QStringLiteral("https://itunes.apple.com/search"));
     url.setQuery(QUrlQuery{{"term", track.value("artist").toString() + u' ' + track.value("title").toString()},
                            {"entity", "song"},
@@ -337,12 +333,12 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
             m_artworkLookup.clear();
         if (!m_enabled)
             return;
-        // Turned off while the search was under way.
+        // Turned off meanwhile.
         if (!SettingsController::globalValue("services/itunes", true).toBool()) {
             sendActivity();
             return;
         }
-        // A request that didn't get through isn't remembered as a song without a cover.
+        // A failed request isn't remembered as no cover.
         if (reply->error() != QNetworkReply::NoError) {
             m_artworkFailed = key;
             sendActivity();

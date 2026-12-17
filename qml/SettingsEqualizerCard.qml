@@ -27,7 +27,7 @@ SettingCard {
         { value: "highShelf", label: qsTr("High Shelf") }
     ]
     property string fileMessage: ""
-    // A message about the filters no longer applies once they change.
+    // Messages about the filters expire when they change.
     onAdvancedFiltersChanged: fileMessage = ""
     property int selectedFilter: 0
     readonly property int shownFilter: Math.max(0, Math.min(selectedFilter, advancedFilters.length - 1))
@@ -38,13 +38,13 @@ SettingCard {
         player.setEqualizer(Object.assign({}, eq, changes))
     }
 
-    // Presets are saved by their English name, so a saved one is still found after the language changes.
+    // Saved by English name, so they survive a language change.
     function presetLabel(name) {
         const preset = presets.find(p => p.name === name)
         return preset ? preset.label : name === "Custom" ? qsTr("Custom") : name
     }
 
-    // A boost would clip loud songs, so picking a curve lowers the preamp by its largest boost.
+    // Lowers the preamp by the largest boost, or loud songs clip.
     function applyCurve(name, bands) {
         apply({ enabled: true, preset: name, bands: bands, preamp: -Math.max(0, Math.max(...bands)) })
     }
@@ -62,14 +62,14 @@ SettingCard {
         const filter = Object.assign({}, filters[index], changes)
         // Kept to what the filters can play.
         filter.hz = Math.max(20, Math.min(20000, filter.hz))
-        // Gain keeps the player's ±20 dB, as an imported filter can go past the ±15 dB the curve draws.
+        // ±20 dB as the player allows; imports can exceed the ±15 dB drawn.
         filter.gain = Math.max(-20, Math.min(20, filter.gain))
         filter.q = Math.max(0.1, Math.min(10, filter.q))
         filters[index] = filter
         setAdvanced({ filters: filters })
     }
 
-    // Advanced mode first opens on the sliders' curve, so switching doesn't change the sound.
+    // Starts from the sliders' curve, so switching doesn't change the sound.
     function selectMode(mode) {
         if (mode === "advanced" && advancedFilters.length === 0) {
             const bandHz = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
@@ -82,9 +82,9 @@ SettingCard {
         }
     }
 
-    // Buttons don't take focus, so a number still being typed is saved to its own filter before the list changes.
+    // Buttons don't take focus, so a number being typed is saved first.
     function finishEdit() {
-        // Only while typing, so a switch or button reached with the keyboard keeps its focus.
+        // Only while typing, so keyboard-focused controls keep focus.
         if (Window.activeFocusItem instanceof TextInput)
             forceActiveFocus()
     }
@@ -114,7 +114,7 @@ SettingCard {
         }
 
         function commit() {
-            // Only typing changes the value; leaving the field must not round a finer stored value to what's shown.
+            // Leaving the field must not round a finer stored value.
             if (field.text === field.value.toFixed(field.decimals)) return
             const number = Number(field.text)
             const rounded = Number(number.toFixed(field.decimals))
@@ -127,7 +127,7 @@ SettingCard {
             property: "text"
             value: field.value.toFixed(field.decimals)
             when: !field.editing
-            // Applied after the focus change is handled, so leaving the field commits what was typed first.
+            // After the focus change, so leaving commits the typed value.
             delayed: true
             restoreMode: Binding.RestoreNone
         }
@@ -266,7 +266,7 @@ SettingCard {
         SettingSwitch {
             checked: player.equalizerPerOutput
             Accessible.name: qsTr("Separate equalizer for each output")
-            // A number still being typed belongs to the curve shown now, not the one this switch brings back.
+            // A number being typed belongs to the curve shown now.
             onToggled: val => {
                 root.finishEdit()
                 player.equalizerPerOutput = val
@@ -459,7 +459,7 @@ SettingCard {
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
 
-                // Drawn without the preamp, so each filter's handle sits on the curve it shapes.
+                // Without the preamp, so handles sit on the curve they shape.
                 PathPolyline {
                     path: root.curve.map((db, i) => Qt.point(i / Math.max(1, root.curve.length - 1) * curveView.width,
                                                              curveView.yFor(db - root.advancedPreamp)))
@@ -507,12 +507,10 @@ SettingCard {
                     anchors.margins: -6
                     cursorShape: Qt.SizeAllCursor
                     preventStealing: true
-                    // Gain moves by how far the pointer moves from where it was pressed, so a sideways drag keeps a
-                    // gain beyond what the curve draws.
+                    // Relative to the press, so a sideways drag keeps gain beyond what's drawn.
                     property real startY: 0
                     property real startGain: 0
-                    // Mapped before the handle grows on selection, which moves it. Focus moves first, so a number
-                    // being typed is saved to the filter it was typed for.
+                    // Mapped before the handle grows; focus moves first so typed numbers save to their own filter.
                     onPressed: mouse => {
                         startY = mapToItem(curveView, mouse.x, mouse.y).y
                         handle.forceActiveFocus()
@@ -523,7 +521,7 @@ SettingCard {
                         if (!pressed)
                             return
                         const point = mapToItem(curveView, mouse.x, mouse.y)
-                        // Rounded only once the pointer has moved up or down, so a sideways drag keeps the gain exactly.
+                        // Rounded only after vertical movement.
                         const gain = point.y === startY ? startGain
                                                          : Math.round((startGain + curveView.dbAt(point.y) - curveView.dbAt(startY)) * 10) / 10
                         root.setFilter(handle.index, {
@@ -621,8 +619,7 @@ SettingCard {
                 root.finishEdit()
                 const needed = -Math.ceil(player.equalizerPeakDb(root.eq.advanced) * 10) / 10
                 root.setAdvanced({ preamp: Math.min(root.advancedPreamp, Math.max(-30, needed)) })
-                // Set after the change, which clears messages. The preamp goes down to -30 dB, which some stacks of
-                // boosts need more than.
+                // After the change, which clears messages. Some boosts need more than the -30 dB preamp.
                 root.fileMessage = needed < -30 ? qsTr("These boosts need more than 30 dB less preamp, so loud songs can still distort. Lower some filters.") : ""
             }
         }
@@ -698,7 +695,7 @@ SettingCard {
             const skipped = advanced.skipped || 0
             delete advanced.skipped
             root.apply({ enabled: true, mode: "advanced", advanced: advanced })
-            // Set here too, as an import that changes nothing doesn't change the filters.
+            // Set here too, as a no-op import doesn't change the filters.
             root.fileMessage = skipped > 0 ? qsTr("%n filter(s) in that file can't be used here and were left out.", "", skipped) : ""
         }
     }

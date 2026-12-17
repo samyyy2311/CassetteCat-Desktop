@@ -3,9 +3,9 @@ import QtQuick.Layouts
 
 Item {
     id: root
-    // Collapsed, the box is a button that opens the field, so it can be reached and opened from the keyboard.
+    // Collapsed, the box is a button so the keyboard can open it.
     activeFocusOnTab: !expanded
-    // Open, the field inside is what a screen reader edits, so the box itself steps aside.
+    // Open, the field inside is what screen readers edit.
     Accessible.role: Accessible.Button
     Accessible.name: placeholder
     Accessible.ignored: expanded

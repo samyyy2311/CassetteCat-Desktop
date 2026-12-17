@@ -48,7 +48,7 @@ Item {
         anchors.fill: parent
         items: root.shownLyrics
         lines: root.appWindow.parsedLyrics
-        // While tapping, the line being stamped is a line number; breaks between lines also take rows.
+        // While tapping it's a line number; breaks also take rows.
         activeItemIndex: root.appWindow.lyricsTapSyncing
             ? root.shownLyrics.findIndex(item => item.type === "line" && item.lineIndex === root.appWindow.lyricsTapStamps.length)
             : root.appWindow.activeLyricDisplayIndex

@@ -3,19 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "Milestones.js" as Milestones
 
-// Every milestone of a record, set out like the record itself: how many on the tape counter, how many of each tier,
-// each ladder's steps as tiles with the next one's meter, and the artists on a shelf. A reached one opens its poster.
 Rectangle {
     id: root
     property string period: ""
     property var milestones: []
-    // The record's minutes and plays, so the whole ladder shows with the next step; a month shows only what it reached.
+    // Months show only what they reached.
     property var totals: null
 
     readonly property var shelf: Milestones.artistShelf(milestones)
     readonly property var best: Milestones.best(milestones)
 
-    // Counts each time the page opens, so its counter counts up again.
+    // So its counter counts up again.
     property int entry: 0
     onVisibleChanged: if (visible) entry++
 
@@ -58,7 +56,7 @@ Rectangle {
         activeFocusOnTab: reached
         Keys.onReturnPressed: root.shareRequested(milestone)
         Keys.onEnterPressed: root.shareRequested(milestone)
-        // Space opens the poster rather than reaching the play/pause shortcut.
+        // Space opens the poster instead of play/pause.
         Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
         Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.shareRequested(milestone) }
 

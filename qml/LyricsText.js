@@ -5,8 +5,7 @@ function stampMs(minutes, seconds, fraction) {
     return (Number(minutes) * 60 + Number(seconds)) * 1000 + ms
 }
 
-// Enhanced LRC times each word, as in "<00:12.30>Hello <00:12.80>world<00:13.50>". Returns the plain text and, when
-// the line has word times, each word's characters and start time, and when the last word ends if a closing time says.
+// Enhanced LRC: "<00:12.30>Hello <00:12.80>world<00:13.50>"; a trailing time ends the last word.
 function timedWords(text, offsetMs) {
     offsetMs = offsetMs || 0
     const pattern = /<(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?>/g
@@ -19,7 +18,7 @@ function timedWords(text, offsetMs) {
     let last = 0
     let match
     const take = chunk => {
-        // Qt's JavaScript has no trimStart, so leading space is measured as where the first non-space is.
+        // Qt's JavaScript has no trimStart.
         const leading = chunk.search(/\S|$/)
         const word = chunk.trim()
         if (word && startMs >= 0) {
@@ -41,20 +40,18 @@ function timedWords(text, offsetMs) {
     return { text: plain.trim(), words: words, endMs: endMs }
 }
 
-// The lines of an LRC file, in order: { timeMs, text, words, wordsEndMs, restMs }, with restMs only where the file says
-// the line ends, or a timeMs of -1 when the lyrics have no
-// times at all.
+// { timeMs, text, words, wordsEndMs, restMs }; timeMs is -1 when the lyrics have no times.
 function parseLrc(raw, offsetMs) {
     if (!raw || typeof raw !== "string") return []
     const offsetTag = raw.match(/^\s*\[offset:\s*([+-]?\d+)\s*\]/im)
-    // A positive offset in the file brings its lyrics forward.
+    // A positive file offset brings lyrics forward.
     const shift = (offsetMs || 0) - (offsetTag ? Number(offsetTag[1]) : 0)
     const timed = []
     const plain = []
     raw.split(/\r\n?|\n/).forEach(row => {
         let rest = row.trim()
         if (!rest || /^\[[a-zA-Z]+:.*\]$/.test(rest)) return
-        // A repeated line can be written once with each of its times in front.
+        // A repeated line can carry several times.
         const stamps = []
         let match
         while ((match = rest.match(/^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]\s*/)) !== null) {
@@ -68,17 +65,17 @@ function parseLrc(raw, offsetMs) {
             timed.push({ timeMs: Math.max(0, stamp + shift), text: line.text, words: line.words, wordsEndMs: line.endMs })
         })
     })
-    // A line without a time in synced lyrics is a credit or a heading, with no moment to show it.
+    // Untimed lines in synced lyrics are credits or headings.
     const sung = []
     timed.sort((a, b) => a.timeMs - b.timeMs).forEach(line => {
-        // A time with no text says when the line before it ends.
+        // A time with no text ends the line before.
         if (line.text.length > 0) sung.push(line)
         else if (sung.length > 0 && sung[sung.length - 1].restMs === undefined) sung[sung.length - 1].restMs = line.timeMs
     })
     return sung.length > 0 ? sung : plain
 }
 
-// When each word of a line is sung, from its word times or, without them, spread over the line by length.
+// From word times, or spread by length without them.
 function wordTimings(line, endMs) {
     if (line.words && line.words.length)
         return line.words.map((word, i) => ({ start: word.start, end: word.end, startMs: word.startMs,
@@ -100,7 +97,6 @@ function wordTimings(line, endMs) {
     })
 }
 
-// "[mm:ss.xx]" as LRC files write it.
 function lrcTimestamp(ms) {
     const centis = Math.max(0, Math.round(ms / 10))
     const minutes = Math.floor(centis / 6000)
@@ -109,7 +105,6 @@ function lrcTimestamp(ms) {
     return "[" + pad(minutes) + ":" + pad(seconds) + "." + pad(centis % 100) + "]"
 }
 
-// Synced lyrics from plain [lines] and the time each one was tapped.
 function toLrc(lines, stampsMs) {
     return lines.map((line, i) => lrcTimestamp(stampsMs[i]) + line.text).join("\n")
 }

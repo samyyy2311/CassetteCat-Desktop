@@ -30,7 +30,7 @@ Item {
     property alias searchInput: libSearchBar.searchInput
     readonly property int selectedTrackCount: Object.keys(root.appWindow.selectedTrackPaths || {}).length
 
-    // The page is unloaded while hidden, so each view's scroll position is kept on the window.
+    // The page is unloaded while hidden, so scroll positions live on the window.
     readonly property var scrollViews: ({ songsGrid: songsGridView, songsList: songsListView, artists: artistGrid,
                                           albums: albumGrid, genres: genreTab.grid, folders: folderTab.grid })
     Component.onCompleted: Qt.callLater(() => {
@@ -400,8 +400,7 @@ Item {
                 IndexRail {
                     id: songRail
                     anchors.right: parent.right
-                    // Clear of the window's edge, like the page's other controls. A grid's jump puts the letter's row
-                    // at the top, so its letter is read from the end of that row.
+                    // A grid's jump puts the letter's row at the top, so the letter is read from that row's end.
                     anchors.rightMargin: 22
                     position: songsListView.visible ? songsListView.indexAt(20, songsListView.contentY + 1)
                                                     : songsGridView.indexAt(songsGridView.width - 30, songsGridView.contentY + 1)
@@ -662,7 +661,7 @@ Item {
         property bool smart: false
         property var rules: []
         readonly property bool canCreate: !smart || rules.length > 0
-        // Rules in the same group rule each other out, so picking one replaces the other.
+        // Rules in a group exclude each other.
         readonly property var smartRules: [
             { id: "RECENTLY_ADDED", label: qsTr("Added in the last 30 days") },
             { id: "FAVORITES_ONLY", label: qsTr("Favorites only") },

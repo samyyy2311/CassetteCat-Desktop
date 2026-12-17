@@ -73,14 +73,14 @@ StreamingController::StreamingController(const QString &settingsPath, QObject *p
         m_subsonicModel->setTracks(m_remoteTracks);
     }
     updateStatusTexts();
-    // Which address answers is checked again whenever the network changes, such as leaving home.
+    // Rechecked on network changes.
     if (QNetworkInformation::loadDefaultBackend()) {
         connect(QNetworkInformation::instance(), &QNetworkInformation::reachabilityChanged, this,
                 &StreamingController::checkServerAddresses);
         connect(QNetworkInformation::instance(), &QNetworkInformation::isMeteredChanged, this,
                 &StreamingController::downloadNext);
     }
-    // A server that stops answering may still be reachable at its other address.
+    // A failing server may answer at its other address.
     connect(this, &StreamingController::serverFailed, this, &StreamingController::checkServerAddresses);
     checkServerAddresses();
     countDownloads();
@@ -112,7 +112,7 @@ SubsonicAuth StreamingController::savedSubsonicAuth() const {
     const auto load = [&](const QString &name) {
         const QString stored = vault.loadSecret(name);
         const QString secret = subsonicSecretFor(stored, base);
-        // A sign-in saved by an earlier version is tied to the server it's first used with.
+        // Old sign-ins bind to the first server they're used with.
         if (!base.isEmpty() && !secret.isEmpty() && secret == stored)
             vault.saveSecret(name, boundSubsonicSecret(base, secret));
         return secret;
@@ -135,8 +135,7 @@ QUrl StreamingController::signedSubsonicUrl(const QString &endpoint,
     return subsonicUrl(base, endpoint, auth, extra);
 }
 
-// The queue is kept on your Navidrome or Subsonic server, so CassetteCat on another device can carry on from it.
-// Songs from elsewhere are left out, and so is anything past the first 200, which keeps the request short.
+// Saved on the server so another device can continue. Only server songs, first 200, to keep the request short.
 void StreamingController::saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs) {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (blackoutEnabled() || !currentPath.startsWith("subsonic:") ||
@@ -157,7 +156,7 @@ void StreamingController::saveServerQueue(const QStringList &filePaths, const QS
     connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
 }
 
-// The queue another player left on the server, offered to carry on here; one this app saved itself isn't.
+// Ignores queues this app saved.
 void StreamingController::checkServerQueue() {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     const QUrl url = signedSubsonicUrl("getPlayQueue.view");
@@ -166,7 +165,7 @@ void StreamingController::checkServerQueue() {
     QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    // A reply for an account signed out since is dropped.
+    // Dropped if the account signed out since.
     connect(reply, &QNetworkReply::finished, this, [this, reply, connection = m_subConnectToken] {
         reply->deleteLater();
         const QJsonObject queue = parseSubsonicBody(reply->readAll()).value("playQueue").toObject();
@@ -183,8 +182,7 @@ void StreamingController::checkServerQueue() {
     });
 }
 
-// How good a server stream is, in kbps; 0 is the original file. A metered connection, such as a phone's hotspot, has
-// its own choice, so data isn't spent on large files there.
+// 0 is the original. Metered connections have their own choice.
 int StreamingController::streamLimitKbps() const {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     const bool metered = QNetworkInformation::instance() && QNetworkInformation::instance()->isMetered();
@@ -196,8 +194,7 @@ void StreamingController::setStreamQuality(bool metered, int kbps) {
     settings.setValue(metered ? "stream/meteredQualityKbps" : "stream/qualityKbps", kbps);
 }
 
-// Held until signing in succeeds: saved before, the address would be probed, and the saved account's password or
-// token sent to whatever answers there.
+// Held until sign-in succeeds, or the saved credentials would go to whatever answers there.
 bool StreamingController::setAwayUrl(const QString &protocol, const QString &url) {
     const QString normalized = normalizeServerUrl(url, protocol == u"jellyfin" ? 8096 : 4533);
     if (normalized.isEmpty() && !url.trimmed().isEmpty())
@@ -216,8 +213,7 @@ void StreamingController::saveAwayUrl(const QString &protocol, QSettings &settin
         settings.setValue("stream/" + protocol + "AwayUrl", away);
 }
 
-// A server with an away address, such as a domain name for when you're out, uses whichever address answers, a home
-// network one first. Nothing answering keeps the address already in use.
+// Home first; nothing answering keeps the current address.
 void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
@@ -239,8 +235,7 @@ void StreamingController::checkServerAddresses() {
 }
 
 namespace {
-// Sign-ins made by older versions saved no ID. Until a secure address gives one, a plain one is only trusted if it's
-// already in use.
+// Old sign-ins saved no ID, so a plain address is trusted only if already in use.
 bool isSavedJellyfin(const QString &known, const QString &id, const QString &base, const QString &inUse) {
     if (known.isEmpty())
         return QUrl(base).scheme() == u"https" || base == inUse;
@@ -252,7 +247,7 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
     if (blackoutEnabled() || candidates.isEmpty() || check != m_addressChecks.value(protocol))
         return;
     const QString base = candidates.first();
-    // Neither needs a sign-in. The body is checked because a home address on someone else's network can be a router.
+    // The body is checked because a home address elsewhere can be a router.
     QNetworkRequest request(QUrl(base + (protocol == u"jellyfin" ? "/System/Info/Public" : "/rest/ping.view")));
     request.setTransferTimeout(4000);
     QNetworkReply *reply = trackReply(m_net->get(request));
@@ -263,7 +258,7 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
         if (check != m_addressChecks.value(protocol))
             return;
         if (answered && protocol == u"jellyfin") {
-            // The sign-in is only sent to the same server, not to another one found at that address elsewhere.
+            // Credentials only go to the same server.
             QSettings settings(m_settingsPath, QSettings::IniFormat);
             const QString id = QJsonDocument::fromJson(body).object().value("Id").toString();
             const QString known = settings.value("stream/jellyfinServerId").toString();
@@ -279,7 +274,7 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
             return;
         const bool switched = withoutTrailingSlashes(serverBase(protocol)) != base;
         m_activeBase.insert(protocol, base);
-        // Covers were linked to the other address, so the library is fetched again from this one.
+        // Covers linked to the other address, so refetch the library.
         if (switched)
             refreshLibrary();
     });
@@ -397,7 +392,7 @@ bool sameServer(const QUrl &a, const QUrl &b) {
     return a.host().compare(b.host(), Qt::CaseInsensitive) == 0 && a.port(443) == b.port(443);
 }
 
-// A server is reached at its saved address or at its away address, and shows the same certificate at both.
+// Same certificate at both addresses.
 bool isServerAddress(const QSettings &settings, const QString &service, const QUrl &url) {
     for (const QString &key : {QStringLiteral("Url"), QStringLiteral("AwayUrl")}) {
         const QUrl address(settings.value("stream/" + service + key).toString());
@@ -411,7 +406,7 @@ bool trustsSavedServer(const QSettings &settings, const QString &service, const 
     return settings.value("stream/" + service + "TrustCert", false).toBool() && isServerAddress(settings, service, url);
 }
 
-// Only errors about who issued the certificate can be set aside; any other error keeps the connection refused.
+// Only issuer errors can be set aside.
 std::optional<QList<QSslError>> ignorableErrors(const QList<QSslError> &errors) {
     QList<QSslError> ignorable;
     for (const auto &err : errors) {
@@ -470,7 +465,7 @@ void StreamingController::handleSslErrors(QNetworkReply *reply, const QUrl &orig
     if (peerCert.isNull() && !errors.isEmpty()) {
         peerCert = errors.first().certificate();
     }
-    // Checked first, as approving a certificate that stays refused would be pointless.
+    // Approving a certificate that stays refused would be pointless.
     const std::optional<QList<QSslError>> ignorable = ignorableErrors(errors);
     if (ignorable && !ignorable->isEmpty() && acceptsCertificate(currentUrl, peerCert, sameOrigin && allowSelfSigned)) {
         reply->ignoreSslErrors(*ignorable);
@@ -478,14 +473,14 @@ void StreamingController::handleSslErrors(QNetworkReply *reply, const QUrl &orig
 }
 
 bool StreamingController::acceptsCertificate(const QUrl &url, const QSslCertificate &cert, bool connecting) {
-    // A saved certificate is only replaced after the user disconnects, which clears it.
+    // Replaced only after a disconnect clears it.
     if (!connecting || hasPinnedCertificate(m_settingsPath, url)) {
         return isServerCertTrusted(url, cert);
     }
     if (cert.isNull()) {
         return false;
     }
-    // While connecting, only the certificate the user approved is taken, and a different one after it is refused.
+    // While connecting, only the approved certificate is taken.
     const QByteArray digestBytes = cert.digest(QCryptographicHash::Sha256);
     const QString digest = QString::fromLatin1(digestBytes.toHex());
     const QString hostKey = QString("%1:%2").arg(url.host().toLower()).arg(url.port(443));
@@ -548,7 +543,7 @@ bool StreamingController::isServerCertTrusted(const QUrl &url, const QSslCertifi
     return false;
 }
 
-// Taken from the connection that signed in, as one kept open from an earlier try doesn't show its certificate again.
+// From the signing-in connection, as a reused one doesn't show its certificate again.
 void StreamingController::saveCertificate(const QString &protocol, const QString &base, QNetworkReply *reply,
                                           bool trustCert, QSettings &settings) {
     const QString key = "stream/" + protocol + "CertDigest";
@@ -703,7 +698,7 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
         downloadNext();
         return;
     }
-    // Stopped rather than failed, so the song is fetched once Blackout ends.
+    // Stopped rather than failed, so it refetches after Blackout.
     if (m_download)
         stopDownload();
 
@@ -735,12 +730,12 @@ void StreamingController::disconnectServer(const QString &protocol) {
         removeProviderDownloads("subsonic:");
     } else if (protocol == "jellyfin") {
         cancelJellyfinQuickConnect();
-        // Best effort: the server forgets this sign-in too, if it can be reached.
+        // Best effort, if the server is reachable.
         const QString token = vault.loadSecret("jellyfin");
         if (!blackoutEnabled() && !token.isEmpty()) {
             QNetworkReply *reply = trackReply(
                 m_net->post(jellyfinRequest(QUrl(serverBase("jellyfin") + "/Sessions/Logout"), token), QByteArray()));
-            // The saved certificate is gone below, before this connects, so it's kept here for this one request.
+            // Removed below before this connects, so kept for this request.
             const QString digest = settings.value("stream/jellyfinCertDigest").toString();
             connect(reply, &QNetworkReply::sslErrors, reply, [reply, digest](const QList<QSslError> &errors) {
                 const QByteArray shown = reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256);
@@ -822,7 +817,7 @@ QString lyricLine(const QString &text, qint64 startMs, bool timed) {
         .arg(text);
 }
 
-// Timed lyrics when the server has them, else the first plain ones. A positive offset shows them sooner.
+// Timed lyrics first, else plain. A positive offset shows them sooner.
 QString subsonicLyricsText(const QJsonObject &response) {
     const QJsonArray all = response.value("lyricsList").toObject().value("structuredLyrics").toArray();
     QJsonObject chosen;
@@ -853,20 +848,20 @@ void StreamingController::fetchSoundsAlike(const QString &filePath) {
     const QUrl url = signedSubsonicUrl("getSonicSimilarTracks.view", {{"id", filePath.mid(9)}, {"count", "50"}});
     if (url.isEmpty())
         return;
-    // A slow server only leaves its picks out of the mix; the transfer timeout alone only counts idle time.
+    // The transfer timeout only counts idle time.
     QNetworkReply *reply = trackReply(m_net->get(QNetworkRequest(url)));
     QTimer::singleShot(2000, reply, &QNetworkReply::abort);
     QElapsedTimer elapsed;
     elapsed.start();
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, elapsed, connection = m_subConnectToken] {
-        // The abort can run late when the app is busy, so a reply past the deadline is dropped here too.
+        // The abort can run late, so late replies are dropped here too.
         if (reply->error() != QNetworkReply::NoError || connection != m_subConnectToken || elapsed.hasExpired(2000))
             return;
         QVariantMap scores;
         for (const QJsonValue &value : jsonArrayTolerant(parseSubsonicBody(reply->readAll()), "sonicMatch")) {
             const QJsonObject match = value.toObject();
             const QString id = match.value("entry").toObject().value("id").toString();
-            // A server that can't score a match sends -1.
+            // A server that can't score sends -1.
             if (!id.isEmpty())
                 scores.insert("subsonic:" + id, qMax(0.0, match.value("similarity").toDouble()));
         }
@@ -900,7 +895,7 @@ void StreamingController::fetchJellyfinLyrics(const QString &filePath, const QSt
         QString result;
         if (reply->error() == QNetworkReply::NoError && connection == m_jellyConnectToken) {
             const QJsonObject body = QJsonDocument::fromJson(reply->readAll()).object();
-            // Timed lyrics are timed throughout, including a first line that starts at zero.
+            // Timed lyrics are timed throughout, including a line at zero.
             const bool timed = body.value("Metadata").toObject().value("IsSynced").toBool();
             for (const QJsonValue &value : body.value("Lyrics").toArray()) {
                 const QJsonObject line = value.toObject();
@@ -922,9 +917,9 @@ void StreamingController::fetchSubsonicLyrics(const QString &filePath, const QSt
     QNetworkRequest request(url);
     request.setTransferTimeout(streaming::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    // Another account signed in since may have a song with the same id, so its lyrics would be the wrong ones.
+    // Another account may reuse the song id.
     connect(reply, &QNetworkReply::finished, this, [this, reply, filePath, connection = m_subConnectToken] {
-        // A server without OpenSubsonic doesn't know the request, which counts as no lyrics.
+        // Servers without OpenSubsonic don't know the request.
         const QString result = reply->error() == QNetworkReply::NoError && connection == m_subConnectToken
                                    ? subsonicLyricsText(parseSubsonicBody(reply->readAll()))
                                    : QString();
@@ -943,7 +938,7 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
     if (m_remoteArtPending.contains(filePath) || m_remoteArtDownloads >= kMaxArtDownloads) {
         return {};
     }
-    // A failed download is retried after a pause rather than on every rebind.
+    // Retried after a pause, not on every rebind.
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (now - m_remoteArtFailedAt.value(filePath, 0) < 60000)
         return {};
@@ -964,10 +959,10 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
             return;
 
         if (reply->error() != QNetworkReply::NoError) {
-            // Network errors are often temporary, so they are not cached as "no artwork".
+            // Network errors are often temporary, so not cached as no artwork.
             m_remoteArtFailedAt.insert(filePath, QDateTime::currentMSecsSinceEpoch());
             if (!m_remoteArtRetryScheduled) {
-                // Covers only ask again when their binding re-evaluates, so prompt that once the pause is over.
+                // Covers only re-ask on rebinding, so prompt once the pause ends.
                 m_remoteArtRetryScheduled = true;
                 QTimer::singleShot(61000, this, [this] {
                     m_remoteArtRetryScheduled = false;
@@ -996,7 +991,7 @@ QUrl StreamingController::streamSourceFor(const QString &source, const QString &
     if (server.isEmpty())
         return {};
     if (!m_relay) {
-        // On the relay's thread, where only the saved certificates are read.
+        // On the relay's thread, which only reads saved certificates.
         m_relay = std::make_unique<StreamRelay>([this](QNetworkReply *reply, const QList<QSslError> &errors) {
             handleSslErrors(reply, reply->url(), false, errors);
         });
@@ -1012,7 +1007,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (source == "subsonic" && settings.value("stream/subsonicConnected", false).toBool()) {
         QList<QPair<QString, QString>> extra{{"id", remoteId}};
-        // Over the chosen quality, the server converts the song to MP3 at that bitrate.
+        // Over the chosen quality, the server converts to MP3.
         if (kbps > 0)
             extra.append({{"maxBitRate", QString::number(kbps)}, {"format", "mp3"}});
         return signedSubsonicUrl("stream.view", extra);
@@ -1022,10 +1017,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         if (token.isEmpty()) {
             return {};
         }
-        // The universal stream sends a song as it is when the player reads its format, and otherwise has the server
-        // convert it, so songs in formats the player can't decode still play. FFmpeg decodes nearly every format, so
-        // conversion is rarely needed here. With a chosen quality only MP3 is accepted, as for Subsonic, so a speaker
-        // that needs MP3 never gets another format however low its bitrate.
+        // Converted only when the player can't decode it; with a chosen quality only MP3, so speakers needing MP3 always get it.
         QUrl url(serverBase(QStringLiteral("jellyfin")) + "/Audio/" + QUrl::toPercentEncoding(remoteId) + "/universal");
         QUrlQuery q;
         q.addQueryItem("container", kbps > 0 ? QStringLiteral("mp3")
@@ -1034,8 +1026,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         q.addQueryItem("transcodingContainer", "mp3");
         q.addQueryItem("transcodingProtocol", "http");
         q.addQueryItem("audioCodec", "mp3");
-        // Without a chosen quality the limit is high enough that lossless files are sent as they are; with one, a
-        // song over it is converted to MP3 at that bitrate.
+        // High enough for lossless without a chosen quality.
         q.addQueryItem("audioBitRate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("320000"));
         q.addQueryItem("maxStreamingBitrate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("140000000"));
         q.addQueryItem("userId", settings.value("stream/jellyfinUserId").toString());
@@ -1052,7 +1043,7 @@ bool StreamingController::isUnencryptedPublicUrl(const QString &serverUrl) const
 }
 
 bool StreamingController::isSavedServer(const QString &protocol, const QString &serverUrl) const {
-    // Saved addresses are normalised the same way when connecting.
+    // Normalised like saved addresses.
     const QString typed = normalizeServerUrl(serverUrl, protocol == u"jellyfin" ? 8096 : 4533);
     const QSettings settings(m_settingsPath, QSettings::IniFormat);
     return !typed.isEmpty() &&
@@ -1101,7 +1092,7 @@ void check(bool condition, const char *name) {
     }
 }
 
-// Whether a settings snapshot names or carries a credential, which it must never pass on.
+// Snapshots must never pass on credentials.
 bool holdsSecret(const QVariantMap &snapshot) {
     static const QStringList secretWords{"password", "token", "secret", "session", "credential"};
     for (auto it = snapshot.cbegin(); it != snapshot.cend(); ++it) {

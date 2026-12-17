@@ -8,30 +8,28 @@ import "RecordPeriods.js" as RecordPeriods
 
 Item {
     id: root
-    // Blank while loading, so the header doesn't read as an empty record.
+    // Blank while loading, so it doesn't read as an empty record.
     readonly property string countText: !recordReady ? "" : qsTr("%n play(s)", "", root.totalPlays) + " • " + qsTr("%n track(s)", "", root.uniquePlayed)
 
     required property var appWindow
     property alias searchBox: recordSearchBar
     property var tracks: []
-    // All-time totals from the listening log, which holds this computer's listens and the phone's.
+    // Holds this computer's listens and the phone's.
     property var listenTotals: ({})
-    // Until the log has been read once, the page waits behind the loading bar rather than showing itself empty.
+    // Waits behind the loading bar until the log is read once.
     property bool recordReady: false
 
     property string currentTab: "overview"
-    // Songs, Artists and Albums rank by plays, or by listening time, which suits long tracks better.
     property bool rankByMinutes: false
 
-    // Set once the page is made, which loads the record; a binding here would load it again as the page is built in
-    // the background.
+    // Set once made, as a binding would load it again while built in the background.
     property int recapYear: 0
     property int recapMonth: -1
-    // Days picked instead, as {from, to}: the start of the first and of the day after the last, in ms.
+    // {from, to} in ms: the start of the first day and of the day after the last.
     property var recapDays: null
-    // A year of its own, rather than a month of one or days picked, which have no year's extras.
+    // Months and picked days have no year extras.
     readonly property bool recapIsYear: recapMonth < 0 && !recapDays
-    // What the recap on screen covers; it stays until the next one picked is worked out, so nothing shifts meanwhile.
+    // Stays until the next pick is worked out, so nothing shifts.
     readonly property bool shownIsYear: recap.month === -1 && !recap.to
     readonly property string shownPeriod: recap.to ? daysLabel({ from: recap.from, to: recap.to })
         : recap.month >= 0 ? monthName(recap.month) + " " + recap.year : "" + (recap.year || "")
@@ -44,15 +42,14 @@ Item {
     property var friendYear: null
     property string friendMessage: ""
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
-    // A year or a month plays as a Rewind once it holds an hour of listening, as on the phone; days picked don't.
+    // Needs an hour of listening, as on the phone; picked days don't play.
     readonly property bool recapPlayable: recapHasPlays && !recap.to && (recap.listenedMs || 0) >= 60 * 60000
-    // A year or month just picked is shown once worked out; until then its posters would mix the two periods.
+    // Until then its posters would mix two periods.
     readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
         && recap.from === (recapDays ? recapDays.from : 0)
     readonly property string weekOfText: qsTr("Week of %1").arg(
         new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
-    // Counts each time the record comes into view, from another page, from another window or from another of its
-    // tabs, so its counters count up and its charts rise again. Scrolling doesn't.
+    // Bumped each time the record comes into view so counters and charts replay; scrolling doesn't.
     property int entry: 0
     property real growth: 1
     property real appear: 0
@@ -63,7 +60,6 @@ Item {
         growthAnimation.restart()
     }
 
-    // How far a chart's column has risen: they rise one after another from the left, each easing to a stop.
     function rise(index, count) {
         const t = Math.min(1, Math.max(0, growth * 1.6 - index / count * 0.6))
         return 1 - Math.pow(1 - t, 3)
@@ -95,19 +91,19 @@ Item {
     Connections {
         target: Qt.application
         function onStateChanged() {
-            // Coming back from one of the record's own dialogs, such as saving a poster, isn't coming back to the record.
+            // Returning from the record's own dialogs isn't returning to the record.
             if (Qt.application.state === Qt.ApplicationActive && !posterDialog.opened && !importDialog.opened)
                 root.replay()
         }
     }
 
-    // The Rewind counter shows minutes, or hours and minutes once clicked.
+    // Hours and minutes once clicked.
     property bool counterInMinutes: true
-    // The milestones page, {period, milestones, totals, cardLabel}, while it's open.
+    // {period, milestones, totals, cardLabel} while open.
     property var milestonesView: null
     property bool historyOpen: false
 
-    // Lists from C++ arrive as sequence objects; plain arrays keep Array methods available.
+    // C++ lists arrive as sequence objects without Array methods.
     function toArray(list) {
         const result = []
         for (let i = 0; i < (list ? list.length : 0); ++i) result.push(list[i])
@@ -125,7 +121,7 @@ Item {
         recapYear = year
     }
 
-    // The days picked as the locale writes a date range, with the year only when it isn't this one.
+    // The year only when it isn't this one.
     function daysLabel(days) {
         const first = new Date(days.from)
         const last = new Date(days.to - 1)
@@ -138,7 +134,7 @@ Item {
         return ms < 60000 ? qsTr("< 1 min") : qsTr("%1 min").arg(Math.floor(ms / 60000).toLocaleString(Qt.locale(), "f", 0))
     }
 
-    // How long ago a listen was, to the minute, or its date after a week.
+    // A date after a week.
     function agoText(at) {
         const minutes = Math.floor((Date.now() - at) / 60000)
         if (minutes < 1) return qsTr("Just now")
@@ -149,7 +145,7 @@ Item {
         return date.toLocaleDateString(Qt.locale(), date.getFullYear() === new Date().getFullYear() ? "d MMM" : "d MMM yyyy")
     }
 
-    // Only totals and the top five artist names leave this computer, never songs or listening times.
+    // Only totals and the top five artist names leave this computer.
     function yearFile() {
         return JSON.stringify({
             kind: "cassettecat-year",
@@ -179,7 +175,7 @@ Item {
 
     FileDialog {
         id: friendSaveDialog
-        // Taken when Save is clicked, so a month loading meanwhile can't be saved as the year.
+        // Taken on Save, so a month loading meanwhile can't be saved as the year.
         property string text: ""
         title: qsTr("Save My Year")
         fileMode: FileDialog.SaveFile
@@ -203,7 +199,7 @@ Item {
                 : ""
             if (root.friendMessage !== "") return
             root.friendYear = friend
-            // The comparison is of whole years, so a month or range being shown gives way to the year.
+            // Comparisons are of whole years.
             root.showYear(friend.year)
         }
     }
@@ -212,7 +208,6 @@ Item {
 
     Connections {
         target: library
-        // Listens synced from the phone show up at once.
         function onListensChanged() {
             historyPage.revision++
             root.refreshRecord()
@@ -221,7 +216,7 @@ Item {
             root.listenTotals = record.totals
             const years = root.toArray(record.years)
             root.recapYears = years
-            // Opens on the latest year with listens, and goes back to it when the one shown no longer has any.
+            // Falls back to the latest year with listens.
             if (!root.recapDays && years.length > 0 && !years.includes(root.recapYear)) root.showYear(years[0])
             root.recap = record.recap
             root.recapSongs = root.toArray(root.recap.topSongs)
@@ -244,7 +239,7 @@ Item {
     onRecapDaysChanged: Qt.callLater(refreshRecord)
     property string searchQuery: ""
 
-    // Songs heard without a counted play rank by minutes only.
+    // Songs without a counted play rank by minutes only.
     readonly property var heardTracks: {
         const playCounts = listenTotals.playsByPath || {}
         const listened = listenTotals.msByPath || {}
@@ -280,7 +275,7 @@ Item {
 
 
     readonly property var allArtistRanks: {
-        // Without a prototype, as an artist can be named "constructor".
+        // No prototype, as an artist can be named "constructor".
         const counts = Object.create(null)
         const listened = Object.create(null)
         const sampleTracks = Object.create(null)
@@ -326,7 +321,7 @@ Item {
     }
     readonly property var albumRanks: (allAlbumRanks || []).slice(0, 30)
 
-    // Ranked from the whole log, so phone plays count and one genre spelled several ways is counted once.
+    // From the whole log, so phone plays count and genre spellings merge.
     readonly property var genreRanks: {
         const ranked = toArray(listenTotals.topGenres).filter(genre => genre.name.toLowerCase() !== "unknown")
         const total = ranked.reduce((sum, genre) => sum + genre.plays, 0)
@@ -385,13 +380,11 @@ Item {
         return milestone.kind === "minutes" ? qsTr("%1 minutes").arg(amount) : qsTr("%1 plays").arg(amount)
     }
 
-    // The period at the foot of a card: Rewind's shown, or the whole record's.
     function cardLabel(rewind) {
         if (!rewind) return RecordCards.label({})
         return recap.to ? RecordCards.label({ days: shownPeriod }) : RecordCards.label({ year: recap.year, month: recap.month })
     }
 
-    // Every card of the period, as a show that plays them through or straight to picking one.
     function shareRecord(rewind, show) {
         if (rewind && !recapLoaded) return
         if (rewind) {
@@ -407,7 +400,6 @@ Item {
         })
     }
 
-    // A top list as a card, "songs", "artists" or "albums", ranked either way as the page can be.
     function shareList(kind) {
         const rewind = currentTab === "recap"
         if (rewind && !recapLoaded) return
@@ -425,7 +417,6 @@ Item {
         })
     }
 
-    // An artist's milestone plays their most played song; any other, the most played of all.
     function shareMilestone(label, milestone) {
         const name = (milestone.artist || "").toLowerCase()
         const artist = name ? allArtistRanks.find(row => row.name.toLowerCase() === name) : null
@@ -698,7 +689,6 @@ Item {
         }
     }
 
-    // A listen from the log, with when it was.
     component ListenRow : RowLayout {
         id: listenRow
         property var listen: ({})
@@ -711,7 +701,7 @@ Item {
             Layout.fillWidth: true
             track: listenRow.listen.track
             showAlbum: true
-            // A listen from the phone of a song not on this computer has no file to play or like.
+            // A phone song not on this computer has no file to play or like.
             showHeart: !!listenRow.listen.track.filePath
             onFavoriteClicked: root.appWindow.toggleFavorite(listenRow.listen.track.filePath)
             onClicked: {
@@ -739,7 +729,6 @@ Item {
         tooltipText: qsTr("Share as an image")
     }
 
-    // A section's heading with what it can do: share its list as a poster, or open all of it.
     component SectionHeading : RowLayout {
         id: heading
         property string title: ""
@@ -773,7 +762,6 @@ Item {
         }
     }
 
-    // Listening time by hour of the day, with the busiest hour named and lit.
     component HourChart : ColumnLayout {
         id: hourChart
         property var hours: []
@@ -838,7 +826,6 @@ Item {
         }
     }
 
-    // A record's latest milestones, each opening its poster, and the way to the milestones page.
     component MilestonesSection : ColumnLayout {
         id: milestonesSection
         property var milestones: []
@@ -916,7 +903,6 @@ Item {
         }
     }
 
-    // Your shown year beside another set of totals: the year before, or a friend's year.
     component ComparedYear : ColumnLayout {
         id: compared
         required property var other
@@ -1131,7 +1117,7 @@ Item {
 
     RecordLoading {
         anchors.centerIn: parent
-        // Drawn at 560 wide and scaled, so it keeps its proportions and fills more of a large window.
+        // Drawn at 560 wide and scaled, to keep its proportions.
         width: 560
         scale: Math.max(0.5, Math.min((root.width - 56) / width, (root.height - 48) / height, 1.6))
         visible: !root.recordReady
@@ -1161,7 +1147,7 @@ Item {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
 
-                // Named by what it plays, as on the phone; the whole record plays through as a show too, from the Overview.
+                // Named by what it plays, as on the phone.
                 SettingButton {
                     readonly property bool rewind: root.currentTab === "recap"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1633,7 +1619,7 @@ Item {
                         }
                     }
 
-                    // Last and folded away, as it's the record's raw log rather than a summary of it.
+                    // Last and folded, as it's the raw log.
                     ColumnLayout {
                         id: recentSection
                         property bool open: false
@@ -1838,7 +1824,7 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
 
-                        // The choices follow a click at once; the record under them follows once it's worked out.
+                        // The choices follow a click at once; the record follows once worked out.
                         RowLayout {
                             id: yearStepper
                             readonly property var steps: RecordPeriods.yearSteps(root.recapYears, root.recapYear, !!root.recapDays)
@@ -1932,7 +1918,7 @@ Item {
                         subtitle: qsTr("Songs you play most of the way through are counted here, with the date you played them")
                     }
 
-                    // Days picked can cross years, so they have no year's chart of their own.
+                    // Picked days can cross years, so they have no year chart.
                     ListeningReadout {
                         visible: root.recapHasPlays
                         Layout.fillWidth: true
@@ -2207,7 +2193,7 @@ Item {
 
                     MilestonesSection {
                         milestones: root.toArray(root.recap.milestones)
-                        // A month shows the milestones reached in it; a year has its own ladder, counted from zero.
+                        // A year has its own ladder, counted from zero.
                         totals: root.shownIsYear
                             ? ({ minutes: Math.floor((root.recap.listenedMs || 0) / 60000), plays: root.recap.plays || 0 })
                             : null
@@ -2244,7 +2230,7 @@ Item {
         onShareRequested: milestone => root.shareMilestone(root.milestonesView.cardLabel, milestone)
     }
 
-    // Every listen, newest first under its day, read a page at a time as the list nears its end.
+    // Read a page at a time as the list nears its end.
     Rectangle {
         id: historyPage
         property int count: 0
@@ -2263,7 +2249,7 @@ Item {
             count = visible ? 200 : 0
         }
         Keys.onEscapePressed: root.historyOpen = false
-        // New listens go in at the top and older pages at the end, so the list keeps its place.
+        // New listens go on top and older pages at the end, so the list keeps its place.
         onListensChanged: {
             for (let added = listens.findIndex(listen => listen.at === newestAt); added > 0 && historyRows.count > 0; --added)
                 historyRows.insert(0, { day: "" })
@@ -2280,7 +2266,7 @@ Item {
             id: historyRows
         }
 
-        // Keeps clicks and the wheel in its empty spaces from reaching the page underneath.
+        // Keeps clicks and wheel in empty spaces from reaching the page.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons

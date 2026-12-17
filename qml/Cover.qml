@@ -11,7 +11,7 @@ Item {
     property real stableSourceSize: 0
     property bool showTonearm: false
     property int fillMode: Image.PreserveAspectCrop
-    // Sizes go up in steps, so resizing the window doesn't reload every cover at each pixel.
+    // Stepped sizes, so resizing doesn't reload covers every pixel.
     function sizeStep(size) {
         return Math.ceil(size / 64) * 64
     }
@@ -20,7 +20,7 @@ Item {
         const target = (rawDim > 10 ? rawDim : 256) * (Screen.devicePixelRatio || 1)
         return Math.max(64, Math.min(1536, sizeStep(target)))
     }
-    // The short edge goes up in much smaller steps: a rounded cover in another shape than its card has its corners cut off.
+    // Finer steps on the short edge, or a cover in another shape gets its corners cut.
     function edgeFor(side) {
         return Math.max(4, Math.round(requestedLongEdge * side / Math.max(width, height) / 4) * 4)
     }
@@ -39,7 +39,7 @@ Item {
         return "file:///" + str.replace(/\\/g, "/")
     }
 
-    // Local artwork is cropped and rounded by the cover image provider; only web images need the mask layers below.
+    // The provider crops and rounds local art; only web images need the masks.
     readonly property bool providerRounded: {
         const src = rawArtworkSource.toString()
         return fillMode === Image.PreserveAspectCrop && (src.startsWith("file:") || src.startsWith("image://cover/"))
@@ -49,7 +49,7 @@ Item {
         const src = rawArtworkSource.toString()
         if (!providerRounded) return src
         if (Math.min(width, height) < 1) return ""
-        // Rounded to 16 px for the same reason; the corner is off by under a pixel.
+        // Rounded to 16 px for the same reason; off by under a pixel.
         const shortSide = Math.max(16, Math.round(Math.min(width, height) / 16) * 16)
         const fraction = Math.min(0.5, radius / shortSide).toFixed(3)
         return src.startsWith("image://cover/")
@@ -58,7 +58,7 @@ Item {
     }
 
     readonly property url rawArtworkSource: {
-        // Depend on the remote revision so lazily downloaded server artwork appears.
+        // So lazily downloaded server art appears.
         streaming.remoteArtRevision
         const currentTrack = root.track || ({})
         if (currentTrack.artworkUrl) return normalizeUrl(currentTrack.artworkUrl)
@@ -74,7 +74,7 @@ Item {
     readonly property var activeImage: useB ? imageB : imageA
 
     readonly property bool hasArtwork: artworkSource.toString() !== ""
-    // The cover image provider answers "no artwork" with a 1x1 image instead of an error.
+    // The provider answers no artwork with a 1x1 image.
     function hasNoArt(image) {
         return image.status === Image.Error || (image.status === Image.Ready && image.implicitWidth <= 1)
     }
@@ -115,8 +115,7 @@ Item {
         const sameCover = rawArtworkSource.toString() === appliedRawSource
         appliedRawSource = rawArtworkSource.toString()
 
-        // Sources are cleared too: a hidden image left on its old source would be taken as already shown when that
-        // source comes back.
+        // A hidden image left on its old source would read as already shown when it returns.
         if (!next) {
             imageA.opacity = 0
             imageB.opacity = 0
@@ -144,7 +143,7 @@ Item {
                 }
             }
         } else {
-            // The same cover at a new size stays up while it reloads, rather than fading out.
+            // The same cover at a new size stays up while reloading.
             if (!sameCover || activeImage.status !== Image.Ready)
                 activeImage.opacity = 0
             activeImage.source = next
@@ -160,8 +159,7 @@ Item {
         radius: root.radius
         color: surfaceCard
 
-        // Built only for covers without art; held on every cover, it kept three images per card. Until a cover has a
-        // size its artwork can't be asked for, so waiting for one keeps it from being built for every new card.
+        // Only for covers without art, and only once sized, so it isn't built for every new card.
         Loader {
             anchors.fill: parent
             active: root.showingFallback && root.width > 0 && root.height > 0
@@ -198,7 +196,7 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
-            // A resize asks for the cover at a new size; the old one stays up until that's ready.
+            // The old size stays up until the new one is ready.
             retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true
@@ -232,7 +230,7 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
-            // A resize asks for the cover at a new size; the old one stays up until that's ready.
+            // The old size stays up until the new one is ready.
             retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true

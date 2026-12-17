@@ -37,25 +37,25 @@
 
 namespace {
 constexpr quint16 kPreferredPort = 47800;
-// The phone broadcasts this on UDP kPreferredPort; the reply names this computer and its HTTP port.
+// Broadcast by the phone on kPreferredPort; the reply names this computer and its port.
 constexpr char kDiscoveryProbe[] = "CASSETTECAT_DISCOVER";
 constexpr qsizetype kMaxHeaderBytes = 8 * 1024;
 constexpr qsizetype kMaxBodyBytes = 64 * 1024;
 constexpr qsizetype kMaxSyncBytes = 16 * 1024 * 1024;
-// The phone's backup holds its whole listening log, about 185 bytes a listen, so a long record needs more room.
+// The phone's backup holds its whole log, about 185 bytes a listen.
 constexpr qsizetype kMaxBackupBytes = 64 * 1024 * 1024;
 constexpr int kMaxFailedAttempts = 10;
-// From all addresses together, in kLockoutMs.
+// Across all addresses, within kLockoutMs.
 constexpr int kMaxRecentFailures = 100;
-// Pairing attempts given up before their number was shown, from all addresses together, in kPairingPauseMs.
+// Abandoned before the number showed, across all addresses, within kPairingPauseMs.
 constexpr int kMaxAbandonedPairings = 3;
 constexpr int kPairingPauseMs = 10 * 60 * 1000;
 constexpr int kPartySongsPerGuest = 3;
 constexpr qint64 kLockoutMs = 60 * 1000;
-// Same alphabet as the Android listening room codes, without look-alike characters.
+// No look-alike characters, as on Android.
 constexpr char kCodeAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-// Keeps the backup it replaces beside it, so one bad backup cannot wipe out the last good one.
+// Keeps the previous backup, so one bad backup can't wipe the last good one.
 bool saveBackup(const QString &path, const QByteArray &backup) {
     const QString previous = path + ".previous";
     if (QFile::exists(path)) {
@@ -66,7 +66,7 @@ bool saveBackup(const QString &path, const QByteArray &backup) {
     return file.open(QIODevice::WriteOnly) && file.write(backup) == backup.size() && file.commit();
 }
 
-// A stable id for a library track that doesn't reveal its path to the phone.
+// Doesn't reveal the path to the phone.
 QString libraryId(const QVariantMap &track) {
     return QString::fromLatin1(
         QCryptographicHash::hash(track.value("filePath").toString().toUtf8(), QCryptographicHash::Sha1)
@@ -81,7 +81,7 @@ QString randomCode() {
     return code;
 }
 
-// The end of a typed code. It mixes in the secret code, so nobody without it can make a certificate that matches.
+// Mixes in the secret code, so no one without it can forge a matching certificate.
 QString codeCheck(const QString &code, const QByteArray &fingerprint) {
     const QByteArray digest = QCryptographicHash::hash(
         QByteArrayLiteral("CassetteCat code 1\0") + code.toLatin1() + fingerprint, QCryptographicHash::Sha256);
@@ -91,7 +91,7 @@ QString codeCheck(const QString &code, const QByteArray &fingerprint) {
     return check;
 }
 
-// The number both screens show for a phone that asks to pair.
+// Shown on both screens.
 QString matchingNumber(const QByteArray &fingerprint, const QByteArray &phoneBytes, const QByteArray &computerBytes) {
     const QByteArray digest =
         QCryptographicHash::hash(QByteArrayLiteral("CassetteCat number 1\0") + fingerprint + phoneBytes + computerBytes,
@@ -101,15 +101,14 @@ QString matchingNumber(const QByteArray &fingerprint, const QByteArray &phoneByt
     return digits.left(3) + ' ' + digits.mid(3);
 }
 
-// Bytes sent as lower case hex, or nothing when \p value isn't exactly that.
+// Empty unless exactly lower-case hex of \p size.
 QByteArray bytesFromHex(const QJsonValue &value, qsizetype size) {
     const QByteArray hex = value.toString().toUtf8();
     const QByteArray bytes = QByteArray::fromHex(hex);
     return bytes.size() == size && bytes.toHex() == hex ? bytes : QByteArray();
 }
 
-// Commands to the phone where only the latest of a kind matters: a dragged slider sends many values, and play and
-// pause undo each other. Others, such as next, all count.
+// Only the latest slider value or play/pause matters; others, like next, all count.
 QString settledKind(const QString &command) {
     if (command == "play" || command == "pause")
         return "play";
@@ -117,16 +116,14 @@ QString settledKind(const QString &command) {
 }
 
 QString artworkKey(const QVariantMap &track) {
-    // A local song's cover is read from its file, while its artworkUrl is filled in only once it plays, so the
-    // path alone keeps the key the same in the queue and when the song comes up.
+    // artworkUrl fills in only once playing, so the path keeps the key stable.
     const QString filePath = track.value("filePath").toString();
     const QString source = filePath.isEmpty() ? track.value("artworkUrl").toString() : filePath;
-    // The size is part of the key so phones holding an earlier, smaller copy fetch the new one.
+    // Size in the key, so phones with an older smaller copy refetch.
     return source.isEmpty() ? QString() : QString::number(qHash(source + QString::number(kFullArtworkSize)), 16);
 }
 
-// The phone shows covers full screen. A cover the user picked is its own file and goes as it is; any other cover
-// comes out of the music file, at full size.
+// A picked cover goes as is; others come from the music file at full size.
 QString artworkPath(const QVariantMap &track) {
     const QString filePath = track.value("filePath").toString();
     const QUrl shown(track.value("artworkUrl").toString());
@@ -178,8 +175,7 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
         while (QTcpSocket *socket = m_server.nextPendingConnection())
             serve(socket);
     });
-    // The address shown for pairing follows the computer joining, leaving or switching networks.
-    // A router can also hand out a new address without the connection dropping, so it is checked now and then too.
+    // Routers can change the address without dropping, so it's also rechecked periodically.
     m_pairingTimeout.setSingleShot(true);
     connect(&m_pairingTimeout, &QTimer::timeout, this, [this] {
         if (!pairingRequest().isEmpty()) {
@@ -234,9 +230,9 @@ void RemoteControlServer::setEnabled(bool enabled) {
     if (enabled) {
         if (m_code.isEmpty())
             regenerateCode();
-        // Phones only speak to this computer over TLS, so without a certificate it doesn't listen at all.
+        // Phones only use TLS, so without a certificate it doesn't listen.
         const QSslConfiguration tls = remoteTlsConfiguration();
-        // Empty without a certificate, so the code shown carries no check for an earlier one.
+        // Empty without a certificate.
         m_fingerprint = tls.localCertificate().digest(QCryptographicHash::Sha256);
         if (tls.localCertificate().isNull()) {
             qWarning() << "Phone remote is off: no TLS certificate";
@@ -316,7 +312,7 @@ QVariantMap RemoteControlServer::phonePlayback() const {
 }
 
 void RemoteControlServer::requestSync() {
-    // A playing phone hears through its check-in, a controlling phone through the playback status it polls.
+    // A playing phone hears through its check-in, a controlling one through its poll.
     sendToPhone("sync");
     m_syncRequested = true;
 }
@@ -327,14 +323,13 @@ void RemoteControlServer::sendToPhone(const QString &command) {
     const QString kind = settledKind(command);
     if (!kind.isEmpty())
         m_phoneCommands.removeIf([&](const QString &queued) { return settledKind(queued) == kind; });
-    // A command that doesn't fit isn't sent, so it isn't shown either.
+    // A command that doesn't fit isn't sent or shown.
     if (m_phoneCommands.size() >= 8)
         return;
     m_phoneCommands.append(command);
     if (kind.isEmpty())
         return;
-    // The phone hears the command only at its next check-in, seconds away, so the controls show its effect now
-    // instead of springing back, and a second press of play or pause acts on what was pressed first.
+    // The phone hears it seconds later, so the controls show the effect now and a second press acts on the first.
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     if (m_phonePlayback.value("isPlaying").toBool()) {
         const double elapsed = now - m_phonePlayback.value("updatedAt").toLongLong();
@@ -360,11 +355,11 @@ QString RemoteControlServer::pairingNumber() const {
 }
 
 void RemoteControlServer::answerPairing(bool allow) {
-    // Until a phone's bytes arrive it has no prompt, so this would be an answer meant for an earlier one.
+    // Without the phone's bytes there's no prompt yet.
     if (pairingRequest().isEmpty())
         return;
     m_pairingAnswer = allow ? PairingAnswer::Allowed : PairingAnswer::Denied;
-    // The asking phone checks every second, so its answer is kept only briefly before the next phone can ask.
+    // The phone checks every second, so the answer is held only briefly.
     m_pairingTimeout.start(10 * 1000);
     emit pairingRequestChanged();
 }
@@ -379,8 +374,7 @@ void RemoteControlServer::resumePairing() {
     emit pairingPausedChanged();
 }
 
-// Someone between the phone and this computer could otherwise keep starting over, unseen, until both show the same
-// number by chance.
+// A man in the middle could otherwise restart unseen until the numbers match by chance.
 void RemoteControlServer::noteAbandonedPairing() {
     if (!m_abandonedSince.isValid() || m_abandonedSince.elapsed() >= kPairingPauseMs) {
         m_abandonedSince.start();
@@ -407,7 +401,7 @@ void RemoteControlServer::setPartyMode(bool on) {
     if (!on) {
         m_partyGuests.clear();
         m_partySongs.clear();
-        // Also takes back an approval the guest hasn't collected yet, so it can't be used in a later party.
+        // Also revokes an uncollected guest approval.
         if (m_pairingRequestGuest && !m_pairingRequestId.isEmpty()) {
             m_pairingAnswer = PairingAnswer::Denied;
             m_pairingTimeout.start(10 * 1000);
@@ -440,9 +434,7 @@ QString RemoteControlServer::guestFor(const QByteArray &code) const {
 }
 
 namespace {
-// Guests take turns: a guest's nth waiting song goes after every other guest's nth, so one guest can't fill Up Next.
-// waiting is [{index, filePath}] of the guest songs after the playing one; partySongs maps their paths to guests.
-// Returns the queue index to insert at, or -1 for right after the playing song.
+// Each guest's nth song goes after every other guest's nth. -1 is right after the playing song.
 int partyInsertIndex(const QVariantList &waiting, const QHash<QString, QString> &partySongs, const QString &guest) {
     QHash<QString, int> turns;
     for (const QVariant &item : waiting) {
@@ -470,7 +462,7 @@ bool RemoteControlServer::partySongWaiting(const QString &filePath) const {
 
 void RemoteControlServer::forgetPlayedPartySongs() {
     emit upNextNeeded();
-    // While radio plays, the music queue and its guest songs wait for it to end.
+    // While radio plays, the music queue waits.
     if (m_player->currentTrack().value("format").toString() == u"STREAM")
         return;
     m_partySongs.removeIf([&](const auto &song) { return !partySongWaiting(song.first); });
@@ -522,7 +514,7 @@ RemoteControlServer::Response RemoteControlServer::answerGuest(const QByteArray 
     m_partySongs.append({filePath, guest});
     emit partySongRequested(track, index, guest);
     status = partyStatus(guest);
-    // The queue can refuse it, as while radio plays.
+    // The queue can refuse, as during radio.
     if (!partySongWaiting(filePath)) {
         m_partySongs.removeOne({filePath, guest});
         return {409, QJsonDocument(QJsonObject{{"error", "unavailable"}}).toJson(QJsonDocument::Compact)};
@@ -593,7 +585,7 @@ void RemoteControlServer::unpairPhone(const QString &code) {
 bool RemoteControlServer::acceptsCode(const QByteArray &code) const {
     if (code.isEmpty())
         return false;
-    // A phone from before the check sends the code back with it, as it was typed.
+    // Older phones send the code back as typed.
     if (code == m_code.toLatin1() || code == codeWithCheck().toLatin1())
         return true;
     return std::any_of(m_pairedPhones.cbegin(), m_pairedPhones.cend(), [&](const QVariant &phone) {
@@ -606,14 +598,14 @@ void RemoteControlServer::regenerateCode() {
 }
 
 namespace {
-// A phone's name, cut to 64 bytes between characters rather than through one.
+// Cut at 64 bytes on a character boundary.
 QByteArray deviceNamePrefix(QByteArray name) {
-    // Labels read a name holding a tag as formatted text, which could restyle the pairing prompt or load an image.
+    // Labels render tags as rich text, which could restyle the prompt or load an image.
     name.replace('<', "");
     qsizetype end = std::min<qsizetype>(64, name.size());
     while (end > 0 && end < name.size() && (quint8(name[end]) & 0xc0) == 0x80)
         --end;
-    // Trimmed after cutting, as the cut can leave a space at the end.
+    // The cut can leave a trailing space.
     return name.left(end).trimmed();
 }
 
@@ -662,8 +654,7 @@ QByteArray httpReply(int status, const QByteArray &contentType, QByteArray body)
            "\r\nContent-Length: " + QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body;
 }
 
-// The phone's image loader and media player cannot send headers, so artwork and audio streams also take the code in
-// the query, the way Jellyfin artwork URLs carry their key.
+// The phone's image loader and player can't send headers, so these take the code in the query.
 QByteArray requestCode(const QByteArray &method, const QByteArray &path, const QUrl &url,
                        const QByteArray &authorization) {
     if (authorization.startsWith("Bearer "))
@@ -672,8 +663,7 @@ QByteArray requestCode(const QByteArray &method, const QByteArray &path, const Q
     return mediaRequest ? QUrlQuery(url).queryItemValue("code").toLatin1() : QByteArray();
 }
 
-// Every request names the phone, but only these mean it is controlling this computer; check-ins, syncing and
-// browsing happen while the phone plays itself.
+// Check-ins, syncing and browsing happen while the phone plays itself.
 bool controlsPlayback(const QByteArray &path) {
     return path == "/api/playback" || path == "/api/volume" || path == "/api/seek" || path.startsWith("/api/queue") ||
            path == "/api/library/play" || path == "/api/handoff";
@@ -692,9 +682,7 @@ void RemoteControlServer::serve(QTcpSocket *socket) {
 }
 
 void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes) {
-    // A backup arrives in many chunks; wait for all of it instead of re-reading what is buffered each time. For a
-    // paired phone each chunk restarts the deadline, so it ends only a stalled transfer; anyone else keeps the fixed
-    // one, so a trickled body can't hold the connection.
+    // Paired phones restart the deadline per chunk; others keep a fixed one, so a trickled body can't hold the connection.
     if (socket->bytesAvailable() < requestBytes) {
         if (socket->property("paired").toBool())
             deadline->start();
@@ -713,14 +701,13 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const QHostAddress peer = socket->peerAddress();
     const bool bearer = head.authorization.startsWith("Bearer ");
     const QByteArray code = head.authorization.mid(7);
-    // Asking to pair ignores the code, so nothing here may depend on it.
+    // Pairing ignores the code.
     const bool pairing = QUrl(QString::fromLatin1(head.target)).path() == "/api/pair-request";
     const bool refused = !isLocalPeer(peer) || lockedOut(peer, pairing);
     const bool paired = bearer && !pairing && !refused && acceptsCode(code);
     const bool partial = data.size() - headerEnd - 4 < head.contentLength;
     const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
-    // Only a paired phone may make the server wait for and hold a large upload. A wrong code is answered, and counted,
-    // at once: waiting for its body would tell it apart from a right one without limit.
+    // Only paired phones may make it hold a large upload. Wrong codes are answered at once, or timing would tell them apart.
     if (refused || (!paired && (head.contentLength > kMaxBodyBytes || (wrongCode && partial)))) {
         response = respond(head.method, head.target, head.authorization, {}, peer, head.deviceName);
     } else if (head.contentLength >= 0 && head.contentLength <= maxBodyBytes(head.target)) {
@@ -732,7 +719,7 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
                                            data.mid(headerEnd + 4, head.contentLength), peer, head.deviceName)
                                  : Response{400, {}};
     }
-    // Each connection gets one answer; a second request sent behind the first would be answered into the middle of it.
+    // One answer per connection; a pipelined request would land mid-response.
     disconnect(socket, &QTcpSocket::readyRead, socket, nullptr);
     connect(socket, &QTcpSocket::readyRead, socket, [socket] { socket->readAll(); });
     socket->readAll();
@@ -750,7 +737,7 @@ bool RemoteControlServer::lockedOut(const QHostAddress &peer, bool pairing) cons
     if (const auto failed = m_failedCodes.constFind(peer);
         failed != m_failedCodes.cend() && failed->lockedSince.isValid() && failed->lockedSince.elapsed() < kLockoutMs)
         return true;
-    // Asking to pair tries no code and has a limit of its own.
+    // Pairing has its own limit.
     return !pairing && m_recentFailures >= kMaxRecentFailures && m_failuresSince.elapsed() < kLockoutMs &&
            !m_knownPeers.contains(peer);
 }
@@ -779,7 +766,7 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     const bool pairing = path == "/api/pair-request";
     if (lockedOut(peer, pairing))
         return {429, {}};
-    // Asking to pair needs no code: the person at this computer allows or denies it.
+    // Pairing needs no code: the person here allows or denies it.
     if (pairing)
         return answerPairRequest(method, url, body, peer);
     const QByteArray code = requestCode(method, path, url, authorization);
@@ -793,7 +780,7 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     }
     m_failedCodes.remove(peer);
     m_knownPeers.insert(peer);
-    // Phones of the same model send the same name, so a paired phone goes by the one it was given when it paired.
+    // Same-model phones send the same name, so a paired phone uses the name it got at pairing.
     QByteArray name = deviceName;
     for (const QVariant &phone : std::as_const(m_pairedPhones)) {
         if (phone.toMap().value("code").toString().toLatin1() == code) {
@@ -814,7 +801,7 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
 }
 
 void RemoteControlServer::noteController(const QByteArray &deviceName, bool acted) {
-    // The poll that carries a disconnect request doesn't name the phone again.
+    // The poll carrying a disconnect request doesn't name the phone again.
     if (deviceName.isEmpty() || disconnectRequestedFor(deviceName))
         return;
     const QString name = QString::fromUtf8(deviceName);
@@ -841,7 +828,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
     if (!guest && pairingPaused())
         return {429, {}};
     if (!guest && !compares && (m_numberSeen || !m_allowsUnnumbered)) {
-        // Any device can ask, so the hint for the person here isn't repeated each time.
+        // Anyone can ask, so the hint isn't repeated each time.
         if (!m_refusedSince.isValid() || m_refusedSince.elapsed() >= 60 * 1000) {
             m_refusedSince.start();
             emit unnumberedRefused();
@@ -849,7 +836,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         return {426, {}};
     }
     if (!m_pairingRequestId.isEmpty()) {
-        // A phone with a number to compare takes over from one without, which may only be there to keep it out.
+        // A phone with a number replaces one without, which may only be blocking it.
         if (!compares || m_pairingRequestGuest || !m_pairingNumber.isEmpty() || pairingRequest().isEmpty())
             return {409, {}};
         emit pairingReplaced(m_pairingRequestName);
@@ -863,7 +850,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
     m_pairingRequestName = name.trimmed();
     m_pairingAnswer = PairingAnswer::Waiting;
     m_pairingNumber.clear();
-    // A phone sends its bytes right away; the minute for the person here starts with the prompt.
+    // The person's minute starts with the prompt.
     m_pairingTimeout.start((compares ? 15 : 60) * 1000);
     QJsonObject answer{{"id", m_pairingRequestId}};
     if (compares) {
@@ -877,7 +864,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
     return {200, QJsonDocument(answer).toJson(QJsonDocument::Compact)};
 }
 
-// Both sides have fixed their random bytes by now, so nobody between them can search for a number that matches.
+// Both sides have committed their random bytes, so no one in between can search for a match.
 RemoteControlServer::Response RemoteControlServer::revealPairRequest(const QJsonObject &request) {
     if (m_pairingRequestId.isEmpty() || request.value("id").toString() != m_pairingRequestId)
         return {404, {}};
@@ -912,7 +899,7 @@ RemoteControlServer::Response RemoteControlServer::answerPairRequest(const QByte
         return {200, R"({"status":"waiting"})"};
     const bool allowed = m_pairingAnswer == PairingAnswer::Allowed && (!m_pairingRequestGuest || m_partyMode);
     const QString phoneCode = allowed ? randomCode() : QString();
-    // Phones of the same model share a name, and a guest's name keeps their songs apart, so a repeat gets a number.
+    // Same-model phones share a name, and guest names keep songs apart.
     const auto unusedName = [this](const QVariantList &taken) {
         QString name = m_pairingRequestName;
         for (int n = 2; std::any_of(taken.cbegin(), taken.cend(),
@@ -1159,7 +1146,7 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     const QString artist = request.value("artist").toString();
     QVariantMap playback;
     if (!title.isEmpty()) {
-        // The phone sends a song's cover once, so later check-ins about the same song keep it.
+        // The cover is sent once per song.
         const QByteArray cover = QByteArray::fromBase64(request.value("artwork").toString().toLatin1());
         const bool sameSong = m_phonePlayback.value("title") == title && m_phonePlayback.value("artist") == artist;
         QString filePath = m_phonePlayback.value("filePath").toString();
@@ -1188,15 +1175,13 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                     {"artwork", artwork},
                     {"filePath", filePath}};
     }
-    // With several phones, the one shown stays until it goes quiet or another plays while it doesn't. What's pressed
-    // here is for that phone alone.
-    // A phone collecting its disconnect leaves the one shown as it is.
+    // The shown phone stays until quiet or another plays; controls here act on it alone.
     const bool leaving = takeDisconnectRequest(deviceName);
     if (leaving)
         playback.clear();
     const bool shownPhone =
         !leaving && (m_phonePlayback.isEmpty() || m_phonePlayback.value("name") == QString::fromUtf8(deviceName));
-    // Not while a pause waits for the shown phone, as it shows before that phone hears it.
+    // Not while a pause waits for the shown phone.
     const bool takesOver = !leaving && !shownPhone && playback.value("isPlaying").toBool() &&
                            !m_phonePlayback.value("isPlaying").toBool() && !m_phoneCommands.contains("pause");
     if (takesOver) {
@@ -1205,9 +1190,7 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     }
     const bool shown = shownPhone || takesOver;
     QStringList commands = shown ? std::exchange(m_phoneCommands, {}) : QStringList();
-    // This check-in was taken before the phone runs the commands it collects, so what they were shown to do stays;
-    // anything else the phone reports, such as a pause made on it, is taken.
-    // A volume holds across songs; play, pause and a seek only for the song they were pressed on.
+    // Taken before the phone runs collected commands, so their shown effect stays. Volume holds across songs; the rest per song.
     if (!playback.isEmpty()) {
         const bool sameSong = playback.value("title") == m_phonePlayback.value("title") &&
                               playback.value("artist") == m_phonePlayback.value("artist");
@@ -1218,7 +1201,7 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                 kept = {"volumePercent"};
             else if (sameSong && kind == "play")
                 kept = {"isPlaying", "positionMs", "updatedAt"};
-            // A seek made while paused starts counting from this check-in, should the phone be playing again.
+            // A seek while paused counts from this check-in.
             else if (sameSong && kind == "seek")
                 kept = m_phonePlayback.value("isPlaying").toBool() ? QStringList{"positionMs", "updatedAt"}
                                                                    : QStringList{"positionMs"};
@@ -1231,7 +1214,7 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     if (m_lookSyncEnabled)
         takePhoneLook(request.value("look").toObject());
     if (shown) {
-        // A phone paused for a while checks in only every 30 seconds.
+        // A paused phone checks in only every 30 seconds.
         if (playback.isEmpty())
             m_phoneTimeout.stop();
         else
@@ -1260,17 +1243,17 @@ void RemoteControlServer::takePhoneLook(const QJsonObject &phoneLook) {
         return;
     static const QStringList themes{"system", "black", "dark", "light"};
     static const QStringList accents{"recordRed", "amber", "cyan", "emerald", "magenta", "silver"};
-    // Anchored as a whole, as "$" alone also matches before a trailing newline.
+    // Anchored, as "$" also matches before a trailing newline.
     static const QRegularExpression hexColor(QRegularExpression::anchoredPattern("#[0-9A-Fa-f]{6}"));
     const QString theme = phoneLook.value("theme").toString();
     const QString accent = phoneLook.value("accent").toString();
     const QString customColor = phoneLook.value("customColor").toString();
     const bool takesTheme = themes.contains(theme);
     const bool takesCustom = accent == "custom" && hexColor.match(customColor).hasMatch();
-    // A look with nothing this computer can show leaves the time alone, so a later valid change still counts.
+    // A look with nothing usable leaves the time alone.
     if (!takesTheme && !accents.contains(accent) && !takesCustom)
         return;
-    // A phone sends no accent when it has one this computer lacks, so only its theme is taken.
+    // Phones omit accents this computer lacks.
     if (takesTheme)
         m_look["theme"] = theme;
     if (accents.contains(accent) || takesCustom)
@@ -1283,7 +1266,7 @@ void RemoteControlServer::takePhoneLook(const QJsonObject &phoneLook) {
 
 RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObject &request,
                                                                 const QByteArray &deviceName) {
-    // The phone plays the song itself when this computer doesn't have it, so it is told which happened.
+    // The phone plays it itself when this computer lacks it.
     const QJsonArray tracks = request.value("tracks").toArray();
     const QString wanted =
         LibraryController::matchKey(tracks.at(request.value("index").toInt()).toObject().toVariantMap());
@@ -1291,7 +1274,7 @@ RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObjec
     const bool played = std::any_of(library.cbegin(), library.cend(), [&](const QVariant &track) {
         return LibraryController::matchKey(track.toMap()) == wanted;
     });
-    // The phone stops playing when it hands over, so its strip goes at once.
+    // The phone stops when it hands over.
     if (played && m_phonePlayback.value("name") == QString::fromUtf8(deviceName))
         forgetPhonePlayback();
     emit handoffRequested(tracks.toVariantList(), request.value("index").toInt(),
@@ -1331,7 +1314,7 @@ RemoteControlServer::Response RemoteControlServer::savePhoneListens(const QJsonO
     QList<QJsonObject> listens;
     for (const QJsonValue &value : request.value("listens").toArray()) {
         const QJsonObject listen = value.toObject();
-        // Only a month's total may be untitled: it covers songs the phone no longer has.
+        // Only a month's total may be untitled.
         if ((listen.value("title").toString().isEmpty() && !listen.value("plays").isDouble()) ||
             listen.value("at").toInteger() <= 0 || listen.value("ms").toInteger() <= 0)
             continue;
@@ -1346,7 +1329,7 @@ RemoteControlServer::Response RemoteControlServer::savePhoneListens(const QJsonO
             entry.insert("counted", false);
         if (listen.value("plays").isDouble())
             entry.insert("plays", qMax(1, listen.value("plays").toInt()));
-        // The phone's imported plays are timed when they began, as this computer's are.
+        // Imports are timed at their start, as here.
         if (listen.value("imported").toBool())
             entry.insert("imported", true);
         listens.append(entry);
@@ -1372,7 +1355,7 @@ RemoteControlServer::Response RemoteControlServer::savePhonePlaylist(const QJson
 }
 
 QVariantMap RemoteControlServer::libraryTrack(const QString &id) const {
-    // Asked for each cover as a phone scrolls the library, so the ids are worked out once.
+    // Asked per cover while scrolling.
     if (m_tracksById.isEmpty()) {
         for (const QVariant &value : m_library->playbackTracks()) {
             const QVariantMap track = value.toMap();
@@ -1427,7 +1410,7 @@ QJsonObject jsonOf(const QByteArray &body) {
 } // namespace
 
 bool RemoteControlServer::selfCheck() {
-    // Each group starts its own server, so one group's leftovers can't hide another's failure.
+    // Each group starts its own server, so leftovers can't hide failures.
     SelfCheck check("Remote control");
     check.expect(checkRequests(), "requests");
     check.expect(maxBodyBytes("/api/backup") == 64 * 1024 * 1024 && maxBodyBytes("/api/listens") == 16 * 1024 * 1024 &&
@@ -1462,7 +1445,7 @@ bool RemoteControlServer::checkRequests() {
                  "rejects a wrong code");
     const Response status = remote.respond("GET", "/api/playback", auth, {}, lan);
     const QJsonObject payload = jsonOf(status.body);
-    // Android's DevicePlaybackStatus has no defaults, so every field must be present.
+    // Android's DevicePlaybackStatus has no defaults.
     const QStringList statusFields = {"isPlaying",  "trackTitle",    "trackArtist",    "positionMs",
                                       "durationMs", "volumePercent", "shuffleEnabled", "repeatMode"};
     check.expect(status.status == 200, "reports status");
@@ -1621,7 +1604,7 @@ bool RemoteControlServer::checkPhone() {
     remote.sendToPhone("volume:30");
     remote.sendToPhone("next");
     remote.sendToPhone("next");
-    // Playing, the shown place moves on between commands, so it's compared with itself.
+    // Playing, the place moves between commands.
     const int position = shown("positionMs");
     check.expect(remote.phonePlayback().value("isPlaying").toBool() && position >= 9000 && shown("volumePercent") == 30,
                  "shows commands before the phone hears them");
@@ -1736,7 +1719,7 @@ bool RemoteControlServer::checkPairing() {
     RemoteControlServer remote(&player, &library);
     const QHostAddress lan("192.168.1.20");
     SelfCheck check("Remote control pairing");
-    // What the remote starts as when the setting was never saved.
+    // Default when never saved.
     check.expect(!remote.usedBefore(), "starts off on a new install");
     remote.setPairedPhones({QVariantMap{{"name", "Pixel"}, {"code", "XYZ789"}}});
     check.expect(remote.usedBefore(), "stays on with a paired phone");
@@ -1807,7 +1790,7 @@ bool RemoteControlServer::checkPairing() {
         remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", QHostAddress("8.8.8.8")).status == 403,
         "refuses pairing from outside the network");
 
-    // The values both apps are checked against.
+    // Same values as the Android test.
     const QByteArray fingerprint = QCryptographicHash::hash("example certificate", QCryptographicHash::Sha256);
     const QByteArray phoneBytes = QByteArray::fromHex("000102030405060708090a0b0c0d0e0f");
     const QByteArray commit = QCryptographicHash::hash(phoneBytes, QCryptographicHash::Sha256).toHex();
@@ -1885,7 +1868,7 @@ bool RemoteControlServer::checkPairing() {
 
     QString replaced;
     connect(&remote, &RemoteControlServer::pairingReplaced, &remote, [&](const QString &name) { replaced = name; });
-    // As the app does when the prompt it showed goes away.
+    // As the app does when its prompt goes away.
     connect(&remote, &RemoteControlServer::pairingRequestChanged, &remote, [&] {
         if (remote.pairingRequest().isEmpty())
             remote.answerPairing(false);
@@ -1903,7 +1886,7 @@ bool RemoteControlServer::checkPairing() {
     remote.answerPairing(true);
     check.expect(pairingStatus(numberedId).value("status") == "allowed", "pairs the phone that took over");
 
-    // One attempt was already given up above.
+    // One attempt was already abandoned above.
     const auto giveUp = [&] { post({{"id", ask().value("id")}, {"reveal", QString(32, '0')}}); };
     giveUp();
     check.expect(!remote.pairingPaused(), "allows a few failed attempts");
@@ -2081,7 +2064,7 @@ bool RemoteControlServer::checkConnections() {
     connect(&remote, &RemoteControlServer::nextRequested, [&] { ++nextCount; });
 
     remote.setEnabled(true);
-    // Phones pin the certificate; this check only needs the connection to be encrypted.
+    // Phones pin the certificate; this only needs encryption.
     const auto exchange = [&](const QByteArray &request) {
         QSslSocket client;
         client.setPeerVerifyMode(QSslSocket::VerifyNone);

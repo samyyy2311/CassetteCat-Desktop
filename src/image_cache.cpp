@@ -15,8 +15,7 @@
 
 namespace {
 
-// Nothing in the app shows a cached image larger than kFullArtworkSize, so a larger download is stored at that size.
-// Anything that already fits is kept byte for byte.
+// Nothing shows larger than kFullArtworkSize; images that fit are kept byte for byte.
 QByteArray fitForCache(const QByteArray &image, bool png) {
     QBuffer input;
     input.setData(image);
@@ -29,7 +28,7 @@ QByteArray fitForCache(const QByteArray &image, bool png) {
         reader.read().scaled(kFullArtworkSize, kFullArtworkSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     if (fitted.isNull())
         return image;
-    // The encoding must match the file's extension; JPEG has no transparency, so it is flattened onto black.
+    // Must match the extension; JPEG has no alpha, so it's flattened on black.
     if (!png && fitted.hasAlphaChannel()) {
         QImage flat(fitted.size(), QImage::Format_RGB32);
         flat.fill(Qt::black);
@@ -92,7 +91,7 @@ CoverImageProvider::CoverImageProvider()
     : QQuickImageProvider(QQuickImageProvider::Image, QQmlImageProviderBase::ForceAsynchronousImageLoading) {}
 
 QString CoverImageProvider::urlFor(const QString &filePath) {
-    // Base64 keeps arbitrary path characters intact through QML's URL handling. The leading 0 is the corner radius.
+    // Base64 survives QML URL handling. The leading 0 is the corner radius.
     const auto options = QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals;
     return QStringLiteral("image://cover/0/track:") + QString::fromLatin1(filePath.toUtf8().toBase64(options));
 }
@@ -111,8 +110,7 @@ QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QS
     } else {
         imagePath = QUrl(source).toLocalFile();
     }
-    // Qt logs a warning for every failed request, so a missing cover is a transparent 1x1 image that Cover
-    // treats as no artwork.
+    // Qt warns on every failed request, so a missing cover is a 1x1 image.
     if (imagePath.isEmpty() || !QFileInfo::exists(imagePath)) {
         *size = QSize(1, 1);
         QImage none(1, 1, QImage::Format_ARGB32_Premultiplied);
@@ -123,11 +121,11 @@ QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QS
     QImageReader reader(imagePath);
     reader.setAutoTransform(true);
     *size = reader.size();
-    // Items that are not laid out yet request 0x0.
+    // Unlaid-out items request 0x0.
     if (requestedSize.isEmpty() || !size->isValid())
         return reader.read();
 
-    // Crop to the requested box and round the corners here, so QML needs no per-cover mask layers.
+    // Cropped and rounded here, so QML needs no mask layers.
     reader.setScaledSize(size->scaled(requestedSize, Qt::KeepAspectRatioByExpanding));
     QImage image = reader.read();
     if (image.isNull())

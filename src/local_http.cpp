@@ -20,8 +20,7 @@ struct ByteRange {
     bool partial;
 };
 
-// A single range only: "bytes=start-", "bytes=start-end", or "bytes=-length" for the end of the file. A range that
-// can't be read is ignored and the whole file sent, as HTTP asks.
+// Single ranges only; an unreadable range sends the whole file, as HTTP asks.
 ByteRange byteRange(const QByteArray &range, qint64 size) {
     ByteRange result{0, size - 1, range.startsWith("bytes=") && !range.contains(',')};
     if (!result.partial)
@@ -82,8 +81,7 @@ bool isLanAddress(const QHostAddress &address) {
 }
 
 QString localIpv4(const QHostAddress &peer) {
-    // The adapter holding the default route is the one on the home network; a hotspot or VM adapter can also have a
-    // 192.168 address. Connecting a UDP socket only picks the route and sends nothing.
+    // The default-route adapter is the home network; hotspot or VM adapters can also be 192.168. Connecting UDP sends nothing.
     QUdpSocket route;
     route.connectToHost(peer.isNull() ? QHostAddress(QStringLiteral("192.0.2.1")) : peer, 9);
     if (route.waitForConnected(100) && route.localAddress().isPrivateUse())
@@ -99,7 +97,7 @@ QString localIpv4(const QHostAddress &peer) {
             const QHostAddress ip = entry.ip();
             if (ip.protocol() != QAbstractSocket::IPv4Protocol || !ip.isPrivateUse())
                 continue;
-            // Home routers hand out 192.168.x; 172.x is usually a VM or WSL adapter.
+            // Routers hand out 192.168.x; 172.x is usually a VM or WSL.
             if (ip.toString().startsWith("192.168."))
                 return ip.toString();
             if (fallback.isEmpty())
@@ -119,7 +117,7 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     }
     const qint64 size = file->size();
     auto [start, end, partial] = byteRange(range, size);
-    // An empty file has no byte to start at, so it is sent whole rather than refused.
+    // An empty file has no byte to start at.
     if (size == 0)
         start = 0, partial = false;
     if (partial && (start < 0 || start > end || start >= size)) {
@@ -135,12 +133,12 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     header += "Content-Type: " + contentType + "\r\nContent-Length: " + QByteArray::number(end - start + 1) +
               "\r\nAccept-Ranges: bytes\r\n" + extraHeaders + "Connection: close\r\n\r\n";
     socket->write(header);
-    // Sent in chunks as the socket drains, so a long song never sits in memory at once.
+    // Chunked as the socket drains, so a song never sits in memory.
     auto remaining = std::make_shared<qint64>(end - start + 1);
     const auto pump = [socket, file, remaining] {
         while (*remaining > 0 && socket->bytesToWrite() < 256 * 1024) {
             const QByteArray chunk = file->read(qMin<qint64>(64 * 1024, *remaining));
-            // A failed read sends nothing more, so the listener is told the song ended rather than left waiting.
+            // A failed read ends the song rather than leaving the listener waiting.
             if (chunk.isEmpty()) {
                 socket->disconnectFromHost();
                 return;
@@ -186,7 +184,7 @@ void onRequest(QTcpSocket *socket,
         answer(requestLine.value(0), requestLine.value(1), range);
     };
     QObject::connect(socket, &QTcpSocket::readyRead, socket, read);
-    // The request can have arrived before this was called.
+    // The request can arrive before this is called.
     read();
 }
 
@@ -215,7 +213,7 @@ void relayReply(QTcpSocket *socket, QNetworkReply *reply, const QByteArrayList &
         while (*headerSent && reply->bytesAvailable() > 0 && socket->bytesToWrite() < 512 * 1024)
             socket->write(reply->read(64 * 1024));
     };
-    // An error status is passed on at once, rather than after a body that may never finish arriving.
+    // Errors pass on at once, not after a body that may never finish.
     QObject::connect(reply, &QNetworkReply::metaDataChanged, socket, [socket, reply] {
         if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400)
             return;

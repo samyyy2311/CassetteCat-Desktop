@@ -19,11 +19,10 @@ class QNetworkReply;
 class QTcpSocket;
 class StreamingController;
 
-/// Finds speakers on the home network and plays the current song on the one chosen. The queue stays in the app:
-/// the player hands each song here while a speaker is chosen, and hears back its position and when it ends.
+/// The queue stays in the app; the player hands songs here and hears back position and end.
 class SpeakerController final : public QObject {
     Q_OBJECT
-    /// Speakers found so far, as {id, name, kind}; kind is "DLNA" or "Chromecast".
+    /// {id, name, kind}; kind is "DLNA" or "Chromecast".
     Q_PROPERTY(QVariantList speakers READ speakers NOTIFY speakersChanged)
     Q_PROPERTY(QString activeId READ activeId NOTIFY activeChanged)
     Q_PROPERTY(QString activeName READ activeName NOTIFY activeChanged)
@@ -48,13 +47,12 @@ class SpeakerController final : public QObject {
     }
 
     Q_INVOKABLE void search();
-    /// Moves playback to the speaker with \p id, or back to this computer when it's empty.
+    /// Empty returns to this computer.
     Q_INVOKABLE void choose(const QString &id);
-    /// Leaves the speaker, waiting briefly for a DLNA speaker to take its Stop before the app exits.
+    /// Waits briefly for a DLNA Stop before exit.
     void leaveBeforeQuit();
 
-    /// Sends \p track, opened at \p source, to the chosen speaker from \p startMs. False when the speaker can't play
-    /// it, after saying why.
+    /// False when it can't play, after saying why.
     bool load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play);
     void play();
     void pause();
@@ -65,14 +63,13 @@ class SpeakerController final : public QObject {
     void speakersChanged();
     void activeChanged();
     void searchingChanged();
-    /// Something the listener should know, such as a lost speaker or a skipped song.
     void message(const QString &text);
     void positionChanged(qint64 positionMs, qint64 durationMs);
     void playingChanged(bool playing);
     void ended();
-    /// The speaker couldn't play the song, so it should be skipped rather than repeated.
+    /// Skip rather than repeat.
     void songRefused();
-    /// The speaker stopped answering or was taken over; playback comes back here, paused, at \p positionMs.
+    /// Playback returns here, paused, at \p positionMs.
     void lost(qint64 positionMs);
 
   private:
@@ -111,7 +108,7 @@ class SpeakerController final : public QObject {
     QTimer m_searchTimer;
     QHash<QString, QVariantMap> m_found;
     QSet<QString> m_described;
-    // Speakers that answered the current search; the rest are dropped when it ends.
+    // The rest are dropped when the search ends.
     QSet<QString> m_seen;
     QVariantMap m_active;
     QTcpServer m_server;
@@ -120,23 +117,23 @@ class SpeakerController final : public QObject {
     QString m_trackUrl;
     bool m_wantPlaying = false;
     bool m_seenPlaying = false;
-    // The speaker refused the song while it was loaded paused, so Play skips it rather than waiting.
+    // So Play skips rather than waits.
     bool m_loadRefused = false;
-    // Whether the speaker has played since Play was last pressed; m_seenPlaying covers the whole song.
+    // Since the last Play; m_seenPlaying covers the whole song.
     bool m_playConfirmed = false;
-    // Bumped by Play and Pause, so a transport state read before one can't undo it.
+    // So a state read before Play or Pause can't undo it.
     quint64 m_commandRevision = 0;
-    // Transport polls are numbered, so a slow reply can't undo a newer one that already arrived.
+    // So a slow reply can't undo a newer one.
     quint64 m_transportPolls = 0;
     quint64 m_transportApplied = 0;
     int m_failedTransportPolls = 0;
-    // A DLNA speaker reports the previous song until it has taken the new address.
+    // DLNA speakers report the old song until they take the new URL.
     bool m_uriSet = false;
     qint64 m_pendingSeekMs = 0;
     qint64 m_positionMs = 0;
     int m_failedPolls = 0;
     int m_failedSongs = 0;
     QElapsedTimer m_loadClock;
-    // Changes with every speaker choice and song, so an answer to an earlier one is ignored.
+    // So answers for earlier choices are ignored.
     quint64 m_generation = 0;
 };

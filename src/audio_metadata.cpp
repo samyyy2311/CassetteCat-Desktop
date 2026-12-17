@@ -47,7 +47,7 @@ QString formatDuration(int totalSeconds) {
 
 namespace {
 
-// TagLib opens wide-character paths on Windows and UTF-8 paths elsewhere.
+// TagLib takes wide paths on Windows and UTF-8 elsewhere.
 #ifdef _WIN32
 std::wstring tagLibPath(const QString &filePath) {
     return QDir::toNativeSeparators(filePath).toStdWString();
@@ -58,7 +58,7 @@ std::string tagLibPath(const QString &filePath) {
 }
 #endif
 
-// Includes the file's size and modification time so edited tags or replaced images get a fresh cover.
+// Size and mtime, so edited tags or replaced images refresh.
 QString artworkCacheKey(const QString &filePath, int targetDim) {
     const QFileInfo info(filePath);
     return filePath + ':' + QString::number(info.size()) + ':' +
@@ -176,7 +176,7 @@ QString mp3Artwork(const QString &filePath, int maxDimension) {
     return {};
 }
 
-// Ogg, Opus, WAV, AIFF and WMA files.
+// Ogg, Opus, WAV, AIFF and WMA.
 QString otherArtwork(const QString &filePath, int maxDimension) {
     try {
         TagLib::FileRef fileRef(tagLibPath(filePath).c_str());
@@ -200,7 +200,7 @@ QString otherArtwork(const QString &filePath, int maxDimension) {
 const QStringList kTagFallbackCovers = {"cover.jpg",   "cover.jpeg", "cover.png",  "folder.jpg",
                                         "folder.jpeg", "folder.png", "front.jpg",  "front.jpeg",
                                         "front.png",   "album.jpg",  "album.jpeg", "album.png"};
-// The library scan's order, which playlists follow so a song shows the same cover from either.
+// The scan's order, so playlists show the same cover.
 const QStringList kLibraryCovers = {"cover.jpg",  "cover.jpeg", "cover.png", "folder.jpg",
                                     "folder.png", "front.jpg",  "front.png"};
 
@@ -244,7 +244,7 @@ QString joinedLines(const TagLib::StringList &lines) {
 
 constexpr const char *kLyricsExtensions[] = {".lrc", ".txt"};
 
-// A .lrc or .txt file beside the song comes before lyrics in its tags.
+// A .lrc or .txt beside the song beats tag lyrics.
 QString sidecarLyrics(const QFileInfo &song) {
     for (const char *extension : kLyricsExtensions) {
         QFile file(song.absolutePath() + "/" + song.completeBaseName() + extension);
@@ -325,7 +325,7 @@ qint64 lyricsFilesModified(const QFileInfo &song) {
     qint64 modified = 0;
     for (const char *extension : kLyricsExtensions) {
         const QFileInfo file(song.absolutePath() + "/" + song.completeBaseName() + extension);
-        // Ordered, so swapping the two files counts as a change too.
+        // Ordered, so swapping files counts as a change.
         modified = modified * 31 + (file.exists() ? file.lastModified().toMSecsSinceEpoch() : 0);
     }
     return modified;
@@ -387,7 +387,7 @@ namespace {
 struct Codec {
     QString name;
     int bitDepth = 0;
-    // WAV and AIFF-C can also carry compressed audio such as ADPCM or MP3.
+    // WAV and AIFF-C can carry compressed audio like ADPCM or MP3.
     bool uncompressed = true;
 };
 
@@ -445,7 +445,7 @@ QVariantMap readAudioFormat(const QString &filePath) {
             return {};
         const Codec codec = codecOf(props, QFileInfo(filePath).suffix());
 
-        // Same rules and wording as the Android app's quality badge.
+        // Same rules and wording as the Android badge.
         const bool lossless =
             codec.uncompressed && QStringList{"FLAC", "ALAC", "WAV", "AIFF", "APE"}.contains(codec.name);
         const int sampleRate = props->sampleRate();
@@ -475,7 +475,7 @@ QString tagText(const TagLib::String &value) {
 }
 
 void readBasicTags(const TagLib::Tag *tag, TrackInfo &info) {
-    // A blank tag keeps the file-name title and the Unknown names already in place.
+    // A blank tag keeps the file-name title and Unknown names.
     const auto keepIfSet = [](QString &field, const QString &value) {
         if (!value.isEmpty())
             field = value;
@@ -613,7 +613,7 @@ TagLib::String tagString(const QString &value) {
     return TagLib::String(value.toUtf8().constData(), TagLib::String::UTF8);
 }
 
-// An empty number clears the tag; anything else must be a whole number rather than quietly becoming zero.
+// Empty clears; anything else must be a whole number rather than becoming zero.
 bool hasWholeNumbers(const QVariantMap &metadata) {
     for (const char *key : {"year", "trackNumber", "discNumber"}) {
         const QString value = metadata.value(key).toString().trimmed();
@@ -626,7 +626,7 @@ bool hasWholeNumbers(const QVariantMap &metadata) {
     return true;
 }
 
-// Only the fields present are written, so a batch edit leaves every other tag as it was.
+// Only present fields, so batch edits leave other tags alone.
 void writeBasicTags(TagLib::Tag *tag, const QVariantMap &metadata) {
     const auto text = [&](const char *key) { return tagString(metadata.value(key).toString()); };
     const auto number = [&](const char *key) {
@@ -659,7 +659,7 @@ void writeExtraProperties(TagLib::PropertyMap &properties, const QVariantMap &me
     if (metadata.contains("label")) {
         const QString label = metadata.value("label").toString();
         setProperty("LABEL", label);
-        // The label is also read from these when LABEL is missing, so clearing it clears them too.
+        // The label is also read from these, so clearing it clears them.
         if (label.trimmed().isEmpty()) {
             setProperty("ORGANIZATION", {});
             setProperty("PUBLISHER", {});
@@ -734,7 +734,7 @@ QVariantMap streamEntry(const QString &url, const ExtInf &ext) {
             {"duration", formatDuration(ext.durationSeconds)}};
 }
 
-// The playlist's own title, artist and length fill in what the file's tags leave out.
+// The playlist's title, artist and length fill gaps in the tags.
 QVariantMap fileEntry(const QString &path, const ExtInf &ext) {
     const TrackInfo info = readTrackInfo(path);
     QVariantMap track = info.toMap();
@@ -753,7 +753,7 @@ QVariantMap fileEntry(const QString &path, const ExtInf &ext) {
     return track;
 }
 
-// Entries may use either slash, and relative ones start from the playlist's folder.
+// Either slash; relative to the playlist's folder.
 QString playlistEntryPath(QString path, const QDir &playlistDir) {
     path.replace('\\', '/');
     if (!QFileInfo(path).isAbsolute())

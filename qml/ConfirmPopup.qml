@@ -17,7 +17,7 @@ AppDialog {
     signal confirmed()
 
     maxWidth: 420
-    // Return only confirms once Confirm itself has been reached.
+    // Return only confirms once Confirm has focus.
     onOpened: cancelButton.forceActiveFocus()
 
     contentItem: ColumnLayout {

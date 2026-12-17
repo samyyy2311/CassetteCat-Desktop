@@ -9,8 +9,7 @@
 #include <QUrl>
 #include <QVariantMap>
 
-/// One connection to a Chromecast, playing songs in its standard media receiver. Speaks the Cast protocol directly:
-/// length-prefixed protobuf messages carrying JSON, over TLS on port 8009.
+/// Length-prefixed protobuf carrying JSON over TLS on port 8009.
 class CastSession final : public QObject {
     Q_OBJECT
 
@@ -18,7 +17,7 @@ class CastSession final : public QObject {
     CastSession(const QHostAddress &host, quint16 port, QObject *parent = nullptr);
     static bool selfCheck();
 
-    /// \p details is {title, artist, album, image}; image is a URL the Chromecast can fetch, or empty.
+    /// \p details is {title, artist, album, image}; image must be fetchable by the Chromecast.
     void load(const QUrl &url, const QByteArray &contentType, const QVariantMap &details, qint64 startMs, bool play);
     void play();
     void pause();
@@ -27,8 +26,7 @@ class CastSession final : public QObject {
     void stop();
 
   signals:
-    /// The media receiver's state: PLAYING, PAUSED, BUFFERING or IDLE, with idleReason FINISHED, ERROR, CANCELLED or
-    /// INTERRUPTED once idle.
+    /// PLAYING, PAUSED, BUFFERING or IDLE; idleReason FINISHED, ERROR, CANCELLED or INTERRUPTED.
     void status(const QString &playerState, const QString &idleReason, qint64 positionMs, qint64 durationMs);
     /// The connection ended, or another app took over the Chromecast.
     void closed(bool takenOver);
@@ -52,7 +50,7 @@ class CastSession final : public QObject {
     int m_mediaSessionId = 0;
     double m_volume = -1;
     QJsonObject m_pendingLoad;
-    // PLAY or PAUSE, and a seek, asked for before the Chromecast reported the song loaded.
+    // Requested before the song loaded.
     QString m_queuedCommand;
     qint64 m_queuedSeekMs = -1;
     bool m_closed = false;

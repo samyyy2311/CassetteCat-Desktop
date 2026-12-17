@@ -23,7 +23,7 @@
 
 StreamRelay::StreamRelay(std::function<void(QNetworkReply *, const QList<QSslError> &)> onSslErrors)
     : m_onSslErrors(std::move(onSslErrors)), m_server(new QTcpServer), m_net(new QNetworkAccessManager(m_server)) {
-    // The player would send even this computer's own address through a proxy set this way.
+    // The player would send even localhost through this proxy.
     if (qEnvironmentVariableIsSet("http_proxy"))
         qputenv("no_proxy", qgetenv("no_proxy") + ",127.0.0.1");
     QObject::connect(m_server, &QTcpServer::newConnection, m_server, [this] {
@@ -77,7 +77,7 @@ void StreamRelay::serve(QTcpSocket *socket) {
             return;
         }
         QNetworkRequest request(source);
-        // Compressed data would no longer match the length and ranges passed on.
+        // Compression would break the passed-on length and ranges.
         request.setRawHeader("Accept-Encoding", "identity");
         if (!range.isEmpty())
             request.setRawHeader("Range", range);
@@ -111,7 +111,7 @@ bool StreamRelay::selfCheck() {
     out.writeRawData(QByteArray(bytes, '\0').constData(), bytes);
     song.close();
 
-    // A music server with a certificate no system trusts.
+    // A certificate no system trusts.
     QSslServer server;
     server.setSslConfiguration(remoteTlsConfiguration());
     server.listen(QHostAddress::LocalHost);

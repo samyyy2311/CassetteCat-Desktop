@@ -22,13 +22,11 @@ Item {
 
     QueueModel {
         id: queueModel
-        // While its rows are built ahead of opening, it scrolls as an open would, so the rows kept are the ones
-        // around the current song.
+        // Scrolls while prebuilt, so the kept rows surround the current song.
         onRebuilt: if (root.visible || !root.appWindow.queueRowsPrimed) Qt.callLater(root.scrollToCurrentTrack)
     }
 
-    // Closed, the queue isn't worked out, but the rows stay as they were. Opening again then only moves the rows
-    // that changed, instead of building the list from the top and scrolling it back to the current song.
+    // Closed, rows stay, so reopening moves only changed rows.
     Binding {
         target: queueModel
         property: "entries"
@@ -44,7 +42,7 @@ Item {
             queueListView.positionViewAtIndex(current, ListView.Center)
         }
         if (!root.visible) {
-            // Hidden, the rows would wait for a layout that never comes before the entries are let go.
+            // Hidden, rows would wait for a layout that never comes.
             queueListView.forceLayout()
             appWindow.queueRowsPrimed = true
         }
@@ -74,7 +72,7 @@ Item {
             clip: true
             model: queueModel
             spacing: 4
-            // The list runs to the window's edge; this lets its last song scroll clear of it.
+            // So the last song scrolls clear of the edge.
             bottomMargin: 32
             reuseItems: true
             ScrollBar.vertical: AutoHideScrollBar { anchors.rightMargin: 8 }

@@ -6,8 +6,7 @@
 
 QString settingsFilePath() {
 #ifdef Q_OS_MACOS
-    // ~/Library/Preferences is for the system's own preference plists; an app's files go in Application Support.
-    // Settings saved there by earlier versions are copied across once, and stay in use if the copy fails.
+    // Preferences is for system plists; app files go in Application Support. Old settings are copied once, and kept if that fails.
     const QString configDir = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
     QDir().mkpath(configDir);
     const QString settings = QDir(configDir).filePath("settings.ini");

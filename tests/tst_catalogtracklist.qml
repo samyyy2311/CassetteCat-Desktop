@@ -51,7 +51,7 @@ TestCase {
                         { filePath: "3.flac", title: "Three" }]
         album.tracks = tracks
         tryVerify(() => album.itemAtIndex(1) !== null)
-        // The row itself needs the app's theme to lay out, so its click is sent directly.
+        // The row needs the app's theme to lay out.
         album.itemAtIndex(1).children[0].clicked(0)
         verify(appWindow.played !== null, "Clicking a song must start playback")
         compare(appWindow.played.source, tracks)

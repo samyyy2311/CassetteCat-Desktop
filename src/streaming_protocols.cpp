@@ -24,7 +24,7 @@ QString formatTrackDuration(int totalSeconds) {
     return QString("%1:%2").arg(totalSeconds / 60).arg(totalSeconds % 60, 2, 10, QChar('0'));
 }
 
-// Names a home network answers for itself, so they never reach the internet's DNS.
+// Resolved locally, never via public DNS.
 bool isLocalName(const QString &host) {
     static const QStringList localSuffixes{".local", ".lan", ".home.arpa", ".internal", ".localdomain"};
     return host.compare("localhost", Qt::CaseInsensitive) == 0 ||
@@ -35,8 +35,7 @@ bool isLocalName(const QString &host) {
 bool isPrivateIpv4(quint32 ipv4) {
     const quint8 first = static_cast<quint8>(ipv4 >> 24);
     const quint8 second = static_cast<quint8>((ipv4 >> 16) & 0xff);
-    // 100.64.0.0/10 isn't counted: Tailscale uses it, but so do mobile carriers, so it may not be the user's
-    // network.
+    // 100.64.0.0/10 is excluded: Tailscale uses it, but so do mobile carriers.
     return first == 10 || (first == 172 && second >= 16 && second <= 31) || (first == 192 && second == 168) ||
            (first == 169 && second == 254);
 }
@@ -68,7 +67,7 @@ bool isPrivateOrLocalHost(const QString &host) {
 }
 
 namespace {
-// Hashed, so the server never learns the machine id itself.
+// Hashed, so the server never sees the machine id.
 QString installTag() {
     static const QString tag = QString::fromLatin1(
         QCryptographicHash::hash(QSysInfo::machineUniqueId(), QCryptographicHash::Sha256).toHex().left(6));
@@ -131,7 +130,7 @@ QString normalizeServerUrl(const QString &raw, int defaultPort) {
     if (!isBareServerUrl(parsed)) {
         return {};
     }
-    // An https address or one with a path is behind a web server, which uses the usual port.
+    // https or a path means a web server on the usual port.
     if (defaultPort <= 0 || parsed.port() != -1 || !isPrivateOrLocalHost(parsed.host()) ||
         parsed.scheme().compare("https", Qt::CaseInsensitive) == 0 || !parsed.path().isEmpty()) {
         return withoutTrailingSlashes(parsed.toString());
@@ -146,7 +145,7 @@ QString md5Hex(const QString &input) {
 }
 
 QString randomSalt() {
-    // The first 12 digits are all random; the fixed version digit comes after them.
+    // The first 12 digits are random; the version digit follows.
     return QUuid::createUuid().toString(QUuid::Id128).left(12);
 }
 
@@ -165,7 +164,7 @@ QString boundSubsonicSecret(const QString &base, const QString &secret) {
 
 QString subsonicSecretFor(const QString &stored, const QString &base) {
     const qsizetype split = stored.indexOf(u'\x1f', 1);
-    // Passwords saved by earlier versions carry no address.
+    // Old saved passwords carry no address.
     if (!stored.startsWith(u'\x1f') || split < 0)
         return stored;
     return stored.mid(1, split - 1) == base ? stored.mid(split + 1) : QString();
@@ -251,7 +250,7 @@ QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVarian
     for (const QVariant &entry : known) {
         const QVariantMap track = entry.toMap();
         const QString path = track.value("filePath").toString();
-        // Songs saved by earlier versions don't say which album they're on.
+        // Old saved songs don't name their album.
         const QString album = track.value("remoteAlbumId").toString();
         if (path.startsWith("subsonic:") && !paths.contains(path) &&
             (album.isEmpty() || (albums.contains(album) && !loadedAlbums.contains(album))))
@@ -280,7 +279,7 @@ QString joinedNames(const QJsonArray &values, const QString &field = {}) {
     return names.join(", ");
 }
 
-// Jellyfin lists artists as names in Artists and as objects in ArtistItems, and either may be missing.
+// Artists or ArtistItems, either may be missing.
 QString jellyfinArtist(const QJsonObject &item) {
     for (const QString &artist :
          {joinedNames(item.value("Artists").toArray()), joinedNames(item.value("ArtistItems").toArray(), "Name"),
@@ -332,7 +331,7 @@ QVariantMap jellyfinTrackMap(const QJsonObject &item) {
     track.insert("remoteId", id);
     track.insert("isFavorite", item.value("UserData").toObject().value("IsFavorite").toBool(false));
 
-    // A song without its own picture shows its album's.
+    // Falls back to the album's picture.
     const QJsonObject imageTags = item.value("ImageTags").toObject();
     const bool hasPrimary = imageTags.contains("Primary") && !imageTags.value("Primary").isNull();
     track.insert("remoteArtId", hasPrimary ? id : item.value("AlbumId").toString());

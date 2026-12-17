@@ -20,7 +20,7 @@ Item {
     activeFocusOnTab: true
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
-    // Space opens the list rather than reaching the play/pause shortcut.
+    // Space opens it instead of play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.clicked() }
 

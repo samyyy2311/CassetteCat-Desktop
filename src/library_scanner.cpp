@@ -59,7 +59,7 @@ QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
     QList<TrackInfo> trackList;
     QHash<QString, QString> artworkByFolder;
     const QHash<QString, TrackInfo> cached = cachedTracks();
-    // Every entry, not only songs, so a slow drive full of other files still shows the scan is going.
+    // Every entry, so a slow drive full of other files still shows progress.
     QDirIterator iterator(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     QElapsedTimer sinceSign;
     sinceSign.start();
@@ -92,13 +92,13 @@ QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
         } else {
             std::cerr << kScanReading << filePath.toUtf8().constData() << '\n';
             track = readTrackInfo(filePath);
-            // Nothing is being read now, so a crash over the next folder's cover isn't put down to this song.
+            // Nothing is open, so a crash on the next cover isn't blamed on this song.
             std::cerr << kScanReading << '\n';
             track.fileSize = fileSize;
             track.lastModified = lastModified;
         }
 
-        // Cached details may carry a folder cover that has since been removed; custom covers are applied later.
+        // Cached details may hold a removed folder cover.
         track.artworkUrl = artworkByFolder.value(folderPath);
         trackList.append(track);
     }

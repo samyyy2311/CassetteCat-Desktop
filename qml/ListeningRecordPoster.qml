@@ -8,17 +8,12 @@ import QtQuick.Shapes
 import QtQuick.Window
 import "RecordCards.js" as RecordCards
 
-// Cards of the record to share, over the whole window, each playing its song. As a show it opens on a title page,
-// plays the cards through as a story (a segment each across the top, a click on the right or the right arrow for the
-// next and on the left for the one before, moving on by itself and holding while pressed or paused with Space) and
-// ends on every card side by side, to copy or save the one picked. Otherwise it opens on that last page straight away.
-// The cards are the ones RecordCards.js makes, drawn at a story's 1080 by 1920.
+// Right arrow or right click for next, left for previous; Space or holding pauses.
 Popup {
     id: root
     required property var appWindow
     property var cards: []
     property var wall: []
-    // The same cards ranked by minutes, for a list that can rank either way.
     property var minuteCards: []
     property bool byMinutes: false
     property bool show: false
@@ -28,40 +23,37 @@ Popup {
     property int current: 0
     property int picked: 0
     property real progress: 0
-    // The card that last left the story, which keeps its push in as it slides away.
+    // Keeps its push-in as it slides away.
     property int leaving: -1
     property real leavingPush: 0
     property bool paused: false
     property bool holding: false
     readonly property bool held: paused || holding
-    // With the system's animations off, the cards are shown settled and fade into one another instead of moving.
+    // With system animations off, cards fade instead of moving.
     property bool calm: false
     property int picturesLoading: 0
-    // The cards are made and their pictures asked for; they show once every picture is in, or after a few seconds
-    // without an answer for an artist's photo, and stay shown when ranked the other way.
-    // Cards are built a few at a time, so the loading bar keeps moving while a whole year's are made.
+    // Shown once every picture is in, or after a few seconds; built a few at a time so the loading bar keeps moving.
     property int cardsBuilt: 0
     readonly property bool settled: cardsBuilt >= shownCards.length
     property bool patienceOver: false
     property bool revealed: false
     property bool exporting: false
-    // Moves on with each export and on closing, so a grab finishing late can't touch the export after it.
+    // Bumped per export and on close, so a late grab can't touch the next export.
     property int exportId: 0
     property var pendingExport: null
-    // The card going out, as picked when Copy or Save was pressed, and how that went.
+    // As picked when Copy or Save was pressed.
     property var exportedCard: ({})
     property string exportStatus: ""
     property bool resumeAfter: false
     property bool muted: appSettings.value("share/muted", false) === true || appSettings.value("share/muted", false) === "true"
 
     readonly property var tones: [262, 192, 338, 252, 146, 220, 352, 110, 322]
-    // Colours read off cards' art, by leadKey, as RecordCards.artTone gives them; null for art that didn't load.
+    // By leadKey; null for art that didn't load.
     property var artTones: ({})
     readonly property int cardMs: 7000
     readonly property var shownCards: byMinutes && minuteCards.length > 0 ? minuteCards : cards
     readonly property var playingCard: stage === "story" ? shownCards[current] : stage === "end" ? shownCards[picked] : shownCards[0]
     readonly property var playingSong: revealed && opened && playingCard ? playingCard.song || null : null
-    // Where the cards sit: the story's fill its slot, the last page's are smaller, side by side.
     readonly property Item slot: stage === "story" ? storySlot : endSlot
     readonly property real cardScale: Math.max(0.05, Math.min(slot.height / 1920, slot.width / 1080))
     readonly property point cardCentre: slot.mapToItem(deck, slot.width / 2, slot.height / 2)
@@ -77,10 +69,9 @@ Popup {
         NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
     }
 
-    // A set of cards; options are {show, heading, title, minuteCards, byMinutes, wall}, wall being tracks whose covers
-    // the title page shows first.
+    // wall holds tracks whose covers the title page shows.
     function showCards(list, options) {
-        // Colours still being read for the last cards; the new ones ask for theirs as soon as they're set.
+        // Releases colour reads for the previous cards.
         for (const key in toneReader.reading) toneReader.unloadImage(toneReader.reading[key])
         toneReader.reading = {}
         calm = !appSettings.systemAnimations()
@@ -104,8 +95,7 @@ Popup {
         patience.restart()
     }
 
-    // A card's colours, as the phone's: those of its tone in a set, or else of its art once read, the app's red until
-    // then or with none. Art with hardly any colour gives greys.
+    // Its tone in a set, else its art once read, the app's red until then. Greyish art gives greys.
     function coloursOf(card) {
         const red = root.appWindow.recordRed
         const tone = card && card.tone >= 0 ? { hue: tones[card.tone % tones.length] / 360, saturation: 0.6, mono: false }
@@ -131,7 +121,6 @@ Popup {
         return !lead ? "" : lead.artist ? "artist:" + lead.artist.toLowerCase() : RecordCards.songKey(lead.track || {})
     }
 
-    // The art a card's ground is washed with: its own, its song on repeat, or the song it plays.
     function leadOf(card) {
         const body = (card && card.body) || {}
         return card && card.art && card.art.length > 0 ? card.art[0]
@@ -179,7 +168,7 @@ Popup {
         }
     }
 
-    // Each card fills its segment over a few seconds and then moves on, holding while held.
+    // Holds while pressed.
     function runProgress() {
         progressAnimation.stop()
         if (stage !== "story" || !revealed || held) return
@@ -187,8 +176,7 @@ Popup {
         progressAnimation.start()
     }
 
-    // The picked card at full size, framed as it goes out: a little smaller, rounded and lifted by a soft shadow, over
-    // its own ground. Waits for its pictures, so the image is never missing one.
+    // Waits for its pictures, so the image is never missing one.
     function exportCard(card, use) {
         exportId++
         exportedCard = card
@@ -199,11 +187,11 @@ Popup {
         Qt.callLater(grabFrame)
     }
 
-    // An artist's photo that never answers, as offline, goes out with the cover in its place after a few seconds.
+    // An artist photo that never answers goes out with the cover instead after a few seconds.
     function grabFrame() {
         if (!pendingExport || (exportedFace.loading > 0 && exportPatience.running)) return
         exportPatience.stop()
-        // Taken now, so a later grab can't start for this export or hand its image to the next one.
+        // Taken now, so a later grab can't reuse this export.
         const use = pendingExport
         const id = exportId
         pendingExport = null
@@ -232,7 +220,7 @@ Popup {
         })
     }
 
-    // Closing, or the page going away with the poster open, stops the cards' song and gives back what was playing.
+    // Also gives back what was playing.
     function release() {
         progressAnimation.stop()
         exportPatience.stop()
@@ -251,7 +239,7 @@ Popup {
     onSettledChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPicturesLoadingChanged: if (settled && (picturesLoading <= 0 || patienceOver)) revealed = true
     onPatienceOverChanged: if (patienceOver && settled) revealed = true
-    // Hides at once, or the last set would flash as the next opens.
+    // Hides at once, or the last set would flash.
     onRevealedChanged: {
         if (revealed) {
             revealAnimation.start()
@@ -272,14 +260,14 @@ Popup {
         cueSong()
     }
 
-    // What was playing pauses while the cards play their songs, and carries on from there afterwards.
+    // What was playing resumes afterwards.
     onOpened: {
         resumeAfter = player.isPlaying
         if (resumeAfter) player.pause()
         content.forceActiveFocus()
     }
     onClosed: release()
-    // Closes the player view's Escape off while this takes it, as AppDialog does.
+    // Turns off the player view's Escape while this takes it, as AppDialog does.
     property bool counted: false
     function countOpen(open) {
         if (counted === open || typeof window === "undefined") return
@@ -293,7 +281,7 @@ Popup {
     }
 
     parent: Overlay.overlay
-    // Not fully transparent: the scene graph skips such items, and each card must be drawn once ahead.
+    // Not fully transparent: the scene graph skips such items, and each card must draw once ahead.
     opacity: 0.01
     Overlay.modal: Item {}
     x: 0
@@ -339,9 +327,9 @@ Popup {
         onFinished: root.step(1)
     }
 
-    // Each card's song from about a third of the way in, faded in and out between cards.
+    // From about a third in, faded between cards.
     property string cuedSong: ""
-    // The fade alone, so a volume change from elsewhere still reaches a song already playing.
+    // The fade alone, so outside volume changes still apply.
     property real fade: 0
 
     Binding {
@@ -356,7 +344,7 @@ Popup {
         if (cuedSong !== previewPlayer.path) {
             fadeOut.restart()
         } else if (fadeOut.running) {
-            // Back to the song still playing before it was swapped: it fades back in instead.
+            // Back to the song before the swap: it fades in instead.
             fadeOut.stop()
             fadeIn.restart()
         }
@@ -406,7 +394,7 @@ Popup {
         }
     }
 
-    // A line of a card's words, placed by its baseline, as the phone draws them.
+    // Placed by baseline, as the phone draws it.
     component CardLine : Text {
         property real baselineAt: 0
         property string style: "body"
@@ -420,20 +408,18 @@ Popup {
         elide: Text.ElideRight
     }
 
-    // A song's artwork or an artist's photo, cropped to fill; the cat's mark on a tile of the card's colour stands in
-    // for none. Counts towards what the cards wait for while it loads.
+    // Counts towards what the cards wait for while loading.
     component CardPicture : Item {
         id: picture
         property var art: null
         property real radius: 0
         property color tile: "#333333"
         property color mark: "#555555"
-        // What its loading counts towards: a card, or the title page.
         property var counter: null
         readonly property var photo: photoLoader.item
         readonly property bool photoReady: !!photo && photo.ready
         readonly property bool loading: cover.loadingArtwork || (!!photo && (photo.loading || photo.waiting))
-        // Once its art has come, or failed to: the address of the picture it shows, or "" for none.
+        // "" for none.
         readonly property bool artSettled: !loading && (!photoLoader.active || !!photo)
                                            && (photoReady || cover.showingFallback || cover.activeImage.status === Image.Ready)
         readonly property string artUrl: photoReady ? photo.imageUrl : cover.showingFallback ? "" : String(cover.activeImage.source)
@@ -454,7 +440,7 @@ Popup {
             radius: picture.radius
             color: picture.tile
 
-            // Made only for a tile left without art, as most have some and a whole year's cards hold many.
+            // Only for tiles without art, as a year's cards hold many.
             Loader {
                 anchors.centerIn: parent
                 active: !picture.loading && !picture.photoReady && cover.showingFallback
@@ -487,14 +473,12 @@ Popup {
         }
     }
 
-    // The ground a card stands on: its art as a soft wash darkened under its colour, faint grooves like a record's,
-    // turning off one corner, and a fine grain. No art leaves the plain colour under the grooves.
     component Ground : Item {
         id: ground
         property color panel: "#000000"
         property var art: null
         property var counter: null
-        // Shared grooves to show instead of painting its own.
+        // Shared grooves instead of painting its own.
         property Item grooves: null
         readonly property alias picture: wash
 
@@ -503,7 +487,6 @@ Popup {
             color: ground.panel
         }
 
-        // Loads the art for the wash, unseen.
         CardPicture {
             id: wash
             width: 24
@@ -513,9 +496,7 @@ Popup {
             counter: ground.counter
         }
 
-        // Only the art's colours, as on the phone: cropped to the ground's shape, drawn 24 pixels wide, blurred with its
-        // edges held, so nothing fades in at them, then stretched over the whole ground. A canvas holds the screen's
-        // pixels, so it's sized for 24 of those.
+        // Drawn 24 px wide and blurred with edges held, then stretched. A canvas holds screen pixels, so it's sized in those.
         Canvas {
             readonly property string url: wash.artSettled ? wash.artUrl : ""
             readonly property int rows: Math.max(4, Math.round(24 * ground.height / Math.max(1, ground.width)))
@@ -536,11 +517,11 @@ Popup {
             onPaint: {
                 if (!url || !isImageLoaded(url)) return
                 const context = getContext("2d")
-                // Art is square, so its middle is what fits the ground's shape.
+                // Art is square, so its middle fits.
                 context.drawImage(url, (width - height) / 2, 0, height, height)
                 const pixels = context.getImageData(0, 0, 24, rows)
                 RecordCards.blurPixels(pixels.data, 24, rows)
-                // putImageData leaves a Qt canvas as it was; drawing the pixels as an image doesn't.
+                // putImageData leaves a Qt canvas unchanged; drawing the pixels as an image doesn't.
                 context.drawImage(pixels, 0, 0, width, height)
             }
         }
@@ -551,7 +532,7 @@ Popup {
             color: Qt.alpha(ground.panel, 0.7)
         }
 
-        // A card's are the same on every card, so a card's ground shows the ones drawn once for all of them.
+        // The same on every card, so drawn once for all.
         ShaderEffectSource {
             anchors.fill: parent
             visible: !!ground.grooves
@@ -565,7 +546,7 @@ Popup {
         }
     }
 
-    // Painting these at a card's size is slow, so a card's are only ever painted once.
+    // Painting at card size is slow, so each is painted once.
     component Grooves : Canvas {
         id: grooves
         property bool shown: true
@@ -573,7 +554,7 @@ Popup {
         onWidthChanged: repaint()
         onHeightChanged: repaint()
         onShownChanged: repaint()
-        // Once as it's shown, then only after the size has settled.
+        // Once when shown, then only after the size settles.
         function repaint() {
             if (!shown) return
             if (painted) settle.restart()
@@ -605,20 +586,18 @@ Popup {
         }
     }
 
-    // Reads a card's colour off its art, drawn small: RecordCards.artTone of its pixels.
     Canvas {
         id: toneReader
-        // 24 of the screen's pixels, which a canvas holds.
+        // 24 screen pixels.
         width: 24 / Screen.devicePixelRatio
         height: 24 / Screen.devicePixelRatio
         visible: false
-        // The picture's address by key, while it loads.
         property var reading: ({})
 
         function read(key, url) {
             if (key in reading) return
             if (!url) {
-                // After the change that asked has finished, as the answer changes whether it's waiting.
+                // After the asking change finishes, as the answer changes whether it's waiting.
                 Qt.callLater(() => root.artTones = Object.assign({}, root.artTones, { [key]: null }))
                 return
             }
@@ -652,17 +631,16 @@ Popup {
         layer.enabled: true
     }
 
-    // The number, very large, with what it counts under it; or a headline in its place, such as a month's name.
     component Counter : Item {
         id: counterBlock
         property var look: null
         property var value: ({})
         property bool numberHidden: false
         readonly property string number: value.headline || RecordCards.count(value.value || 0)
-        // A word as the headline can be wider than a number, so it shrinks to fit.
+        // A word headline can be wider than a number.
         readonly property real size: look.fit("light", number, 210, 96, 6, width)
         readonly property real numberBaseline: size * 0.82
-        // Clear of any letter reaching below the line, as in "September".
+        // Clear of descenders, as in "September".
         readonly property rect bounds: look.lightMetrics.tightBoundingRect(number)
         readonly property real unitBaseline: numberBaseline + 64 + (bounds.y + bounds.height) * size / 100
         readonly property real captionBaseline: unitBaseline + 52
@@ -698,14 +676,13 @@ Popup {
         }
     }
 
-    // Ranked names, large, in a column under their title. A list on its own grows with the room, its names with it.
     component NameList : Item {
         id: nameList
         property var look: null
         property var section: ({})
         property real room: 0
         property bool values: false
-        // Only as many rows as fit, so a long list never runs into the foot.
+        // Only rows that fit above the foot.
         readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 56) / 64))))
         readonly property real rowHeight: Math.max(64, Math.min(values ? 132 : 88, (room - 56) / Math.max(1, rows.length)))
         readonly property real grow: Math.max(1, rowHeight / 88)
@@ -732,7 +709,7 @@ Popup {
                     ? nameList.look.widthOf("label", modelData.value, 30) + 20 : 0
                 width: nameList.width
 
-                // Ranks are right-aligned in their own column, so a two-digit rank never runs into its name.
+                // Right-aligned, so two-digit ranks don't hit the name.
                 CardLine {
                     baselineAt: nameRow.baselineY
                     width: 46 * nameList.grow
@@ -766,13 +743,12 @@ Popup {
         }
     }
 
-    // Ranked rows with each one's picture and its count.
     component PictureList : Item {
         id: pictureList
         property var look: null
         property var section: ({})
         property real room: 0
-        // A long ranking, such as a year's twelve months, keeps every row, its rows and type tighter to fit.
+        // Long rankings keep every row and tighten instead.
         readonly property real tightest: (section.shown || 0) > 10 ? 60 : 80
         readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 60) / tightest))))
         readonly property real rowHeight: Math.max(tightest, Math.min(124, (room - 60) / Math.max(1, rows.length)))
@@ -857,7 +833,6 @@ Popup {
         }
     }
 
-    // A bar a value with every label under it, the largest in the accent with the peak over it.
     component Bars : Item {
         id: bars
         property var look: null
@@ -921,8 +896,6 @@ Popup {
         }
     }
 
-    // The values as a filled curve, for the hours of a day: a dot and the peak on the highest, a few hours marked
-    // under it.
     component Curve : Item {
         id: curve
         property var look: null
@@ -935,7 +908,7 @@ Popup {
         readonly property real step: width / Math.max(1, values.length - 1)
         readonly property var points: values.map((value, index) => Qt.point(index * step, height - value / most * (height - chartTop)))
         readonly property real reached: width * look.easeOut(look.chartIn)
-        // Through the middle of each pair, so the curve passes near every hour without overshooting.
+        // Through each pair's midpoint, so the curve doesn't overshoot.
         readonly property string line: {
             if (points.length === 0) return ""
             let path = "M " + points[0].x + " " + points[0].y
@@ -1065,8 +1038,6 @@ Popup {
         }
     }
 
-    // One thing, large: what it is, its name, a line or two about it, three figures side by side, and the next few
-    // after it, small.
     component SpotlightBody : Item {
         id: spotlight
         property var look: null
@@ -1074,7 +1045,7 @@ Popup {
         readonly property var details: body.details || []
         readonly property var stats: body.stats || []
         readonly property var next: body.next || []
-        // The name as large as fits the width, down to a size that still reads as a headline.
+        // Down to a size that still reads as a headline.
         readonly property real nameSize: look.fit("bold", body.name || "", 120, 72, 4, width)
         readonly property real nameBaseline: 40 + nameSize * 1.05
         readonly property real detailsTop: nameBaseline + 64
@@ -1111,7 +1082,6 @@ Popup {
                 required property string modelData
                 required property int index
                 readonly property real baselineY: spotlight.detailsTop + (index === 0 ? 0 : 54 + (index - 1) * 48)
-                // A rank such as "#1" in bold, then the rest as plain words.
                 readonly property string rank: modelData.startsWith("#") ? modelData.split(" ")[0] : ""
                 readonly property real rankWidth: rank ? spotlight.look.widthOf("bold", rank, 38) : 0
                 width: spotlight.width
@@ -1139,7 +1109,6 @@ Popup {
             }
         }
 
-        // The figures side by side, each over what it counts, between fine rules.
         Rectangle {
             visible: spotlight.stats.length > 0
             y: spotlight.statsTop - 1
@@ -1229,8 +1198,6 @@ Popup {
         }
     }
 
-    // Highlights under a title, one under another: what each is, what it was, how much, and the song or artist behind
-    // it. Rows grow with the room, to half again their size, their pictures and figures with them.
     component FactsBody : Item {
         id: facts
         property var look: null
@@ -1288,7 +1255,6 @@ Popup {
                     mark: facts.look.dim
                 }
 
-                // Without a picture of its own, its artists' faces overlapping.
                 Repeater {
                     model: fact.modelData.art ? [] : fact.faces
 
@@ -1352,7 +1318,6 @@ Popup {
         }
     }
 
-    // A chart under a number, the largest marked, with the song on repeat in the busiest stretch.
     component MetersBody : Item {
         id: meters
         property var look: null
@@ -1458,7 +1423,6 @@ Popup {
         }
     }
 
-    // Everything at once: the minutes, both top lists side by side, and a few facts along a line.
     component SummaryBody : Item {
         id: summary
         property var look: null
@@ -1466,7 +1430,6 @@ Popup {
         readonly property var counter: body.counter || ({})
         readonly property string minutes: RecordCards.count(counter.value || 0)
         readonly property real numberWidth: look.widthOf("light", minutes, 150)
-        // The minutes, large, with what they are beside them where they fit.
         readonly property bool unitBeside: numberWidth + 24 + look.widthOf("bold", counter.unit || "", 40) <= width
         readonly property real listsTop: (unitBeside ? 120 : 172) + 56
         readonly property real column: (width - 48) / 2
@@ -1553,7 +1516,6 @@ Popup {
         }
     }
 
-    // A ranked list with pictures, under a number.
     component RowsBody : Item {
         property var look: null
         property var body: ({})
@@ -1578,7 +1540,6 @@ Popup {
         }
     }
 
-    // How far a milestone is along, as a segmented bar.
     component ProgressBody : Item {
         id: progressBody
         property var look: null
@@ -1618,16 +1579,13 @@ Popup {
         }
     }
 
-    // One card at a story's size. Its words are measured first, so the whole card sits balanced: a photo across the
-    // top grows to meet them, framed art takes the room left over them, and anything else is centred with them.
     component RecordCard : Item {
         id: face
         property var card: ({})
-        // Whether its pictures hold back the show; the copy that goes out doesn't.
+        // The exported copy doesn't hold back the show.
         property bool counted: true
         property int loading: 0
-        // In the story, the seconds it has been shown, which its parts come in by, as on the phone. Anywhere else,
-        // and in the copy that goes out, it's drawn at rest.
+        // In the story, seconds shown, which its parts come in by; drawn at rest elsewhere.
         property bool live: false
         property real time: 0
 
@@ -1642,7 +1600,7 @@ Popup {
         readonly property color dim: colours.dim
         readonly property color rule: Qt.alpha(text, 0.13)
         readonly property var lead: root.leadOf(card)
-        // Without a tone its colour is its art's, which holds the show back until it's read.
+        // Without a tone its colour comes from its art, which holds the show until read.
         readonly property string artKey: card.tone >= 0 ? "" : root.leadKey(lead)
         readonly property bool waitingForColour: artKey !== "" && !(artKey in root.artTones)
         property bool countedColour: false
@@ -1679,35 +1637,30 @@ Popup {
             return size
         }
 
-        // A story's buttons cover its top and bottom, as do a phone's, so words keep clear of them; art can run behind.
+        // Clear of story buttons top and bottom; art can run behind.
         readonly property real wordsTopLimit: 250
         readonly property real artTopLimit: 130
         readonly property real footerBottom: height - 280
-        // The foot sits in the same place on every card; everything else is laid out above it.
+        // The foot sits in the same place on every card.
         readonly property real wordsBottom: footerBottom - 156
-        // The opening card's minutes, under bands of the covers and faces they went to.
         readonly property bool banded: body.kind === "total" && ((body.covers || []).length > 0 || (body.faces || []).length > 0)
         readonly property bool spotlight: body.kind === "spotlight"
         readonly property bool cluster: body.kind === "summary" && art.length > 1
         readonly property bool photo: art.length > 0 && !spotlight && !cluster
         readonly property real room: photo ? wordsBottom - 560 : wordsBottom - wordsTopLimit
         readonly property real wordsHeight: words.item ? words.item.implicitHeight : 0
-        // Where the words leave too little room for the summary's covers, the covers give way to them; a spotlight's
-        // picture is the point of its card, so it keeps at least its smallest size.
+        // The summary's covers give way to words; a spotlight's picture keeps at least its smallest size.
         readonly property bool framed: spotlight || (cluster && wordsBottom - artTopLimit - 60 - wordsHeight >= 300)
         readonly property string covers: spotlight && art.length > 1 ? body.covers : cluster ? "cluster" : ""
-        // Each arrangement's height for its width.
         readonly property real shape: covers === "fan" ? 0.72 : covers === "cluster" ? 0.9 : 1
         readonly property real frameHeight: Math.max(300, Math.min(wordsBottom - artTopLimit - 60 - wordsHeight,
                                                                    Math.min(spotlight ? 920 : 828, (covers === "fan" ? 1080 : 920) * shape)))
         readonly property real frameWidth: frameHeight / shape
-        // The art a little above the middle of the space over the words.
         readonly property real frameTop: artTopLimit + Math.max(0, wordsBottom - artTopLimit - frameHeight - 60 - wordsHeight) / 2 * 0.6
         readonly property real wordsTop: photo ? Math.max(wordsBottom - wordsHeight, 560)
                                        : framed || banded ? wordsBottom - wordsHeight
                                        : wordsTopLimit + Math.max(0, wordsBottom - wordsTopLimit - wordsHeight) / 2
         readonly property real photoBottom: wordsTop - 30
-        // Three or four bands, filling the space over the words.
         readonly property real bandsRoom: wordsTop - 90 - wordsTopLimit
         readonly property int bandRows: bandsRoom >= 4 * 230 + 3 * 28 ? 4 : 3
         readonly property real bandSize: Math.max(140, Math.min(320, (bandsRoom - (bandRows - 1) * 28) / bandRows))
@@ -1716,18 +1669,15 @@ Popup {
             const left = 1 - Math.max(0, Math.min(1, t))
             return 1 - left * left * left
         }
-        // How far in a card's art is, and each row of its words, from 0 to 1.
         readonly property real artIn: live && !banded ? easeOut(time / 0.6) : 1
         function rowIn(index) {
             return easeOut((time - 0.35 - index * 0.12) / 0.45)
         }
-        // How far the framed covers have opened or arrived, and how far a chart has grown, as the phone's.
         readonly property real artSpread: live ? Math.max(0, Math.min(1, time / 1.1)) : 1
         function coverIn(index) {
             return easeOut((artSpread - index * 0.12) / 0.4)
         }
         readonly property real chartIn: live ? Math.max(0, Math.min(1, (time - 0.6) / 1.1)) : 1
-        // The top and foot of each row of the words, for them to come in one after another.
         property var wordRows: []
         function rowsOf(item) {
             const tops = []
@@ -1739,7 +1689,7 @@ Popup {
                 }
             }
             collect(item, 0)
-            // The outer rows reach past the words' height, which lines hang over by their descent.
+            // Outer rows reach past the words, as lines hang by their descent.
             const breaks = [-60]
             for (const top of tops.filter(top => top > 0 && top < item.implicitHeight).sort((a, b) => a - b))
                 if (top - Math.max(0, breaks[breaks.length - 1]) >= 24) breaks.push(top)
@@ -1760,7 +1710,6 @@ Popup {
             grooves: cardGrooves
         }
 
-        // A photo across the top, or four in a grid, ending in a curve as the ground rises at the sides.
         Item {
             id: photoArea
             visible: face.photo
@@ -1814,8 +1763,6 @@ Popup {
             }
         }
 
-        // Framed art: covers fanned like a hand of cards, a three-by-three mosaic, a cluster, or one picture cut out of
-        // the ground, an artist's round.
         Item {
             id: frameArea
             visible: face.framed
@@ -1836,7 +1783,6 @@ Popup {
                 mark: face.dim
             }
 
-            // From a point below them, the first upright in the middle and in front.
             Repeater {
                 model: face.framed && face.covers === "fan" ? face.art.slice(0, 5) : []
 
@@ -1876,7 +1822,6 @@ Popup {
                 }
             }
 
-            // The first across two by two at the top left, the next two down its right, the rest along the foot.
             Repeater {
                 model: face.framed && face.covers === "mosaic" ? face.art.slice(0, 6) : []
 
@@ -1900,7 +1845,6 @@ Popup {
                 }
             }
 
-            // Laid over one another at a slight turn, the number one largest at the top left and in front.
             Repeater {
                 model: face.framed && face.covers === "cluster" ? face.art.slice(0, 5) : []
 
@@ -1908,7 +1852,6 @@ Popup {
                     id: clusterCover
                     required property var modelData
                     required property int index
-                    // Where each sits and how large, in widths of the cluster, and how far it's turned.
                     readonly property var spot: [[0.02, 0.02, 0.52, -3], [0.48, 0.08, 0.40, 4], [0.08, 0.52, 0.34, 3],
                                                  [0.38, 0.50, 0.30, -5], [0.64, 0.48, 0.34, 2]][index]
                     x: spot[0] * frameArea.width
@@ -1968,7 +1911,6 @@ Popup {
             })[face.body.kind] || null
         }
 
-        // A row at a time, each easing up into place.
         Repeater {
             model: face.wordRows
 
@@ -1987,7 +1929,6 @@ Popup {
             }
         }
 
-        // The opening number: large over the bands, drifting, then settling into its place in the words.
         CardLine {
             id: openingNumber
             readonly property Item counter: face.banded && words.item ? words.item.counter : null
@@ -2024,7 +1965,6 @@ Popup {
         Component { id: rowsBody; RowsBody { look: face; body: face.body; room: face.room } }
         Component { id: progressBody; ProgressBody { look: face; body: face.body } }
 
-        // The cat with its cassette, and the period across from it, the same at the foot of every card.
         Image {
             x: 74
             y: face.footerBottom - 96
@@ -2047,8 +1987,6 @@ Popup {
         }
     }
 
-    // The opening card's bands, as the phone's: covers and faces in turn, each running the other way to the one above,
-    // the faces overlapping in rings of the card's colour.
     component Bands : Item {
         id: bands
         property var covers: []
@@ -2073,7 +2011,7 @@ Popup {
                 readonly property var art: round ? bands.faces : bands.covers
                 readonly property real step: round ? bands.size * 0.82 : bands.size + 28
                 readonly property real period: step * art.length
-                // A second band of a kind starts half its art along, so the same picture isn't above itself.
+                // Starts half along, so the same picture isn't above itself.
                 readonly property int from: Math.floor(index / 2) * Math.floor(art.length / 2)
                 readonly property real moved: bands.seconds * 26 * (round ? 1 : -1) + index * step / 2
                 readonly property real shift: period > 0 ? ((moved % period) + period) % period : 0
@@ -2081,7 +2019,7 @@ Popup {
                 width: bands.width
                 height: bands.size
 
-                // A whole run repeats across the card and past both edges, so it wraps without a seam.
+                // Repeats past both edges, so it wraps without a seam.
                 Repeater {
                     model: band.art.length > 0 ? Math.ceil((bands.width + band.period) / band.step) + 1 : 0
 
@@ -2114,14 +2052,13 @@ Popup {
         }
     }
 
-    // Rows of covers sliding past, each the other way to the one above, tilted a little and fading out at the foot.
     component CoverWall : Item {
         id: wall
         property var covers: []
         property real shift: 0
         readonly property real coverSize: 128
         readonly property real gap: 10
-        // Enough covers a row and rows to fill the wall whichever way it's turned.
+        // Enough to fill the wall at any rotation.
         readonly property int across: Math.ceil(Math.hypot(width, height) / (coverSize + gap))
         readonly property real span: (coverSize + gap) * across
 
@@ -2145,7 +2082,7 @@ Popup {
                 maskSpreadAtMin: 1.0
             }
 
-            // A loop wide, so each row's second turn of covers is always on the wall as its first slides off.
+            // A loop wide, so each row's second turn is on the wall as the first slides off.
             Column {
                 anchors.centerIn: parent
                 width: wall.span
@@ -2159,7 +2096,7 @@ Popup {
                     Row {
                         id: wallRow
                         required property int index
-                        // Each row its own turn of the covers, repeated so its slide loops without a seam.
+                        // Repeated so its slide loops without a seam.
                         readonly property var turn: Array.from({ length: wall.across }, (_, i) => wall.covers[(index * 6 + i) % wall.covers.length])
                         x: index % 2 === 0 ? -wall.shift * wall.span : (wall.shift - 1) * wall.span
                         spacing: wall.gap
@@ -2199,7 +2136,6 @@ Popup {
         readonly property bool counted: true
     }
 
-    // The title page shows the year's top albums, then the covers of the songs in the set, one a cover.
     readonly property var introCovers: {
         if (!show) return []
         const covers = []
@@ -2222,7 +2158,6 @@ Popup {
         return covers.slice(0, 24)
     }
 
-    // Rounds a card's corners where it's shown and in the image that goes out.
     Rectangle {
         id: cornerMask
         width: 1080
@@ -2246,7 +2181,7 @@ Popup {
         }
 
 
-        // The title page's and the last page's grounds share theirs, drawn once at the window's size.
+        // Shared, drawn once at window size.
         Grooves {
             id: pageGrooves
             anchors.fill: parent
@@ -2255,7 +2190,6 @@ Popup {
             layer.enabled: true
         }
 
-        // The title page: the year's covers drifting past, the title, and a button to play.
         Item {
             id: intro
             anchors.fill: parent
@@ -2341,7 +2275,6 @@ Popup {
             }
         }
 
-        // The last page's ground: the picked card's own, darkened, a newly picked one fading in over the last.
         Item {
             id: endGround
             anchors.fill: parent
@@ -2353,7 +2286,7 @@ Popup {
                 target: root
                 function onPickedChanged() {
                     if (root.stage === "end" && root.opened) {
-                        // Picked again mid-fade, the one fading in settles at once and the new one fades over it.
+                        // Picked again mid-fade, the incoming one settles and the new one fades over it.
                         if (pickedFade.running) endGround.under = endGround.fadingIn
                         endGround.fadingIn = root.picked
                         pickedFade.restart()
@@ -2402,7 +2335,6 @@ Popup {
             }
         }
 
-        // The story's slot under its controls, and the last page's between its title and its actions.
         Item {
             id: storySlot
             y: 72
@@ -2413,11 +2345,9 @@ Popup {
         Item {
             id: deck
             anchors.fill: parent
-            // Under the title page, which hides the cards drawn ahead there.
+            // Under the title page, which hides the cards drawn ahead.
             z: root.stage === "intro" ? -1 : 0
 
-            // The card leaving sinks back and fades as the next slides over it; on the last page, the cards either
-            // side sit back a little, so the one picked stands out.
             Repeater {
                 id: deckRepeater
                 model: root.shownCards
@@ -2429,7 +2359,6 @@ Popup {
                     readonly property bool inStory: root.stage === "story"
                     readonly property real away: index - (inStory ? root.position : root.pickPosition)
                     readonly property real depth: Math.min(1, Math.abs(away))
-                    // A slow push in while the card is shown.
                     readonly property real push: root.calm ? 0 : index === root.current ? root.progress : index === root.leaving ? root.leavingPush : 0
                     width: 1080
                     height: 1920
@@ -2443,8 +2372,7 @@ Popup {
                     Accessible.name: RecordCards.spoken(modelData)
                     onLoaded: root.cardsBuilt++
                     Component.onDestruction: if (status === Loader.Ready) root.cardsBuilt--
-                    // Every card is drawn once ahead and keeps its layer, so none flashes in as the show moves on;
-                    // in the story the ones ahead wait off to the right.
+                    // Each card draws once ahead and keeps its layer, so none flashes in.
                     visible: inStory ? away > -1 && away < 3 : root.stage === "intro" || Math.abs(away) < 3
                     readonly property bool fading: inStory && root.calm
                     x: root.cardCentre.x - width / 2 + (fading ? 0
@@ -2458,8 +2386,7 @@ Popup {
                     layer.enabled: true
                     layer.smooth: true
                     layer.mipmap: true
-                    // A full-size card takes several megabytes, so only the one in view and its neighbours are kept at the
-                    // story's size, the rest at half; on the last page all are kept at the size they're shown.
+                    // Several megabytes at full size, so only the visible card and neighbours keep the story size.
                     readonly property real textureScale: root.stage === "end" ? root.cardScale
                                                        : Math.abs(index - root.current) <= 1 ? root.storyScale : root.storyScale / 2
                     layer.textureSize: Qt.size(Math.max(64, Math.ceil(1080 * textureScale * Screen.devicePixelRatio)),
@@ -2476,7 +2403,7 @@ Popup {
             MouseArea {
                 anchors.fill: parent
                 enabled: root.stage !== "intro" && root.revealed
-                // Takes the hover so tooltips under the cards don't show through.
+                // So tooltips under the cards don't show through.
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 pressAndHoldInterval: 250
@@ -2494,7 +2421,6 @@ Popup {
             }
         }
 
-        // The story's controls: a segment a card, the title, mute and close.
         ColumnLayout {
             visible: root.stage === "story"
             x: 24
@@ -2553,7 +2479,6 @@ Popup {
             }
         }
 
-        // The title page's own mute and close.
         MuteAndClose {
             visible: root.stage === "intro"
             anchors.right: parent.right
@@ -2561,7 +2486,6 @@ Popup {
             y: 16
         }
 
-        // The last page: pick a card, then copy or save it.
         ColumnLayout {
             visible: root.stage === "end"
             anchors.fill: parent
@@ -2603,7 +2527,6 @@ Popup {
                 Layout.bottomMargin: 4
             }
 
-            // A dot in each card's own colour; the picked one longer.
             Row {
                 visible: root.shownCards.length > 1
                 Layout.alignment: Qt.AlignHCenter
@@ -2650,7 +2573,7 @@ Popup {
             Row {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 10
-                // Ready once the card is shown, and one image at a time.
+                // One image at a time.
                 enabled: root.revealed && !root.exporting
                 opacity: enabled ? 1 : 0.4
 
@@ -2697,8 +2620,7 @@ Popup {
             }
         }
 
-        // The image that goes out, drawn just outside the window while it's made: the picked card at full size, a
-        // little smaller over its own ground.
+        // Drawn just outside the window while made.
         Item {
             id: frame
             visible: root.exporting

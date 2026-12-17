@@ -7,20 +7,19 @@ Item {
 
     required property var appWindow
 
-    // Built with the other library tabs, but each list below reads the whole library, and again after every play,
-    // so they're only worked out while this tab is open.
+    // Each list reads the whole library after every play, so they're only worked out while open.
     readonly property bool shown: StackLayout.isCurrentItem
-    // Closing the tab empties the lists, so each keeps its place here to come back to.
+    // Closing empties the lists, so their places are kept here.
     property real gridY: 0
     property real listY: 0
-    // Only coming back to the tab returns to the saved place; new search results start at the top.
+    // Only reopening restores the place; new results start at the top.
     property bool reopening: false
     onShownChanged: {
         if (!shown) reopening = true
         else Qt.callLater(() => reopening = false)
     }
 
-    // availableTracks() is a plain function, so libraryRevision makes these refresh after a rescan.
+    // availableTracks() is a plain function, so libraryRevision refreshes these after a rescan.
     readonly property var favoritesTracks: {
         if (!root.shown) return []
         root.appWindow.libraryRevision

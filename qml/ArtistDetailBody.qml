@@ -15,12 +15,11 @@ Column {
     readonly property var recentlyAdded: tracks.filter(track => (appWindow.seenAt[track.filePath] || 0) > 0)
         .sort((a, b) => appWindow.seenAt[b.filePath] - appWindow.seenAt[a.filePath])
         .slice(0, 5)
-    // A release counts as a single when its name says so, or it holds one song named like the release.
-    // It is an appearance when someone else leads it.
+    // A single by name, or one song named like the release; an appearance when someone else leads.
     readonly property var releaseSections: {
         const isSingle = group => /\b(single|ep)\b/i.test(group.name)
             || (group.count === 1 && (group.track.title || "").toLowerCase() === group.name.toLowerCase())
-        // The full name is checked first, as a name like AC/DC splits into parts.
+        // Full name first, as AC/DC splits into parts.
         const name = title.trim().toLowerCase()
         const isAppearance = group => (group.track.artist || "").trim().toLowerCase() !== name
             && appWindow.splitArtists(group.track.artist || "")[0].trim().toLowerCase() !== name

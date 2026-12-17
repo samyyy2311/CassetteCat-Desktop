@@ -20,7 +20,7 @@ class QSettings;
 
 namespace services::detail {
 inline constexpr int requestTimeoutMs = 15'000;
-// MusicBrainz and LRCLIB ask callers to name the app and a way to reach its authors.
+// MusicBrainz and LRCLIB ask callers to identify the app and a contact.
 QNetworkRequest request(const QUrl &url);
 } // namespace services::detail
 
@@ -38,7 +38,7 @@ class ServicesController : public QObject {
     static bool selfCheck();
 
     Q_INVOKABLE QString getArtistImage(const QString &artist) const;
-    // The name an artist's photo is kept under, the same for every way it's written.
+    // Same for every spelling.
     Q_INVOKABLE static QString canonicalArtistName(const QString &artist);
     Q_INVOKABLE QString localLyricsFor(const QString &filePath) const;
     Q_INVOKABLE QVariantMap chosenLyrics(const QString &title, const QString &artist, const QString &album) const;
@@ -61,14 +61,12 @@ class ServicesController : public QObject {
     Q_INVOKABLE void fetchArtistBio(const QString &artist);
     Q_INVOKABLE void fetchAlbumBio(const QString &album, const QString &artist);
     Q_INVOKABLE void fetchArtistImage(const QString &artist);
-    /// Uses the picture at \p fileUrl as the artist's photo, ahead of any found online.
+    /// Ahead of any found online.
     Q_INVOKABLE bool chooseArtistImage(const QString &artist, const QUrl &fileUrl);
-    /// Shows no photo for the artist.
     Q_INVOKABLE void hideArtistImage(const QString &artist);
-    /// Forgets the photo chosen or found for the artist and looks online again.
+    /// Forgets the chosen or found photo and searches again.
     Q_INVOKABLE void findArtistImageAgain(const QString &artist);
-    /// Tells the services how to find titles of the library's songs by an artist, which tell apart artists who
-    /// share a name.
+    /// Song titles tell apart artists sharing a name.
     void setArtistSongTitles(std::function<QStringList(const QString &)> titles);
     Q_INVOKABLE void openExternalUrl(const QString &url);
     Q_INVOKABLE void validateListenBrainzToken(const QString &token);
@@ -77,11 +75,9 @@ class ServicesController : public QObject {
     Q_INVOKABLE void scrobbleNowPlaying(const QVariantMap &track);
     Q_INVOKABLE void scrobbleTrack(const QVariantMap &track, qint64 timestampSec);
     Q_INVOKABLE void sendScrobbles();
-    /// Marks a liked song as loved on the connected Last.fm, Libre.fm and ListenBrainz accounts, or clears it. Loves
-    /// are sent one a second, so liking many songs at once stays under the services' rate limits.
+    /// Sent one a second to stay under rate limits.
     Q_INVOKABLE void loveTrack(const QVariantMap &track, bool loved);
-    // Loves the liked songs each account lacks, and takes back loves the app sent for library songs no
-    // longer liked. Songs outside the library are left alone.
+    // Songs outside the library are left alone.
     Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks);
     int lovesLeft() const {
         return int(m_loves.size());
@@ -109,8 +105,7 @@ class ServicesController : public QObject {
     void lovesChanged();
     void lyricsSaved(const QString &key, const QString &text);
     void coverSearchResultsReady(const QVariantList &results);
-    /// \p tags is empty without a confident match. \p problem is "off" when MusicBrainz is turned off or the app is
-    /// offline, and "busy" when it kept refusing.
+    /// Empty without a confident match. \p problem is "off" when disabled or offline, "busy" when it kept refusing.
     void musicBrainzTagsReady(const QString &filePath, const QVariantMap &tags, const QString &problem);
     void coverSearchFailed(const QString &error);
     void coverApplied(const QString &album, const QString &artist, const QString &artworkPath, const QString &filePath);
@@ -154,7 +149,7 @@ class ServicesController : public QObject {
                                         const QString &album, qint64 listenedAt);
     static bool isWholeImage(const QByteArray &image);
     static QVariantMap musicBrainzTagsFrom(const QJsonObject &search, const QVariantMap &track);
-    /// How long to wait before the next MusicBrainz request, which allows one a second.
+    /// MusicBrainz allows one request a second.
     int nextMusicBrainzSlotMs();
     void requestMusicBrainzTags(const QNetworkRequest &request, const QVariantMap &track, quint64 lookup, int attempt);
     void searchOtherCovers(quint64 requestToken, const QString &album, const QString &artist,
@@ -167,8 +162,7 @@ class ServicesController : public QObject {
     void saveScrobbleSession(const QString &service, const QString &username, const QString &sessionKey);
     void postToScrobbleAccounts(const QMap<QString, QString> &params);
     QNetworkReply *postToScrobbleAccount(const QString &service, QMap<QString, QString> params);
-    // Scrobbles stay on disk until every account they're for has answered, so plays made offline, or while a server
-    // was down, are sent later.
+    // Kept on disk until every account answers, so offline plays send later.
     struct Scrobble {
         QString artist;
         QString title;
@@ -179,7 +173,7 @@ class ServicesController : public QObject {
     QList<Scrobble> m_scrobbles;
     bool m_scrobblesLoaded = false;
     bool m_scrobblesSending = false;
-    // Asked for during a pass, which may already have skipped songs it would now send.
+    // Requested mid-pass, which may have skipped songs it would now send.
     bool m_scrobblesAgain = false;
     void loadScrobbles();
     void sendScrobble(qsizetype index, const QStringList &held);
@@ -188,16 +182,14 @@ class ServicesController : public QObject {
 
     QNetworkAccessManager *m_net = nullptr;
     QHash<QString, QString> m_artistImages;
-    // Photos chosen by hand, or chosenNoImage for none, which come before any found.
+    // chosenNoImage means none; these win over any found.
     QHash<QString, QString> m_chosenArtistImages;
     static constexpr const char *chosenNoImage = "none";
     std::function<QStringList(const QString &)> m_artistSongTitles;
     QSet<QString> m_artistImagePending;
-    // Artists looked up since launch, with the services asked, so a name without a picture isn't searched for again on
-    // every page that shows it.
+    // So a name without a picture isn't searched on every page.
     QSet<QString> m_artistImageSearched;
     void forgetArtistSearch(const QString &key);
-    // The latest lookup of each song's tags.
     QHash<QString, quint64> m_tagLookups;
     quint64 m_lastTagLookup = 0;
     QPointer<QNetworkReply> m_radioReply;
@@ -210,19 +202,17 @@ class ServicesController : public QObject {
         QString artist;
         QString title;
         bool loved;
-        // The account records (service and username) this goes to, fixed when it's queued so it never reaches an
-        // account signed in afterwards.
+        // Fixed at queue time, so it never reaches an account signed in later.
         QStringList to;
     };
     static QStringList lovedSongs(const QString &record);
     static void recordLove(const QString &record, const QString &song, bool loved);
-    // Whether the account has the app's love, not counting one an unlove is on its way to take back.
+    // Not counting one an unlove is about to take back.
     bool hasLove(const QString &record, const QString &song) const;
     void queueLove(const Love &love);
     using AccountLoves = QHash<QString, QSet<QString>>;
     void loveTrackOn(const QVariantMap &track, bool loved, const AccountLoves &onAccounts);
-    // One page of an account's loves: \c total is the page count for Last.fm and Libre.fm, and the number of loves
-    // for ListenBrainz. Empty when the reply isn't such a page.
+    // \c total is the page count for Last.fm and Libre.fm, the love count for ListenBrainz.
     struct LovedPage {
         QSet<QString> songs;
         int total = 0;
@@ -233,7 +223,7 @@ class ServicesController : public QObject {
         QVariantList liked;
         QVariantList library;
         AccountLoves onAccounts;
-        // Songs liked or unliked while the accounts were read, which keep that newer choice.
+        // Changed during the read, so they keep the newer choice.
         QSet<QString> changed;
         int waiting = 0;
     };
@@ -245,8 +235,7 @@ class ServicesController : public QObject {
     QStringList lovingServices() const;
     QList<Love> m_loves;
     QHash<QString, quint64> m_loveGenerations;
-    // Unloves waiting for an answer. Their love stays recorded until the account takes them, so a failed one is
-    // tried again, while liking the song again meanwhile still sends the love.
+    // The love stays recorded until taken, so failures retry; relooking still sends the love.
     QSet<QString> m_unloving;
     bool m_lovesRunning = false;
     void sendNextLove();
@@ -259,13 +248,12 @@ class ServicesController : public QObject {
     int m_libraryLyricsFound = 0;
     int m_libraryLyricsTotal = 0;
     quint64 m_libraryLyricsScan = 0;
-    // Songs looked up while a scan runs, and whether lyrics were found; the scan may have read them beforehand.
+    // The scan may have read them beforehand.
     QHash<QString, bool> m_libraryLyricsHandled;
     quint64 m_coverRequestToken = 0;
     qint64 m_nextMusicBrainzRequestMs = 0;
     QString m_listenBrainzToken;
     QString m_listenBrainzProblem;
-    // Accounts that no longer accept their saved sign-in.
     QStringList m_scrobbleSignInNeeded;
     QHash<QString, QString> m_scrobbleSessionKeys;
     bool m_scrobbleCredentialsLoaded = false;

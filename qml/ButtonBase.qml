@@ -7,10 +7,10 @@ Item {
     signal clicked()
 
     readonly property bool isPressed: mouseArea.pressed
-    // Only keyboard focus shows the hover state, so a clicked button doesn't stay lit.
+    // Only keyboard focus shows hover, so a clicked button doesn't stay lit.
     readonly property bool isHovered: mouseArea.containsMouse || (root.activeFocus && !root.mouseFocused)
     property bool mouseFocused: false
-    // Focus also leaves when the window goes inactive and comes back with it, still from that click.
+    // Focus also returns with the window, still from that click.
     onActiveFocusChanged: if (!activeFocus && Window.active) mouseFocused = false
 
     Accessible.role: Accessible.Button
@@ -19,8 +19,7 @@ Item {
     activeFocusOnTab: root.opacity > 0
     Keys.onReturnPressed: root.clicked()
     Keys.onEnterPressed: root.clicked()
-    // A button reached with Tab takes Space before the play/pause shortcut does. One focused by a click leaves
-    // Space to the shortcut, or Space would press whatever was clicked last.
+    // Tab-focused buttons take Space; click-focused ones leave it to play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier && !root.mouseFocused
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat && !root.mouseFocused) root.clicked() }
 
@@ -37,7 +36,7 @@ Item {
         onContainsMouseChanged: if (containsMouse) tooltipLoader.active = true
     }
 
-    // Made on first hover: a tooltip in every button adds a popup to each row a list builds while scrolling.
+    // Made on first hover: a tooltip per button adds a popup to every row built while scrolling.
     Loader {
         id: tooltipLoader
         active: false

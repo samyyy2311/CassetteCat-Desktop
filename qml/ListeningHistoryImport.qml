@@ -3,12 +3,11 @@ import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 
-// Brings in plays made elsewhere: says where each service keeps its history download, then reads the files chosen.
 AppDialog {
     id: root
 
     maxWidth: 480
-    // A short window keeps the buttons in view, with the rest scrolling above them.
+    // Short windows keep the buttons in view and scroll the rest.
     height: Math.min(implicitHeight, (parent ? parent.height : 600) - 32)
 
     contentItem: ColumnLayout {

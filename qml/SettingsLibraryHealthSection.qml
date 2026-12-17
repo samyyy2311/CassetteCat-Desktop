@@ -11,7 +11,7 @@ ColumnLayout {
     // "overview", "tags" or "duplicates"
     property string view: "overview"
     property var health: ({})
-    // Songs without a cover in a file or beside it; -1 while still counting.
+    // -1 while counting.
     property int missingCovers: -1
     property var duplicates: []
     property var removals: ({})
@@ -166,7 +166,7 @@ ColumnLayout {
             }
 
             SettingButton {
-                // Starting over drops unapplied results, so it's only offered once there are none.
+                // Starting over drops unapplied results.
                 visible: !root.tagScan.running && !root.tagScan.paused && !root.tagScan.hasResults
                 text: qsTr("Check All Again")
                 onClicked: root.tagScan.checkAllAgain(root.appWindow.availableTracks())

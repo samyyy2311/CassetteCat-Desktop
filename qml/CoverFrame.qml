@@ -11,7 +11,7 @@ Rectangle {
 
     Behavior on scale { NumberAnimation { duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }
 
-    // Drawn above the artwork; a border on the frame itself would be hidden by it.
+    // Above the artwork, which would hide a border on the frame.
     Rectangle {
         anchors.fill: parent
         z: 1

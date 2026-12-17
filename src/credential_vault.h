@@ -3,8 +3,7 @@
 #include <QObject>
 #include <QString>
 
-// Windows keeps secrets in Credential Manager and Linux in Secret Service, through libsecret.
-// They never go into QSettings, and stored ones are never handed back to QML.
+// Credential Manager on Windows, Secret Service on Linux. Never in QSettings, never returned to QML.
 class CredentialVault final : public QObject {
     Q_OBJECT
 
@@ -15,7 +14,7 @@ class CredentialVault final : public QObject {
     Q_INVOKABLE QString loadSecret(const QString &key) const;
     Q_INVOKABLE bool clearSecret(const QString &key);
 
-    /// Whether the last read failed because the system's keyring couldn't be reached.
+    /// True when the last read failed because the keyring was unreachable.
     static bool unavailable();
     static QString redactSecrets(const QString &text);
 };

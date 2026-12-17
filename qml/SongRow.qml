@@ -43,7 +43,7 @@ Rectangle {
     Accessible.onPressAction: root.clicked(Qt.NoModifier)
     Keys.onReturnPressed: root.clicked(Qt.NoModifier)
     Keys.onEnterPressed: root.clicked(Qt.NoModifier)
-    // As on buttons: a row clicked with the mouse leaves Space to the play/pause shortcut.
+    // Click-focused rows leave Space to play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier && !root.mouseFocused
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat && !root.mouseFocused) root.clicked(Qt.NoModifier) }
     Keys.onMenuPressed: contextMenu.popup(root, 0, root.height)
@@ -69,7 +69,7 @@ Rectangle {
 
     Behavior on color { ColorAnimation { duration: 120 } }
 
-    // Declared first so the content stays above it; at z: -1 it received no presses.
+    // First so content stays above; at z: -1 it got no presses.
     MouseArea {
         id: rowMouse
         anchors.fill: parent
@@ -249,7 +249,7 @@ Rectangle {
         }
     }
 
-    // Built on first use: a Menu per list delegate makes scrolling allocate menus nobody opens.
+    // A Menu per delegate makes scrolling allocate menus nobody opens.
     Loader {
         id: contextMenu
         active: false

@@ -30,7 +30,7 @@ constexpr int kFailedSongsBeforeStop = 3;
 constexpr qint64 kStartTimeoutMs = 15000;
 const QStringList kSpeakerFormats{"mp3", "flac", "m4a", "mp4", "aac", "ogg", "oga", "opus", "wav"};
 
-// Renderers check these before they play a stream; without them some refuse it.
+// Some renderers refuse streams without these.
 const QByteArray kDlnaHeaders =
     "transferMode.dlna.org: Streaming\r\n"
     "contentFeatures.dlna.org: DLNA.ORG_OP=01;DLNA.ORG_FLAGS=01700000000000000000000000000000\r\n";
@@ -48,7 +48,7 @@ QByteArray soapEnvelope(const QString &service, const QString &action, const QSt
         .toUtf8();
 }
 
-// The song's details as renderers with a screen show them.
+// For renderers with a screen.
 QString didl(const QVariantMap &track, const QString &url, const QByteArray &contentType, const QString &coverUrl) {
     const auto text = [&](const char *key) { return track.value(key).toString().toHtmlEscaped(); };
     const QString title = track.value("title").toString().isEmpty() ? text("fileName") : text("title");
@@ -71,7 +71,7 @@ QString dlnaTime(qint64 ms) {
         .arg(seconds % 60, 2, 10, QChar('0'));
 }
 
-// "H:MM:SS", sometimes with fractions; -1 for NOT_IMPLEMENTED or anything else unreadable.
+// "H:MM:SS", maybe fractional; -1 for NOT_IMPLEMENTED or unreadable.
 qint64 dlnaMs(const QString &time) {
     const QStringList parts = time.trimmed().split(':');
     if (parts.size() != 3)
@@ -82,7 +82,7 @@ qint64 dlnaMs(const QString &time) {
     const qint64 hours = parts[0].toLongLong(&hoursOk);
     const qint64 minutes = parts[1].toLongLong(&minutesOk);
     const double seconds = parts[2].toDouble(&secondsOk);
-    // The bounds also leave out "nan" and lengths too large to count.
+    // Also rejects "nan" and overlong values.
     if (!hoursOk || !minutesOk || !secondsOk || hours < 0 || hours > 9999 || minutes < 0 || minutes > 59 ||
         !(seconds >= 0 && seconds < 60))
         return -1;
@@ -98,8 +98,7 @@ QString soapValue(const QByteArray &xml, QStringView name) {
     return {};
 }
 
-// A media renderer's description, as {id, name, kind, avTransport, avService, rendering, renderingService}; empty
-// for any other kind of device.
+// {id, name, kind, avTransport, avService, rendering, renderingService}; empty for other devices.
 QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
     QXmlStreamReader reader(xml);
     QString name;
@@ -133,7 +132,7 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
         if (!renderer.contains(key))
             continue;
         const QUrl control = base.resolved(QUrl(renderer.value(key).toString()));
-        // Playback requests carry the song's address, so they only go to the device that answered discovery.
+        // Requests carry the song's URL, so only the device that answered gets them.
         if (control.host() != location.host() || control.scheme() != u"http")
             return {};
         renderer.insert(key, control);
@@ -142,7 +141,7 @@ QVariantMap rendererFrom(const QByteArray &xml, const QUrl &location) {
     return renderer;
 }
 
-// Asks for Chromecasts, with the bit that asks for answers straight back to this socket.
+// With the unicast-response bit.
 QByteArray castQuery() {
     QByteArray packet("\0\0\0\0\0\x01\0\0\0\0\0\0", 12);
     for (const QByteArray &label : {QByteArray("_googlecast"), QByteArray("_tcp"), QByteArray("local")})
@@ -151,7 +150,7 @@ QByteArray castQuery() {
     return packet;
 }
 
-// A DNS name, following the pointers that shorten repeated names; empty when the packet is malformed.
+// Follows compression pointers; empty when malformed.
 QString readName(const QByteArray &data, qsizetype &at) {
     QStringList labels;
     qsizetype resumeAt = -1;
@@ -178,8 +177,7 @@ QString readName(const QByteArray &data, qsizetype &at) {
     return {};
 }
 
-// Chromecasts in an mDNS answer, as {id, name, kind, host, port}. A device's address comes from the answer when it
-// gives one, as a speaker group is announced by one of its members.
+// {id, name, kind, host, port}; the answer's own address wins, as groups are announced by a member.
 QList<QVariantMap> castDevicesFrom(const QByteArray &data, const QHostAddress &sender) {
     if (data.size() < 12)
         return {};
@@ -278,7 +276,7 @@ void SpeakerController::search() {
         "ST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
     if (m_castDiscovery.state() != QAbstractSocket::BoundState)
         m_castDiscovery.bind(QHostAddress::AnyIPv4, 0);
-    // Sent twice, as these datagrams can be lost.
+    // Sent twice, as datagrams can be lost.
     for (int i = 0; i < 2; ++i) {
         m_discovery.writeDatagram(request, QHostAddress(QStringLiteral("239.255.255.250")), kSsdpPort);
         m_castDiscovery.writeDatagram(castQuery(), QHostAddress(QStringLiteral("224.0.0.251")), kMdnsPort);
@@ -296,7 +294,7 @@ void SpeakerController::readDiscovery() {
             if (!line.toLower().startsWith("location:") || m_described.size() >= 64)
                 continue;
             const QUrl location(QString::fromLatin1(line.mid(9).trimmed()));
-            // Only a description on the device that answered is read, so a reply can't send this computer elsewhere.
+            // Only from the answering device, so a reply can't redirect this computer.
             if (location.scheme() != u"http" ||
                 !QHostAddress(location.host()).isEqual(datagram.senderAddress(), QHostAddress::ConvertV4MappedToIPv4)) {
                 qInfo().noquote() << "[SPEAKERS] left out a device at" << datagram.senderAddress().toString()
@@ -320,7 +318,7 @@ void SpeakerController::readCastDiscovery() {
             if (!isLanAddress(QHostAddress(device.value("host").toString())))
                 continue;
             m_seen.insert(device.value("id").toString());
-            // A speaker already listed is updated too, as its address can change.
+            // Addresses can change.
             if (m_found.value(device.value("id").toString()) != device) {
                 m_found.insert(device.value("id").toString(), device);
                 emit speakersChanged();
@@ -336,14 +334,14 @@ constexpr qint64 maxReplyBytes = 256 * 1024;
 void SpeakerController::describe(const QUrl &location) {
     QNetworkRequest request(location);
     request.setTransferTimeout(5000);
-    // Not followed, so a redirect can't lead off the device that answered discovery.
+    // Not followed, so redirects can't leave the device.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::ManualRedirectPolicy);
     QNetworkReply *reply = m_net->get(request);
-    // A longer answer stalls here until it times out.
+    // A longer answer stalls until timeout.
     reply->setReadBufferSize(maxReplyBytes);
     connect(reply, &QNetworkReply::finished, this, [this, reply, location] {
         reply->deleteLater();
-        // A failed read is tried again at the device's next answer in this search.
+        // Retried at the device's next answer.
         if (offline() || reply->error() != QNetworkReply::NoError) {
             m_described.remove(location.toString());
             return;
@@ -362,7 +360,7 @@ void SpeakerController::describe(const QUrl &location) {
 void SpeakerController::choose(const QString &id) {
     if (id == activeId() || (!id.isEmpty() && (!m_found.contains(id) || offline())))
         return;
-    // Checked before leaving the current output, so a speaker that can't be served leaves playback where it is.
+    // Checked first, so an unservable speaker leaves playback alone.
     if (!id.isEmpty() && !m_server.isListening() && !m_server.listen(QHostAddress::AnyIPv4)) {
         emit message(tr("Couldn't start sharing songs with %1").arg(m_found.value(id).value("name").toString()));
         return;
@@ -397,7 +395,7 @@ void SpeakerController::choose(const QString &id) {
     emit activeChanged();
 }
 
-// The event loop no longer runs once the app is quitting, so the Stop request would otherwise never be sent.
+// The event loop stops on quit, so Stop would never send.
 void SpeakerController::leaveBeforeQuit() {
     if (active() && !m_cast) {
         QEventLoop loop;
@@ -405,7 +403,7 @@ void SpeakerController::leaveBeforeQuit() {
         QTimer::singleShot(1500, &loop, &QEventLoop::quit);
         loop.exec();
     }
-    // Moves the generation on, so the Stop's answer can't reach the loop once it's gone.
+    // Bumps the generation, so Stop's answer can't reach a dead loop.
     choose("");
 }
 
@@ -426,8 +424,7 @@ void SpeakerController::dropSpeaker(const QString &text) {
     emit activeChanged();
 }
 
-// Makes the song reachable for the speaker at an address only it is told. A server song goes through this computer,
-// so the server's sign-in never leaves it.
+// At a URL only the speaker knows; server songs relay here so the sign-in never leaves.
 QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     const QString speakerHost =
         m_cast ? m_active.value("host").toString() : m_active.value("avTransport").toUrl().host();
@@ -438,7 +435,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
     }
     Served served;
     QString suffix;
-    // A downloaded server song in a format the speaker can't take goes through the server, which converts it.
+    // A downloaded song in a format the speaker can't take goes through the server to convert.
     const bool serverSong = !track.value("remoteId").toString().isEmpty();
     if (source.isLocalFile() &&
         (!serverSong || kSpeakerFormats.contains(QFileInfo(source.toLocalFile()).suffix().toLower()))) {
@@ -457,7 +454,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         served.contentType = audioContentType(served.filePath);
     } else if (serverSong) {
         suffix = track.value("format").toString().toLower();
-        // A chosen stream quality is kept on a speaker too, which means converting to MP3 as for this computer.
+        // A chosen stream quality converts to MP3 for speakers too.
         served.transcode = !kSpeakerFormats.contains(suffix) || m_streaming->streamLimitKbps() > 0;
         if (served.transcode)
             suffix = QStringLiteral("mp3");
@@ -465,7 +462,7 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         served.remoteId = track.value("remoteId").toString();
         served.contentType = audioContentType("song." + suffix);
     } else {
-        // Internet radio is public, so the speaker fetches it itself.
+        // Radio is public, so the speaker fetches it.
         m_served = {};
         m_coverUrl.clear();
         return source;
@@ -478,19 +475,18 @@ QUrl SpeakerController::publish(const QVariantMap &track, const QUrl &source) {
         served.coverPath = cover.toLocalFile();
         served.coverToken = stem + "-cover." + QFileInfo(served.coverPath).suffix().toLower();
     }
-    // Replaced only once the new song is accepted, so a skipped one leaves the playing song reachable.
+    // Replaced only once accepted, so a skip leaves the current song reachable.
     m_coverUrl = served.coverToken.isEmpty() ? QString() : base + served.coverToken;
     m_served = served;
     return QUrl(base + served.token);
 }
 
 bool SpeakerController::load(const QVariantMap &track, const QUrl &source, qint64 startMs, bool play) {
-    // Set first, so a speaker dropped while loading hands this song back at its own start.
+    // Set first, so a speaker dropped while loading hands back from here.
     m_positionMs = startMs;
     const QUrl url = publish(track, source);
     if (url.isEmpty()) {
-        // The speaker still holds the last song, so Play mustn't resume it under this one's name. It can still be
-        // paused, which the caller does.
+        // The speaker holds the old song, so Play mustn't resume it; Pause still works.
         ++m_generation;
         m_loadRefused = true;
         m_wantPlaying = false;
@@ -548,7 +544,7 @@ void SpeakerController::play() {
         m_cast->play();
         return;
     }
-    // Until the speaker takes the new song, Play would act on the old one; taking it starts the new one instead.
+    // Until the new song is taken, Play would act on the old one.
     if (m_uriSet)
         soap("av", "Play", "<Speed>1</Speed>");
 }
@@ -570,7 +566,7 @@ void SpeakerController::seek(qint64 positionMs) {
         m_cast->seek(positionMs);
         return;
     }
-    // Most renderers only seek once a song is playing; until then the seek waits.
+    // Most renderers seek only once playing.
     if (!m_seenPlaying) {
         m_pendingSeekMs = positionMs;
         return;
@@ -603,9 +599,9 @@ void SpeakerController::soap(const QString &service, const QString &action, cons
     const quint64 generation = m_generation;
     connect(reply, &QNetworkReply::finished, this, [this, reply, generation, answered] {
         reply->deleteLater();
-        // An answer about a speaker or song no longer current changes nothing.
+        // Answers for an old speaker or song change nothing.
         if (answered && generation == m_generation)
-            // Redirects aren't followed, so a redirect answer means the command wasn't carried out.
+            // A redirect means the command wasn't carried out.
             answered(reply->error() == QNetworkReply::NoError &&
                          reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() / 100 == 2,
                      reply->readAll());
@@ -635,11 +631,11 @@ void SpeakerController::poll() {
     });
     soap("av", "GetTransportInfo", {},
          [this, revision = m_commandRevision, number = ++m_transportPolls](bool ok, const QByteArray &answer) {
-             // A reply older than one already handled says nothing new, whether it failed or not.
+             // Older replies say nothing new.
              if (number < m_transportApplied)
                  return;
              m_transportApplied = number;
-             // Counted apart from position polls, which can keep answering while these fail.
+             // Separate from position polls, which can succeed while these fail.
              if (!ok) {
                  if (++m_failedTransportPolls >= kFailedPollsBeforeLost)
                      dropSpeaker(tr("Lost connection to %1").arg(activeName()));
@@ -660,8 +656,7 @@ void SpeakerController::poll() {
                  }
                  emit playingChanged(true);
              } else if (state == u"PAUSED_PLAYBACK") {
-                 // Paused on the speaker itself, which can stop later; that isn't the end of the song. One
-                 // that never started is still waited for.
+                 // Paused on the speaker isn't the song ending. One never started is still awaited.
                  if (m_playConfirmed)
                      m_wantPlaying = false;
                  emit playingChanged(false);
@@ -669,7 +664,7 @@ void SpeakerController::poll() {
                  if (m_seenPlaying && m_wantPlaying) {
                      m_seenPlaying = false;
                      m_wantPlaying = false;
-                     // Before ended(), so a next song's playing state isn't overwritten.
+                     // Before ended(), so the next song's state isn't overwritten.
                      emit playingChanged(false);
                      emit ended();
                      return;
@@ -678,8 +673,7 @@ void SpeakerController::poll() {
          });
 }
 
-// A song that hasn't started in time won't, whether the speaker stopped, is still getting ready or keeps answering
-// with errors. Play restarts the clock, so an earlier deadline from before a pause lets it be.
+// A song not started in time won't; Play restarts the clock.
 void SpeakerController::checkStartLater() {
     QTimer::singleShot(kStartTimeoutMs, Qt::PreciseTimer, this, [this, generation = m_generation] {
         if (generation == m_generation && m_wantPlaying && !m_playConfirmed && m_loadClock.elapsed() >= kStartTimeoutMs)
@@ -712,7 +706,7 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
             else
                 m_loadRefused = true;
         } else if (idleReason == u"CANCELLED" && m_seenPlaying) {
-            // Stopped from the speaker or another phone, so playback comes back here, paused where it was.
+            // Stopped elsewhere, so playback returns here paused.
             dropSpeaker(tr("%1 was stopped").arg(activeName()));
         }
         return;
@@ -725,14 +719,14 @@ void SpeakerController::castStatus(const QString &state, const QString &idleReas
     }
     if (state == u"PLAYING" || state == u"PAUSED")
         emit playingChanged(state == u"PLAYING");
-    // A refused song left the last one on the speaker, whose position isn't this song's.
+    // A refused song left the old one on the speaker.
     if (m_loadRefused)
         return;
     m_positionMs = positionMs;
     emit positionChanged(positionMs, durationMs);
 }
 
-// A speaker left behind can hold its connection open, and mustn't go on receiving the song.
+// A left speaker can hold its connection open.
 void SpeakerController::closeMediaConnections() {
     for (QTcpSocket *socket : m_server.findChildren<QTcpSocket *>())
         socket->abort();

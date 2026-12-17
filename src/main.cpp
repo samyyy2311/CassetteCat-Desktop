@@ -18,6 +18,7 @@
 #include <QQmlIncubationController>
 #include <QQmlContext>
 #include <QQmlComponent>
+#include <QDateTime>
 #include <QDir>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -204,7 +205,8 @@ void writeDebugLog(QtMsgType, const QMessageLogContext &, const QString &message
     if (gDebugLogPath.isEmpty())
         return;
 
-    const QByteArray line = redacted.toUtf8() + '\n';
+    const QByteArray line =
+        QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss.zzz ").toUtf8() + redacted.toUtf8() + '\n';
     rotateDebugLogIfNeeded(line.size());
 
     QFile logFile(gDebugLogPath);

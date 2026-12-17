@@ -6,6 +6,7 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
@@ -112,30 +113,37 @@ QString CoverImageProvider::urlFor(const QString &filePath) {
 QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize) {
     const double radiusFraction = id.section('/', 0, 0).toDouble();
     const QString source = id.section('/', 1);
-    QString imagePath;
+    const auto contents = [](const QString &path) {
+        QFile file(path);
+        return path.isEmpty() || !file.open(QIODevice::ReadOnly) ? QByteArray() : file.readAll();
+    };
+    QByteArray bytes;
     if (source.startsWith(QStringLiteral("track:"))) {
         const QString trackPath =
             QString::fromUtf8(QByteArray::fromBase64(source.mid(6).toLatin1(), QByteArray::Base64UrlEncoding));
         const int longEdge = qMax(requestedSize.width(), requestedSize.height());
         const int edge = longEdge > 512 ? kFullArtworkSize : 512;
-        imagePath = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
-        // The startup cleanup can remove the file just found; asking again makes it anew.
-        if (!imagePath.isEmpty() && !QFileInfo::exists(imagePath))
-            imagePath = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
+        // The startup cleanup can remove the file between finding and reading it. Asking again makes it anew, and
+        // the cleanup removes each file only once.
+        const QString found = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
+        bytes = contents(found);
+        if (bytes.isEmpty() && !found.isEmpty())
+            bytes = contents(QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile());
     } else if (source.startsWith(QStringLiteral("qrc:"))) {
-        imagePath = ':' + QUrl(source).path();
+        bytes = contents(':' + QUrl(source).path());
     } else {
-        imagePath = QUrl(source).toLocalFile();
+        bytes = contents(QUrl(source).toLocalFile());
     }
     // Qt warns on every failed request, so a missing cover is a 1x1 image.
-    if (imagePath.isEmpty() || !QFileInfo::exists(imagePath)) {
+    if (bytes.isEmpty()) {
         *size = QSize(1, 1);
         QImage none(1, 1, QImage::Format_ARGB32_Premultiplied);
         none.fill(Qt::transparent);
         return none;
     }
 
-    QImageReader reader(imagePath);
+    QBuffer buffer(&bytes);
+    QImageReader reader(&buffer);
     reader.setAutoTransform(true);
     *size = reader.size();
     // Unlaid-out items request 0x0.

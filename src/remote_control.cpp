@@ -782,26 +782,35 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     // Asking to pair needs no code: the person at this computer allows or denies it.
     if (pairing)
         return answerPairRequest(method, url, body, peer);
-    if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty()) {
+    const QByteArray code = requestCode(method, path, url, authorization);
+    if (const QString guest = guestFor(code); !guest.isEmpty()) {
         m_knownPeers.insert(peer);
         return answerGuest(method, url, body, guest);
     }
-    if (!acceptsCode(requestCode(method, path, url, authorization))) {
+    if (!acceptsCode(code)) {
         noteFailedCode(peer);
         return {401, {}};
     }
     m_failedCodes.remove(peer);
     m_knownPeers.insert(peer);
+    // Phones of the same model send the same name, so a paired phone goes by the one it was given when it paired.
+    QByteArray name = deviceName;
+    for (const QVariant &phone : std::as_const(m_pairedPhones)) {
+        if (phone.toMap().value("code").toString().toLatin1() == code) {
+            name = phone.toMap().value("name").toString().toUtf8();
+            break;
+        }
+    }
     const bool control = controlsPlayback(path);
     if (control)
-        noteController(deviceName, method == "POST");
+        noteController(name, method == "POST");
 
     if (method == "GET")
-        return answerGet(url, deviceName);
+        return answerGet(url, name);
     if (method != "POST")
         return {404, {}};
     const QJsonObject request = QJsonDocument::fromJson(body).object();
-    return control ? answerControl(path, request, deviceName) : answerSync(path, request, body, deviceName);
+    return control ? answerControl(path, request, name) : answerSync(path, request, body, name);
 }
 
 void RemoteControlServer::noteController(const QByteArray &deviceName, bool acted) {
@@ -1731,6 +1740,10 @@ bool RemoteControlServer::checkPairing() {
     check.expect(!remote.usedBefore(), "starts off on a new install");
     remote.setPairedPhones({QVariantMap{{"name", "Pixel"}, {"code", "XYZ789"}}});
     check.expect(remote.usedBefore(), "stays on with a paired phone");
+    remote.setPairedPhones(
+        {QVariantMap{{"name", "Pixel"}, {"code", "XYZ789"}}, QVariantMap{{"name", "Pixel 2"}, {"code", "XYZ790"}}});
+    remote.respond("POST", "/api/volume", "Bearer XYZ790", R"({"percent":50})", lan, "Pixel");
+    check.expect(remote.controllerName() == "Pixel 2", "tells apart paired phones that send the same name");
     remote.setPairedPhones({});
     remote.setCode("ABC234");
     check.expect(remote.usedBefore(), "stays on when a phone may have typed the code");

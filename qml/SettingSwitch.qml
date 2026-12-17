@@ -12,7 +12,7 @@ Rectangle {
         ? (mouseArea.containsMouse ? recordRedHover : recordRed)
         : (mouseArea.containsMouse ? surfaceCardHover : surfaceElevated)
     opacity: root.enabled ? 1.0 : 0.4
-    // Off, the track keeps an outline so it doesn't disappear into the card behind it.
+    // Off, the outline keeps it from vanishing into the card.
     border.width: root.activeFocus ? 2 : (root.checked ? 0 : 1)
     border.color: root.activeFocus
         ? recordRedHover
@@ -20,14 +20,14 @@ Rectangle {
 
     activeFocusOnTab: true
     Accessible.role: Accessible.CheckBox
-    // In a settings row, the row's title says what it's for, also when the switch shares its place with a button.
+    // The row's title names it.
     Accessible.name: (parent && (parent.rowTitle || (parent.parent && parent.parent.rowTitle))) || qsTr("Switch")
     Accessible.checkable: true
     Accessible.checked: root.checked
     Accessible.onToggleAction: if (root.enabled) root.toggled(!root.checked)
     Accessible.onPressAction: if (root.enabled) root.toggled(!root.checked)
 
-    // Space reaches this rather than the play/pause shortcut.
+    // Space reaches this instead of play/pause.
     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => {
         event.accepted = true
@@ -71,7 +71,7 @@ Rectangle {
         enabled: root.enabled
         hoverEnabled: root.enabled
         cursorShape: root.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-        // Not focused by a click, so Space afterwards still plays and pauses instead of flipping the switch.
+        // Not focused by a click, so Space still plays and pauses.
         onClicked: root.toggled(!root.checked)
     }
 }

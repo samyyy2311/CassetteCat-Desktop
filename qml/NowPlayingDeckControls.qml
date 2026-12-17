@@ -69,7 +69,7 @@ Item {
             implicitWidth: badgeText.implicitWidth + 10
             implicitHeight: badgeText.implicitHeight + 3
             radius: 3
-            // Solid, so the text keeps 4.5:1 over any artwork; a stronger tint drops the default red below it.
+            // Solid, for 4.5:1 over any art; a stronger tint drops the red below it.
             color: lossless ? Qt.tint(root.appWindow.surfaceBase, Qt.alpha(root.appWindow.accentText, 0.04))
                             : root.appWindow.surfaceElevated
             border.width: 1

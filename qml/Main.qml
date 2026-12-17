@@ -34,8 +34,7 @@ ApplicationWindow {
     property string customAccentColor: accentPresets[0].base
     readonly property var accentPreset: accentPresets.find(preset => preset.id === accentName) || accentPresets[0]
     readonly property color recordRed: accentName === "custom" ? Qt.color(customAccentColor) : accentPreset.base
-    // The accent as small text: moved towards the text colour only as far as needed to reach 4.5:1 on both the page
-    // and the cards.
+    // Moved towards the text colour only as far as needed for 4.5:1 on page and cards.
     readonly property color accentText: {
         const luminance = c => {
             const lin = v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)
@@ -50,24 +49,22 @@ ApplicationWindow {
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     property string appTheme: "black"
-    // The dark theme System follows at night: the last of Midnight or Dark picked.
+    // The last of Midnight or Dark picked.
     property string systemDarkTheme: "black"
     readonly property string shownTheme: appTheme !== "system" ? appTheme
         : Qt.styleHints.colorScheme === Qt.ColorScheme.Light ? "light" : systemDarkTheme
     readonly property bool lightTheme: shownTheme === "light"
-    // Cover art behind text is pushed toward the page colour, darker on the dark themes and lighter on Light, so the
-    // theme's text reads on it. A light colour washes art out faster than black, so Light uses less.
+    // A light colour washes art out faster than black, so Light uses less.
     readonly property real artTint: lightTheme ? 0.4 : 1
     readonly property real artShade: lightTheme ? 0 : 1
     readonly property var themeColors: {
         const themes = {
-            // Pitch black around the content, with near-black cards and menus.
             black: { base: "#000000", sidebar: "#000000", dock: "#080808", card: "#111111", cardHover: "#1C1C1C",
                      elevated: "#1C1C1C", input: "#111111", tag: "#1C1C1C", selected: "#1C1C1C",
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
                      line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
                      menuTop: "#161616", menuBottom: "#080808" },
-            // A dark charcoal page so it reads apart from Midnight, with the same buttons.
+            // Charcoal, so it reads apart from Midnight.
             dark: { base: "#101010", sidebar: "#141414", dock: "#161616", card: "#1A1A1A", cardHover: "#222222",
                     elevated: "#242424", input: "#1C1C1C", tag: "#222222", selected: "#262626",
                     silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
@@ -94,7 +91,7 @@ ApplicationWindow {
     readonly property color silver: themeColors.silver
     readonly property color silverDim: themeColors.silverDim
     readonly property color textPrimary: themeColors.text
-    // The servers' own brand colours, shown on their sign-in labels.
+    // The servers' own brand colours.
     readonly property color jellyfinColor: "#00A4DC"
     readonly property color subsonicColor: "#FF8500"
     readonly property color textStrong: themeColors.textStrong
@@ -126,14 +123,12 @@ ApplicationWindow {
     property int coversLoading: 0
     property bool appQuitting: false
     property string page: "home"
-    // The Rewind Home offers, as worked out by the library, while it's due, holds an hour of listening and isn't
-    // dismissed.
+    // While due, with an hour of listening and not dismissed.
     property var homeRewind: null
-    // The Rewind last asked for, "year-month", so one worked out for a period no longer due, or before the record was
-    // cleared, is let go.
+    // "year-month", so a stale result is dropped.
     property string rewindAsked: ""
 
-    // The app can be open since the day before, so this is asked again whenever the window comes back, and at midnight.
+    // The app can be open across days, so this reruns on window return and at midnight.
     function offerRewind() {
         const now = new Date()
         if (onThisDayDate.toDateString() !== now.toDateString())
@@ -165,14 +160,14 @@ ApplicationWindow {
 
     Connections {
         target: library
-        // A Rewind dismissed while it was being worked out stays dismissed.
+        // Dismissed while loading stays dismissed.
         function onRewindOfferLoaded(recap) {
             const key = recap.year + "-" + recap.month
             if (key !== window.rewindAsked) return
             const dismissed = appSettings.value("rewind/homeDismissed", "") === key
             window.homeRewind = !dismissed && recap.plays > 0 && recap.listenedMs >= 60 * 60000 ? recap : null
         }
-        // Listens synced from the phone can make the period's Rewind due.
+        // Phone listens can make a Rewind due.
         function onListensChanged() {
             downloadSync.restart()
             refreshOnThisDay()
@@ -180,8 +175,7 @@ ApplicationWindow {
         }
     }
 
-    // The page on screen. It catches up with page once the new one is built and most of its covers have loaded, so a
-    // page never appears half-built; the old one stays, with the loading bar over it, until then.
+    // Catches up once the new page is built and most covers loaded, so pages never appear half-built.
     property string shownPage: ""
     readonly property var pageLoader: ({ home: homePageLoader, library: libraryPageLoader, search: searchPageLoader,
                                          radio: radioPageLoader, jellyfin: jellyfinPageLoader, subsonic: subsonicPageLoader,
@@ -207,12 +201,10 @@ ApplicationWindow {
         interval: 50
         repeat: true
         property int ticks: 0
-        // A page's rows, and their covers, are made just after the page itself, so a few ticks pass before no covers
-        // loading counts as done. A slow cover stops holding the page back after a second or so.
+        // Rows and covers are made just after the page, so wait a few ticks; slow covers stop holding it after a second.
         onTriggered: {
             ticks++
-            // A page that reads its data in the background, as the Listening Record does, waits until it has, and
-            // after a second or so shows its own loading view instead.
+            // Pages that read in the background wait, then show their own loading view.
             if (window.pageLoader.item && window.pageLoader.item.recordReady === false && ticks < 24)
                 return
             if ((ticks >= 3 && window.coversLoading === 0) || ticks >= 24) {
@@ -244,13 +236,13 @@ ApplicationWindow {
     property bool catalogDetailOpen: false
     property string catalogDetailMode: "artist"
     property string catalogDetailTitle: ""
-    // What the detail view is filtered by; differs from the title for playlists, which are keyed by id.
+    // Differs from the title for playlists, keyed by id.
     property string catalogDetailKey: ""
     property var catalogDetailTracks: []
     property var catalogDetailHeroTrack: ({})
     property var catalogDetailHistory: []
     property string nowPlayingMode: "controls" // "controls", "lyrics", "queue"
-    // Hidden in the tray, no page is on screen, so pages and Now Playing are dropped and rebuilt on return.
+    // In the tray, pages and Now Playing are dropped and rebuilt on return.
     readonly property bool inTray: !window.visible
     property bool sidebarCollapsed: false
     property var favoriteTracks: ({})
@@ -260,7 +252,7 @@ ApplicationWindow {
     property string statusUndoText: ""
     onPlaylistStatusChanged: if (playlistStatus) statusTimer.restart()
 
-    // Cleared once hidden, so the same message shown again still counts as a change.
+    // Cleared once hidden, so the same message again counts as a change.
     function clearStatus() {
         playlistStatus = ""
         statusUndo = null
@@ -297,8 +289,7 @@ ApplicationWindow {
     property bool playbackPending: false
     readonly property bool playerVisuallyPlaying: player.isPlaying || playbackPending
     readonly property var phonePlayback: phoneRemote.phonePlayback
-    // Set when the phone starts playing while this computer is idle, and cleared once this computer plays again, so
-    // a paused phone or the moment between two songs here never takes over the dock.
+    // So a paused phone or a gap between songs here never takes over the dock.
     property bool phoneOwnsDock: false
     readonly property bool phoneInDock: phoneOwnsDock && phonePlayback.title !== undefined && !playerVisuallyPlaying
 
@@ -311,8 +302,7 @@ ApplicationWindow {
     onPlayerVisuallyPlayingChanged: updatePhoneOwnership()
     onPhonePlaybackChanged: updatePhoneOwnership()
 
-    // The dock and Now Playing buttons act on whichever player they show; shortcuts, media keys and
-    // automatic advance always act on this computer.
+    // Shortcuts, media keys and auto-advance always act on this computer.
     function shownPrevious() {
         if (phoneInDock) phoneRemote.sendToPhone("previous")
         else playPrevious()
@@ -368,10 +358,10 @@ ApplicationWindow {
     property bool startMinimizedToTray: false
     property string nowPlayingNotifications: "minimized"
     property bool resumeQueueOnLaunch: true
-    // Where long tracks, such as mixes and audiobooks, were left, so playing one again picks up there.
+    // Long tracks, like mixes and audiobooks, resume where left.
     property var resumePositions: ({})
     readonly property int longTrackMs: 20 * 60000
-    // Set while a track starts at a place given by the caller, such as on launch or from another device.
+    // Set while a track starts at a given place, as on launch or from another device.
     property bool startsAtGivenPosition: false
     property bool globalShortcutsEnabled: false
     readonly property bool globalShortcutsSupported: globalShortcuts.supported
@@ -383,7 +373,7 @@ ApplicationWindow {
     property bool accessHintsVisible: false
     property int lyricsFontSize: 28
     property string defaultLaunchPage: "last"
-    // Library can't be hidden: it's the fallback page. Settings isn't listed; it's pinned at the bottom.
+    // Library can't be hidden: it's the fallback. Settings is pinned at the bottom.
     readonly property var sidebarPages: ["home", "library", "jellyfin", "subsonic", "radio", "search", "stats"]
     property var sidebarOrder: sidebarPages
     property var sidebarHidden: []
@@ -428,11 +418,10 @@ ApplicationWindow {
     property bool playerBarGlass: false
     property string playerBarBlur: "medium"
     function supportedBlur(value) { return ["clear", "light", "medium", "strong"].includes(value) ? value : "medium" }
-    // Room at the foot of a page's list, so its last row scrolls clear of the floating player bar.
-    // Album, artist and other detail pages run up behind the title bar, which stays clear until the page scrolls.
+    // Detail pages run behind the title bar, which stays clear until scrolled.
     readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
     readonly property bool titleBarClear: catalogDetailOpen && catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
-    // An artist photo stays dark in every theme, so the window buttons over it are light.
+    // Artist photos stay dark in every theme.
     readonly property color titleBarIcon: titleBarClear && catalogDetailLoader.item.photoHeader ? "#C4C4C0" : silverDim
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
@@ -567,8 +556,7 @@ ApplicationWindow {
                 subsonicError = message
             }
         }
-        // Songs liked on the server are liked here too, which also loves them on the scrobbling accounts. Unliking
-        // only goes the other way, so a like made here is never taken back by an older copy on the server.
+        // Unlikes only go the other way, so an older server copy never undoes a like here.
         function onRemoteTracksChanged() {
             downloadSync.restart()
             if (!settingsInitialized) return
@@ -596,8 +584,7 @@ ApplicationWindow {
                 streaming.checkServerQueue()
             }
         }
-        // The mix starts at once from the library's own picks; songs the server says sound alike take the place of
-        // those not yet played, unless the queue was changed or shuffled in the meantime.
+        // Server matches replace unplayed picks, unless the queue changed meanwhile.
         function onSoundsAlikeFound(filePath, scores) {
             if (!instantMixSeed || instantMixSeed.filePath !== filePath) return
             instantMixSoundsAlike = scores
@@ -618,7 +605,7 @@ ApplicationWindow {
         function onServerLyricsFetched(filePath, lyrics, provider) {
             const track = player.currentTrack
             if (!track || track.filePath !== filePath) return
-            // Lyrics picked while the server was asked are kept.
+            // Lyrics picked meanwhile are kept.
             if (services.chosenLyrics(track.title || track.fileName || "", track.artist || "", track.album || "").text) return
             if (lyrics && lyrics.trim().length) {
                 applyLyrics(lyrics, provider)
@@ -630,9 +617,9 @@ ApplicationWindow {
 
     Connections {
         target: library
-        // Reported here, as the Listening Record may have been closed while the import ran.
+        // Here, as the Listening Record may have closed during the import.
         function onListeningHistoryImported(added, found, playlists, playlistSongs) {
-            // Lists from C++ arrive as sequences; the merge needs plain arrays.
+            // C++ lists arrive as sequences.
             const offered = Array.from(playlists, playlist => ({ name: playlist.name, trackPaths: Array.from(playlist.trackPaths) }))
             if (offered.length > 0) {
                 playlistImportOffer.playlists = offered
@@ -706,8 +693,7 @@ ApplicationWindow {
         return availableTracks().concat(streaming.remoteTracks || [])
     }
 
-    // Resolves saved paths in C++ instead of converting the whole library; server tracks are matched here.
-    // The result is aligned with paths, with undefined where no track matches.
+    // Aligned with paths, undefined where no track matches.
     function tracksForPaths(paths) {
         const remoteByPath = {}
         const remoteTracks = streaming.remoteTracks || []
@@ -725,8 +711,7 @@ ApplicationWindow {
         }
     }
 
-    // Now Playing's queue rows are built once while it's still closed and kept for reuse, so opening it doesn't
-    // build them in the frame it opens.
+    // Built once while closed, so opening doesn't build them in that frame.
     property bool queueRowsPrimed: false
     readonly property bool queueEntriesNeeded: (nowPlayingMode === "queue"
             && (nowPlayingOpen || (!queueRowsPrimed && nowPlayingLoader.status === Loader.Ready)))
@@ -744,7 +729,7 @@ ApplicationWindow {
             entries.push({ type: "header", title: qsTr("NOW PLAYING"), current: true })
             entries.push({ type: "current", track: player.currentTrack, title: player.currentTrack.title, fileName: player.currentTrack.fileName, filePath: player.currentTrack.filePath, artist: player.currentTrack.artist, album: player.currentTrack.album, duration: player.currentTrack.duration })
         }
-        // With nothing playing or queued, Play shuffles the library, so there's no order to show yet.
+        // With nothing playing, Play shuffles the library.
         const idle = !playbackQueue.length && !(player.currentTrack && player.currentTrack.filePath)
         const queue = idle ? [] : activePlaybackQueue()
         const currentIndex = currentQueueIndex(queue)
@@ -889,7 +874,7 @@ ApplicationWindow {
         if (updateUrl) services.openExternalUrl(updateUrl)
     }
 
-    // Flickables do not follow keyboard focus, so scroll every enclosing one to reveal the focused item.
+    // Flickables don't follow focus, so scroll every enclosing one.
     onActiveFocusItemChanged: {
         const item = activeFocusItem
         if (!item || item.mouseFocused) return
@@ -985,7 +970,7 @@ ApplicationWindow {
         playerBarGlass = appSettings.value("ui/playerBarGlass", false)
         playerBarBlur = supportedBlur(appSettings.value("ui/playerBarBlur", "medium"))
         appTheme = appSettings.value("ui/appTheme", "black")
-        // Saved straight away, so a Dark user from before System existed keeps Dark under System.
+        // Saved at once, so a Dark user from before System keeps Dark.
         systemDarkTheme = appSettings.value("ui/systemDarkTheme", appTheme) === "dark" ? "dark" : "black"
         appSettings.setValue("ui/systemDarkTheme", systemDarkTheme)
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
@@ -1036,7 +1021,7 @@ ApplicationWindow {
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
-        // Saved now, as a new install counts as used once its remote has been on.
+        // Saved now, as a new install counts as used once its remote was on.
         appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
         scrobbleListenBrainzEnabled = appSettings.value("scrobble/listenbrainz_enabled", false)
         scrobbleListenBrainzUser = appSettings.value("scrobble/listenbrainz_user", "")
@@ -1069,7 +1054,7 @@ ApplicationWindow {
             }
             appSettings.setValue("ui/lastSeenVersion", Qt.application.version)
         }
-        // Saved as it opens, so closing the app before answering doesn't bring it back.
+        // Saved as it opens, so closing before answering doesn't bring it back.
         const firstRunAt = Number(appSettings.value("ui/firstRunAt", Date.now()))
         appSettings.setValue("ui/firstRunAt", firstRunAt)
         discordInviteDue = !launchSheet && discordInviteShown() < discordInviteTimes
@@ -1137,7 +1122,7 @@ ApplicationWindow {
         restorePlaybackQueue()
         restorePlaybackHistory()
         if (page === "radio") Qt.callLater(refreshRadio)
-        // Without a tray to start in, the window opens as usual.
+        // Without a tray, the window opens as usual.
         if (!startMinimizedToTray || !tray.available) {
             Qt.callLater(function() {
                 if (wasMaximized) {
@@ -1146,7 +1131,7 @@ ApplicationWindow {
                     window.showNormal()
                     const savedX = appSettings.value("window/x", -1)
                     const savedY = appSettings.value("window/y", -1)
-                    // A monitor left of or above the main one has positions below zero.
+                    // Monitors left of or above the main one have negative positions.
                     const onScreen = appSettings.value("window/x", "") !== "" && Qt.application.screens.some(screen =>
                         savedX + window.width > screen.virtualX + 100 && savedX < screen.virtualX + screen.width - 100
                         && savedY >= screen.virtualY && savedY < screen.virtualY + screen.height - 100)
@@ -1184,7 +1169,7 @@ ApplicationWindow {
             "player/lastTrack": player.currentTrack.filePath,
             "player/lastPosition": Math.max(0, player.position)
         }
-        // A long track's place is kept between its first and last minute, and forgotten outside them.
+        // Kept between a long track's first and last minute.
         const path = player.currentTrack.filePath
         const midway = player.position > 60000 && player.position < player.duration - 60000
         if (player.duration > longTrackMs && (midway || resumePositions[path] !== undefined)) {
@@ -1245,7 +1230,7 @@ ApplicationWindow {
     function playlistTracks(playlist) {
         if (!playlist) return []
         if (typeof playlist === "string") {
-            // Built-in names win over a custom playlist that happens to share one.
+            // Built-in names win over a same-named custom playlist.
             const builtIn = ["Favorites", "Most Played", "Recently Added", "Never Played"].includes(playlist)
             const pl = playlists.find(p => p.id === playlist) || (builtIn ? null : playlists.find(p => p.name === playlist))
             playlist = pl || { name: playlist }
@@ -1271,7 +1256,7 @@ ApplicationWindow {
         return []
     }
 
-    // The rules match the Android app's smart playlists: every rule must hold, and the list stops at 100 songs.
+    // Matches Android's smart playlists: every rule must hold, capped at 100 songs.
     function smartPlaylistTracks(rules) {
         const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
         const decade = start => track => track.year >= start && track.year < start + 10
@@ -1285,13 +1270,13 @@ ApplicationWindow {
             DECADE_2010S: decade(2010),
             DECADE_2020S: track => track.year >= 2020
         }
-        // A rule this version doesn't know, from a newer app or a backup, is left out rather than breaking the list.
+        // Unknown rules from newer versions are skipped.
         const known = rules.filter(rule => Object.keys(matches).includes(rule))
         return availableTracks().filter(track => known.every(rule => matches[rule](track))).slice(0, 100)
     }
 
     function receivePlaylist(name, trackPaths, sentCount) {
-        // A smart playlist's songs come from its rules, so a copy from the phone never replaces one.
+        // Smart playlists come from rules, so a phone copy never replaces one.
         const existing = playlists.find(playlist => !playlist.rules && playlist.name.toLowerCase() === name.toLowerCase())
         if (existing && (trackPaths.length || sentCount === 0)) playlists = playlists.map(playlist => playlist === existing ? Object.assign({}, playlist, { trackPaths: trackPaths }) : playlist)
         else if (!existing) playlists = playlists.concat([{ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name, trackPaths: trackPaths }])
@@ -1357,7 +1342,7 @@ ApplicationWindow {
         const tracks = availableTracks().filter(track => track && track.format !== "STREAM" && !track.remoteId)
         return {
             total: tracks.length,
-            // Songs without a cover file; whether the files hold one is counted separately, in the background.
+            // Embedded covers are counted separately in the background.
             withoutCoverFile: tracks.filter(track => !track.artworkUrl).map(track => track.filePath),
             metadataGaps: tracks.filter(track => !track.title || !track.artist || track.artist === "Unknown Artist"
                                                  || !track.album || track.album === "Unknown Album").length,
@@ -1376,7 +1361,7 @@ ApplicationWindow {
         page = "settings"
     }
 
-    // The one Undo brings back, kept up to date while it can.
+    // Kept up to date while Undo is possible.
     property var deletedPlaylist: null
     function deletePlaylist(id) {
         const index = playlists.findIndex(playlist => playlist.id === id)
@@ -1391,7 +1376,7 @@ ApplicationWindow {
         })
     }
 
-    // Hands the likes, plays and playlist places of removed copies to the copy kept, as {removed path: kept path}.
+    // keptBy is {removed path: kept path}.
     function keepCopiesRecord(keptBy) {
         const paths = Object.keys(keptBy)
         if (paths.length === 0) return
@@ -1446,9 +1431,9 @@ ApplicationWindow {
         if (!track || !track.filePath || track.format === "STREAM"
                 || (player.currentTrack && player.currentTrack.format === "STREAM")) return false
         if (!playbackQueue.length || !player.currentTrack.filePath) return playTrack(track)
-        // Already playing, so there's nothing to move; filtering it out would lose its place in the queue.
+        // Already playing; filtering it would lose its queue place.
         if (trackIdentity(track) === trackIdentity(player.currentTrack)) return true
-        // Placed against the queue without its old copy, so a copy before the playing song doesn't shift it.
+        // Placed without its old copy, so an earlier copy doesn't shift it.
         const filtered = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(track))
         const currentIdx = filtered.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
         const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
@@ -1458,11 +1443,10 @@ ApplicationWindow {
         return true
     }
 
-    // A guest's song goes where the guests' turns put it. Songs playing in library order become a queue first, so the
-    // index the phone remote gave still points at the same place.
+    // Library-order playback becomes a queue first, so the remote's index still matches.
     function insertPartySong(track, index, guest) {
         const song = Object.assign({}, track, { partyGuest: guest })
-        // Matched as the queue matches songs, so another copy of the playing song can't take its place.
+        // Matched as the queue matches, so another copy can't replace the playing song.
         if (player.currentTrack && player.currentTrack.filePath && trackIdentity(player.currentTrack) === trackIdentity(song))
             return false
         const playing = player.currentTrack && player.currentTrack.filePath && player.currentTrack.format !== "STREAM"
@@ -1470,12 +1454,12 @@ ApplicationWindow {
             playbackQueue = activePlaybackQueue()
             originalPlaybackQueue = playbackQueue
         }
-        // With nothing loaded the song waits in the queue in its guest's turn, rather than starting playback.
+        // With nothing loaded it waits in the queue rather than starting.
         if (!player.currentTrack || !player.currentTrack.filePath) {
             const others = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
             const at = index >= 0 && index <= others.length ? index : others.length
             playbackQueue = others.slice(0, at).concat([song], others.slice(at))
-            // Placed after the same song in the original order, which can differ from the queue's.
+            // The original order can differ from the queue's.
             originalPlaybackQueue = at > 0 ? QueueOrder.withNext(originalPlaybackQueue, others[at - 1], song, trackIdentity)
                                            : [song].concat(originalPlaybackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song)))
             queueRevision++
@@ -1605,7 +1589,7 @@ ApplicationWindow {
             if (!track || !track.filePath) return track
             const replacement = tracksByPath[snapshotKey(track.filePath)]
             if (!replacement || !snapshotChanged(track, replacement)) return track
-            // Who asked for a party song belongs to the queue entry, not the library.
+            // The guest belongs to the queue entry, not the library.
             return track.partyGuest ? Object.assign({}, replacement, { partyGuest: track.partyGuest }) : replacement
         }
 
@@ -1686,8 +1670,7 @@ ApplicationWindow {
         if (historyStartedAt === 0) historyStartedAt = historyPlayingSince
     }
 
-    // Plays count like Apple Music, once most of the song (90%) has been heard; without a known length, after
-    // 30 seconds. Scrobbles follow the Last.fm and ListenBrainz rule: half the song or 4 minutes.
+    // A play at 90%, or 30 s without a length. Scrobbles: half or 4 minutes, as Last.fm and ListenBrainz require.
     function recordHistoryIfQualified() {
         if (!historyTrackedTrack) return
         const durationMs = (historyTrackedTrack.durationSeconds || 0) * 1000 || player.duration
@@ -1736,8 +1719,7 @@ ApplicationWindow {
         if (settingsInitialized) appSettings.setValue(key, value)
     }
 
-    // Called once the theme and accent have all changed: a look taken from the phone then already matches, so it
-    // isn't dated again and sent back.
+    // Called after the whole look changes, so a phone look isn't dated again and sent back.
     function noteLookChange() {
         const look = phoneRemote.look
         if (!settingsInitialized
@@ -1757,7 +1739,7 @@ ApplicationWindow {
                 used[defaultSequence] = true
                 continue
             }
-            // A cleared or reassigned action frees its default key; an invalid override falls back to it.
+            // A cleared or reassigned action frees its default; invalid overrides fall back.
             const raw = source[item.action]
             const sequence = raw === "" ? "" : shortcutDefinitions.toSequence(raw)
             if (raw !== "" && (!sequence || sequence === defaultSequence)) used[defaultSequence] = true
@@ -1907,8 +1889,7 @@ ApplicationWindow {
         const path = player.currentTrack ? player.currentTrack.filePath || "" : ""
         if (offlineBlackout && (/^(subsonic|jellyfin):/.test(path) || /^https?:/i.test(path))) player.stop()
     }
-    // The desktop may turn the shortcuts down after they were asked for, so the switch follows the controller. Only
-    // a choice made in Settings is saved, so a declined request asks again on the next launch.
+    // The desktop may refuse after asking. Only Settings choices are saved, so a refusal asks again next launch.
     Connections {
         target: globalShortcuts
         function onEnabledChanged() { window.globalShortcutsEnabled = globalShortcuts.enabled }
@@ -1949,7 +1930,7 @@ ApplicationWindow {
     onAlbumArtRadiusChanged: saveSetting("ui/albumArtRadius", albumArtRadius)
     onNowPlayingBackdropChanged: saveSetting("player/nowPlayingBackdrop", nowPlayingBackdrop)
     function visualizerStyle(value) {
-        // Settings and backups from before the styles stored a plain on/off switch.
+        // Older settings stored a plain on/off.
         if (value === true || value === "true") return "meter"
         return ["meter", "dots", "lines"].includes(String(value)) ? String(value) : "off"
     }
@@ -1972,11 +1953,10 @@ ApplicationWindow {
         downloadSync.restart()
     }
 
-    // Liked songs first, then the most played, then the latest played, so the least wanted make room when space runs
-    // out. An empty server list, as while offline, leaves the downloads alone.
+    // Liked, then most played, then latest played. An empty server list, as offline, leaves downloads alone.
     function syncDownloads() {
         const remote = streaming.remoteTracks
-        // Offline Blackout lists only downloaded songs, so planning then would drop the ones still to fetch.
+        // Blackout lists only downloaded songs, so planning would drop pending ones.
         if (!settingsInitialized || offlineBlackout || streaming.remoteLibraryLoading || remote.length === 0) return
         const remotePaths = new Set(remote.map(track => track.filePath))
         const wanted = new Set()
@@ -1996,7 +1976,7 @@ ApplicationWindow {
         streaming.removeDownloads()
     }
 
-    // Likes, plays and the server's list change in bursts, so the downloads are planned once they settle.
+    // Changes come in bursts.
     Timer {
         id: downloadSync
         interval: 5000
@@ -2031,7 +2011,7 @@ ApplicationWindow {
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
-    // Applied from here, so a limit set in Settings or restored from a backup takes effect at once.
+    // So limits from Settings or a restore apply at once.
     onVolumeLimitEnabledChanged: {
         saveSetting("player/volumeLimitEnabled", volumeLimitEnabled)
         applyVolumeLimit()
@@ -2068,7 +2048,7 @@ ApplicationWindow {
     onHomeSectionsChanged: saveSetting("home/sections", JSON.stringify(homeSections))
     onPlayerBarButtonsChanged: saveSetting("player/barButtons", JSON.stringify(playerBarButtons))
 
-    // Keeps the saved order and choices, drops ids this version doesn't have, and adds new ones at the end.
+    // Unknown ids are dropped and new ones appended.
     function savedChoices(saved, defaults) {
         let list = []
         try {
@@ -2145,7 +2125,7 @@ ApplicationWindow {
     onPlayCountsChanged: {
         if (settingsInitialized) appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")
         downloadSync.restart()
-        // Play counts, seen times and history change together when a song starts; this refreshes Home once for all.
+        // Refreshes Home once for all the changes a song start makes.
         Qt.callLater(refreshHomeActivity)
     }
     onSeenAtChanged: {
@@ -2172,7 +2152,7 @@ ApplicationWindow {
 
     onInTrayChanged: if (inTray) trayMemoryTimer.restart()
 
-    // Runs once the dropped pages are gone, so their memory can go back to the system.
+    // Once dropped pages are gone, so their memory returns to the system.
     Timer {
         id: trayMemoryTimer
         interval: 2000
@@ -2184,7 +2164,7 @@ ApplicationWindow {
         }
     }
 
-    // Hidden or minimized says nothing about the size to come back to, so only these two states are remembered.
+    // Hidden or minimized says nothing about the size to return to.
     property bool wasMaximized: appSettings.value("window/maximized", false) === true
         || appSettings.value("window/maximized", false) === "true"
 
@@ -2197,9 +2177,9 @@ ApplicationWindow {
         window.requestActivate()
     }
 
-    // Windows brings a frameless window back from the taskbar as Windowed, even when it was minimized while maximized.
+    // Windows restores a frameless window as Windowed, even if minimized while maximized.
     property bool restoringFromMinimized: false
-    // Leaving full screen for maximized passes through Windowed at the full-screen size, which isn't the window's own.
+    // Leaving full screen passes through Windowed at the full-screen size.
     property bool leavingFullScreen: false
 
     onVisibilityChanged: {
@@ -2221,7 +2201,7 @@ ApplicationWindow {
                 return
             }
         }
-        // The window shows as Windowed while loading, before startup applies the saved state.
+        // Windowed while loading, before the saved state applies.
         if (settingsInitialized && (window.visibility === Window.Windowed || window.visibility === Window.Maximized)) {
             const isMax = (window.visibility === Window.Maximized)
             wasMaximized = isMax
@@ -2230,9 +2210,9 @@ ApplicationWindow {
         }
     }
 
-    // Maximised and full-screen sizes aren't the window's own, so they don't replace the saved one.
+    // Maximized and full-screen sizes aren't the window's own.
     readonly property bool geometryRestorable: visibility !== Window.Maximized && visibility !== Window.FullScreen
-    // Each save rewrites the settings file, so a drag or resize saves once it settles rather than at every step.
+    // Each save rewrites the settings file, so it waits for the drag to settle.
     Timer {
         id: geometrySaveTimer
         interval: 500
@@ -2261,7 +2241,7 @@ ApplicationWindow {
             close.accepted = false
             window.hide()
         } else if (!appQuitting && Qt.platform.os === "osx") {
-            // Mac apps keep running when their window closes; the Dock icon brings it back.
+            // Mac apps keep running when their window closes.
             close.accepted = false
             window.hide()
         } else if (!appQuitting) {
@@ -2271,7 +2251,7 @@ ApplicationWindow {
         }
     }
 
-    // Also runs when the window only hides, while the song keeps playing; quitting finishes its listen separately.
+    // Also runs when only hiding; quitting finishes its listen separately.
     function persistBeforeExit() {
         libraryTagScan.save()
         persistPlayerState()
@@ -2371,7 +2351,7 @@ ApplicationWindow {
     }
 
     function setBackupStatus(message, failed) {
-        // A restore started from the setup sheet has no Settings page to show its result on.
+        // The setup sheet has no Settings page to show the result.
         if (!settingsLoader.item) {
             playlistStatus = message
             return
@@ -2380,14 +2360,13 @@ ApplicationWindow {
         settingsLoader.item.backupFailed = !!failed
     }
 
-    // data comes from Backup.read, which leaves out anything damaged. False when the play counts or the dates songs were
-    // added couldn't be saved.
+    // False when play counts or added dates couldn't be saved.
     function restoreBackup(data) {
         Object.keys(Backup.settings).filter(name => data[name] !== undefined).forEach(name => window[name] = data[name])
         if (data.nowPlayingVisualizer !== undefined) nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
         if (data.downloadRules) downloadRules = validDownloadRules(data.downloadRules)
         if (data.sidebarOrder) setSidebarPages(data.sidebarOrder, data.sidebarHidden || [])
-        // The backup's playlists replace those with the same id, and ones made since it was taken stay.
+        // Replaces same-id playlists; newer ones stay.
         if (data.playlists) {
             const restoredIds = new Set(data.playlists.map(playlist => playlist.id))
             playlists = data.playlists.concat(playlists.filter(playlist => !restoredIds.has(playlist.id)))
@@ -2445,7 +2424,7 @@ ApplicationWindow {
         miniPlayerWindow.visible = true
         player.setWindowAlwaysOnTop(miniPlayerWindow, miniPlayerAlwaysOnTop)
         miniPlayerWindow.requestActivate()
-        // Hidden in the tray it stays there; minimizing would put it back on the taskbar.
+        // Minimizing from the tray would put it back on the taskbar.
         if (window.visible) window.showMinimized()
     }
 
@@ -2482,7 +2461,7 @@ ApplicationWindow {
         nowPlayingOpen = false
         catalogDetailOpen = false
         page = "search"
-        // The page is unloaded in the tray while shownPage stays "search", so it may still be loading.
+        // Unloaded in the tray while shownPage stays "search".
         if (shownPage === "search" && searchPageLoader.item) focusSearchInput()
         else searchPageLoader.focusOnShow = true
     }
@@ -2508,8 +2487,7 @@ ApplicationWindow {
 
     Shortcut {
         sequence: inAppShortcut("closePlayerView")
-        // An open sheet or dialog handles Escape itself; two enabled shortcuts on one key would both be ignored as
-        // ambiguous.
+        // Two enabled shortcuts on one key are both ignored as ambiguous.
         enabled: shortcutAllowed(sequence) && openDialogs === 0
         onActivated: {
             if (visibility === Window.FullScreen) toggleFullScreen()
@@ -2524,7 +2502,7 @@ ApplicationWindow {
 
     Shortcut {
         sequences: [StandardKey.Back]
-        // Backspace is also a Back key on Windows, where it takes back the last tapped lyric line meanwhile.
+        // Backspace is Back on Windows, where it undoes the last tapped lyric line meanwhile.
         enabled: shortcutAllowed("Alt+Left") && openDialogs === 0 && !lyricsTapSyncing
         onActivated: goBack()
     }
@@ -2635,7 +2613,7 @@ ApplicationWindow {
 
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
-        // The same check as the heart, so a favourite saved with its path in another case still counts as liked.
+        // Matched like the heart, so a different path case still counts.
         const liked = tracksForPaths(Object.keys(favoriteTracks)).filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
         services.syncLikes(liked, libraryTracks)
@@ -2788,8 +2766,7 @@ ApplicationWindow {
             const next = lines[i + 1]
             items.push({ type: "line", lineIndex: i, startMs: line.timeMs, text: line.text })
             const words = String(line.text || "").trim().split(/\s+/).filter(word => word.length > 0).length
-            // How long the line is sung is only a guess, so it's generous: slow singers hold words, and a pause
-            // shown while they're still singing is worse than one shown a little late.
+            // A generous guess: a pause shown while singing is worse than one shown late.
             const vocalMs = line.restMs !== undefined ? line.restMs - line.timeMs
                                                       : Math.min(8000, Math.max(2500, words * 500 + 1000))
             if (next && next.timeMs - line.timeMs >= vocalMs + 5000) {
@@ -2854,7 +2831,7 @@ ApplicationWindow {
 
     function loadLyricsForTrack(track) {
         lyricsSyncOffsetMs = appSettings.value(lyricsSyncKey(track), 0)
-        // Lyrics picked or written by hand come first, so a pick isn't undone by the song's own lyrics next time.
+        // Hand-picked first, so a pick isn't undone by embedded lyrics.
         const chosen = services.chosenLyrics(track.title || track.fileName || "", track.artist || "", track.album || "")
         if (chosen.text) {
             applyLyrics(chosen.text, chosen.provider)
@@ -2927,7 +2904,7 @@ ApplicationWindow {
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
         } else {
-            // Any queue rows it showed were built while open and are kept for the next one.
+            // Rows built while open are kept for next time.
             queueRowsPrimed = true
             lyricsTapSyncing = false
         }
@@ -2992,7 +2969,6 @@ ApplicationWindow {
     property var recentlyAdded: []
     property var forgottenFavs: []
     property var onThisDay: []
-    // The day On This Day was picked for; the midnight check above picks again on a new day.
     property date onThisDayDate: new Date()
     property int artistCount: 0
     property int albumCount: 0
@@ -3019,8 +2995,7 @@ ApplicationWindow {
         onThisDay = library.onThisDay(onThisDayDate.getTime())
     }
 
-    // Listening updates the activity rows only, so the picks don't reshuffle mid-session.
-    // A row is replaced only when its tracks changed, since a new model rebuilds every card in it.
+    // Only activity rows update, so picks don't reshuffle; rows are replaced only on change, as a new model rebuilds every card.
     function refreshHomeActivity() {
         const home = library.homeRecommendations(playCounts, seenAt, favoriteTracks, playbackHistory)
         const changed = (current, next) => current.length !== next.length
@@ -3039,7 +3014,7 @@ ApplicationWindow {
         heavyRotation = fresh(heavyRotation)
         recentlyPlayed = fresh(recentlyPlayed)
         forgottenFavs = fresh(forgottenFavs)
-        // Worked out again, as songs added since can now be shown.
+        // Songs added since can now show.
         refreshOnThisDay()
         if (spotlightTrack) spotlightTrack = fresh([spotlightTrack])[0] || null
     }
@@ -3069,7 +3044,7 @@ ApplicationWindow {
         return parts.length ? parts : [String(raw).trim()]
     }
 
-    // The library controller classifies letters in every script, which QML regular expressions cannot.
+    // The controller classifies letters in every script, which QML regex can't.
     function compareSortKey(a, b) {
         return library.compareNames(String(a || ""), String(b || ""))
     }
@@ -3194,8 +3169,7 @@ ApplicationWindow {
         startPlayback(source, index >= 0 ? index : 0, player.shuffleEnabled)
     }
 
-    // An even shuffle often plays one artist several times in a row, which doesn't sound random. Each artist's songs are
-    // shuffled, then spread evenly through the queue from a random starting point, with a little jitter.
+    // An even shuffle often repeats an artist; each artist's songs are spread evenly with jitter.
     function shuffledTracks(source) {
         const shuffle = list => {
             for (let i = list.length - 1; i > 0; --i) {
@@ -3206,7 +3180,7 @@ ApplicationWindow {
             }
             return list
         }
-        // No prototype, so an artist called "constructor" is just another key.
+        // No prototype, as an artist can be named "constructor".
         const byArtist = Object.create(null)
         source.forEach(track => {
             const artist = splitArtists(track.artist || "")[0].toLowerCase()
@@ -3228,7 +3202,7 @@ ApplicationWindow {
         if (!source || source.length === 0) return false
         player.setShuffleEnabled(!!shuffle)
         const requested = source[Math.max(0, Math.min(startIndex, source.length - 1))]
-        // Of copies of the same song, the one picked is the one played, such as a server's over a local file.
+        // Of copies, the one picked plays, such as a server's over a local file.
         const requestedIdentity = trackIdentity(requested)
         const queue = uniqueTracks(source.map(track => trackIdentity(track) === requestedIdentity ? requested : track))
         if (!queue.length) return false
@@ -3238,15 +3212,15 @@ ApplicationWindow {
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
             : queue.slice()
         const started = playQueuedTrack(playbackQueue[shuffle ? 0 : index])
-        // Playing something else ends an Instant Mix; the mix itself takes it up again after starting its songs.
+        // The mix takes it up again after starting its songs.
         if (started) instantMixSeed = null
         return started
     }
 
     property var queueElsewhere: null
-    // Each offer is made once: dismissing or taking it doesn't bring the same queue back.
+    // Each offer is made once.
     property var answeredServerQueues: ({})
-    // A queue restored at launch isn't saved until it's played, so it can't replace one another device left.
+    // A restored queue isn't saved until played, so it can't replace another device's.
     property bool playedSinceLaunch: false
 
     function saveServerQueue() {
@@ -3262,7 +3236,7 @@ ApplicationWindow {
         const offer = queueElsewhere
         queueElsewhere = null
         if (!offer) return
-        // A song that can't start leaves the one before it loaded, which mustn't jump to the offered position.
+        // A song that can't start leaves the previous loaded, which mustn't jump.
         startsAtGivenPosition = offer.positionMs >= 0
         const started = startPlayback(offer.tracks, offer.index)
         startsAtGivenPosition = false
@@ -3367,7 +3341,7 @@ ApplicationWindow {
         }))
     }
 
-    // Callers that already have the queue pass it; building it from the library takes tens of milliseconds.
+    // Building it from the library takes tens of milliseconds.
     function currentQueueIndex(queue = activePlaybackQueue()) {
         const filePath = player.currentTrack ? player.currentTrack.filePath : ""
         return queue.findIndex(track => track.filePath === filePath)
@@ -3417,8 +3391,7 @@ ApplicationWindow {
                      () => restoreQueuedTrack(track, radio, nextQueue, index, originalIndex))
     }
 
-    // Puts a removed track back where it was. Any later change replaces the queue array, and then there's nothing
-    // sensible to put it back into.
+    // Any later change replaces the queue array, leaving nothing to restore into.
     function restoreQueuedTrack(track, radio, queueAfterRemoval, index, originalIndex) {
         const queue = radio ? radioPlaybackQueue : playbackQueue
         if (queue !== queueAfterRemoval) return
@@ -3457,7 +3430,7 @@ ApplicationWindow {
         if (!sourceTrack || !targetTrack) return
         const queue = activePlaybackQueue()
         const currentIndex = currentQueueIndex(queue)
-        // A place is trusted only while it still holds the same song, as the queue may have changed during the drag.
+        // Trusted only if it still holds the same song.
         const placeOf = (track, index) => {
             const identity = trackIdentity(track)
             if (index !== undefined && index >= 0 && queue[index] && trackIdentity(queue[index]) === identity) return index
@@ -3472,7 +3445,7 @@ ApplicationWindow {
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
         else {
             playbackQueue = nextQueue
-            // Unshuffled, the order on screen is the one to come back to after shuffling.
+            // Unshuffled, the order on screen is what shuffle-off returns to.
             if (!player.shuffleEnabled) originalPlaybackQueue = nextQueue
         }
         queueRevision++
@@ -3487,7 +3460,7 @@ ApplicationWindow {
         if (currentIndex < 0) return
 
         if (player.shuffleEnabled) {
-            // The whole list is shuffled, as when playback starts shuffled, so songs before the current one still play.
+            // The whole list, so songs before the current one still play.
             const shuffled = [queue[currentIndex]].concat(shuffledTracks(queue.filter((_, index) => index !== currentIndex)))
             if (radioQueue) radioPlaybackQueue = shuffled
             else playbackQueue = shuffled
@@ -3503,7 +3476,7 @@ ApplicationWindow {
         const queue = activePlaybackQueue()
         if (!queue.length) return
         const currentIndex = currentQueueIndex(queue)
-        // A song that can't be opened, such as one from a server signed out of since, is passed over.
+        // Skips songs that can't open, such as from a server signed out of.
         if (queue.slice(currentIndex + 1).some(playQueuedTrack)) return
         if (currentIndex >= 0 && repeatMode === 1) {
             queue.slice(0, currentIndex + 1).some(playQueuedTrack)
@@ -3513,8 +3486,7 @@ ApplicationWindow {
         }
     }
 
-    // While an Instant Mix plays: the song it started from, and the songs it has queued, so playing anything else
-    // ends it.
+    // So playing anything else ends it.
     property var instantMixSeed: null
     property var instantMixPaths: ({})
     property var instantMixSoundsAlike: ({})
@@ -3545,7 +3517,7 @@ ApplicationWindow {
         const soundsAlike = mix ? instantMixSoundsAlike : ({})
         let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current,
                                             streaming.remoteTracks, soundsAlike)
-        // A long mix runs out of songs it hasn't played, and then comes back to older ones.
+        // A long mix runs out of fresh songs and returns to older ones.
         if (mix && !similar.length)
             similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current,
                                             streaming.remoteTracks, soundsAlike)
@@ -3576,7 +3548,7 @@ ApplicationWindow {
         else player.togglePlay()
     }
 
-    // Play with nothing loaded starts a queue the party guests built, or else shuffles the library.
+    // Prefers a queue the party guests built.
     function playFromIdle() {
         if (playbackQueue.length) playQueuedTrack(playbackQueue[0])
         else shuffleAll()
@@ -3610,12 +3582,12 @@ ApplicationWindow {
             if (nextIndex < 0) nextIndex = 0
             startPlayback(filtered, nextIndex, false)
         }
-        // Repeat-one and "stop after this track" let the song play to its very end instead.
+        // Repeat-one and stop-after-this let the song play to its end.
         function onCrossfadeReady() {
             if (sleepTimerMode !== "track" && repeatMode !== 2) playNext()
         }
         function onTrackEnded() {
-            // A finished long track starts from the top next time.
+            // A finished long track starts over next time.
             const path = player.currentTrack.filePath
             if (resumePositions[path] !== undefined) {
                 const positions = Object.assign({}, resumePositions)
@@ -3648,7 +3620,7 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
-            // A server song that won't play may be on a network where only the server's other address answers.
+            // Only the server's other address may answer on this network.
             const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
             if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
                 streaming.checkServerAddresses()
@@ -3727,8 +3699,7 @@ ApplicationWindow {
         }
     }
 
-    // Writing settings stalls the interface briefly, so while playing the position is only saved now and then. Pausing,
-    // changing songs and quitting save it straight away.
+    // Writing settings briefly stalls the UI, so only periodically while playing.
     Timer {
         interval: 15000
         repeat: true
@@ -3953,7 +3924,7 @@ ApplicationWindow {
             phoneRemote.upNext = remoteUpNext()
             phoneRemote.partyWaiting = partySongsWaiting()
         }
-        // Indexes come from the phone's last poll, so the queue may have changed since.
+        // From the phone's last poll, so the queue may have changed.
         function onQueueTrackRequested(index) {
             const queue = window.activePlaybackQueue()
             if (index >= 0 && index < queue.length) window.playFromQueue(queue[index])
@@ -4122,7 +4093,7 @@ ApplicationWindow {
         player.setVolume(Math.max(0.0, Math.min(1.0, val)))
     }
 
-    // The limit is read when the volume is applied, so applying the same volume again picks up a new limit.
+    // The limit is read when the volume applies.
     function applyVolumeLimit() {
         player.setVolume(player.volume)
     }
@@ -4162,7 +4133,7 @@ ApplicationWindow {
             }
             onCloseRequested: {
                 miniPlayerWindow.visible = false
-                // With the full player already closed, this was the last window, so it closes the app the usual way.
+                // With the full player closed this was the last window.
                 if (!window.visible)
                     window.close()
             }
@@ -4468,7 +4439,7 @@ ApplicationWindow {
                     readonly property bool hovered: maxBtnMouse.containsMouse || windowFrame.maximizeHovered
                     width: 48
                     height: 60
-                    // Now Playing covers the title bar, and its own buttons sit where this one is.
+                    // Now Playing covers the title bar with its own buttons.
                     enabled: !window.nowPlayingOpen
                     color: hovered ? surfaceElevated : "transparent"
                     Accessible.role: Accessible.Button
@@ -4603,8 +4574,7 @@ ApplicationWindow {
         }
     }
 
-    // Songs and folders dragged in from outside the app: songs play, folders join the library. Drags within the app
-    // carry a source and are left to the drop areas they're meant for.
+    // Drags within the app carry a source and go to their own drop areas.
     DropArea {
         anchors.fill: parent
         onEntered: drag => drag.accepted = drag.hasUrls && !drag.source
@@ -4787,7 +4757,7 @@ ApplicationWindow {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         asynchronous: true
-                        // Wait for the saved page, or Home is built and discarded when launching elsewhere.
+                        // Waits for the saved page, or Home is built and discarded.
                         active: settingsInitialized && (page === "home" || shownPage === "home") && !inTray
 
                         sourceComponent: Component {
@@ -5100,7 +5070,7 @@ ApplicationWindow {
                                     window.settingsSection = section
                                     appSettings.setValue("ui/settingsSection", section)
                                 }
-                                // The page stays alive under Now Playing, where choosing a section only changes the setting.
+                                // Under Now Playing, choosing a section only changes the setting.
                                 Connections {
                                     target: window
                                     function onSettingsSectionChanged() { settingsRoot.chooseSection(window.settingsSection) }
@@ -5126,8 +5096,7 @@ ApplicationWindow {
             anchors.right: parent.right
             anchors.bottom: floatingPlayerBar ? parent.bottom : miniPlayerDock.top
             z: 350
-            // Held until the exit animation ends: going by detailExit.running alone unloads the page for a moment when
-            // it closes, before that animation starts, and loading it again flashes.
+            // Held until the exit animation ends, or the page unloads briefly before it and flashes on reload.
             property bool kept: false
             active: (catalogDetailOpen || kept) && !inTray
             transform: Translate { id: detailShift }
@@ -5197,7 +5166,7 @@ ApplicationWindow {
             id: miniPlayerDock
             readonly property real floatMargin: 12
             readonly property real sideGap: Math.max(floatMargin, (parent.width - sidebarPanel.width - 1040) / 2)
-            // Above the album and artist pages it floats over, below Now Playing.
+            // Above detail pages, below Now Playing.
             z: 400
             anchors.left: parent.left
             anchors.right: parent.right
@@ -5211,11 +5180,10 @@ ApplicationWindow {
             border.width: floatingPlayerBar && !glass ? 1 : 0
             border.color: borderVariant
             readonly property bool glass: floatingPlayerBar && playerBarGlass
-            // Stronger glass blurs further and tints more, so less of the page shows through.
             readonly property var glassLevel: ({ clear: { blur: 0, tint: 0.1 }, light: { blur: 16, tint: 0.25 },
                                                  medium: { blur: 40, tint: 0.4 }, strong: { blur: 64, tint: 0.6 } })[playerBarBlur]
 
-            // The floating bar covers part of the page, which would otherwise take the mouse between the bar's own buttons.
+            // Otherwise the page takes the mouse between the bar's buttons.
             HoverHandler {
                 blocking: true
                 cursorShape: Qt.ArrowCursor
@@ -5226,14 +5194,13 @@ ApplicationWindow {
                 onWheel: wheel => wheel.accepted = true
             }
 
-            // The page behind the bar, blurred. Both page layers start at this one's corner, so the bar's own place is the
-            // page's place too.
+            // Both page layers start at this corner, so the bar's place is the page's.
             ShaderEffectSource {
                 id: dockBackdrop
                 anchors.fill: parent
                 visible: false
                 sourceItem: !miniPlayerDock.glass ? null : catalogDetailLoader.item ? catalogDetailLoader : mainBodyArea
-                // In the captured page's own coordinates; a detail page sits higher, up behind the title bar.
+                // In the captured page's coordinates; detail pages sit higher.
                 sourceRect: Qt.rect(miniPlayerDock.x - (sourceItem ? sourceItem.x : 0), miniPlayerDock.y - (sourceItem ? sourceItem.y : 0),
                                     miniPlayerDock.width, miniPlayerDock.height)
             }
@@ -5251,7 +5218,7 @@ ApplicationWindow {
 
             MultiEffect {
                 anchors.fill: parent
-                // Below the bar's own fill, which tints the blur.
+                // Below the bar's fill, which tints the blur.
                 z: -1
                 visible: miniPlayerDock.glass
                 source: dockBackdrop
@@ -5259,16 +5226,14 @@ ApplicationWindow {
                 blur: 1
                 blurMax: miniPlayerDock.glassLevel.blur
                 saturation: miniPlayerDock.glassLevel.blur > 0 ? 0.4 : 0
-                // The bar's time and volume icon have no backing of their own, so a bright page behind is toned towards the
-                // theme to keep them readable.
+                // Time and volume have no backing, so a bright page is toned down.
                 brightness: lightTheme ? 0.3 : -0.3
                 autoPaddingEnabled: false
                 maskEnabled: true
                 maskSource: dockMask
             }
 
-            // Thick glass bends light at its edge: towards the rim the page is drawn from further beyond the bar, squeezed
-            // in, so it moves against the middle while the page scrolls. The soft mask blends it into the middle.
+            // Refraction: the rim samples from further out, so it moves against the middle while scrolling.
             ShaderEffectSource {
                 id: dockRimSource
                 anchors.fill: parent
@@ -5297,7 +5262,7 @@ ApplicationWindow {
                 }
             }
 
-            // The softened edge spills past the rounded ends, so the whole layer is clipped back to the pill.
+            // The softened edge spills past the ends.
             Item {
                 anchors.fill: parent
                 z: -1
@@ -5324,7 +5289,6 @@ ApplicationWindow {
                 }
             }
 
-            // Lit from above and shaded below, so the bar reads as a raised piece of glass rather than a flat cutout.
             Rectangle {
                 anchors.fill: parent
                 visible: miniPlayerDock.glass
@@ -5399,14 +5363,13 @@ ApplicationWindow {
             TrackContextMenu {
                 id: dockTrackMenu
                 appWindow: window
-                // Taken when opened, not bound, so a song that ends while the menu is open isn't the one acted on.
+                // Taken on open, so a song ending meanwhile isn't acted on.
                 onAboutToShow: track = player.currentTrack
             }
 
             RowLayout {
                 id: dockRow
-                // Too narrow for everything: the volume slider gives way, as volume is also in the Now Playing deck.
-                // 158 is the divider and slider beside the buttons; both sides match so the transport stays centred.
+                // The volume slider gives way first; 158 is the divider and slider, matched on both sides to centre the transport.
                 readonly property real sideWidth: Math.max(340, dockToolsFace.implicitWidth + (compact ? 0 : 158))
                 readonly property bool compact: width < 2 * Math.max(340, dockToolsFace.implicitWidth + 158) + 180
                 anchors.fill: parent
@@ -5547,7 +5510,7 @@ ApplicationWindow {
                         onClicked: {
                             dockTrackMenu.parent = dockTrackMenuButton
                             dockTrackMenu.x = 0
-                            // Bound rather than set: the menu only settles its height after opening, and should stay above the button.
+                            // Bound: the menu settles its height after opening.
                             dockTrackMenu.y = Qt.binding(() => -dockTrackMenu.height - 8)
                             dockTrackMenu.open()
                         }
@@ -5557,7 +5520,7 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignHCenter
-                    // The seeker's box has room below its line, so the column sits low to look centred.
+                    // The seeker has room below its line.
                     Layout.topMargin: floatingPlayerBar ? 4 : 0
                     spacing: floatingPlayerBar ? 0 : 2
 
@@ -5839,7 +5802,7 @@ ApplicationWindow {
     MenuSurface {
         id: statusToast
         readonly property bool undoable: !!window.statusUndo && window.statusUndoText === window.playlistStatus
-        // Above the Now Playing overlay, where most queue edits happen, and clear of the player bar.
+        // Above Now Playing, where most queue edits happen.
         z: 600
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
@@ -5888,7 +5851,7 @@ ApplicationWindow {
         anchors.fill: parent
         anchors.margins: windowFrame.maximizedMargin
         z: 500
-        // Built in the background once the first page is up, so opening it later doesn't stall a frame.
+        // Built in the background so opening later doesn't stall.
         asynchronous: true
         active: (shownPage !== "" || nowPlayingOpen) && !inTray
         onLoaded: window.queueRowsPrimed = false
@@ -5938,8 +5901,7 @@ ApplicationWindow {
                 NumberAnimation { duration: 240 }
             }
 
-            // Blurred at 240px and scaled up to cover the window; blurring at window size keeps
-            // several window-sized textures alive for the life of the page.
+            // Blurred at 240px, as window size keeps several large textures alive.
             Cover {
                 visible: !npBackdrop.moving
                 anchors.centerIn: parent
@@ -5961,8 +5923,7 @@ ApplicationWindow {
                 }
             }
 
-            // Moving keeps only the cover's main colors: it's shrunk to 4 by 4 pixels, then stretched and blurred
-            // into soft patches. Two of them turn slowly in opposite directions, so the colors drift and mix.
+            // Shrunk to 4x4, stretched and blurred; two layers turn opposite ways so colours drift.
             Repeater {
                 model: npBackdrop.moving ? 2 : 0
 
@@ -6007,7 +5968,7 @@ ApplicationWindow {
                 }
             }
 
-            // Light text needs only the bottom darkened, but dark text needs the whole cover evenly lighter.
+            // Light text only needs the bottom darkened; dark text needs the whole cover lighter.
             Rectangle {
                 anchors.fill: parent
                 visible: lightTheme
@@ -6058,8 +6019,7 @@ ApplicationWindow {
                 readonly property int lyricsArtY: Math.max(10, Math.round((height - (lyricsArtSize + 16 + 160)) / 2))
                 readonly property int targetArtY: compactPlayerMode ? lyricsArtY : normalArtY
 
-                // Resized with scale, a GPU transform, so the artwork and its mask are drawn once instead of
-                // being laid out and re-rendered on every frame of the animation.
+                // Scaled on the GPU, so art and mask aren't re-laid out every frame.
                 Rectangle {
                     id: npArtworkCard
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -6088,7 +6048,7 @@ ApplicationWindow {
                         keepPreviousArtwork: true
                         cacheArtwork: true
                         showTonearm: true
-                        // The card's largest size; Cover scales it by the screen's pixel ratio.
+                        // Cover scales it by the pixel ratio.
                         stableSourceSize: 360
                     }
 
@@ -6303,7 +6263,7 @@ ApplicationWindow {
         }
     }
 
-    // Built the first time lyric search opens, then kept so it can animate closed.
+    // Kept so it can animate closed.
     Loader {
         property bool used: false
         active: used || lyricSearchOpen
@@ -6652,14 +6612,14 @@ ApplicationWindow {
 
     property int pairingNotices: 0
 
-    // A pairing request only waits a minute. The window isn't raised, as anyone on the network can send one.
+    // A request waits a minute. Not raised, as anyone on the network can send one.
     function pointOutPairing() {
         if (phoneRemote.pairingRequest === "" || window.active) return
         if (!inTray) {
-            // As long as the request waits, since the taskbar button can't be stopped once it's answered elsewhere.
+            // The taskbar flash can't be stopped once answered elsewhere.
             window.alert(60000)
         } else if (pairingNotices < 3) {
-            // Any more wait until the window has been looked at, so a device can't keep sending them.
+            // So a device can't keep sending them.
             pairingNotices += 1
             tray.showNotification(pairingPrompt.title, pairingPrompt.subtitle)
         }
@@ -6680,7 +6640,7 @@ ApplicationWindow {
         confirmText: qsTr("Allow")
         cancelText: qsTr("Deny")
         onConfirmed: phoneRemote.answerPairing(true)
-        // Not onClosed, which comes after the fade, when another phone may already be asking.
+        // Not onClosed, which comes after the fade, when another phone may be asking.
         onAboutToHide: phoneRemote.answerPairing(false)
     }
 
@@ -6709,7 +6669,7 @@ ApplicationWindow {
         iconName: "list-music"
         confirmText: qsTr("Import playlists")
         cancelText: qsTr("Skip")
-        // None of their songs are in the library, so there's nothing to add.
+        // None of the songs are in the library.
         confirmEnabled: count > 0
         onConfirmed: {
             window.playlists = ImportedPlaylists.withImported(window.playlists, playlists,
@@ -6732,23 +6692,23 @@ ApplicationWindow {
     }
 
     readonly property real discordInviteDelayMs: 3 * 24 * 60 * 60 * 1000
-    // Later brings the invite back a week on, twice; Join ends it.
+    // Later brings it back a week on, twice; Join ends it.
     readonly property int discordInviteTimes: 3
     readonly property real discordInviteAgainMs: 7 * 24 * 60 * 60 * 1000
     property bool discordInviteDue: false
 
-    // Earlier versions showed it once and kept only that it had been, so those listeners get just one more ask.
+    // Older versions only kept that it was shown, so those get one more ask.
     function discordInviteShown() {
         const offered = appSettings.value("ui/discordInviteOffered", false)
         return Number(appSettings.value("ui/discordInviteShown", offered === true || offered === "true" ? discordInviteTimes - 1 : 0))
     }
 
-    // Waits for the window, as an app started in the tray can be quit without ever showing it.
+    // An app started in the tray can quit without showing.
     function offerDiscordInvite() {
         if (!discordInviteDue || !window.active || updatePrompt.visible)
             return
         discordInviteDue = false
-        // Saved as it opens, so closing the app over it doesn't bring it straight back.
+        // Saved as it opens, so closing over it doesn't bring it back.
         appSettings.setValue("ui/discordInviteShown", discordInviteShown() + 1)
         appSettings.setValue("ui/discordInviteNextAt", Date.now() + discordInviteAgainMs)
         discordInvite.open()
@@ -6762,7 +6722,7 @@ ApplicationWindow {
         imageSource: "qrc:/qt/qml/CassetteCat/qml/icons/discord.svg"
         confirmText: qsTr("Join the server")
         cancelText: qsTr("Later")
-        // A click beside it doesn't close it, so a stray click doesn't lose the invite.
+        // So a stray click doesn't lose it.
         closePolicy: Popup.CloseOnEscape
         onConfirmed: {
             Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")
@@ -6772,7 +6732,7 @@ ApplicationWindow {
             updatePrompt.open()
     }
 
-    // Built the first time it opens; building it with the window added about 300 ms to startup.
+    // Building it with the window added about 300 ms to startup.
     Loader {
         id: metadataDialog
         active: false
@@ -6795,7 +6755,7 @@ ApplicationWindow {
         id: whatsNewSheet
     }
 
-    // Only a first run opens it, so it isn't built otherwise; it lists every installed font.
+    // Only a first run needs it; it lists every installed font.
     Loader {
         id: setupSheet
         active: false

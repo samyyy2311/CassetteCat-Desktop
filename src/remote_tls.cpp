@@ -33,7 +33,7 @@ QByteArray pem(const std::function<int(BIO *)> &write) {
     return QByteArray(data, static_cast<qsizetype>(size));
 }
 
-// An RSA key, which every platform's TLS stack can serve with, and a self-signed certificate for it, as PEM.
+// RSA, which every platform's TLS stack supports.
 bool makeIdentity(QByteArray &certificatePem, QByteArray &keyPem) {
     std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
         EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", static_cast<size_t>(2048)), EVP_PKEY_free);
@@ -61,7 +61,7 @@ bool makeIdentity(QByteArray &certificatePem, QByteArray &keyPem) {
 
 bool save(const QString &path, const QByteArray &data, QFileDevice::Permissions permissions) {
     QSaveFile file(path);
-    // Restricted before writing, as a new temporary file otherwise starts readable by others until the commit.
+    // Restricted before writing, or the temp file starts world-readable.
     if (!file.open(QIODevice::WriteOnly) || !file.setPermissions(permissions) || file.write(data) != data.size() ||
         !file.commit())
         return false;
@@ -81,7 +81,7 @@ QSslConfiguration remoteTlsConfiguration() {
         certificate = QSslCertificate(certificateFile.readAll(), QSsl::Pem);
         key = QSslKey(keyFile.readAll(), QSsl::Rsa, QSsl::Pem);
     }
-    // Phones pin this certificate, so a new one is made only when there is none to keep.
+    // Phones pin it, so it's only made when missing.
     if (certificate.isNull() || key.isNull()) {
         QByteArray certificatePem;
         QByteArray keyPem;

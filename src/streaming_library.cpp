@@ -52,7 +52,7 @@ void StreamingController::connectSubsonicWithKey(const QString &serverUrl, const
         emit serverFailed("subsonic", tr("Enter a valid server URL and app key."));
         return;
     }
-    // tokenInfo both checks the key and names the account it belongs to.
+    // tokenInfo checks the key and names its account.
     signInSubsonic(base, "tokenInfo.view", subsonicKeyAuth(key.trimmed()), "subsonicKey", key.trimmed(), {}, trustCert);
 }
 
@@ -75,7 +75,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
                                   ? friendlyError(reply, response.value("_error").toString())
                                   : response.value("_error").toString();
             if (secretName == QLatin1String("subsonicKey")) {
-                // OpenSubsonic answers 44 for a key it doesn't take; a server without app keys doesn't know tokenInfo.
+                // 44 means key refused; servers without app keys don't know tokenInfo.
                 const int code = QJsonDocument::fromJson(body)["subsonic-response"]["error"]["code"].toInt();
                 const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                 if (code == 44)
@@ -96,7 +96,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
             return;
         }
         CredentialVault vault;
-        // The other kind of sign-in goes too, or a key saved by an older version could still win over this one.
+        // Or an older saved key could win over this one.
         const QString other =
             secretName == QLatin1String("subsonic") ? QStringLiteral("subsonicKey") : QStringLiteral("subsonic");
         if (!vault.saveSecret(secretName, boundSubsonicSecret(base, secret)) || !vault.clearSecret(other)) {
@@ -116,7 +116,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         settings.setValue("stream/subsonicConnected", true);
         saveAwayUrl("subsonic", settings);
         settings.sync();
-        // The address in use belonged to the server signed in before.
+        // The address in use belonged to the previous server.
         m_activeBase.remove("subsonic");
         checkServerAddresses();
         setStatus("subsonic", true, QString());
@@ -162,7 +162,7 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
             return;
         }
 
-        // An empty library still returns an albumList2 object; without one, keep the current tracks.
+        // An empty library still returns albumList2.
         if (!response.value("albumList2").isObject()) {
             const QString message = QString("Unexpected Subsonic response; keeping the previous library.");
             setStatus("subsonic", true, message);
@@ -171,7 +171,7 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
             return;
         }
         const QJsonArray page = jsonArrayTolerant(response.value("albumList2").toObject(), "album");
-        // A server that ignores the offset sends the same page for ever.
+        // A server ignoring the offset repeats the page forever.
         const bool repeated = !page.isEmpty() && ids->contains(page.last().toObject().value("id").toString());
         for (const QJsonValue &entry : page) {
             const QString id = entry.toObject().value("id").toString();
@@ -195,7 +195,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
         if (*failed) {
-            // What did load is used, and the albums that didn't keep the songs known before.
+            // Albums that failed keep their known songs.
             replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
@@ -222,7 +222,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
             --*activeRequests;
             const QJsonObject response = parseSubsonicBody(reply->readAll());
             if (response.contains("_error") || reply->error() != QNetworkReply::NoError) {
-                // Each album gets a second try, after the rest.
+                // Each album gets a second try after the rest.
                 if (ids->count(id) == 1)
                     ids->append(id);
                 else
@@ -302,7 +302,7 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     const QString accessToken = result.value("AccessToken").toString();
     const QJsonObject user = result.value("User").toObject();
     const QString userId = user.value("Id").toString();
-    // A Quick Connect sign-in ends here too, so a failure lets the form sign in again.
+    // Quick Connect ends here too, so the form can retry.
     const auto fail = [this](const QString &message) {
         m_jellyfinQuickConnecting = false;
         m_jellyfinQuickConnectCode.clear();
@@ -391,7 +391,7 @@ void StreamingController::startJellyfinQuickConnect(const QString &serverUrl, bo
     });
 }
 
-// Asks every two seconds, for up to four minutes, whether the code was approved in another Jellyfin app.
+// Every two seconds for up to four minutes.
 void StreamingController::pollJellyfinQuickConnect(const QString &base, const QString &secret, int attempt,
                                                    bool trustCert, int count) {
     if (attempt != m_jellyfinQuickConnectToken)
@@ -496,7 +496,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         }
 
         const QJsonArray items = doc.object().value("Items").toArray();
-        // A server that ignores StartIndex sends the same page for ever.
+        // A server ignoring StartIndex repeats the page forever.
         const bool repeated =
             !items.isEmpty() && !out->isEmpty() &&
             out->last().toMap().value("remoteId").toString() == items.last().toObject().value("Id").toString();

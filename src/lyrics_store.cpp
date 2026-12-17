@@ -15,7 +15,7 @@
 namespace lyrics {
 namespace {
 
-// Misses are retried after this, since LRCLIB keeps growing.
+// LRCLIB keeps growing.
 constexpr qint64 missingRetrySeconds = 30LL * 24 * 60 * 60;
 
 // Not CacheLocation: user-entered lyrics have no other copy.
@@ -78,7 +78,7 @@ void keepChosen(const QString &oldKey, const QString &newKey) {
 }
 
 void markMissing(const QString &key) {
-    // Lyrics saved during the lookup take precedence.
+    // Lyrics saved during the lookup win.
     if (!load(key).text.isEmpty())
         return;
     writeObject(key, {{"missingAt", QDateTime::currentSecsSinceEpoch()}});
@@ -95,7 +95,7 @@ void moveFromSettings() {
         return;
     bool moved = true;
     for (auto it = texts.cbegin(); it != texts.cend(); ++it) {
-        // A retry after a failed move must not overwrite lyrics saved since.
+        // A retry mustn't overwrite lyrics saved since.
         if (load(it.key()).text.isEmpty())
             moved = save(it.key(), it.value().toString(), providers.value(it.key(), "LRCLIB").toString()) && moved;
     }

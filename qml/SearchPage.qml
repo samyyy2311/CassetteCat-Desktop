@@ -54,7 +54,7 @@ Item {
         appWindow.playTrack(track)
     }
 
-    // Names are lowercased once per catalog, not on every keystroke.
+    // Lowercased once per catalog, not per keystroke.
     function searchable(groups) {
         const list = []
         for (let i = 0; i < (groups || []).length; ++i) {
@@ -86,7 +86,7 @@ Item {
         }
     }
 
-    // Lyrics are indexed while the page is open, so matches are ready by the time three letters are typed.
+    // Indexed while open, so matches are ready by three letters.
     Component.onCompleted: {
         refreshCatalog()
         libraryModel.loadLyrics()
@@ -99,8 +99,7 @@ Item {
         function onChanged() { root.refreshCatalog() }
     }
 
-    // The twelve most common names in a catalog group, merging names that differ only in case and leaving out
-    // the unknown placeholders. Lists from C++ arrive as sequence objects, which Array.isArray() does not accept.
+    // C++ lists arrive as sequences, which Array.isArray() rejects.
     function topGroups(raw, unknownNames) {
         const seen = Object.create(null)
         const list = []
@@ -211,7 +210,7 @@ Item {
                     font.weight: Font.Medium
                     selectByMouse: true
                     text: root.appWindow.searchQuery
-                    // Each search rebuilds every result row, so it waits for a pause in typing.
+                    // Each search rebuilds every row, so it waits for a pause.
                     onTextChanged: {
                         if (text) queryTimer.restart()
                         else root.appWindow.searchQuery = ""
@@ -223,7 +222,7 @@ Item {
                         onTriggered: pageSearchInput.applyQuery()
                     }
 
-                    // Keys that act on the results search the typed text first, so they never use the previous results.
+                    // So keys acting on results never use stale ones.
                     function applyQuery() {
                         queryTimer.stop()
                         root.appWindow.searchQuery = text
@@ -505,7 +504,7 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            // Align with SongRow's title (14 + 40 + 12).
+                            // Aligns with SongRow's title (14 + 40 + 12).
                             Layout.leftMargin: 66
                             Layout.rightMargin: 16
                             text: "“" + modelData.line + "”"

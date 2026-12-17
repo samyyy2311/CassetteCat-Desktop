@@ -14,7 +14,7 @@ const QString kConnection = QStringLiteral("urn:x-cast:com.google.cast.tp.connec
 const QString kHeartbeat = QStringLiteral("urn:x-cast:com.google.cast.tp.heartbeat");
 const QString kReceiverNamespace = QStringLiteral("urn:x-cast:com.google.cast.receiver");
 const QString kMedia = QStringLiteral("urn:x-cast:com.google.cast.media");
-// The standard media receiver every Chromecast has.
+// The default media receiver.
 const QString kMediaReceiverApp = QStringLiteral("CC1A5196");
 constexpr quint32 kMaxMessageBytes = 64 * 1024;
 constexpr int kSilentMsBeforeLost = 15000;
@@ -33,7 +33,7 @@ void appendField(QByteArray &out, int number, const QByteArray &bytes) {
     out += bytes;
 }
 
-// A CastMessage: protocol version and payload type are always 0, meaning version 1.0 and a UTF-8 payload.
+// Version and payload type 0 mean 1.0 and UTF-8.
 QByteArray castFrame(const QString &source, const QString &destination, const QString &nameSpace,
                      const QByteArray &payload) {
     QByteArray message("\x08\x00", 2);
@@ -97,8 +97,7 @@ CastMessage parseMessage(const QByteArray &data) {
 } // namespace
 
 CastSession::CastSession(const QHostAddress &host, quint16 port, QObject *parent) : QObject(parent) {
-    // A Chromecast's certificate is signed for the device by its maker, not for an address, so it can't be checked
-    // the way a website's is; the connection is still encrypted.
+    // Cast certificates are signed per device, not per address, so they can't be checked like a website's; still encrypted.
     m_socket.setPeerVerifyMode(QSslSocket::VerifyNone);
     connect(&m_socket, &QSslSocket::encrypted, this, [this] {
         m_lastHeard.start();
@@ -134,7 +133,7 @@ CastSession::CastSession(const QHostAddress &host, quint16 port, QObject *parent
 void CastSession::send(const QString &destination, const QString &nameSpace, QJsonObject payload) {
     if (nameSpace != kConnection && nameSpace != kHeartbeat)
         payload.insert("requestId", ++m_requestId);
-    // A failure reply for a song already replaced by a newer one is ignored.
+    // Failures for a replaced song are ignored.
     if (payload.value("type").toString() == u"LOAD")
         m_loadRequestId = m_requestId;
     m_socket.write(castFrame(kSender, destination, nameSpace, QJsonDocument(payload).toJson(QJsonDocument::Compact)));
@@ -152,7 +151,7 @@ void CastSession::readMessages() {
             return;
         const CastMessage message = parseMessage(m_buffer.mid(4, length));
         m_buffer.remove(0, 4 + length);
-        // Only a message that reads as one shows the receiver is still there.
+        // Only a parseable message shows the receiver is alive.
         const QJsonDocument payload = message.ok ? QJsonDocument::fromJson(message.payload) : QJsonDocument();
         if (!payload.isObject())
             continue;
@@ -184,7 +183,7 @@ void CastSession::receive(const QString &source, const QString &nameSpace, const
                 send(m_transportId, kMedia, std::exchange(m_pendingLoad, {}));
             m_statusTimer.start();
         } else if (!m_sessionId.isEmpty() && app.value("sessionId").toString() != m_sessionId) {
-            // With no media app left the session just ended; another one means someone else took the speaker.
+            // Another app means someone else took the speaker.
             close(!applications.isEmpty());
         }
     } else if (nameSpace == kMedia && type == u"MEDIA_STATUS") {
@@ -201,13 +200,12 @@ void CastSession::media(QJsonObject payload) {
         return;
     const QJsonObject current = statuses.first().toObject();
     const int mediaSessionId = current.value("mediaSessionId").toInt();
-    // Statuses for earlier songs can still be in flight, so a song's session is taken only from the receiver's answer
-    // to its LOAD, and after that only its own statuses count.
+    // Old statuses may be in flight, so the session id comes only from the LOAD reply.
     if (m_mediaSessionId == 0) {
         if (m_loadRequestId == 0 || payload.value("requestId").toInt() != m_loadRequestId || mediaSessionId == 0)
             return;
         m_mediaSessionId = mediaSessionId;
-        // Asked for before the song had loaded.
+        // Requested before the song loaded.
         if (!m_queuedCommand.isEmpty())
             send(m_transportId, kMedia,
                  {{"type", std::exchange(m_queuedCommand, {})}, {"mediaSessionId", m_mediaSessionId}});
@@ -249,7 +247,7 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
 void CastSession::play() {
     if (m_mediaSessionId == 0) {
         m_queuedCommand = QStringLiteral("PLAY");
-        // A LOAD not sent yet starts the way the last press asked.
+        // An unsent LOAD starts the way the last press asked.
         if (!m_pendingLoad.isEmpty())
             m_pendingLoad.insert("autoplay", true);
         return;
@@ -286,7 +284,7 @@ void CastSession::setVolume(float volume) {
     send(kReceiver, kReceiverNamespace, {{"type", "SET_VOLUME"}, {"volume", QJsonObject{{"level", double(volume)}}}});
 }
 
-// Leaves the Chromecast idle again, as choosing another output means it should stop playing.
+// Choosing another output should stop the Chromecast.
 void CastSession::stop() {
     if (!m_sessionId.isEmpty())
         send(kReceiver, kReceiverNamespace, {{"type", "STOP"}, {"sessionId", m_sessionId}});

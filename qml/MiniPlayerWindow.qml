@@ -57,7 +57,7 @@ Window {
     readonly property color silverDim: window.silverDim
 
     property bool alwaysOnTop: true
-    // Wayland leaves stacking to the compositor, so there is no way to keep a window on top.
+    // Wayland leaves stacking to the compositor.
     readonly property bool canStayOnTop: !Qt.platform.pluginName.startsWith("wayland")
     property int albumArtRadius: 16
     property bool playerVisuallyPlaying: false

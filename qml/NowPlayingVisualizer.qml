@@ -3,7 +3,7 @@ import QtQuick
 Canvas {
     id: root
 
-    // "meter", "dots" or "lines"; matches the Android player's three styles.
+    // Matches the Android player's styles.
     property string style: "meter"
     property var levels: []
     property bool playing: false
@@ -23,7 +23,7 @@ Canvas {
             next.push(level)
             nextPeaks.push(playing ? Math.max(level, (peaks[i] || 0) - dt / 1.6) : level)
         }
-        // Once paused, the shape settles to nothing and the area is left empty.
+        // Paused, the shape settles and the area empties.
         const settled = !playing && next.every(level => level < 0.01)
         shown = settled ? [] : next
         peaks = settled ? [] : nextPeaks

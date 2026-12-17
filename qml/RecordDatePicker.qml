@@ -3,8 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "RecordPeriods.js" as RecordPeriods
 
-// Picks the days Rewind covers, from the first listen to today: a month at a time, stepped by month or by year,
-// clicking the first day and then the last. A third click starts again.
+// A third click starts again.
 AppDialog {
     id: root
     property date first: new Date()
@@ -12,14 +11,14 @@ AppDialog {
     property var from: null
     property var to: null
     readonly property var end: to || from
-    // Set again on opening, as the page that keeps the picker can outlast a day.
+    // Set again on open, as the page can outlast a day.
     property date today: dayStart(new Date())
-    // A first listen dated after today, as when the clock was put back, leaves only today to pick.
+    // A first listen dated after today leaves only today.
     readonly property date start: first > today ? today : dayStart(first)
     readonly property int firstMonth: monthIndex(start)
     readonly property int lastMonth: monthIndex(today)
 
-    // The days picked, as the start of the first and of the day after the last, in ms.
+    // In ms: the start of the first day and of the day after the last.
     signal picked(var days)
 
     function dayStart(date) {
@@ -35,10 +34,9 @@ AppDialog {
         shown = new Date(Math.floor(index / 12), index % 12, 1)
     }
 
-    // Opens on the days picked before, or on the year being looked at, ending where it does, or today for this year.
     function openFor(days, year) {
         today = dayStart(new Date())
-        // A saved range keeps only its days still allowed.
+        // A saved range keeps only days still allowed.
         const last = days ? dayStart(new Date(days.to - 1)) : null
         const kept = last && last >= start && days.from <= today.getTime()
         from = kept ? new Date(Math.max(days.from, start.getTime())) : null
@@ -141,7 +139,7 @@ AppDialog {
             }
         }
 
-        // Always six weeks tall, so the dialog keeps its size from month to month.
+        // Always six weeks, so the dialog keeps its size.
         Grid {
             id: calendar
             readonly property int firstDay: Qt.locale().firstDayOfWeek
@@ -193,7 +191,7 @@ AppDialog {
                     Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
                     Keys.onSpacePressed: event => { if (allowed && !event.isAutoRepeat) root.pick(date) }
 
-                    // The band runs between the ends, reaching only inward from each.
+                    // Reaches only inward from each end.
                     Rectangle {
                         visible: cell.inRange
                         anchors.verticalCenter: parent.verticalCenter

@@ -76,7 +76,7 @@ Rectangle {
     }
 
     Keys.onPressed: function(event) {
-        // Tab goes on to the next control, or the keyboard would be stuck here.
+        // Tab moves on, or the keyboard would be stuck here.
         if ((event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier))) {
             event.accepted = false
             return

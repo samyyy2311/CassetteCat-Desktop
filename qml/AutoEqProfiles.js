@@ -1,4 +1,4 @@
-// Ten-band headphone corrections (31 Hz to 16 kHz, dB) from the AutoEq project, shared with the Android app.
+// Ten-band AutoEq corrections (31 Hz to 16 kHz, dB), shared with the Android app.
 .pragma library
 
 var profiles = [

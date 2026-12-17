@@ -63,7 +63,7 @@ TestCase {
 
     function test_menuButtonTogglesPopup() {
         const window = createTemporaryObject(windowComponent, test)
-        // Without a real display the window is laid out after creation, and placement depends on its size.
+        // Placement depends on the window's size, set after creation without a display.
         tryVerify(() => window.group.Overlay.overlay.height > 0)
         const button = findMenuButton(window.group)
         const popup = findPopup(window.group)

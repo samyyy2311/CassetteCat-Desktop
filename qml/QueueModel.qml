@@ -1,7 +1,6 @@
 import QtQuick
 
-// Keeps queue rows in place across updates. Rebuilding the list on every change reset the view,
-// which flashed on each song change and destroyed a row mid-drag.
+// Rebuilding on every change reset the view, flashing and destroying a row mid-drag.
 ListModel {
     id: root
     property var entries: []
@@ -18,10 +17,10 @@ ListModel {
         return base + "#" + n
     }
 
-    // Mirrors the row order, so lookups avoid reading rows back out of the model.
+    // Mirrors row order to avoid reading rows back out.
     property var rowKeys: []
 
-    // Entries are rebuilt as new objects each time; one whose fields, and its track's, are all the same is the same.
+    // Entries are new objects each time, so compare fields.
     function sameEntry(a, b) {
         const fields = Object.keys(b)
         if (fields.length !== Object.keys(a).length) return false
@@ -46,10 +45,10 @@ ListModel {
             changed = changed || !same
             return key
         })
-        // Rows read their entry from here, so an unchanged queue leaves every row's bindings alone.
+        // Unchanged queues leave row bindings alone.
         if (changed || keys.length !== rowKeys.length) entryByKey = lookup
 
-        // Plan the edits on a copy first; a reorder that needs many steps (a shuffle) is cheaper as a reset.
+        // Planned on a copy; a many-step reorder (a shuffle) is cheaper as a reset.
         const wanted = new Set(keys)
         const rows = rowKeys.slice()
         const steps = []
@@ -75,7 +74,7 @@ ListModel {
             rebuilt()
             return
         }
-        // Rewriting rows in place keeps their delegates and the scroll position, so a shuffle doesn't flash.
+        // Rewriting in place keeps delegates and scroll, so a shuffle doesn't flash.
         if (steps.length > 64) {
             for (let i = 0; i < Math.min(count, keys.length); ++i) {
                 if (rowKeys[i] !== keys[i]) set(i, { key: keys[i] })

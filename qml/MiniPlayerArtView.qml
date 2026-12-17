@@ -57,7 +57,7 @@ Item {
         id: artHoverHandler
     }
     readonly property bool artHoverActive: artHoverHandler.hovered || artBackgroundDrag.containsMouse || root.miniPlayer.artSeeking || root.miniPlayer.volumePillVisible || keyboardInUse
-    // Tab brings the controls up too; a button focused by a click doesn't keep them there.
+    // A click-focused button doesn't keep the controls up.
     readonly property bool keyboardInUse: !!root.miniPlayer.activeFocusItem && root.miniPlayer.activeFocusItem.activeFocusOnTab
         && !root.miniPlayer.activeFocusItem.mouseFocused
 
@@ -251,7 +251,7 @@ Item {
                 anchors.margins: 8
                 spacing: 4
 
-                // Sized to this song's length, which takes more room from an hour up.
+                // Takes more room from an hour up.
                 TextMetrics {
                     id: durationMetrics
                     font.family: root.miniPlayer.monoFont
@@ -346,7 +346,7 @@ Item {
                             }
                             onReleased: {
                                 const controller = root.miniPlayer.playerController;
-                                // The song can change while the button is held.
+                                // The song can change while held.
                                 if (controller.duration > 0 && pressedPath === (controller.currentTrack.filePath || ""))
                                     controller.seek(Math.floor(artSeekItem.dragFraction * controller.duration));
                                 root.miniPlayer.artSeeking = false;

@@ -37,7 +37,7 @@ class DiscordPresence final : public QObject {
     void scheduleUpdate();
     void sendActivity();
     void sendFrame(quint32 opcode, const QJsonObject &payload);
-    // Finds a public picture of the track's cover, as Discord can't show the files' own art.
+    // Discord can't show local art.
     void lookUpArtwork(const QVariantMap &track);
 
     PlayerController *m_player = nullptr;
@@ -52,7 +52,7 @@ class DiscordPresence final : public QObject {
     qint64 m_lastSentMs = 0;
     qint64 m_sentStartMs = 0;
     QNetworkAccessManager m_net;
-    // Cover image URLs by artist and album; empty when none was found, so it isn't looked up again.
+    // Empty when none was found, so it isn't looked up again.
     QHash<QString, QString> m_artwork;
     QString m_artworkLookup;
     QPointer<QNetworkReply> m_artworkReply;

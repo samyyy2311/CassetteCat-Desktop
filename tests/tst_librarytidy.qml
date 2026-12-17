@@ -16,13 +16,13 @@ TestCase {
         const song = { title: "'Cause I'm a Man", artist: "Tame Impala", album: "Miss Anthropocene (Rave Edition)", year: 2020, trackNumber: 3 }
         const tags = { title: "\u2019Cause I\u2019m a Man", artist: "tame  impala", album: "Miss Anthropocene", year: 2024, trackNumber: 2 }
         compare(LibraryTidy.tagChanges(song, tags, { missingNumbersOnly: true }), [])
-        // Asked about one song on purpose, numbers are still corrected.
+        // Numbers are still corrected for a single song.
         compare(LibraryTidy.tagChanges(song, tags).map(change => change.field), ["year", "trackNumber"])
     }
 
     function test_a_version_suffix_is_not_a_title_fix() {
         compare(LibraryTidy.tagChanges({ title: "Aa Jao" }, { title: "Aa Jao - Jhankar" }), [])
-        // A longer word isn't a version suffix, so it's still a correction.
+        // A longer word isn't a version suffix.
         compare(LibraryTidy.tagChanges({ title: "Love" }, { title: "Lovely" }).map(change => change.to), ["Lovely"])
     }
 

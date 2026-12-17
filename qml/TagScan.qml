@@ -1,9 +1,7 @@
 import QtQuick
 import "LibraryTidy.js" as LibraryTidy
 
-// Checks songs against MusicBrainz one at a time, a second apart as MusicBrainz asks, and collects what would change.
-// It lives with the window, so a long check keeps going while Settings is closed, and it is saved, so its progress
-// and results survive closing the app.
+// A second apart as MusicBrainz asks. Lives with the window and is saved, so progress survives closing.
 QtObject {
     id: root
 
@@ -11,16 +9,15 @@ QtObject {
     property int checkedCount: 0
     property bool running: false
     property string problem: ""
-    // What the last Apply couldn't change.
     property string applyProblem: ""
     property bool applying: false
     signal applied()
-    // Lookups in a row that MusicBrainz refused; a few in a row pause the check instead of skipping on.
+    // A few in a row pause the check instead of skipping on.
     property int failuresInARow: 0
     readonly property bool paused: !running && checkedCount < songPaths.length
-    // Songs whose details would change: { song, changes }
+    // { song, changes }
     property var details: []
-    // Albums missing a cover, one per MusicBrainz release: { releaseId, album, artist, songs }
+    // { releaseId, album, artist, songs }, one per release.
     property var covers: []
     property var skippedDetails: ({})
     property var skippedCovers: ({})
@@ -73,7 +70,7 @@ QtObject {
             begin(checkable)
             return
         }
-        // A check under way, or results still to review, are kept, and these songs join them.
+        // A running check or unreviewed results are kept.
         const listed = new Set(songPaths.slice(checkedCount))
         details.forEach(item => listed.add(item.song.filePath))
         covers.forEach(item => item.songs.forEach(song => listed.add(song.filePath)))
@@ -159,7 +156,7 @@ QtObject {
             item.changes.forEach(change => update[change.field] = change.to)
             return update
         })
-        // A check can still be running, so only what was reviewed here leaves the lists; new finds stay.
+        // A check may still be running, so only reviewed items leave.
         const reviewedSongs = details.map(item => item.song.filePath)
         const pending = {}
         covers.filter(item => !skippedCovers[item.releaseId]).forEach(item => {
@@ -168,7 +165,7 @@ QtObject {
                                      item.songs[0].filePath)
         })
         pendingCovers = Object.assign({}, pendingCovers, pending)
-        // The others leave the list once their cover is saved, so one that can't be downloaded stays.
+        // A cover that can't download stays listed.
         covers = covers.filter(item => !skippedCovers[item.releaseId])
         skippedCovers = ({})
         applying = true
@@ -200,13 +197,13 @@ QtObject {
     function markChecked(song) {
         checkedBefore[song.filePath] = true
         checkedCount += 1
-        // Saving every few songs keeps a closed app from losing more than a few seconds of the check.
+        // So a closed app loses at most a few seconds.
         if (checkedCount % 10 === 0) save()
     }
 
     property Connections lookups: Connections {
         target: services
-        // Only the songs that were missing a cover get it in their files; the album's others keep their own.
+        // Only songs missing a cover get it; the album's others keep theirs.
         function onCoverApplied(album, artist, artworkPath, filePath) {
             const paths = root.pendingCovers[filePath]
             if (!paths) return
@@ -232,7 +229,7 @@ QtObject {
             if (problem === "busy") {
                 root.failuresInARow += 1
                 if (root.failuresInARow >= 3) {
-                    // Continue starts again from the first song refused in this run, so none of them is missed.
+                    // Continue restarts from the first song refused in this run.
                     root.checkedCount -= root.failuresInARow - 1
                     root.running = false
                     root.problem = qsTr("MusicBrainz is busy right now. Continue in a few minutes, from where it stopped.")

@@ -19,8 +19,7 @@ ButtonBase {
     implicitWidth: root.boxSize
     implicitHeight: root.boxSize
 
-    // Pressed, the button sinks a little, as on the website. Only what's drawn moves, so a press near the edge
-    // still releases on the button.
+    // Only what's drawn moves, so a press near the edge still releases on it.
     Item {
         anchors.fill: parent
         transform: Translate {

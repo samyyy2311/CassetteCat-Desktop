@@ -66,7 +66,7 @@ Item {
     property bool matchPhoneLook: false
     property string backupStatus: ""
     property bool backupFailed: false
-    // How the last listening record export went, shown on its own row: {listenBrainz, message}.
+    // {listenBrainz, message}.
     property var recordExport: ({})
     property string currentSection: "library"
     property bool scrobbleListenBrainzEnabled: false
@@ -169,19 +169,17 @@ Item {
     readonly property string searchQuery: appWindow ? appWindow.settingsSearchQuery : ""
     readonly property string shownSection: searchQuery.trim() ? "" : currentSection
     readonly property var searchResults: findSettings(searchQuery)
-    // Library Health lists songs and Credits lists projects, so those two are found by their names only.
+    // Library Health and Credits are found by name only.
     readonly property var searchableSections: ({
         library: secLibrary.item, appearance: secAppearance.item, sound: secSound.item, playback: secPlayback.item,
         shortcuts: secShortcuts.item, desktop: secDesktop.item, lyrics: secLyrics.item, scrobble: secScrobble.item,
         network: secNetwork.item, phone: secPhoneRemote.item, data: secBackup.item
     })
-    // Sections still building in the background can't be searched yet, so a search waits for them before saying
-    // nothing was found.
+    // Waits for sections still building before saying nothing was found.
     readonly property bool sectionsSearchable: Object.values(searchableSections).every(item => !!item)
     onSearchQueryChanged: if (searchQuery.trim()) buildAllSections = true
 
-    // Only the open section is built with the page, so Settings opens quickly. The rest follow in the background once
-    // it's on screen, for switching sections and searching; started sooner, they hold up the open one.
+    // Only the open section builds with the page; the rest follow in the background once it shows.
     property bool buildAllSections: false
     property bool shownSectionBuilt: false
     component SectionLoader: Loader {
@@ -200,7 +198,7 @@ Item {
         onTriggered: root.buildAllSections = true
     }
 
-    // Settings are read from the rows in each section, so a new setting is found without a list to keep up to date.
+    // Read from the rows, so new settings are found without a list.
     function settingRows(item, found) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]

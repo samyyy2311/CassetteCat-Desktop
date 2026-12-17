@@ -1,8 +1,6 @@
 import QtQuick
 import "Milestones.js" as Milestones
 
-// A milestone as a record: grooves, a rim in its tier's colour, and a label in that colour or, for an artist, their
-// photo. Faint until it's reached.
 Item {
     id: root
     property real threshold: 100

@@ -6,8 +6,7 @@ const isSwitch = value => typeof value === "boolean"
 const oneOf = (...choices) => value => choices.includes(value)
 const between = (low, high) => value => typeof value === "number" && value >= low && value <= high
 
-// Settings restored by setting the window's property of the same name, which saves it. systemDarkTheme follows
-// appTheme, since changing the theme sets it too.
+// Restored through the window's same-named property, which saves it. systemDarkTheme follows appTheme.
 const settings = {
     accentName: isText,
     customAccentColor: value => isText(value) && /^#([0-9a-f]{6}|[0-9a-f]{8})$/i.test(value),
@@ -87,7 +86,7 @@ function entries(map, isGood) {
     return result
 }
 
-// A backup's usable fields, so a damaged one can't break the app part way through a restore. Null when there are none.
+// Only usable fields, so a damaged backup can't break a restore halfway. Null when none.
 function read(text) {
     let data
     try {
@@ -116,7 +115,7 @@ function read(text) {
     return Object.keys(result).length > 0 ? result : null
 }
 
-// Two maps of numbers as one; pick, such as Math.max, settles a key in both.
+// pick, such as Math.max, settles keys present in both.
 function combined(mine, theirs, pick) {
     const result = Object.assign({}, mine)
     Object.keys(theirs).forEach(key => result[key] = result[key] === undefined ? theirs[key] : pick(result[key], theirs[key]))

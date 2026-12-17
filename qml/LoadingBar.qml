@@ -30,7 +30,7 @@ Item {
                 GradientStop { position: 1.0; color: "transparent" }
             }
 
-            // A running animation redraws the whole window every frame, so it only runs while the bar shows.
+            // A running animation redraws the whole window, so it runs only while shown.
             SequentialAnimation on x {
                 running: root.visible
                 loops: Animation.Infinite

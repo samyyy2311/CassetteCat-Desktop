@@ -6,14 +6,14 @@ AppListView {
     activeFocusOnTab: true
     onCurrentIndexChanged: if (activeFocus) positionViewAtIndex(currentIndex, ListView.Contain)
     property var tracks: []
-    // The album's songs in their own order, so numbers stay right while the list is filtered or sorted.
+    // Album order, so numbers stay right while filtered or sorted.
     property var albumTracks: tracks
     property var appWindow
     property string albumArtist: ""
     property bool showFormatBadge: true
     property real topY: 0
 
-    // The header grows as its sections fill in; a list left at the top stays there instead of being pushed down.
+    // A list left at the top stays there as the header grows.
     onOriginYChanged: {
         if (contentY <= topY + 1) positionViewAtBeginning()
         topY = originY

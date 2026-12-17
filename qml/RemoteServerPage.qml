@@ -28,7 +28,7 @@ Item {
     readonly property string status: protocol === "jellyfin" ? streamingController.jellyfinStatus : streamingController.subsonicStatus
     readonly property var trackModel: protocol === "jellyfin" ? streamingController.jellyfinModel : streamingController.subsonicModel
 
-    // Kept in Main.qml, since the page is rebuilt on each visit.
+    // Kept in Main.qml, as the page is rebuilt each visit.
     readonly property string searchQuery: appWindow.serverSearchQueries[protocol] || ""
 
     function setSearchQuery(text) {
@@ -115,7 +115,7 @@ Item {
 
     anchors.fill: parent
 
-    // A large library arrives a page at a time, and sorting it all again for each one held up the window.
+    // Re-sorting a large library per page held up the window.
     Timer {
         id: rowsAdded
         interval: 300
@@ -365,7 +365,7 @@ Item {
                 onTextChanged: searchDelay.restart()
                 onCleared: root.setSearchQuery("")
 
-                // A server's library can be long, and each search goes through all of it.
+                // Each search walks the whole library.
                 Timer {
                     id: searchDelay
                     interval: 150
@@ -559,7 +559,7 @@ Item {
         }
     }
 
-    // Scrolls when the form is taller than the space above the player bar, which would hide its buttons.
+    // So the form's buttons don't hide behind the player bar.
     Flickable {
         id: connectView
         anchors.fill: parent

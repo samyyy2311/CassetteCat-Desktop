@@ -49,7 +49,7 @@ TrayController::TrayController(const QIcon &icon, QObject *parent) : QObject(par
 
     m_tray->setToolTip(QCoreApplication::applicationName());
 #ifdef Q_OS_LINUX
-    // The desktop draws the menu itself there, and may not say when the icon is right-clicked.
+    // The desktop draws the menu itself and may not report right-clicks.
     m_tray->setContextMenu(m_menu);
 #endif
     m_tray->show();

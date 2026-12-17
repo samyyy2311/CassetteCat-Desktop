@@ -1,26 +1,23 @@
 import QtQuick
 import QtQuick.Controls
 
-// A number as a cassette deck's tape counter: one window on the app's raised button face, its digit wheels side by
-// side with a hairline between them and the leading zeros dimmed.
 Rectangle {
     id: root
     property real value: 0
     property int padTo: 2
     property bool large: false
-    // Lit in the accent once reached, as on a milestone's step.
+    // Lit in the accent once reached.
     property bool lit: false
-    // A counter heading a page counts up from zero each time this changes, and on to each new value after. Small ones
-    // sit in lists and just show their value.
+    // Counts up when this changes; small ones in lists just show their value.
     property int entry: -1
     property real shown: 0
     readonly property real displayed: entry >= 0 ? shown : value
-    // Shown as is, for the loading counter that winds on by itself.
+    // For the loading counter that winds by itself.
     property string digitsOverride: ""
 
     readonly property string digits: {
         if (digitsOverride) return digitsOverride
-        // Sized for the larger of where it's counting from and to, so the windows don't change as it counts down.
+        // Sized for the larger end, so windows don't change while counting.
         const length = Math.max(padTo, String(Math.floor(Math.max(0, value, displayed))).length)
         return String(Math.floor(Math.max(0, displayed))).padStart(length, "0")
     }
@@ -40,7 +37,7 @@ Rectangle {
     onValueChanged: if (entry >= 0) countFrom(shown)
     Component.onCompleted: if (entry >= 0) countFrom(0)
 
-    // Quick at first and settling slowly onto the value, as a counter does when the tape stops.
+    // Settles slowly, like a tape counter stopping.
     NumberAnimation {
         id: counting
         target: root

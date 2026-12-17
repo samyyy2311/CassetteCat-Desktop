@@ -26,9 +26,8 @@
 
 namespace {
 
-// The local date and time of a moment. Converting to local time is slow, and a record converts every listen several
-// times, so each day's offset from UTC is looked up once; a day the clocks change on is converted listen by listen.
-// ponytail: the cache keeps the time zone the app started in; a zone changed while it runs shows from the next start.
+// Local time conversion is slow, so each day's UTC offset is cached; clock-change days convert per listen.
+// ponytail: caches the start-up time zone; a zone change shows from the next start.
 QDateTime localTime(qint64 at) {
     constexpr qint64 day = 86'400'000;
     constexpr qint64 clocksChange = std::numeric_limits<qint64>::min();
@@ -48,7 +47,7 @@ int logYear(const QJsonObject &entry) {
     return localTime(static_cast<qint64>(entry.value("at").toDouble())).date().year();
 }
 
-// Past the year 5138, or at or before 1970, the time is damaged and may not fit the date it's turned into.
+// Past 5138 or at/before 1970 the time is damaged.
 bool hasPossibleTime(const QJsonObject &entry) {
     const double at = entry.value("at").toDouble();
     return at >= 1 && at < 1e14;
@@ -58,20 +57,20 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
     QList<QJsonObject> entries;
     for (const QByteArray &line : log.split('\n')) {
         const QJsonObject entry = QJsonDocument::fromJson(line).object();
-        // A month's total from the phone may be untitled; any other entry needs a song.
+        // Phone month totals may be untitled.
         const bool named = !entry.value("path").toString().isEmpty() || !entry.value("title").toString().isEmpty() ||
                            entry.contains("plays");
         if (named && hasPossibleTime(entry))
             entries.append(entry);
     }
-    // Listens synced from the phone and imported history are logged after later ones.
+    // Phone and imported listens are logged after later ones.
     std::stable_sort(entries.begin(), entries.end(), [](const QJsonObject &a, const QJsonObject &b) {
         return a.value("at").toDouble() < b.value("at").toDouble();
     });
     return entries;
 }
 
-// Whether a file's last line was cut short, as by the app being killed while writing it.
+// As when the app was killed mid-write.
 bool endsMidLine(const QString &path) {
     QFile file(path);
     char last = '\n';
@@ -79,11 +78,10 @@ bool endsMidLine(const QString &path) {
            last != '\n';
 }
 
-// The listening log, read once and then kept in time order, so the record isn't read again after every song. Every
-// change to the file goes through it, whether from the main thread or an import's.
+// Read once and kept sorted; every write goes through it, from any thread.
 class ListeningLog {
   public:
-    // \p readOk, when given, says whether the log could be read: one that couldn't isn't an empty one.
+    // An unreadable log isn't an empty one.
     QList<QJsonObject> entries(bool *readOk = nullptr) {
         if (readOk)
             *readOk = true;
@@ -92,7 +90,7 @@ class ListeningLog {
             QByteArray log;
             bool unread = false;
             {
-                // Windows can't clear a log that's open, so it's read under the lock.
+                // Windows can't clear an open file.
                 QMutexLocker lock(&m_mutex);
                 if (m_loaded)
                     return m_entries;
@@ -106,9 +104,9 @@ class ListeningLog {
                 if (unread)
                     qWarning() << "Could not read the listening log:" << file.errorString();
             }
-            // Parsed without it, as a long log takes a while; a listen logged meanwhile reads it again.
+            // Parsed unlocked, as a long log is slow; a listen logged meanwhile triggers a reread.
             const QList<QJsonObject> read = readListeningLog(log);
-            // A log that can't be read isn't taken for an empty one; it's read again next time.
+            // An unreadable log isn't taken for empty.
             if (unread) {
                 if (readOk)
                     *readOk = false;
@@ -130,8 +128,7 @@ class ListeningLog {
         return m_generation;
     }
 
-    // Adds \p listens unless the log was cleared since \p generation. A write that fails part way is undone, as half
-    // a line left behind would join the next listen logged and lose it.
+    // Skipped if cleared since \p generation. A partial write is undone, or the half line would swallow the next listen.
     bool append(const QList<QJsonObject> &listens, quint64 generation) {
         QMutexLocker lock(&m_mutex);
         if (generation != m_generation)
@@ -143,7 +140,7 @@ class ListeningLog {
             lines += QJsonDocument(listen).toJson(QJsonDocument::Compact) + '\n';
         if (lines.isEmpty())
             return true;
-        // On a line of its own, or it would be lost with the broken one.
+        // On its own line, or it'd be lost with the broken one.
         if (endsMidLine(listeningLogFilePath()))
             lines.prepend('\n');
         QFile file(listeningLogFilePath());
@@ -161,7 +158,7 @@ class ListeningLog {
                 return a.value("at").toDouble() < b.value("at").toDouble();
             };
             std::stable_sort(added.begin(), added.end(), earlier);
-            // A listen just ended goes after the rest; only a batch reaching back, such as an import, needs a merge.
+            // Only a batch reaching back, like an import, needs a merge.
             const qsizetype tail = m_entries.size();
             m_entries += added;
             if (tail > 0 && earlier(added.first(), m_entries.at(tail - 1)))
@@ -189,7 +186,7 @@ class ListeningLog {
     QList<QJsonObject> m_entries;
     bool m_loaded = false;
     quint64 m_changes = 0;
-    // Advanced by clearing the log, so an import started before doesn't bring its plays back.
+    // Bumped on clear, so an import started earlier doesn't bring plays back.
     quint64 m_generation = 0;
 };
 
@@ -198,8 +195,7 @@ ListeningLog &listeningLog() {
     return log;
 }
 
-// A play counts once most of a song is heard; a skip only adds listening time. Listens logged before skips were
-// kept are all plays, and a month's total from the phone carries its own plays.
+// Pre-skip listens are all plays; phone month totals carry their own.
 int logPlays(const QJsonObject &entry) {
     return entry.value("counted").toBool(true) ? qMax(1, entry.value("plays").toInt(1)) : 0;
 }
@@ -216,8 +212,7 @@ int logMonth(const QJsonObject &entry) {
     return localTime(logAt(entry)).date().month() - 1;
 }
 
-// A month's total from the phone stands for plays from before single listens were kept. It is dated the first of its
-// month and has no time of its own.
+// Dated the first of its month, with no time of its own.
 bool isMonthTotal(const QJsonObject &entry) {
     return entry.contains("plays");
 }
@@ -230,7 +225,7 @@ QVariantMap logTrack(const QJsonObject &entry) {
             {"genre", entry.value("genre").toString()}};
 }
 
-// Services name the same genre differently, as "Hip-Hop/Rap", "Hip Hop" or "Rap", so those count as one.
+// Services name the same genre differently.
 QString genreKey(const QString &genre) {
     static const QHash<QString, QString> families{
         {"hiphop", "hiphoprap"}, {"rap", "hiphoprap"}, {"raphiphop", "hiphoprap"}, {"rb", "rbsoul"},
@@ -243,11 +238,10 @@ QString genreKey(const QString &genre) {
     return families.value(key, key);
 }
 
-// Plays and listening time per song, artist, album or genre, in the order each first appeared, so equal ranks keep
-// that order.
+// Insertion order, so ties keep it.
 class Tallies {
   public:
-    // The item is made only for a key not seen before; making one for every listen was most of a record's work.
+    // Made only for new keys; making one per listen was most of the work.
     template <typename MakeItem>
     void add(const QString &key, MakeItem makeItem, qint64 ms, int plays, bool hasFile = false) {
         auto found = m_tallies.find(key);
@@ -263,7 +257,7 @@ class Tallies {
         tally.listenedMs += ms;
     }
 
-    // Only what was played counts as a song, artist, album or genre; skips add listening time.
+    // Skips add time only.
     qsizetype playedCount() const {
         return std::count_if(m_tallies.cbegin(), m_tallies.cend(), [](const Tally &tally) { return tally.plays > 0; });
     }
@@ -300,15 +294,15 @@ class Tallies {
 
 struct RecapTallies {
     Tallies songs, artists, albums, genres;
-    // As on the phone, songs and albums count only the library's songs; artists and genres count every listen.
+    // As on the phone: songs and albums count library songs only.
     const QSet<QString> *library = nullptr;
-    // A genre spelled several ways is named the way it was played most.
+    // Named by its most played spelling.
     QHash<QString, QHash<QString, int>> genreSpellings;
 
     void add(const QJsonObject &entry, qint64 ms, int plays) {
         const QString artistText = entry.value("artist").toString();
         const bool hasFile = !entry.value("path").toString().isEmpty();
-        // Playing a song on both devices counts as one song.
+        // A song played on both devices counts once.
         const QString songKey =
             LibraryController::matchKey({{"title", entry.value("title").toString()}, {"artist", artistText}});
         const bool inLibrary = !library || library->contains(songKey);
@@ -357,8 +351,7 @@ int busiestMonth(const QVariantList &months) {
 constexpr qint64 milestoneSteps[] = {100, 500, 1'000, 2'500, 5'000, 10'000, 25'000, 50'000, 100'000};
 constexpr int artistMilestoneSteps[] = {100, 250, 500, 1'000, 2'500, 5'000};
 
-// Each step of the ladder the listens reach, in minutes and in plays, dated by the listen that reached it. The log is
-// taken in time order, so a month's total counts at the start of its month.
+// In time order, so a month's total counts at its start.
 QVariantList milestonesReached(const QList<QJsonObject> &entries) {
     QVariantList reached;
     for (const bool minutes : {true, false}) {
@@ -378,7 +371,6 @@ QVariantList milestonesReached(const QList<QJsonObject> &entries) {
     return reached;
 }
 
-// The song listened to longest from one day to another, both included, among single listens.
 QVariantMap topTrackBetween(const QList<QJsonObject> &entries, QDate first, QDate last) {
     QHash<QString, qint64> listened;
     QHash<QString, QJsonObject> withFile;
@@ -401,8 +393,6 @@ QVariantMap topTrackBetween(const QList<QJsonObject> &entries, QDate first, QDat
     return top.isEmpty() ? QVariantMap() : logTrack(withFile.value(top, topEntry));
 }
 
-// The rankings and totals of a period's listens, with what its single listens show besides: the hours they fall in,
-// the runs of days with music, the day with the most, and each artist's milestones.
 QVariantMap periodRecord(const QList<QJsonObject> &entries, const QSet<QString> *library) {
     RecapTallies tallies;
     tallies.library = library;
@@ -424,7 +414,7 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries, const QSet<QString> 
         const int entryPlays = logPlays(entry);
         plays += entryPlays;
         listenedMs += logMs(entry);
-        // An untitled total covers songs the phone no longer has; like the phone, it counts but isn't listed.
+        // Untitled totals count but aren't listed, as on the phone.
         if (!entry.value("title").toString().isEmpty())
             tallies.add(entry, logMs(entry), entryPlays);
         if (isMonthTotal(entry))
@@ -461,9 +451,8 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries, const QSet<QString> 
     QVariantList hourlyMs;
     for (const qint64 ms : hourly)
         hourlyMs.append(ms);
-    // A run of days goes on until a whole day passes without music.
+    // Runs until a whole day passes without music.
     const bool running = lastDay.isValid() && lastDay >= QDate::currentDate().addDays(-1);
-    // The first of the days with the most listening, with the song played longest on it, and on the longest run.
     const auto busiest = std::max_element(dailyMs.cbegin(), dailyMs.cend(),
                                           [](const auto &a, const auto &b) { return a.second < b.second; });
     const QVariantMap busiestDay =
@@ -495,8 +484,7 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries, const QSet<QString> 
             {"artistMilestones", artistMilestones}};
 }
 
-// Artists first played in the year, most played first. Anything logged before it, a month's total included, counts
-// as heard before.
+// Anything logged earlier, totals included, counts as heard before.
 QVariantList newArtistsIn(const QList<QJsonObject> &entries, int year) {
     const qint64 start = QDate(year, 1, 1).startOfDay().toMSecsSinceEpoch();
     const qint64 end = QDate(year + 1, 1, 1).startOfDay().toMSecsSinceEpoch();
@@ -540,10 +528,7 @@ template <typename Keep> QList<QJsonObject> entriesWhere(const QList<QJsonObject
     return kept;
 }
 
-// The listens the phone sent that the log doesn't hold yet, marked as the phone's. A phone retries an upload whose
-// answer it missed, and its full history includes this computer's own listens it was sent, so one already in the log,
-// the same song at the same time, isn't counted twice. Plays the phone imported may be ones imported here from another
-// service, timed a little differently, and a play made on the phone may be here already as an import of its scrobble.
+// Phones retry uploads and echo this computer's listens, so matches by song and time are skipped.
 QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QList<QJsonObject> &logged) {
     const auto identity = [](const QJsonObject &listen) {
         return QString::number(logAt(listen)) + QChar(0x1f) + LibraryController::matchKey(listen.toVariantMap());
@@ -563,13 +548,12 @@ QList<QJsonObject> newPhoneListens(const QList<QJsonObject> &listens, const QLis
     return listening_import::withoutImportedCopies(live, logged) + listening_import::withoutRepeats(imported, logged);
 }
 
-// A listen logged here is timed when it ended, an imported one when it began; an export gives the start, in seconds.
+// Logged listens are timed at the end, imports at the start; in seconds.
 qint64 startSeconds(const QJsonObject &entry) {
     return (entry.value("imported").toBool() ? logAt(entry) : logAt(entry) - logMs(entry)) / 1000;
 }
 
-// The single listens, oldest first. A month's total from before they were kept has no time of its own, so neither
-// export format can hold it.
+// Month totals have no time, so neither format holds them.
 QList<QJsonObject> listensByStart(const QList<QJsonObject> &entries) {
     QList<QJsonObject> listens = entriesWhere(entries, [](const QJsonObject &entry) { return !isMonthTotal(entry); });
     std::stable_sort(listens.begin(), listens.end(),
@@ -577,7 +561,7 @@ QList<QJsonObject> listensByStart(const QList<QJsonObject> &entries) {
     return listens;
 }
 
-// Text from a song's tags: a spreadsheet would run one starting like a formula, so it's kept as text.
+// Formula-like text would run in a spreadsheet.
 QString textCell(const QString &value) {
     static const QString formulaStarts = QStringLiteral("=+-@\t\r");
     return !value.isEmpty() && formulaStarts.contains(value.front()) ? '\'' + value : value;
@@ -588,7 +572,6 @@ QString csvCell(const QString &value) {
     return quoted ? '"' + QString(value).replace('"', "\"\"") + '"' : value;
 }
 
-// Every listen as a CSV row, for spreadsheets and other tools.
 QByteArray listensCsv(const QList<QJsonObject> &entries) {
     QByteArray csv = "played_at,title,artist,album,duration_listened_ms,counted,imported\r\n";
     for (const QJsonObject &listen : listensByStart(entries)) {
@@ -608,8 +591,7 @@ QByteArray listensCsv(const QList<QJsonObject> &entries) {
     return csv;
 }
 
-// The plays in ListenBrainz's format, one a line, which ListenBrainz and this app can import. Skips aren't plays, and a
-// play of a song with no artist is left out, as ListenBrainz takes none without one.
+// Skips and artistless plays are left out, as ListenBrainz needs an artist.
 QByteArray listensJsonl(const QList<QJsonObject> &entries) {
     QByteArray jsonl;
     for (const QJsonObject &listen : listensByStart(entries)) {
@@ -628,8 +610,7 @@ QByteArray listensJsonl(const QList<QJsonObject> &entries) {
     return jsonl;
 }
 
-// What the phone fetches: the listens made here after \p since, and with 0 also the plays imported here, which can be
-// older than anything it has. "imports" changes whenever plays are imported, so the phone knows to fetch them.
+// With 0, also imports, which can be older than anything the phone has.
 QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
     QJsonArray listens;
     qint64 count = 0;
@@ -650,12 +631,10 @@ QJsonObject phoneListens(const QList<QJsonObject> &entries, qint64 since) {
         listen.remove("path");
         listens.append(listen);
     }
-    // Which plays as well as how many, so importing others after clearing still reads as new; small enough to stay
-    // exact as a JSON number.
+    // Encodes which plays too, so reimporting after a clear reads as new; stays exact as a JSON number.
     return {{"listens", listens}, {"imports", double(count * (qint64(1) << 31) + times)}};
 }
 
-// The latest single listens of a log in time order, newest first.
 QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     QVariantList recent;
     for (auto entry = entries.crbegin(); entry != entries.crend() && recent.size() < count; ++entry) {
@@ -665,7 +644,6 @@ QVariantList recentIn(const QList<QJsonObject> &entries, int count) {
     return recent;
 }
 
-// Whether \p entry is from this calendar date in an earlier year.
 bool isOnThisDay(const QJsonObject &entry, const QDate &today) {
     if (isMonthTotal(entry) || logPlays(entry) <= 0)
         return false;
@@ -673,8 +651,7 @@ bool isOnThisDay(const QJsonObject &entry, const QDate &today) {
     return day.year() < today.year() && day.month() == today.month() && day.day() == today.day();
 }
 
-// The songs played on this calendar date in earlier years, most played first. A phone listen logged before the song
-// was in the library has no path, so it counts for the library's song with the same title and artist.
+// A phone listen without a path counts for the library song with its title and artist.
 QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
                             const QHash<QString, QString> &pathBySong = {}) {
     const QDate today = QDateTime::fromMSecsSinceEpoch(now).date();
@@ -705,7 +682,7 @@ std::pair<QHash<QString, int>, QSet<QString>> playedAround(const QList<QJsonObje
     QStringList keys;
     QSet<QString> recent;
     for (const QJsonObject &entry : entries) {
-        // Month totals have no time of their own, so they say nothing about what played together.
+        // Month totals say nothing about what played together.
         if (isMonthTotal(entry) || entry.value("title").toString().isEmpty())
             continue;
         const QString key = LibraryController::matchKey(logTrack(entry));
@@ -729,7 +706,6 @@ std::pair<QHash<QString, int>, QSet<QString>> playedAround(const QList<QJsonObje
     return {near, recent};
 }
 
-// A year's listening time in each month, and the song played most in each, from that year's log.
 std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries, const QSet<QString> *library) {
     QVariantList months(12, 0.0);
     Tallies monthSongs[12];
@@ -749,18 +725,16 @@ std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEnt
     return {months, monthTopSongs};
 }
 
-// The whole record and one year of it, one month of that year, or the single listens from \p from up to \p to, from a
-// log in time order.
 QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int month, qint64 from = 0, qint64 to = 0,
                             const QSet<QString> *library = nullptr) {
     QVariantMap totals = periodRecord(entries, library);
     QHash<QString, int> plays;
     QHash<QString, qint64> listened;
-    // A bit for each month of a year with listens.
+    // A bit per month.
     std::map<int, int> listenedMonths;
     for (const QJsonObject &entry : entries) {
         listenedMonths[logYear(entry)] |= 1 << logMonth(entry);
-        // A phone listen of a song this computer doesn't have counts without a file to list it under.
+        // Phone listens of songs not here count without a file.
         const QString path = entry.value("path").toString();
         if (path.isEmpty())
             continue;
@@ -791,7 +765,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         today.addDays(-((today.dayOfWeek() - QLocale().firstDayOfWeek() + 7) % 7)).startOfDay().toMSecsSinceEpoch();
     totals.insert("playsByPath", playsByPath);
     totals.insert("msByPath", msByPath);
-    // Each year's months with listens, so Rewind can offer them before working one out.
+    // So Rewind can offer them before working one out.
     totals.insert("monthsByYear", monthsByYear);
     totals.insert("recent", recentIn(entries, 5));
     totals.insert("milestones", milestones);
@@ -812,7 +786,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         totals.insert("monthTopSongs", monthTopSongs);
     }
 
-    // Days can cross years, so they have no year's months, and a month's total has no day to fall on.
+    // Days can cross years, and month totals have no day.
     if (to > from) {
         QVariantMap recap = periodRecord(entriesWhere(entries,
                                                       [from, to](const QJsonObject &e) {
@@ -838,7 +812,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     recap.insert("month", month);
     recap.insert("from", 0);
     recap.insert("to", 0);
-    // The monthly totals always cover the whole year, so a month view can still offer the others.
+    // Always the whole year, so a month view can offer the others.
     recap.insert("months", months);
     recap.insert("busiestMonth", busiestMonth(months));
     recap.insert("monthTopSongs", monthTopSongs);
@@ -851,7 +825,7 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         }
         recap.insert("milestones", reachedInMonth);
     } else {
-        // Each year counts again from zero, so it has milestones of its own.
+        // Each year counts from zero.
         recap.insert("milestones", milestonesReached(yearEntries) + recap.value("artistMilestones").toList());
         recap.insert("newArtists", newArtistsIn(entries, year));
         const QVariantMap lastYear = periodRecord(
@@ -870,8 +844,7 @@ QSet<QString> librarySongs(const QVariantList &library) {
     return songs;
 }
 
-// A song first played on the phone is logged without a path, and keeps that first listen's track; once the library
-// has the song, its rows and highlights play the library's file.
+// Phone-first songs have no path; once in the library its file plays.
 QVariantMap withLibraryTracks(QVariantMap recap, const QVariantList &library) {
     static const QStringList lists{"topSongs", "topArtists", "topAlbums"};
     static const QStringList highlights{"busiestDay", "longestRun"};
@@ -1070,7 +1043,7 @@ bool checkExport() {
 bool checkInsights() {
     SelfCheck check("Listening record insights");
     bool sameTimes = true;
-    // Every 7 minutes for two years, so both of a year's clock changes, where there are any, are passed.
+    // Every 7 minutes for two years, crossing both clock changes.
     for (qint64 at = msAt("2025-01-01T00:00:00"); at < msAt("2027-01-01T00:00:00"); at += 7 * 60'000 + 13'000) {
         const QDateTime local = QDateTime::fromMSecsSinceEpoch(at);
         sameTimes = sameTimes && localTime(at).date() == local.date() && localTime(at).time() == local.time();
@@ -1084,7 +1057,7 @@ bool checkInsights() {
                         {"genre", day % 2 ? "Hip Hop" : "Hip-Hop/Rap"},
                         {"ms", 3 * 60'000}});
     }
-    // A month's total from the phone is logged last but comes first in time.
+    // Logged last but first in time.
     log += logLine(
         {{"at", msAt("2025-06-01T00:00:00")}, {"title", "Old"}, {"artist", "Dee"}, {"ms", 80 * 60'000}, {"plays", 90}});
     const QVariantMap totals = totalsFromLog(log);
@@ -1321,7 +1294,7 @@ void LibraryController::recordListen(const QVariantMap &track, qint64 listenedMs
 bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
     bool readOk = false;
     const QList<QJsonObject> logged = listeningLog().entries(&readOk);
-    // Without the log, nothing could be told apart from what it holds; the phone sends them again.
+    // Without the log nothing can be deduplicated; the phone resends.
     if (!readOk)
         return false;
     const QList<QJsonObject> added = newPhoneListens(listens, logged);
@@ -1337,8 +1310,7 @@ QJsonObject LibraryController::listensForPhone(qint64 since) const {
 }
 
 void LibraryController::loadListeningRecord(int year, int month, qint64 from, qint64 to) {
-    // A record holding years of imported history takes a while to read and rank, and listens arrive meanwhile. One is
-    // worked out at a time, so they don't slow each other down, and of those asked for meanwhile only the last follows.
+    // One at a time; of requests made meanwhile only the last follows.
     if (m_loadingRecord) {
         m_queuedRecord = {year, month, from, to};
         return;
@@ -1361,8 +1333,7 @@ void LibraryController::loadListeningRecord(int year, int month, qint64 from, qi
     });
 }
 
-// Apart from loadListeningRecord, whose single answer the record's page is waiting for, but the same recap, so Home
-// plays the same Rewind.
+// Separate from loadListeningRecord but the same recap, so Home plays the same Rewind.
 void LibraryController::loadRewindOffer(int year, int month) {
     const int request = ++m_rewindOfferRequest;
     QThreadPool::globalInstance()->start([self = QPointer(this), year, month, library = m_tracks, request] {
@@ -1401,7 +1372,7 @@ QStringList LibraryController::recentServerPaths(int count) const {
 
 QVariantList LibraryController::onThisDay(qint64 now) const {
     const QList<QJsonObject> entries = listeningLog().entries();
-    // Only a phone listen from this date with no path needs the library's songs by title and artist.
+    // Only pathless phone listens from today need title matching.
     const QDate today = QDateTime::fromMSecsSinceEpoch(now).date();
     QHash<QString, QString> pathBySong;
     if (std::any_of(entries.cbegin(), entries.cend(), [&](const QJsonObject &entry) {
@@ -1424,13 +1395,11 @@ QVariantList LibraryController::onThisDay(qint64 now) const {
 }
 
 void LibraryController::importListeningHistory(const QStringList &paths) {
-    // One at a time: each leaves out what the log already holds, so two together would both add the same plays.
+    // One at a time, or both would add the same plays.
     if (m_importingHistory || paths.isEmpty())
         return;
     setImportingHistory(true);
-    // A play from elsewhere counts towards the library song it was of: the same title and artist, or the same title
-    // by the song's main artist, as other services often credit only the first. With no artist, a title only one song
-    // has.
+    // Other services often credit only the main artist.
     QHash<QString, QVariantMap> byKey;
     QHash<QString, QVariantList> byMainArtist;
     QHash<QString, QVariantList> byTitle;
@@ -1456,7 +1425,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
         [self = QPointer(this), paths, findSong, generation = listeningLog().generation()] {
             QList<listening_import::ImportedPlaylist> playlists;
             QList<QJsonObject> found = listening_import::readFiles(paths, findSong, &playlists);
-            // Each playlist holds only the songs in the library, of all those the service listed.
+            // Only library songs, out of all those listed.
             QVariantList offered;
             int listed = 0;
             for (const listening_import::ImportedPlaylist &playlist : std::as_const(playlists)) {
@@ -1475,8 +1444,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
             const QList<QJsonObject> logged = listeningLog().entries(&readOk);
             QList<QJsonObject> added = readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
             added.removeIf([](const QJsonObject &listen) { return !hasPossibleTime(listen); });
-            // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
-            // read fails the import rather than letting plays already in it in again.
+            // A clear since drops them; an unreadable log fails the import.
             const bool saved = readOk && listeningLog().append(added, generation);
             const bool cleared = listeningLog().generation() != generation;
             QMetaObject::invokeMethod(
@@ -1489,7 +1457,7 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
 
 void LibraryController::finishImport(int added, int found, const QVariantList &playlists, int playlistSongs) {
     setImportingHistory(false);
-    // Cleared while it ran: dropped on purpose, so there's nothing to report.
+    // Cleared while running: dropped on purpose.
     if (added == -2)
         return;
     if (added > 0)

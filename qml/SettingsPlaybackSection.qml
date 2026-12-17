@@ -8,7 +8,7 @@ ColumnLayout {
     property string sleepTimerMode: "off"
     property string sleepTimerStatus: qsTr("Off")
     property bool sleepFadeOut: true
-    // Saved by the streaming controller, which builds the stream links.
+    // The streaming controller saves it, as it builds stream links.
     property int streamQuality: streaming.serverConfigSnapshot()["quality/normal"] || 0
     property int meteredStreamQuality: streaming.serverConfigSnapshot()["quality/metered"] || 0
     readonly property var qualityOptions: [
@@ -35,7 +35,7 @@ ColumnLayout {
         downloadRulesSelected(rules)
     }
 
-    // Switches to GB from 1000 MB, so a size just under 1 GB never rounds to "1024 MB".
+    // GB from 1000 MB, so it never shows "1024 MB".
     function sizeText(bytes) {
         const mb = bytes / (1024 * 1024)
         return mb >= 1000 ? qsTr("%1 GB").arg((mb / 1024).toFixed(1)) : qsTr("%1 MB").arg(mb.toFixed(mb < 10 ? 1 : 0))

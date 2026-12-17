@@ -102,7 +102,7 @@ bool CredentialVault::saveSecret(const QString &key, const QString &secret) {
 #elif defined(__APPLE__)
     CFMutableDictionaryRef query = keychainQuery(key);
     const CFDataRef data = secret.toUtf8().toCFData();
-    // Updating in place keeps the previous secret if the write fails.
+    // Updating in place keeps the old secret if the write fails.
     CFMutableDictionaryRef changes =
         CFDictionaryCreateMutable(nullptr, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     CFDictionarySetValue(changes, kSecValueData, data);

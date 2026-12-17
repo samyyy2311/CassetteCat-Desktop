@@ -17,16 +17,13 @@ class QAudioBuffer;
 class QAudioBufferOutput;
 class QAudioSink;
 
-/// Mixes the media players' decoded audio, applies the equalizer and volume, and plays it on one audio device.
-/// Each player decodes in real time into its own short queue here, so the next song can start while the previous
-/// one's last samples are still playing, which removes the gap between tracks. The device is fed from its own
-/// thread, so a busy interface can't leave it without audio.
+/// Each player decodes into its own short queue, so the next song starts under the last one's tail. Fed from its own thread.
 class AudioPipeline final : public QObject {
     Q_OBJECT
 
   public:
     static constexpr int kBandCount = 10;
-    /// Centre frequencies of the graphic equalizer, the same ten bands AutoEq profiles use.
+    /// The ten AutoEq bands.
     static constexpr std::array<int, kBandCount> kBandHz = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
     static constexpr int kMaxFilters = 10;
     enum class FilterType { Peak, LowShelf, HighShelf };
@@ -47,21 +44,21 @@ class AudioPipeline final : public QObject {
 
     void setDevice(const QAudioDevice &device);
     QAudioDevice device() const;
-    /// Pausing stops the device at once instead of letting queued audio play out.
+    /// Stops at once instead of playing out the queue.
     void setPaused(bool paused);
 
-    /// Uses the first kMaxFilters of \p filters.
+    /// Uses the first kMaxFilters.
     void setEqualizer(bool enabled, const std::vector<Filter> &filters, float preampDb);
     /// How much \p filters change a tone at \p hz, in dB.
     static double responseDb(const std::vector<Filter> &filters, double hz);
 
-    /// Reports the RMS level of each buffer \p source delivers, before gain, as it arrives.
+    /// Before gain.
     void setMeteredSource(QAudioBufferOutput *source);
 
     static constexpr int kSpectrumBands = 32;
-    /// Also reports the metered source's loudness in each of kSpectrumBands frequency bands, up to 30 times a second.
+    /// Up to 30 times a second.
     void setSpectrumEnabled(bool enabled);
-    /// Each band's loudness, 0 for silence to 1 for full scale, of the last kSpectrumSize mono samples.
+    /// 0 silence to 1 full scale, over the last kSpectrumSize mono samples.
     static std::array<float, kSpectrumBands> spectrumOf(const float *mono);
     static constexpr int kSpectrumSize = 2048;
 
@@ -78,13 +75,13 @@ class AudioPipeline final : public QObject {
         std::array<float, 2> z1{}, z2{};
         float process(float x, int channel);
     };
-    /// The Audio EQ Cookbook's filter for \p filter.
+    /// From the Audio EQ Cookbook.
     static Biquad biquadFor(const Filter &filter);
     struct Source {
         QAudioBufferOutput *output = nullptr;
         std::deque<float> samples;
         float gain = 1.0f;
-        // Waits for a little audio before mixing in, so the queue never starts out empty.
+        // So the queue never starts empty.
         bool primed = false;
     };
 
@@ -92,7 +89,7 @@ class AudioPipeline final : public QObject {
     void restartSink();
     /// Runs on the audio thread.
     void openSink(const QAudioDevice &device, bool paused);
-    /// Mixes \p frames frames into \p out; the mutex must be held.
+    /// The mutex must be held.
     void mix(float *out, qint64 frames);
 
     mutable QMutex m_mutex;
@@ -109,10 +106,10 @@ class AudioPipeline final : public QObject {
     QAudioDevice m_device;
     bool m_paused = true;
     QThread m_audioThread;
-    // Lives on the audio thread, where the device is created, fed and destroyed.
+    // The device is created, fed and destroyed here.
     QObject m_audioContext;
     QAudioSink *m_sink = nullptr;
-    // Only used on the audio thread.
+    // Audio thread only.
     int m_reopenAttempts = 0;
     Feed *m_feed = nullptr;
 };

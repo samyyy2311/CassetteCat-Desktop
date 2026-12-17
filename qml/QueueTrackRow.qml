@@ -77,7 +77,7 @@ Item {
             Drag.active: root.reorderEnabled && gripMouse.drag.active
             Drag.source: dragSourceItem
             Drag.keys: ["queue-track"]
-            // Taken when the drag starts, so a reshuffle under it can't change which song the drop moves.
+            // Taken at drag start, so a reshuffle can't change the song moved.
             property var dragTrack: null
             property int dragIndex: -1
         }
@@ -151,7 +151,7 @@ Item {
                         ? (root.entry.artist || qsTr("Unknown Artist"))
                         : ((root.entry.artist || qsTr("Unknown Artist")) + " • " + (root.entry.album || qsTr("Unknown Album"))))
                         + (root.entry.partyGuest ? " • " + qsTr("Added by %1").arg(root.entry.partyGuest) : "")
-                    // A guest names themselves, so their name is shown as typed rather than read as markup.
+                    // Guests name themselves, so it isn't read as markup.
                     textFormat: Text.PlainText
                     color: textSecondary
                     font.family: bodyFont
@@ -233,7 +233,7 @@ Item {
             }
         }
 
-        // Built on first use: a Menu per list delegate makes scrolling allocate menus nobody opens.
+        // A Menu per delegate makes scrolling allocate menus nobody opens.
         Loader {
             id: contextMenu
             active: false

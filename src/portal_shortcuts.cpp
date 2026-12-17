@@ -63,7 +63,7 @@ QString PortalShortcuts::portalTrigger(const QString &shortcut) {
             trigger << (part == QStringLiteral("Ctrl") ? QStringLiteral("CTRL") : part.toUpper());
             continue;
         }
-        // The key itself is an XKB key name: lower case for letters and space, as named for the rest.
+        // XKB key names: lower case for letters and space.
         static const QHash<QString, QString> names{
             {"-", "minus"},      {"[", "bracketleft"},  {"]", "bracketright"},    {";", "semicolon"},
             {"'", "apostrophe"}, {",", "comma"},        {".", "period"},          {"/", "slash"},
@@ -88,9 +88,9 @@ QString PortalShortcuts::requestPath(const QString &token) const {
 
 void PortalShortcuts::bind(const QList<QPair<QString, QPair<QString, QString>>> &shortcuts) {
     m_pending = shortcuts;
-    // A session's shortcuts are bound once, so changed ones go to a new session.
+    // A session's shortcuts bind once, so changes need a new session.
     close();
-    // Each session gets its own name, so one still open on the desktop's side doesn't block the next.
+    // Unique names, so one still open on the desktop's side doesn't block the next.
     const QString token = QStringLiteral("cassettecat%1").arg(++m_tokenCount);
     request(token, SLOT(onSessionCreated(uint, QVariantMap)));
     QDBusMessage create =
@@ -101,7 +101,7 @@ void PortalShortcuts::bind(const QList<QPair<QString, QPair<QString, QString>>> 
 
 void PortalShortcuts::request(const QString &token, const char *slot) {
     endRequest();
-    // The reply comes as a signal on a request object, so it's listened for before the call can answer.
+    // The reply arrives as a signal on the request object, so listen before calling.
     m_request = requestPath(token);
     m_requestSlot = slot;
     QDBusConnection::sessionBus().connect(portalService, m_request, requestInterface, QStringLiteral("Response"), this,
@@ -118,7 +118,7 @@ void PortalShortcuts::endRequest() {
 
 void PortalShortcuts::watch(const QDBusPendingCall &call) {
     auto *watcher = new QDBusPendingCallWatcher(call, this);
-    // A call refused outright has no request to answer it, so its error is the only reply.
+    // An outright refusal has no request, so its error is the only reply.
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, request = m_request](QDBusPendingCallWatcher *w) {
         if (w->isError() && request == m_request) {
             endRequest();
@@ -171,7 +171,7 @@ void PortalShortcuts::onActivated(const QDBusObjectPath &session, const QString 
 }
 
 void PortalShortcuts::close() {
-    // A request still waiting on the user is dropped too, so approving it later binds nothing.
+    // Dropped too, so approving it later binds nothing.
     endRequest();
     if (m_session.path().isEmpty())
         return;

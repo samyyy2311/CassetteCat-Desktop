@@ -16,15 +16,13 @@
 namespace {
 constexpr int kRate = 48000;
 constexpr int kChannels = 2;
-// Audio queued before a source joins the mix; covers opening the next song so tracks run on without a gap.
+// Covers opening the next song so tracks run on without a gap.
 constexpr qint64 kPrimeFrames = kRate * 3 / 20;
-// Players run on the system clock and the device on its own; more than this queued means the device is
-// slower, so a frame is dropped now and then to stay in step.
+// Players use the system clock and the device its own; beyond this a frame is dropped to stay in step.
 constexpr qint64 kMaxQueuedFrames = kRate / 2;
-// Without a working device nothing is played, so queues are capped instead of growing.
+// Without a working device queues are capped instead of growing.
 constexpr qint64 kMaxBufferedFrames = kRate * 2;
-// The output device's own buffer. Windows' audio engine can briefly fall behind, such as while the system volume
-// changes on Bluetooth headphones, and a short buffer then runs dry and crackles.
+// Windows' audio engine can briefly lag, as during Bluetooth volume changes, and a short buffer crackles.
 constexpr qint64 kBufferUs = 200'000;
 
 void fft(std::vector<std::complex<float>> &a) {
@@ -51,8 +49,7 @@ void fft(std::vector<std::complex<float>> &a) {
 }
 } // namespace
 
-// The device reads its source on the thread the source lives on, so the mix is read through this device, which
-// lives on the audio thread.
+// The device reads on its source's thread, so the mix goes through this audio-thread device.
 class AudioPipeline::Feed final : public QIODevice {
   public:
     explicit Feed(AudioPipeline *pipeline) : m_pipeline(pipeline) {
@@ -119,8 +116,7 @@ QAudioBufferOutput *AudioPipeline::addSource() {
         QMutexLocker lock(&m_mutex);
         m_sources.push_back({output});
     }
-    // Straight from the decoder's thread: queued through the interface thread, audio waited while a page was built
-    // and the output ran dry, so the song stuttered.
+    // Direct: queued through the UI thread, audio waited on page builds and stuttered.
     connect(
         output, &QAudioBufferOutput::audioBufferReceived, this,
         [this, output](const QAudioBuffer &buffer) { append(output, buffer); }, Qt::DirectConnection);
@@ -150,12 +146,12 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
     const float *data = buffer.constData<float>();
     const qint64 count = qint64(buffer.frameCount()) * kChannels;
     QMutexLocker lock(&m_mutex);
-    // The level goes out after unlocking, so the meter's interface updates never hold up the audio thread.
+    // Sent after unlocking, so meter updates never block the audio thread.
     const bool metered = output == m_metered;
     for (Source &s : m_sources) {
         if (s.output != output)
             continue;
-        // One sample that isn't a number would stay in the equalizer's filters and silence everything after it.
+        // A NaN sample would stay in the filters and silence everything after.
         std::transform(data, data + count, std::back_inserter(s.samples),
                        [](float sample) { return std::isfinite(sample) ? sample : 0.0f; });
         const qint64 excess = qint64(s.samples.size()) - kMaxBufferedFrames * kChannels;
@@ -172,7 +168,7 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
         emit levelReceived(std::sqrt(sum / double(count)));
     }
     if (metered && m_spectrumOn) {
-        // Two players' threads can both get here as the metered player changes over at a crossfade.
+        // Two players' threads can both get here during a crossfade.
         QMutexLocker spectrumLock(&m_spectrumMutex);
         for (qint64 i = 0; i + 1 < count; i += kChannels)
             m_spectrumSamples.push_back((data[i] + data[i + 1]) / 2);
@@ -201,7 +197,7 @@ std::array<float, AudioPipeline::kSpectrumBands> AudioPipeline::spectrumOf(const
         windowSum += hann;
     }
     fft(bins);
-    // Bands widen with frequency, as hearing does, from 40 Hz to 16 kHz.
+    // Log-spaced from 40 Hz to 16 kHz.
     constexpr double low = 40, high = 16000;
     std::array<float, kSpectrumBands> bands{};
     for (int band = 0; band < kSpectrumBands; ++band) {
@@ -212,8 +208,7 @@ std::array<float, AudioPipeline::kSpectrumBands> AudioPipeline::spectrumOf(const
         float peak = 0;
         for (int bin = first; bin <= last; ++bin)
             peak = std::max(peak, std::abs(bins[bin]));
-        // A full-scale sine reads 0 dB; the bars span the 60 dB below that. Music carries less energy the higher
-        // it goes, so the scale tilts up 3 dB an octave around 1 kHz to keep the high bands from sitting empty.
+        // Full-scale sine is 0 dB over a 60 dB span, tilted +3 dB/octave around 1 kHz so high bands aren't empty.
         const double centre = std::sqrt(from * to);
         const float db = 20 * std::log10(std::max(1e-9f, 2 * peak / windowSum)) + float(3 * std::log2(centre / 1000));
         bands[band] = std::clamp((db + 60) / 60, 0.0f, 1.0f);
@@ -255,7 +250,7 @@ void AudioPipeline::openSink(const QAudioDevice &device, bool paused) {
         if (sink->error() == QAudio::NoError)
             return;
         qWarning().noquote() << "[AUDIO] output state=" << state << "error=" << sink->error();
-        // A device can stop without going away, such as when the sound service restarts.
+        // A device can stop without going away, as when the sound service restarts.
         if (state != QAudio::StoppedState || ++m_reopenAttempts > 5)
             return;
         QTimer::singleShot(1000, sink, [this, sink] {
@@ -279,8 +274,7 @@ void AudioPipeline::setPaused(bool paused) {
         if (paused) {
             m_sink->suspend();
         } else if (m_sink->state() == QAudio::StoppedState) {
-            // A device lost while paused, such as headphones that moved to the phone, leaves the output stopped,
-            // and resuming it would play nothing.
+            // A device lost while paused leaves the output stopped, and resuming would play nothing.
             qWarning() << "[AUDIO] output had stopped; reopening it";
             openSink(device, false);
         } else {
@@ -339,7 +333,7 @@ void AudioPipeline::setEqualizer(bool enabled, const std::vector<Filter> &filter
     for (int i = 0; i < count; ++i)
         biquads[i] = biquadFor(filters[i]);
     QMutexLocker lock(&m_mutex);
-    // Keeping the filter state avoids a click when the curve changes while playing.
+    // Keeping filter state avoids a click when the curve changes.
     for (int i = 0; i < count; ++i) {
         biquads[i].z1 = m_filters[i].z1;
         biquads[i].z2 = m_filters[i].z2;
@@ -401,7 +395,7 @@ bool AudioPipeline::selfCheck() {
     pipeline.clear(b);
     const bool clears = std::abs(mixOnce() - 0.25f) < 1e-6f;
 
-    // A flat equalizer leaves a 1 kHz tone alone; +12 dB at 1 kHz roughly quadruples it.
+    // Flat leaves 1 kHz alone; +12 dB roughly quadruples it.
     const auto toneGain = [&](float bandDb) {
         pipeline.setEqualizer(true, {Filter{FilterType::Peak, 1000, bandDb, 1.41}}, 0.0f);
         pipeline.clear(a);
@@ -421,14 +415,14 @@ bool AudioPipeline::selfCheck() {
     const bool flatIsUnity = std::abs(toneGain(0.0f) - 1.0f) < 0.02f;
     const bool boostsBand = std::abs(toneGain(12.0f) - 3.98f) < 0.2f;
 
-    // A full-scale 1 kHz tone fills the band holding 1 kHz and leaves the lowest and highest bands near empty.
+    // Fills the 1 kHz band and leaves the extremes near empty.
     std::vector<float> sine(kSpectrumSize);
     for (int i = 0; i < kSpectrumSize; ++i)
         sine[i] = float(std::sin(2 * std::numbers::pi * 1000 * i / kRate));
     const auto spectrum = spectrumOf(sine.data());
     const int toneBand = int(std::log(1000.0 / 40) / std::log(16000.0 / 40) * kSpectrumBands);
     const bool findsTone = spectrum[toneBand] > 0.95f && spectrum.front() < 0.2f && spectrum.back() < 0.2f;
-    // A peak gives its gain at its frequency; shelves give theirs at the far end and nothing at the other.
+    // A peak gives its gain at its frequency; shelves at the far end only.
     const bool peakResponse = std::abs(responseDb({Filter{FilterType::Peak, 1000, 6, 1}}, 1000) - 6) < 0.05;
     const std::vector<Filter> shelves{{FilterType::LowShelf, 100, 5, 0.71}, {FilterType::HighShelf, 8000, -4, 0.71}};
     const bool shelfResponse = std::abs(responseDb(shelves, 20) - 5) < 0.2 &&

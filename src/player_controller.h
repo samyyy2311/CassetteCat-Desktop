@@ -32,29 +32,27 @@ class PlayerController final : public QObject {
     Q_PROPERTY(bool shuffleEnabled READ shuffleEnabled WRITE setShuffleEnabled NOTIFY shuffleEnabledChanged)
     Q_PROPERTY(qreal audioLevel READ audioLevel NOTIFY audioLevelChanged)
     Q_PROPERTY(bool audioMeterEnabled READ audioMeterEnabled WRITE setAudioMeterEnabled NOTIFY audioMeterEnabledChanged)
-    /// Loudness in each frequency band from low to high, 0 to 1, while the spectrum is on; empty otherwise.
+    /// 0 to 1 per band, low to high; empty while off.
     Q_PROPERTY(QList<qreal> spectrum READ spectrum NOTIFY spectrumChanged)
     Q_PROPERTY(bool spectrumEnabled READ spectrumEnabled WRITE setSpectrumEnabled NOTIFY spectrumEnabledChanged)
-    /// How loud the current local song is at evenly spaced points, from 0 to 1; empty until read or for a stream.
+    /// 0 to 1 at even points; empty until read or for a stream.
     Q_PROPERTY(QVariantList waveform READ waveform NOTIFY waveformChanged)
     Q_PROPERTY(bool waveformEnabled READ waveformEnabled WRITE setWaveformEnabled NOTIFY waveformEnabledChanged)
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString currentLyrics READ currentLyrics NOTIFY currentLyricsChanged)
     Q_PROPERTY(QString replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
-    /// {enabled, mode, preset, preamp, bands, advanced}. The simple mode's bands are ten gains in dB from 31 Hz to
-    /// 16 kHz, each from -12 to 12; the advanced mode is {preamp, filters}, each filter {type, hz, gain, q} with type
-    /// "peak", "lowShelf" or "highShelf".
+    /// Simple bands are ten gains, -12 to 12 dB, 31 Hz to 16 kHz. Advanced is {preamp, filters}, filter {type, hz, gain, q}.
     Q_PROPERTY(QVariantMap equalizer READ equalizer NOTIFY equalizerChanged)
-    /// Each audio output keeps its own equalizer; one used for the first time starts from the current settings.
+    /// A first-used output starts from the current settings.
     Q_PROPERTY(bool equalizerPerOutput READ equalizerPerOutput WRITE setEqualizerPerOutput NOTIFY equalizerChanged)
-    /// How long the next track fades in over the end of the current one; 0 turns crossfade off.
+    /// 0 turns crossfade off.
     Q_PROPERTY(int crossfadeMs MEMBER m_crossfadeMs)
 
   public:
     explicit PlayerController(QObject *parent = nullptr, StreamingController *streaming = nullptr);
     ~PlayerController() override;
     static bool selfCheck();
-    // How far the Volume Limit scales playback down, from 1 with no limit.
+    // 1 with no limit.
     static float volumeLimit();
 
     QVariantMap currentTrack() const;
@@ -101,16 +99,14 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void toggleShuffle();
     Q_INVOKABLE void setVolume(float vol);
     Q_INVOKABLE void setReplayGainMode(const QString &mode);
-    /// Applies and saves equalizer \p settings; missing or out-of-range values fall back to flat.
+    /// Missing or out-of-range values fall back to flat.
     Q_INVOKABLE void setEqualizer(const QVariantMap &settings);
-    /// Reads the "Preamp: … / Filter 1: ON PK Fc … Hz Gain … dB Q …" text headphone correction sites publish, as the
-    /// advanced mode's {preamp, filters}; empty when it holds no filters.
+    /// Parses headphone correction text ("Filter 1: ON PK Fc 1000 Hz Gain 2 dB Q 1.4"); empty without filters.
     Q_INVOKABLE static QVariantMap equalizerFromText(const QString &text);
     Q_INVOKABLE static QString equalizerText(const QVariantMap &advanced);
-    /// The advanced settings' gain in dB, preamp included, at \p points frequencies spaced evenly in octaves from
-    /// 20 Hz to 20 kHz.
+    /// Preamp included, at \p points spaced in octaves from 20 Hz to 20 kHz.
     Q_INVOKABLE static QVariantList equalizerCurve(const QVariantMap &advanced, int points);
-    /// The filters' largest boost anywhere the pipeline plays, before the preamp.
+    /// Before the preamp.
     Q_INVOKABLE static double equalizerPeakDb(const QVariantMap &advanced);
     Q_INVOKABLE void setAudioDevice(const QString &id);
     Q_INVOKABLE void restoreTrack(const QVariantMap &track, qint64 positionMs = 0);
@@ -124,7 +120,7 @@ class PlayerController final : public QObject {
     Q_INVOKABLE void updateCurrentTrackArtwork(const QString &artworkPath);
     Q_INVOKABLE void updateCurrentTrackMetadata(const QVariantMap &track);
     Q_INVOKABLE void requestPlayback(const QVariantList &tracks, int startIndex = 0);
-    /// While \p speakers has one chosen, songs play there; position, pausing and song ends come back from it.
+    /// Position, pausing and song ends come back from the speaker.
     void setSpeakers(SpeakerController *speakers);
 
   signals:
@@ -133,7 +129,7 @@ class PlayerController final : public QObject {
     void audioFormatChanged();
     void currentLyricsChanged();
     void isPlayingChanged();
-    /// Also sent when a song is paused before it started, which leaves isPlaying unchanged.
+    /// Also sent for a pause before the song started, which leaves isPlaying unchanged.
     void paused();
     void positionChanged();
     void durationChanged();
@@ -151,7 +147,7 @@ class PlayerController final : public QObject {
     void replayGainModeChanged();
     void equalizerChanged();
     void trackEnded();
-    /// The speaker refused the current song before playing it, so the queue moves past it without Repeat Track.
+    /// So the queue moves past it without Repeat Track.
     void trackUnplayable();
     void crossfadeReady();
 
@@ -161,8 +157,7 @@ class PlayerController final : public QObject {
     static bool checkPlayback();
     static QVariantList waveformBars(const QList<std::pair<qint64, float>> &meanSquares, qint64 lengthUs);
 
-    // Local files resolve to file URLs; remote tracks resolve to an
-    // authenticated stream URL built in C++ so secrets never reach QML.
+    // Remote URLs are built here so secrets never reach QML.
     QUrl resolveMediaSource(const QVariantMap &track) const;
     bool loadTrack(const QVariantMap &track);
     void readTrackDetails(const QString &filePath);
@@ -173,7 +168,7 @@ class PlayerController final : public QObject {
     void applyEffectiveVolume();
     void applyAudioDevice();
     float effectiveVolume() const;
-    /// Wires \p player's signals; only the current player's signals are acted on.
+    /// Only the current player's signals are acted on.
     void connectPlayer(QMediaPlayer *player);
     void onPlaybackStateChanged(QMediaPlayer::PlaybackState state);
     void followPlaybackState(bool playing, bool naturalEnd);
@@ -201,10 +196,10 @@ class PlayerController final : public QObject {
     StreamingController *m_streaming = nullptr;
     QVariantMap m_currentTrack;
     quint64 m_tracksLoaded = 0;
-    // Times this song was resumed after stopping on its own, forgotten once it has played for a minute since.
+    // Forgotten after a minute of playback.
     int m_resumes = 0;
     QDeadlineTimer m_lastResume;
-    // Songs skipped since one last played, so a queue where nothing plays isn't gone through forever.
+    // So a queue where nothing plays isn't looped forever.
     int m_skippedInARow = 0;
     QVariantMap m_audioFormat;
     QString m_currentLyrics;
@@ -217,7 +212,7 @@ class PlayerController final : public QObject {
     QUrl m_deferredSource;
     QString m_error;
     bool m_pauseExpected = false;
-    // Set while a playing player stops to open the next song, so the switch never shows as a pause.
+    // So a song switch never shows as a pause.
     bool m_switchingTrack = false;
     QString m_replayGainMode = QStringLiteral("off");
     float m_currentReplayGainDb = 0.0f;
@@ -234,22 +229,21 @@ class PlayerController final : public QObject {
     QString m_waveformPath;
     QVariantList m_waveform;
     QAudioDecoder *m_waveformDecoder = nullptr;
-    // Each decoded buffer's end time and mean square.
+    // End time and mean square per buffer.
     QList<std::pair<qint64, float>> m_waveformLoudness;
     QCache<QString, QVariantList> m_waveforms{48};
     SpeakerController *m_speakers = nullptr;
     bool m_casting = false;
 };
 
-// Plays a song from a third of the way in for the Listening Record's cards, apart from the queue and the listening
-// log. Songs are given by path, as a server song's address carries the server's credentials and stays here.
+// Separate from the queue and log. Takes paths, as server URLs carry credentials.
 class PreviewPlayer final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString path READ path NOTIFY pathChanged)
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
 
   public:
-    // Plays through the output  player does, the one picked in Settings or the default while it's unplugged.
+    // Same output as the main player.
     PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent = nullptr);
 
     QString path() const {
@@ -258,7 +252,7 @@ class PreviewPlayer final : public QObject {
     float volume() const;
     void setVolume(float volume);
 
-    // An empty path stops it; ready() follows once a song can play.
+    // Empty stops it; ready() follows once playable.
     Q_INVOKABLE void load(const QString &path);
     Q_INVOKABLE void play();
     Q_INVOKABLE void pause();

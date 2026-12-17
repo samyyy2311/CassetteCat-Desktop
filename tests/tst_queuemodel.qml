@@ -58,7 +58,7 @@ TestCase {
         const started = Date.now()
         model.entries = big
         compare(model.count, 2000)
-        // The quadratic version took seconds; this bound catches that without being timing-sensitive.
+        // The quadratic version took seconds.
         verify(Date.now() - started < 1000, "loading 2000 rows took " + (Date.now() - started) + " ms")
         big.push(big.shift())
         model.entries = big.slice()

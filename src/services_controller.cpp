@@ -37,7 +37,7 @@ QNetworkRequest services::detail::request(const QUrl &url) {
 
 ServicesController::ServicesController(QObject *parent) : QObject(parent), m_net(new QNetworkAccessManager(this)) {
     lyrics::moveFromSettings();
-    // Connected first, so a new lookup started by the answer isn't the one forgotten.
+    // Connected first, so a lookup the answer starts isn't the one forgotten.
     connect(this, &ServicesController::musicBrainzTagsReady, this,
             [this](const QString &filePath) { m_tagLookups.remove(filePath); });
     QSettings s(settingsFilePath(), QSettings::IniFormat);
@@ -54,7 +54,7 @@ ServicesController::ServicesController(QObject *parent) : QObject(parent), m_net
     s.endGroup();
     s.beginGroup("artist_images_chosen");
     for (const QString &key : s.childKeys()) {
-        // A chosen photo whose saved copy was cleared away lets the one found online show again.
+        // A chosen photo whose copy was cleared lets the online one show again.
         const QString image = s.value(key).toString();
         if (image == chosenNoImage || QFileInfo::exists(QUrl(image).toLocalFile()))
             m_chosenArtistImages.insert(key, image);
@@ -153,7 +153,7 @@ bool ServicesController::selfCheck() {
     check.expect(namesakes.size() == 2 && mostFollowed(namesakes).value("id").toInt() == 2,
                  "picks the best known of the artists sharing a name");
 
-    // A 3:20 song: the 4:00 live recording is skipped, and the original 1999 album beats a later compilation.
+    // The 4:00 live recording is skipped; the 1999 album beats a compilation.
     const QJsonObject search = QJsonDocument::fromJson(R"json({"recordings": [
         {"score": 100, "title": "Song (Live)", "length": 240000, "artist-credit": [{"name": "Band"}],
          "releases": [{"title": "Live", "status": "Official", "media": [{"position": 1, "track": [{"number": "1"}]}]}]},
@@ -299,7 +299,7 @@ void ServicesController::fetchRadioStations(const QString &searchQuery, const QS
         reply->deleteLater();
         if (requestToken != m_radioRequestToken)
             return;
-        // A failure is sent too, so the page stops loading and offers to try again.
+        // Failures are sent too, so the page offers a retry.
         const bool failed = reply->error() != QNetworkReply::NoError;
         emit radioStationsLoaded(onlineEnabled() && serviceEnabled("radio") && !failed
                                      ? radioStationsFrom(QJsonDocument::fromJson(reply->readAll()).array())
@@ -361,7 +361,7 @@ int ServicesController::compareVersions(const QString &v1, const QString &v2) {
         if (n1 < n2)
             return -1;
     }
-    // A test version such as 1.3.0-beta.1 comes before 1.3.0.
+    // A prerelease like 1.3.0-beta.1 comes before 1.3.0.
     return int(v2.contains('-')) - int(v1.contains('-'));
 }
 

@@ -12,8 +12,7 @@ Menu {
     background: MenuSurface {}
     onAboutToShow: if (!offlineBlackout) speakers.search()
 
-    // Opened from the player bar, it sits above its button and grows upward as speakers are found. Its place is measured
-    // from the button, and stops short of the window's top.
+    // Measured from the button, stopping short of the window's top.
     property bool aboveButton: false
     onClosed: aboveButton = false
     onHeightChanged: if (aboveButton && parent) y = yAbove(parent, height)

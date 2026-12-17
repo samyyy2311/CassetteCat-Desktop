@@ -86,13 +86,13 @@ QString gDebugLogPath;
 constexpr auto kInstanceMutexName = L"CassetteCat.AudioEngine.Desktop.Dev.InstanceMutex";
 constexpr auto kAppUserModelId = L"CassetteCat.AudioEngine.Desktop.Dev.App";
 #else
-// The installer checks this mutex to see whether the app is running.
+// The installer checks this to see if the app is running.
 constexpr auto kInstanceMutexName = L"CassetteCat.AudioEngine.Desktop.InstanceMutex";
 constexpr auto kAppUserModelId = L"CassetteCat.AudioEngine.Desktop.App";
 #endif
 #endif
 
-// MSIX installs come only from the Microsoft Store, which delivers their updates itself.
+// The Microsoft Store delivers MSIX updates itself.
 bool installedFromStore() {
 #ifdef Q_OS_WIN
     UINT32 length = 0;
@@ -162,7 +162,7 @@ bool singleInstanceSelfCheck() {
 void activateWindow(QQuickWindow *window) {
     if (!window)
         return;
-    // Main.qml remembers whether the window was maximized before it was hidden or minimized.
+    // Main.qml remembers the maximized state before hiding.
     if (!window->isVisible() || window->visibility() == QWindow::Minimized)
         QMetaObject::invokeMethod(window, "restoreWindow");
 #ifdef Q_OS_WIN
@@ -186,7 +186,7 @@ void rotateDebugLogIfNeeded(qint64 incomingBytes) {
 
     const QString rotatedPath = gDebugLogPath + ".1";
     QFile::remove(rotatedPath);
-    // Something else can hold the log open, and it mustn't grow for ever because of that.
+    // Something else may hold the log open.
     if (!QFile::rename(gDebugLogPath, rotatedPath))
         QFile::resize(gDebugLogPath, 0);
 }
@@ -220,8 +220,7 @@ struct Fonts {
 
 Fonts loadBundledFonts() {
     Fonts fonts;
-    // One file per weight: Qt on Windows draws a variable font at its default weight whatever weight is asked
-    // for, so bold text came out thin.
+    // One file per weight: Qt on Windows draws variable fonts at their default weight.
     const struct FontEntry {
         QString path;
         QString *targetFamily;
@@ -272,7 +271,7 @@ bool checkFileToOpen() {
            fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
 }
 
-// A page with a mistake, such as a handler for a signal that's gone, stops the app from starting.
+// A QML error, such as a handler for a removed signal, stops startup.
 bool qmlSelfCheck() {
     QQmlEngine engine;
     bool ok = true;
@@ -327,7 +326,7 @@ std::optional<int> runSelfCheck(int argc, char *argv[]) {
     for (const auto &[name, run] : checks) {
         if (std::strcmp(flag, name) != 0)
             continue;
-        // Keeps what the checks write out of the user's own data.
+        // Keeps check output out of the user's data.
         QStandardPaths::setTestModeEnabled(true);
         return run() ? 0 : 1;
     }
@@ -335,7 +334,7 @@ std::optional<int> runSelfCheck(int argc, char *argv[]) {
 }
 
 #ifdef Q_OS_MACOS
-// Cmd+Q and the Dock's Quit close every window first, so the window learns it's a real quit before it would hide.
+// Cmd+Q closes every window first, so the window learns it's a real quit before hiding.
 class MacQuitFilter : public QObject {
   public:
     MacQuitFilter(QObject *window, QObject *parent) : QObject(parent), m_window(window) {}
@@ -366,24 +365,24 @@ static void setupWindowsFrameless(QQuickWindow *window) {
     if (!hwnd)
         return;
 
-    // Windows 10 before 20H1 only knows the older attribute number.
+    // Windows 10 before 20H1 uses the older attribute number.
     BOOL darkMode = TRUE;
     DwmSetWindowAttribute(hwnd, 19 /* DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 */, &darkMode, sizeof(darkMode));
     DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &darkMode, sizeof(darkMode));
 
-    // A one-pixel client extension is required for DWM to composite a frameless window on Windows.
+    // DWM needs a one-pixel extension to composite a frameless window.
     MARGINS margins = {1, 1, 1, 1};
     DwmExtendFrameIntoClientArea(hwnd, &margins);
 
-    // Matching the app background (#000000) keeps Windows 11 from drawing a light line around the window.
+    // Matching the background stops Windows 11 drawing a light border.
     COLORREF borderColor = RGB(0, 0, 0);
     DwmSetWindowAttribute(hwnd, 34 /* DWMWA_BORDER_COLOR */, &borderColor, sizeof(borderColor));
 
-    // Frameless windows get square corners unless they ask; Windows 11 rounds them like other apps.
+    // Frameless windows are square unless they ask.
     const int roundCorners = 2 /* DWMWCP_ROUND */;
     DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &roundCorners, sizeof(roundCorners));
 
-    // Snap Layouts and Aero Snap only work on sizable windows with a caption. WindowFrame hides both.
+    // Snap needs a sizable, captioned window; WindowFrame hides both.
     SetWindowLongPtr(hwnd, GWL_STYLE, GetWindowLongPtr(hwnd, GWL_STYLE) | WS_THICKFRAME | WS_CAPTION);
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
@@ -445,9 +444,7 @@ static void showMainWindow(QQuickWindow *window, bool startMinimized, SmtcContro
 #endif
 }
 
-// English is written in the code; other languages, and English's plural forms, come from the translation files. A
-// language without a file, chosen or from the system, falls back to the English file so plurals still read "1 song".
-// An empty code follows the system language.
+// English plurals come from the English file, used as fallback too. Empty follows the system.
 static void loadLanguage(QTranslator &translator, const QString &code) {
     QCoreApplication::removeTranslator(&translator);
     const QLocale locale = code.isEmpty() ? QLocale() : QLocale(code);
@@ -460,7 +457,7 @@ namespace {
 void prepareProcess() {
 #ifdef Q_OS_WIN
     SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
-    // A flip-model swap chain waits on the compositor at every size change, so dragging the window's edge stutters.
+    // A flip-model swap chain waits on the compositor each resize, so edge drags stutter.
     if (!qEnvironmentVariableIsSet("QT_D3D_NO_FLIP"))
         qputenv("QT_D3D_NO_FLIP", "1");
 #endif
@@ -468,13 +465,12 @@ void prepareProcess() {
     QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();
     surfaceFormat.setSwapInterval(1);
     QSurfaceFormat::setDefaultFormat(surfaceFormat);
-    // Free each texture's CPU-side image after upload. The pixmap cache can still rebuild it after the
-    // scene graph is released in the tray.
+    // Frees CPU copies after upload; the pixmap cache can rebuild them after tray release.
     if (!qEnvironmentVariableIsSet("QSG_TRANSIENT_IMAGES"))
         qputenv("QSG_TRANSIENT_IMAGES", "1");
 }
 
-// Windows hands argv over in the system code page, which turns names in other scripts into question marks.
+// Windows passes argv in the system code page, mangling other scripts.
 QStringList commandLineArguments(int argc, char *argv[]) {
     QStringList arguments;
 #ifdef Q_OS_WIN
@@ -494,7 +490,7 @@ std::optional<int> scanLibraryCommand(const QStringList &arguments) {
     if (arguments.size() < 3 || arguments.at(1) != "--scan-library")
         return std::nullopt;
     const QVariantList tracks = scanTracks(arguments.at(2), arguments.mid(3));
-    // Checked after the scan, so a drive unplugged part way through isn't taken for a folder with fewer songs.
+    // After the scan, so a drive unplugged midway isn't read as fewer songs.
     if (!QFileInfo(arguments.at(2)).isDir())
         return 1;
     std::cout << QJsonDocument::fromVariant(tracks).toJson(QJsonDocument::Compact).constData();
@@ -502,9 +498,9 @@ std::optional<int> scanLibraryCommand(const QStringList &arguments) {
 }
 
 #ifdef _WIN32
-// The running instance answers once its event loop is free, which can take seconds while it starts up.
+// The running instance can take seconds to answer while starting.
 bool handOffToRunningInstance(const QString &openPath) {
-    // Windows only lets the running instance come to the front if the foreground process allows it.
+    // Windows only lets it come forward if the foreground process allows.
     AllowSetForegroundWindow(ASFW_ANY);
     constexpr int maxHandoffRetries = 20;
     for (int attempt = 0; attempt < maxHandoffRetries; ++attempt) {
@@ -540,7 +536,7 @@ std::optional<int> startHandoffServer(QLocalServer &server, const QString &openP
 
 QIcon trayIconFor(const QIcon &appIcon) {
 #ifdef Q_OS_MACOS
-    // The menu bar wants a template image, which macOS tints to suit light and dark menu bars.
+    // The menu bar wants a template image that macOS tints.
     Q_UNUSED(appIcon);
     QIcon icon(QStringLiteral(":/qt/qml/CassetteCat/qml/icons/logo.svg"));
     icon.setIsMask(true);
@@ -593,8 +589,7 @@ void logQmlWarnings(const QList<QQmlError> &warnings) {
         qWarning() << "QML warning:" << w.toString();
 }
 
-// Builds pages in the background. The window's own controller gives this so little of each frame that a page needing
-// 0.4 s of work took 6 s to appear.
+// The window's own controller gave so little per frame that a 0.4 s page took 6 s.
 class PageIncubator : public QObject, public QQmlIncubationController {
   protected:
     void incubatingObjectCountChanged(int count) override {
@@ -622,8 +617,7 @@ QQuickWindow *firstWindow(const QQmlApplicationEngine &engine) {
 }
 
 #ifdef Q_OS_MACOS
-// Mac apps keep running when their window closes: Cmd+Q still quits, and clicking the Dock icon reports the app
-// active again, which brings back a window closed with the red button.
+// Mac apps keep running when closed; clicking the Dock icon brings the window back.
 void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
     app.installEventFilter(new MacQuitFilter(mainWindow, &app));
     QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app, [mainWindow](Qt::ApplicationState state) {
@@ -640,10 +634,10 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 
 int main(int argc, char *argv[]) {
     qInstallMessageHandler(writeDebugLog);
-    // It uses globals that are gone once the app has quit.
+    // It uses globals that are gone after quit.
     std::atexit([] { qInstallMessageHandler(nullptr); });
 
-    // Set before a scan, which finds the library's saved details by them.
+    // Before a scan, which finds saved details by these.
     QCoreApplication::setOrganizationName("CassetteCat");
     QCoreApplication::setApplicationName(kApplicationName);
     if (const std::optional<int> result = scanLibraryCommand(commandLineArguments(argc, argv)))
@@ -654,7 +648,7 @@ int main(int argc, char *argv[]) {
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QCoreApplication::setApplicationVersion(QStringLiteral(CASSETTECAT_VERSION));
-    // Wayland matches a window to its desktop file by this name, for the icon and name in the dock and Alt+Tab.
+    // Wayland matches the desktop file by this, for the dock icon and name.
     QGuiApplication::setDesktopFileName(QStringLiteral("io.github.samyyy2311.CassetteCat"));
     initializeDebugLog();
     QTranslator translator;
@@ -709,7 +703,7 @@ int main(int argc, char *argv[]) {
     RemoteControlServer phoneRemote(&player, &library, &app);
     SpeakerController speakers(&streaming, &app);
     player.setSpeakers(&speakers);
-    // Otherwise the speaker carries on with a song this computer no longer serves.
+    // Otherwise the speaker keeps playing a song this computer no longer serves.
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &speakers, [&speakers] { speakers.leaveBeforeQuit(); });
     GlobalShortcutController globalShortcuts(&app);
     TrayController tray(trayIconFor(appIcon), &app);
@@ -732,7 +726,7 @@ int main(int argc, char *argv[]) {
             openExternalPath(path);
         activateWindow(mainWindow);
     });
-    // Declared before the engine so it outlives the QML that binds to it while the app quits.
+    // Before the engine, so it outlives QML on quit.
     WindowFrame windowFrame;
     PageIncubator pageIncubator;
     QQmlApplicationEngine engine;
@@ -771,7 +765,7 @@ int main(int argc, char *argv[]) {
         engine.retranslate();
     });
     engine.loadFromModule("CassetteCat", "Main");
-    // After the first pass this only reads image headers, so it runs on every launch rather than tracking a flag.
+    // After the first pass this only reads headers.
     QThreadPool::globalInstance()->start(shrinkOversizedCachedImages);
     if (engine.rootObjects().isEmpty()) {
         reportStartupFailure();

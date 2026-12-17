@@ -12,7 +12,7 @@
 #include <cstdlib>
 
 namespace {
-// A recording this much longer or shorter than the file is another version, such as a live take or a radio edit.
+// Further off is another version, like a live take or radio edit.
 constexpr qint64 kLengthToleranceMs = 3000;
 constexpr int kMinimumScore = 90;
 
@@ -51,18 +51,17 @@ QString sortableDate(const QJsonObject &release) {
 } // namespace
 
 int ServicesController::nextMusicBrainzSlotMs() {
-    // Not the time of day, which can be set back and would leave the next request waiting that long.
+    // Monotonic, as wall time can be set back.
     const qint64 now = QDeadlineTimer::current().deadline();
     m_nextMusicBrainzRequestMs = qMax(now, m_nextMusicBrainzRequestMs);
     const int delayMs = int(m_nextMusicBrainzRequestMs - now);
-    // MusicBrainz allows one request a second on average; a little more keeps clear of its limit.
+    // One a second on average; a little more stays clear.
     m_nextMusicBrainzRequestMs += 1100;
     return delayMs;
 }
 
 namespace {
-// MusicBrainz often has the same song as several recordings, so every one that fits is searched for its album. A
-// recording with the file's own title wins over versions of it, such as a remix of the same length.
+// MusicBrainz often has several recordings of a song; one with the file's own title beats versions of it.
 QList<QJsonObject> fittingRecordings(const QJsonObject &search, const QVariantMap &track) {
     const qint64 lengthMs = track.value("durationSeconds").toLongLong() * 1000;
     QList<QJsonObject> confident;
@@ -82,7 +81,7 @@ QList<QJsonObject> fittingRecordings(const QJsonObject &search, const QVariantMa
     return fitting.isEmpty() ? confident : fitting;
 }
 
-// The earliest release offered, which is the original rather than a reissue, with the recording it came from.
+// The original rather than a reissue.
 struct EarliestRelease {
     QJsonObject recording;
     QJsonObject release;
@@ -114,7 +113,7 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
     const QList<QJsonObject> fitting = fittingRecordings(search, track);
     if (fitting.isEmpty())
         return {};
-    // The album the file already names, or else the earliest studio album, where the song first came out.
+    // The file's own album, else the earliest studio album.
     const QString album = track.value("album").toString().trimmed();
     EarliestRelease named;
     EarliestRelease studio;
@@ -133,7 +132,7 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
     const QJsonObject recording = chosen.release.isEmpty() ? fitting.first() : chosen.recording;
     QVariantMap tags{{"title", recording[QStringLiteral("title")].toString()},
                      {"artist", creditedArtist(recording[QStringLiteral("artist-credit")].toArray())}};
-    // Without the file's album or a studio album, the release would be a guess, such as one of many compilations.
+    // Otherwise the release is a guess among compilations.
     if (!chosen.release.isEmpty())
         addReleaseTags(tags, chosen.release);
     return tags;
@@ -142,7 +141,7 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
 void ServicesController::findMusicBrainzTags(const QVariantMap &track) {
     const QString filePath = track.value("filePath").toString();
     const QString title = track.value("title").toString().trimmed();
-    // An earlier lookup of this song may still be retrying, and its answer would be taken for this one's.
+    // An earlier lookup may still be retrying.
     m_tagLookups.remove(filePath);
     if (title.isEmpty()) {
         emit musicBrainzTagsReady(filePath, {}, {});
@@ -169,7 +168,7 @@ void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, 
     QTimer::singleShot(nextMusicBrainzSlotMs(), this, [this, request, track, filePath, lookup, attempt] {
         if (m_tagLookups.value(filePath) != lookup)
             return;
-        // A retry can come after MusicBrainz or going online was turned off.
+        // A retry can come after services were turned off.
         if (!onlineEnabled() || !serviceEnabled("archive")) {
             emit musicBrainzTagsReady(filePath, {}, QStringLiteral("off"));
             return;
@@ -185,14 +184,13 @@ void ServicesController::requestMusicBrainzTags(const QNetworkRequest &request, 
                 return;
             }
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-            // Any other answer means this song can't be looked up, so the check moves on without it.
+            // Other answers mean it can't be looked up.
             if (status != 0 && status != 429 && status < 500) {
                 qWarning().noquote() << "[MUSICBRAINZ] lookup refused status=" << status << reply->errorString();
                 emit musicBrainzTagsReady(filePath, {}, {});
                 return;
             }
-            // MusicBrainz answers with a server error, mostly 503, when it's busy or asked too often, and no answer
-            // means the network dropped, so either gets a few more tries, further apart.
+            // 5xx when busy, or no answer when the network dropped, get a few spaced retries.
             if (attempt < 3) {
                 QTimer::singleShot(2000 * (attempt + 1), this, [this, request, track, lookup, attempt] {
                     requestMusicBrainzTags(request, track, lookup, attempt + 1);

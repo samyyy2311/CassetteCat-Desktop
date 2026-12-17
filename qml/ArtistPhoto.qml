@@ -2,8 +2,6 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Window
 
-// An artist's photo, round unless given a radius, found as the artist cards find it, with a microphone until there is
-// one.
 Item {
     id: root
     property string artist: ""
@@ -11,7 +9,7 @@ Item {
     property real radius: width / 2
     readonly property bool ready: photo.status === Image.Ready && imageUrl !== ""
     readonly property bool loading: photo.status === Image.Loading
-    // Asked for online and not answered yet. Offline, or with no service to ask, no answer comes.
+    // Offline, or with no service to ask, no answer comes.
     property bool waiting: false
 
     function load() {
@@ -33,7 +31,7 @@ Item {
     Connections {
         target: services
         function onArtistImageLoaded(artist, imageUrl) {
-            // Asked again, so a photo chosen, or none, comes before what the signal carries.
+            // Asked again, so a chosen photo, or none, wins over the signal.
             if (root.artist && services.canonicalArtistName(artist) === services.canonicalArtistName(root.artist)) {
                 root.imageUrl = services.getArtistImage(root.artist)
                 root.waiting = false

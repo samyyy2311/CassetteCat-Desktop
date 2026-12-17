@@ -190,7 +190,7 @@ Item {
 
                 property real wheelTurn: 0
                 onWheel: wheel => {
-                    // A touchpad sends many small turns, which add up to whole percents; a phone's volume has no less.
+                    // Small touchpad turns add up to whole percents, matching a phone's volume steps.
                     wheelTurn += wheel.angleDelta.y
                     const percents = Math.trunc(wheelTurn / 24)
                     wheelTurn -= percents * 24

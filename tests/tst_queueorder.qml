@@ -8,7 +8,7 @@ TestCase {
     function id(track) { return track }
 
     function test_played_songs_stay_when_shuffle_turns_off() {
-        // Played E, B, then H is playing; the rest was shuffled.
+        // Played E, B; H is playing.
         const queue = ["E", "B", "H", "D", "J", "A", "I"]
         const original = ["A", "B", "D", "E", "H", "I", "J"]
         compare(QueueOrder.unshuffled(queue, 2, original, id), ["E", "B", "H", "I", "J", "A", "D"])
@@ -32,7 +32,7 @@ TestCase {
 
     function test_play_next_survives_turning_shuffle_off() {
         const original = QueueOrder.withNext(["A", "B", "C", "D"], "B", "D", id)
-        // Shuffled while on B, with D chosen to play next.
+        // Shuffled on B, with D next.
         compare(QueueOrder.unshuffled(["A", "B", "D", "C"], 1, original, id), ["A", "B", "D", "C"])
     }
 }

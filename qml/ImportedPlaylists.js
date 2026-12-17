@@ -1,8 +1,6 @@
 .pragma library
 
-// Playlists from another service, as {name, trackPaths}. One named like a playlist here, whatever its case, matched in order when several
-// share a name, gains the songs it lacks instead of being replaced, so an edited playlist loses nothing and importing
-// again adds nothing. A smart playlist's songs come from its rules, so it's never matched.
+// A same-named playlist gains missing songs instead of being replaced; smart playlists are never matched.
 function withImported(current, imported, newId) {
     const byName = new Map()
     current.filter(playlist => !playlist.rules).forEach(playlist => {

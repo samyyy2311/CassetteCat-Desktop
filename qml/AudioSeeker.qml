@@ -43,7 +43,7 @@ Item {
         }
     }
 
-    // Part of a scroll turn on one song doesn't count towards the next.
+    // A partial scroll doesn't carry to the next song.
     onDurationChanged: trackMouse.wheelTurn = 0
 
     readonly property int currentPosMs: isDragging ? dragPositionMs : (pendingSeek ? pendingSeekPos : root.position)
@@ -55,7 +55,7 @@ Item {
     }
     readonly property bool active: trackMouse.containsMouse || root.isDragging || root.activeFocus
 
-    // Read out by screen readers, in seconds.
+    // In seconds, for screen readers.
     readonly property int value: Math.round(root.currentPosMs / 1000)
     readonly property int minimumValue: 0
     readonly property int maximumValue: Math.round(root.duration / 1000)
@@ -78,10 +78,10 @@ Item {
         seekPendingTimer.restart()
         root.seekRequested(ms)
     }
-    // A song not read yet, or one from a server, shows as a line.
+    // Unread songs and server songs show as a line.
     readonly property string shownStyle: style === "waveform" && waveform.length === 0 ? "line" : style
 
-    // The font is monospaced, so slots sized to this track's length hug the bar without shifting it as time runs.
+    // Monospaced, so the slots don't shift as time runs.
     TextMetrics {
         id: durationMetrics
         font.family: root.monoFont
@@ -213,7 +213,7 @@ Item {
                         height: wavy.height
                         preferredRendererType: Shape.CurveRenderer
 
-                        // The wave slides along rather than being redrawn, and only moves while it shows.
+                        // Slides rather than redraws, and only while shown.
                         NumberAnimation on x {
                             from: 0
                             to: -wavy.wavelength
@@ -363,7 +363,7 @@ Item {
                 property real wheelTurn: 0
                 onWheel: wheel => {
                     if (root.duration <= 0) return
-                    // A touchpad sends many small turns, which add up to one step.
+                    // Touchpads send many small turns that add up to one step.
                     wheelTurn += wheel.angleDelta.y
                     const steps = Math.trunc(wheelTurn / 120)
                     if (steps === 0) return

@@ -56,7 +56,7 @@ Item {
                                 height: headerText.implicitHeight + 72
                                 clip: true
 
-                                // Blurred small and scaled up, so the blur works on a 200px texture instead of one the size of the page.
+                                // Blurred small and scaled up, so the blur runs on a 200px texture.
                                 Cover {
                                     anchors.centerIn: parent
                                     width: 200
@@ -78,7 +78,7 @@ Item {
 
                                 Rectangle {
                                     anchors.fill: parent
-                                    // Fades into the page, and stays dark enough behind the text over the palest cover art.
+                                    // Stays dark enough behind the text over pale covers.
                                     gradient: Gradient {
                                         GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.7 * artTint) }
                                         GradientStop { position: 1.0; color: surfaceBase }
@@ -181,7 +181,7 @@ Item {
                                 readonly property var rewind: root.appWindow.homeRewind
                                 readonly property string name: !rewind ? ""
                                     : rewind.month < 0 ? "" + rewind.year : Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)
-                                // Only those here to play; a play synced from the phone can be of a song only it has.
+                                // Only playable ones; a phone play can be of a song only it has.
                                 readonly property var songs: rewind ? Array.from(rewind.topSongs).filter(row => row.plays > 0 && row.track.filePath)
                                                                           .map(row => row.track) : []
                                 x: 32
@@ -289,8 +289,7 @@ Item {
 
                                 Loader {
                                     required property var modelData
-                                    // An empty section is left out, so the column leaves no gap for it. That's decided here, from the section's
-                                    // data, because a section's own visibility can't be read once the Loader has hidden it.
+                                    // Decided from data, as a section's visibility can't be read once the Loader hides it.
                                     visible: ({
                                         startHere: root.quickPicks.length > 0,
                                         heavyRotation: root.heavyRotation.length > 0,

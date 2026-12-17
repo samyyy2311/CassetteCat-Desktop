@@ -12,14 +12,12 @@ class QWindow;
 struct tagMSG;
 #endif
 
-/// Makes the drawn maximize button behave like a native one on Windows, so hovering it shows Snap Layouts on
-/// Windows 11. While the pointer is over it, Windows owns the mouse, so hover and clicks are reported from here.
+/// Lets the drawn maximize button show Snap Layouts on Windows 11; Windows owns the mouse over it.
 class WindowFrame final : public QObject, public QAbstractNativeEventFilter {
     Q_OBJECT
     Q_PROPERTY(bool maximizeHovered READ maximizeHovered NOTIFY maximizeHoveredChanged)
     Q_PROPERTY(qreal maximizedMargin READ maximizedMargin NOTIFY maximizedMarginChanged)
-    /// The window buttons on the right of the title bar, in order, as the Linux desktop sets them: "close" alone
-    /// by default on GNOME. Empty elsewhere.
+    /// As the Linux desktop sets them; "close" alone on GNOME. Empty elsewhere.
     Q_PROPERTY(QStringList linuxButtons READ linuxButtons CONSTANT)
     Q_PROPERTY(bool roundButtons READ roundButtons CONSTANT)
 

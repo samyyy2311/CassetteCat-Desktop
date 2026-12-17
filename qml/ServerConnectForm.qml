@@ -18,9 +18,9 @@ ColumnLayout {
     readonly property string quickConnectCode: protocol === "jellyfin" ? streamingController.jellyfinQuickConnectCode : ""
     property bool useAppKey: false
     property bool trustCert: false
-    // The away address shown was saved for the saved server, rather than typed for the one being connected.
+    // False once typed for a new server.
     property bool awayAddressSaved: true
-    // The sign-in this form started last and its address, to run again as it was once its certificate is approved.
+    // Rerun as it was once its certificate is approved.
     property var retrySignIn: null
     property string signInUrl: ""
 
@@ -40,7 +40,7 @@ ColumnLayout {
         else appWindow.subsonicError = msg
     }
 
-    // Plain HTTP beyond the home network sends the password as readable text, so it's confirmed first.
+    // Plain HTTP outside the home network sends the password readable.
     function confirmUnencrypted(action) {
         if (!streamingController.isUnencryptedPublicUrl(serverUrl.text) && !streamingController.isUnencryptedPublicUrl(serverAwayUrl.text))
             return true
@@ -50,7 +50,7 @@ ColumnLayout {
     }
 
     function saveAwayUrl() {
-        // An away address belongs to its server, so connecting a different one doesn't carry it over.
+        // An away address belongs to its server.
         if (awayAddressSaved && !streamingController.isSavedServer(protocol, serverUrl.text))
             serverAwayUrl.text = ""
         const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
@@ -58,7 +58,7 @@ ColumnLayout {
         return saved
     }
 
-    // Both sign-ins stage the away address in the same place, so only one runs at a time.
+    // Both stage the away address in one place, so only one runs.
     readonly property bool signingIn: connecting || quickConnecting
 
     function doConnect(confirmed) {
@@ -67,7 +67,7 @@ ColumnLayout {
         const username = serverUser.text.trim()
         const password = serverPassword.text
         const appKey = serverAppKey.text.trim()
-        // Only Subsonic signs in with an app key; the flag can be left on from it after switching to Jellyfin.
+        // Only Subsonic uses app keys; the flag can linger after switching.
         const withAppKey = root.useAppKey && protocol === "subsonic"
         if (withAppKey ? !url || !appKey : !url || !username || !password) {
             setError(withAppKey ? qsTr("Enter server URL and app key.") : qsTr("Enter server URL, username, and password."))
@@ -371,7 +371,7 @@ ColumnLayout {
     }
 
     Component.onCompleted: root.loadSavedConnection()
-    // Each service has its own server and sign-in, so nothing typed for the other one is kept.
+    // Each service has its own server and sign-in.
     onProtocolChanged: {
         for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
         root.awayAddressSaved = true
@@ -383,7 +383,7 @@ ColumnLayout {
         target: root.streamingController
         function onCertificateApprovalNeeded(host, fingerprint, server) {
             if (!root.visible || !root.retrySignIn) return
-            // An earlier sign-in, cancelled or left on the other service's page, can still ask about its own server.
+            // An earlier cancelled sign-in can still ask about its own server.
             if (!root.streamingController.isSameServer(root.protocol, root.signInUrl, server)) return
             certificateConfirm.host = host
             certificateConfirm.fingerprint = fingerprint

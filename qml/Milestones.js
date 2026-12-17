@@ -1,6 +1,5 @@
 .pragma library
 
-// The ladder the whole record and each year climb, in minutes and in plays.
 const steps = [100, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000]
 
 const tiers = [
@@ -20,7 +19,7 @@ function tierName(name) {
              diamond: qsTr("Diamond") }[name]
 }
 
-// The milestone that says most about a record: the highest step, with the ladder's ahead of an artist's.
+// The ladder's ahead of an artist's.
 function best(milestones) {
     let top = null
     for (const milestone of milestones) {
@@ -30,9 +29,9 @@ function best(milestones) {
     return top
 }
 
-// Each artist's highest milestone, highest first, and the latest first among equals.
+// Latest first among equals.
 function artistShelf(milestones) {
-    // Without inherited keys, so an artist called "constructor" is grouped like any other.
+    // No prototype, as an artist can be named "constructor".
     const highest = Object.create(null)
     for (const milestone of milestones) {
         if (!milestone.artist) continue
@@ -42,7 +41,7 @@ function artistShelf(milestones) {
     return Object.values(highest).sort((a, b) => (b.threshold - a.threshold) || (b.at - a.at))
 }
 
-// The next step of a ladder not yet reached, or 0 once the top is.
+// 0 once the top is reached.
 function next(total) {
     return steps.find(step => step > total) || 0
 }

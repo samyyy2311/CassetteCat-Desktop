@@ -65,7 +65,7 @@ void MprisController::onShuffleChanged() {
     notifyLinuxMprisShuffleChanged(m_backend);
 }
 
-// Desktops count on from the last position they were given, so they're told when it jumps.
+// Desktops extrapolate from the last position, so jumps are reported.
 void MprisController::onPositionChanged() {
     const qint64 position = m_player->position();
     const qint64 expected =
@@ -116,7 +116,7 @@ QVariant trackIdValue(const QString &path) {
 #endif
 }
 
-// MPRIS takes a URL, so a local cover path becomes one, and a cover that no longer exists is left out.
+// MPRIS takes a URL; missing covers are left out.
 QString mprisArtUrl(const QString &artworkUrl) {
     if (artworkUrl.startsWith(QLatin1String("http://")) || artworkUrl.startsWith(QLatin1String("https://")) ||
         artworkUrl.startsWith(QLatin1String("file://")))
@@ -162,7 +162,7 @@ QVariantMap MprisController::buildMetadata(const QVariantMap &track, qint64 dura
 
     const QString filePath = track.value(QStringLiteral("filePath")).toString().trimmed();
     const QString streamUrl = track.value(QStringLiteral("streamUrl")).toString().trimmed();
-    // A radio station's path is its address, and a server song's is an id that means nothing outside the app.
+    // Radio paths are URLs and server ids mean nothing outside the app.
     const bool web = filePath.startsWith(u"http://") || filePath.startsWith(u"https://");
     const bool onServer = filePath.startsWith(u"subsonic:") || filePath.startsWith(u"jellyfin:");
     const QString url = filePath.isEmpty() || onServer ? streamUrl

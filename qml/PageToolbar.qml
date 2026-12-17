@@ -16,7 +16,7 @@ RowLayout {
 
     z: 100
     Layout.fillWidth: true
-    // Without this the unfolded row's full width becomes its minimum, so a narrowing window could never fold it.
+    // Otherwise the unfolded width becomes the minimum and it never folds.
     Layout.minimumWidth: 0
     Layout.leftMargin: 28
     Layout.rightMargin: 28
@@ -33,7 +33,7 @@ RowLayout {
     ButtonBase {
         id: foldedTab
         visible: root.folded
-        // Hidden when the tabs unfold, so it mustn't keep keyboard focus or catch keys then.
+        // Hidden when unfolded, so it mustn't hold focus.
         enabled: visible
         activeFocusOnTab: visible
         implicitWidth: foldedRow.implicitWidth
@@ -77,7 +77,7 @@ RowLayout {
             y: parent.height + 6
             implicitWidth: 190
             padding: 6
-            // A press on the tab itself toggles the menu instead of closing and reopening it.
+            // A press on the tab toggles instead of closing and reopening.
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
             background: MenuSurface {}
 
@@ -87,7 +87,7 @@ RowLayout {
                 AppMenuItem {
                     required property var modelData
                     text: modelData.label
-                    // Not checkable: choosing the current tab would uncheck it, and nothing binds it back.
+                    // Not checkable: choosing the current tab would uncheck it with nothing binding it back.
                     checked: modelData.id === root.current
                     onTriggered: root.selected(modelData.id)
                 }

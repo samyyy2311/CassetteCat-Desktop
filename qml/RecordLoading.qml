@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
 
-// While the record is worked out: the tape counter winding on and a row of meters rising and falling.
 ColumnLayout {
     id: root
     property real wound: 0
@@ -12,7 +11,7 @@ ColumnLayout {
     Accessible.role: Accessible.ProgressBar
     Accessible.name: qsTr("Winding through your record")
 
-    // Winding on like an odometer: the last digit turns fastest and each one before it ten times slower.
+    // Like an odometer: each digit ten times slower than the next.
     NumberAnimation on wound {
         running: root.visible
         from: 0
@@ -52,7 +51,7 @@ ColumnLayout {
             Column {
                 id: meter
                 required property int index
-                // Two waves at different speeds, so the meters don't move in lockstep.
+                // Two waves, so meters don't move in lockstep.
                 readonly property int litSegments: Math.floor(root.segments * (0.48 + 0.3 * Math.sin(root.phase + index * 0.55)
                                                                                + 0.12 * Math.sin(2 * root.phase - index * 0.9)))
                 width: (meters.width - meters.spacing * 11) / 12

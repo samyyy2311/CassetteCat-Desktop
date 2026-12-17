@@ -78,7 +78,7 @@ CardBase {
             }
         }
 
-        // Keeps the cover at the top when the title wraps to two lines.
+        // Keeps the cover at the top when the title wraps.
         Item { Layout.fillHeight: true }
     }
 }

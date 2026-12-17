@@ -11,10 +11,10 @@ AppDialog {
     signal enableRequested(bool enabled)
 
     readonly property bool remoteOn: enabledSetting && !offlineBlackout
-    // A phone playing its own music is never controlling this computer, whatever else it last asked for.
+    // A phone playing its own music isn't controlling this computer.
     readonly property bool controlled: remote.controllerName !== "" && !remote.phonePlayback.isPlaying
     readonly property string phoneName: controlled ? remote.controllerName : remote.phonePlayback.name || remote.controllerName
-    // With two phones, one controls this computer while the other's music is shown, and either can be disconnected.
+    // With two phones, one controls while the other's music shows.
     readonly property string otherPhone: [remote.controllerName, remote.phonePlayback.name || ""]
         .find(name => name !== "" && name !== phoneName) || ""
     property bool showAddress: false

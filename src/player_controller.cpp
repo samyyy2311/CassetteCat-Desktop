@@ -50,7 +50,7 @@ using FilterType = AudioPipeline::FilterType;
 const QHash<QString, FilterType> kFilterTypes{
     {"peak", FilterType::Peak}, {"lowShelf", FilterType::LowShelf}, {"highShelf", FilterType::HighShelf}};
 
-// Drops unknown filter types and brings values into range, so a hand-edited or imported setting can't misbehave.
+// So hand-edited or imported settings can't misbehave.
 std::pair<std::vector<Filter>, QVariantMap> normalizedAdvanced(const QVariantMap &advanced) {
     std::vector<Filter> filters;
     QVariantList saved;
@@ -94,7 +94,7 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
     connectPlayer(m_player);
     connectPlayer(m_fadingPlayer);
     m_equalizer = SettingsController::globalValue("player/equalizer").toMap();
-    // The curve saved for this output wins, so the one used last doesn't overwrite it.
+    // The output's saved curve wins.
     if (equalizerPerOutput())
         useOutputEqualizer();
     else
@@ -109,7 +109,7 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
         if (!m_spectrumEnabled || !m_isPlaying)
             return;
         m_spectrum.resize(bands.size());
-        // Bars rise at once and fall back gradually, so they read as movement rather than flicker.
+        // Rise at once and fall gradually, so it reads as movement.
         for (qsizetype i = 0; i < bands.size(); ++i)
             m_spectrum[i] = std::max(qreal(bands[i]), m_spectrum[i] * 0.82);
         emit spectrumChanged();
@@ -129,7 +129,7 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
 }
 
 void PlayerController::connectPlayer(QMediaPlayer *player) {
-    // Both players stay connected, and only the one playing now is listened to.
+    // Only the playing player is listened to.
     connect(player, &QMediaPlayer::playbackStateChanged, this, [this, player](QMediaPlayer::PlaybackState state) {
         if (player == m_player)
             onPlaybackStateChanged(state);
@@ -159,9 +159,9 @@ void PlayerController::onPlaybackStateChanged(QMediaPlayer::PlaybackState state)
     const bool playing = (state == QMediaPlayer::PlayingState);
     qInfo().noquote() << "[PLAYER] state=" << static_cast<int>(state) << "positionMs=" << m_player->position()
                       << "track=" << m_currentTrack.value("filePath").toString();
-    // Between two songs the player stops for a moment; that only counts as stopping if no song follows.
+    // The player stops briefly between songs; only counts if nothing follows.
     const bool naturalEnd = state == QMediaPlayer::StoppedState && m_player->mediaStatus() == QMediaPlayer::EndOfMedia;
-    // A pause ends a song change too, or pausing while the next song opened kept it showing as playing.
+    // Pausing while the next song opened kept it showing as playing.
     if (playing || state == QMediaPlayer::PausedState)
         m_switchingTrack = false;
     if (!m_switchingTrack && !naturalEnd)
@@ -179,14 +179,14 @@ void PlayerController::followPlaybackState(bool playing, bool naturalEnd) {
         m_pipeline->setPaused(false);
         return;
     }
-    // During a song change the device keeps running, so the next song follows without it stopping and starting.
+    // The device keeps running across a song change.
     if (m_switchingTrack)
         return;
     if (!naturalEnd) {
         m_pipeline->setPaused(true);
         return;
     }
-    // At a song's natural end the queued audio plays out while the next song opens.
+    // Queued audio plays out while the next song opens.
     QTimer::singleShot(1500, this, [this] {
         if (!m_casting && m_player->playbackState() != QMediaPlayer::PlayingState && !m_fadeTimer->isActive()) {
             setPlaying(false);
@@ -195,9 +195,9 @@ void PlayerController::followPlaybackState(bool playing, bool naturalEnd) {
     });
 }
 
-// The audio backend sometimes stops or pauses on its own; playback carries on unless the app asked for it.
+// The backend sometimes stops on its own; resume unless the app asked.
 void PlayerController::resumeIfUnexpected(QMediaPlayer::PlaybackState state, bool wasPlaying) {
-    // A file that can't be played stops every time, so it isn't tried again and again.
+    // An unplayable file stops every time, so it isn't retried.
     if (m_casting || m_player->mediaStatus() == QMediaPlayer::InvalidMedia)
         return;
     if (state == QMediaPlayer::StoppedState && !m_pauseExpected && !m_currentTrack.isEmpty()) {
@@ -249,7 +249,7 @@ void PlayerController::onMediaStatusChanged(QMediaPlayer::MediaStatus status) {
 void PlayerController::onPlayerError(const QString &message) {
     qWarning().noquote() << "[PLAYER] error positionMs=" << m_player->position() << message;
     if (m_switchingTrack) {
-        // Still counts as switching until the next song is loaded, so one that won't play either is skipped too.
+        // Still switching until loaded, so a second bad song is skipped too.
         QTimer::singleShot(0, this, [this, loaded = m_tracksLoaded] {
             if (!m_switchingTrack || m_casting || m_tracksLoaded != loaded)
                 return;
@@ -311,7 +311,7 @@ QString PlayerController::replayGainMode() const {
     return m_replayGainMode;
 }
 PlayerController::~PlayerController() {
-    // The players hand audio to the pipeline from their own threads, so they go before it does.
+    // Players feed the pipeline from their threads, so they go first.
     delete m_fadingPlayer;
     delete m_player;
 }
@@ -346,7 +346,7 @@ void PlayerController::setAudioDevice(const QString &id) {
 }
 
 void PlayerController::applyAudioDevice() {
-    // A chosen device that is unplugged plays on the system default until it comes back.
+    // An unplugged chosen device falls back to the default until it returns.
     QAudioDevice device = QMediaDevices::defaultAudioOutput();
     for (const QAudioDevice &output : QMediaDevices::audioOutputs())
         if (output.id() == m_chosenDeviceId)
@@ -394,7 +394,7 @@ void PlayerController::setWaveform(const QVariantList &waveform) {
     emit waveformChanged();
 }
 
-// Only files on this computer are read: a server song would have to be downloaded to read it.
+// Server songs would have to be downloaded.
 void PlayerController::loadWaveform() {
     const QString path = m_waveformEnabled ? m_currentTrack.value("filePath").toString() : QString();
     if (path == m_waveformPath)
@@ -411,7 +411,7 @@ void PlayerController::loadWaveform() {
     if (cached || path.isEmpty() || StreamingController::isRemotePath(path) || isNetworkStream(QUrl(path)))
         return;
 
-    // A low mono rate is plenty to tell loud from quiet, and keeps a long song quick to read.
+    // A low mono rate is enough and keeps long songs quick.
     QAudioFormat format;
     format.setSampleFormat(QAudioFormat::Float);
     format.setChannelCount(1);
@@ -443,8 +443,7 @@ void PlayerController::loadWaveform() {
     decoder->start();
 }
 
-// Buffers are filed by where they end, and each bar shows its average loudness in decibels below the loudest bar,
-// as loud masters peak near full scale throughout and only their average shows the song's shape.
+// Average dB below the loudest bar, as loud masters peak near full scale throughout.
 QVariantList PlayerController::waveformBars(const QList<std::pair<qint64, float>> &meanSquares, qint64 lengthUs) {
     constexpr int kBars = 64;
     constexpr double kRangeDb = 12.0;
@@ -591,7 +590,7 @@ bool PlayerController::checkPlayback() {
     stream << quint32(pcm.size());
     stream.writeRawData(pcm.constData(), pcm.size());
 
-    // TagLib cannot open a QTemporaryFile path on Windows, so the file goes in a temporary folder.
+    // TagLib can't open a QTemporaryFile path on Windows.
     const QTemporaryDir waveDir;
     QFile waveFile(waveDir.filePath("format-check.wav"));
     const bool written = waveFile.open(QIODevice::WriteOnly) && waveFile.write(wave) == wave.size();
@@ -604,7 +603,7 @@ bool PlayerController::checkPlayback() {
     check.expect(waveFormat.value("badgeLabel") == "Lossless", "marks lossless audio");
     check.expect(!waveFormat.value("isHiRes").toBool(), "doesn't mark CD-quality audio as hi-res");
 
-    // The player reads from the buffer, so the buffer is declared first and outlives it.
+    // Declared first so it outlives the player.
     QBuffer source;
     source.setData(wave);
     source.open(QIODevice::ReadOnly);
@@ -697,7 +696,7 @@ void PlayerController::setVolume(float vol) {
     const bool changed = !qFuzzyCompare(m_baseVolume, clamped);
     m_baseVolume = clamped;
     applyEffectiveVolume();
-    // The volume limit caps speakers too; ReplayGain is left to the speaker.
+    // The volume limit caps speakers too; ReplayGain is left to them.
     if (m_casting)
         m_speakers->setVolume(m_baseVolume * volumeLimit());
     if (changed) {
@@ -719,9 +718,7 @@ float PlayerController::effectiveVolume() const {
 }
 
 float PlayerController::volumeLimit() {
-    // The volume limit scales everything down, so the slider keeps its full range and full volume plays at the limit.
-    // It's squared because loudness follows the level in decibels: a straight 50% sounds only a little quieter,
-    // while this turns 50% down by about 12 dB.
+    // Squared: loudness follows dB, so a straight 50% is barely quieter; this is about -12 dB.
     if (!SettingsController::globalValue("player/volumeLimitEnabled", false).toBool())
         return 1.0f;
     const float limit =
@@ -761,7 +758,7 @@ void PlayerController::setEqualizer(const QVariantMap &settings) {
     QVariantList saved;
     for (int i = 0; i < AudioPipeline::kBandCount; ++i) {
         const float gain = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
-        // Peaking filters an octave wide.
+        // An octave wide.
         bandFilters.push_back({FilterType::Peak, double(AudioPipeline::kBandHz[i]), gain, 1.41});
         saved.append(gain);
     }
@@ -799,7 +796,7 @@ void PlayerController::setEqualizerPerOutput(bool enabled) {
     if (enabled == equalizerPerOutput())
         return;
     SettingsController::setGlobalValue("player/equalizerPerOutput", enabled);
-    // Turning it back on brings back this output's own curve rather than saving the shared one over it.
+    // Restores this output's curve rather than overwriting it.
     useOutputEqualizer();
     emit equalizerChanged();
 }
@@ -876,8 +873,7 @@ QVariantList PlayerController::equalizerCurve(const QVariantMap &advanced, int p
     return curve;
 }
 
-// From 1 Hz to just below half the pipeline's 48 kHz, past the drawn 20 Hz to 20 kHz, as a resonant shelf can peak
-// outside it; sampled finely so a narrow peak between points isn't missed.
+// 1 Hz to just under 24 kHz, as resonant shelves can peak outside 20-20k; fine enough to catch narrow peaks.
 double PlayerController::equalizerPeakDb(const QVariantMap &advanced) {
     const std::vector<Filter> filters = normalizedAdvanced(advanced).first;
     double peak = 0;
@@ -887,10 +883,10 @@ double PlayerController::equalizerPeakDb(const QVariantMap &advanced) {
 }
 
 void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs) {
-    // Opening media costs tens of MB in the backend, so a restored track waits until playback is requested.
+    // Opening media costs tens of MB, so a restored track waits for play.
     if (!loadTrack(track))
         return;
-    // stop() keeps the previous file open; clearing the source releases it until playback starts.
+    // stop() keeps the file open; clearing the source releases it.
     m_player->setSource(QUrl());
     m_pendingRestorePositionMs = positionMs;
     m_position = positionMs;
@@ -903,19 +899,18 @@ bool PlayerController::playTrack(const QVariantMap &track) {
     m_skippedInARow = 0;
     if (m_casting)
         return castTrack(track, -1, true);
-    // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
-    // end, and briefly when the song is changed mid-play so the switch isn't a hard cut.
+    // Also briefly on a mid-play change, so it isn't a hard cut.
     constexpr int songChangeFadeMs = 300;
     const bool playing = m_player->playbackState() == QMediaPlayer::PlayingState;
     const bool naturalEnd = m_crossfadeReady && m_crossfadeMs > 0 && m_position >= m_duration - m_crossfadeMs;
     const bool crossfade = playing && !isNetworkStream(m_player->source());
     m_activeFadeMs = naturalEnd ? m_crossfadeMs : songChangeFadeMs;
-    // Read first, as a song changed while still fading in fades out from where it was.
+    // Read first, as a song changed mid-fade fades out from where it was.
     const float fadeIn = m_fadeIn;
     if (m_fadeTimer->isActive())
         finishCrossfade();
     if (crossfade) {
-        // The outgoing track keeps its own ReplayGain but follows volume changes made during the fade.
+        // Keeps its own ReplayGain but follows volume changes.
         m_fadingGain = m_baseVolume > 0.0f ? effectiveVolume() * fadeIn / m_baseVolume : 1.0f;
         std::swap(m_player, m_fadingPlayer);
         m_pipeline->setMeteredSource(m_player->audioBufferOutput());
@@ -961,7 +956,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         emit errorChanged();
     }
     m_currentLyrics = track.value("lyrics").toString();
-    // A song from the library comes with the lyrics in its file, or without any when it has none.
+    // Library songs come with their file's lyrics, or none.
     if (!track.contains("lyrics") && !StreamingController::isRemotePath(filePath)) {
         m_currentLyrics = extractEmbeddedLyrics(filePath);
     }
@@ -973,16 +968,16 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
         m_currentReplayGainDb = 0.0f;
     }
     applyEffectiveVolume();
-    // After a natural end the last of the previous song is still queued; the new one follows it without a gap.
+    // The previous song's tail is still queued, so this follows without a gap.
     if (m_player->mediaStatus() != QMediaPlayer::EndOfMedia)
         m_pipeline->clear(m_player->audioBufferOutput());
     m_pauseExpected = true;
     m_player->stop();
     m_deferredSource = mediaSource;
-    // The backend reports the real length once the file opens; until then the stored one stands in for it.
+    // The stored length stands in until the file opens.
     m_duration = track.value("durationSeconds").toLongLong() * 1000;
     emit durationChanged();
-    // Told only now the new file is staged, so a seek made on the change waits for it.
+    // Now the file is staged, so a seek on the change waits for it.
     emit currentTrackChanged();
     emit audioFormatChanged();
     emit currentLyricsChanged();
@@ -992,7 +987,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     return true;
 }
 
-// Opening the file again for these can take a moment on a slow drive, and the song needn't wait for them.
+// Reopening can be slow on a slow drive, and the song needn't wait.
 void PlayerController::readTrackDetails(const QString &filePath) {
     const bool needsCover = m_currentTrack.value("artworkUrl").toString().isEmpty();
     QThreadPool::globalInstance()->start([self = QPointer(this), filePath, needsCover, loaded = m_tracksLoaded] {
@@ -1081,19 +1076,18 @@ void PlayerController::stop() {
     m_pauseExpected = true;
     m_player->stop();
     m_pipeline->clear(m_player->audioBufferOutput());
-    // Stopping between two songs changes no player state, so it is reported here.
+    // Stopping between songs changes no player state.
     setPlaying(false);
     m_pipeline->setPaused(true);
 }
 
-// Still playing while the next song starts, so the phone doesn't take the dock in between; cleared if none does, so
-// nothing claims to play.
+// Stays playing so the phone doesn't take the dock in between.
 void PlayerController::skipUnplayable() {
     const quint64 loaded = m_tracksLoaded;
     const int skipped = m_skippedInARow + 1;
     if (skipped <= 10)
         emit trackUnplayable();
-    // Set afterwards, as the next song started from that signal begins a new count.
+    // Afterwards, as the next song begins a new count.
     m_skippedInARow = skipped;
     if (m_tracksLoaded == loaded)
         setPlaying(false);
@@ -1123,7 +1117,7 @@ void PlayerController::seek(qint64 positionMs) {
         emit positionChanged();
         return;
     }
-    // The backend drops a seek made while the file is still opening, so it is applied once loaded.
+    // The backend drops seeks while opening.
     if (!m_deferredSource.isEmpty() || m_player->mediaStatus() == QMediaPlayer::LoadingMedia) {
         m_pendingRestorePositionMs = positionMs;
         m_position = positionMs;
@@ -1187,8 +1181,7 @@ void PlayerController::setSpeakers(SpeakerController *speakers) {
     });
 }
 
-// Choosing a speaker carries the song over at the same point, playing or paused as it was; choosing this computer
-// brings it back the same way.
+// Carries the song over at the same point and state, both ways.
 void PlayerController::followSpeakerChoice() {
     const qint64 positionMs = m_position;
     const bool playing = m_isPlaying;
@@ -1201,7 +1194,7 @@ void PlayerController::followSpeakerChoice() {
             m_pipeline->setPaused(true);
             m_casting = true;
         }
-        // Each speaker chosen, including a switch from another speaker, starts at this app's volume.
+        // Each speaker starts at this app's volume.
         m_speakers->setVolume(m_baseVolume * volumeLimit());
         if (!m_currentTrack.isEmpty())
             castTrack(m_currentTrack, positionMs, playing);
@@ -1222,16 +1215,15 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
     const QUrl source = resolveMediaSource(track);
     if (!loadTrack(track))
         return false;
-    // A new song (start -1) starts where its track-change handler sought to, such as a saved audiobook place.
+    // -1 starts where the track-change handler sought to.
     if (startMs < 0)
         startMs = m_position;
     m_position = startMs;
     emit positionChanged();
     if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
-        // A song the speaker can't play is skipped, as the queue moves on when a song ends. A speaker given up on has
-        // already handed playback back here.
+        // Skipped, as the queue moves on when a song ends; a speaker given up on already handed playback back.
         if (m_casting) {
-            // The speaker still has the last song, which mustn't keep playing under this one's name.
+            // The speaker still has the last song.
             m_speakers->pause();
             QTimer::singleShot(0, this, [this] {
                 if (m_casting)
@@ -1267,7 +1259,7 @@ PreviewPlayer::PreviewPlayer(const PlayerController *player, StreamingController
       m_output(new QAudioOutput(this)) {
     m_output->setVolume(0);
     m_player->setAudioOutput(m_output);
-    // Stopping the song going out reports it loaded too, so only the one asked for counts.
+    // Stopping the outgoing song also reports loaded, so only the requested one counts.
     connect(m_player, &QMediaPlayer::mediaStatusChanged, this, [this](QMediaPlayer::MediaStatus status) {
         if (status != QMediaPlayer::LoadedMedia || !m_loading)
             return;

@@ -20,9 +20,7 @@ class SettingsController final : public QObject {
     static void setGlobalValue(const QString &key, const QVariant &value);
     static QVariantMap globalGroup(const QString &group);
     static void removeGlobal(const QString &key);
-    /// Larger data kept in its own file, since settings.ini is rewritten whole on every change. The first time it's
-    /// read, it moves over from \p legacyKey in settings.ini. Data that can't be read isn't saved over until the next
-    /// launch.
+    /// Kept out of settings.ini, which is rewritten whole on each change. Moved from \p legacyKey on first read.
     static QString loadDataFile(const QString &name, const QString &legacyKey);
     static bool saveDataFile(const QString &name, const QString &text, const QString &legacyKey);
     static bool selfCheck();
@@ -35,8 +33,7 @@ class SettingsController final : public QObject {
     Q_INVOKABLE bool saveData(const QString &name, const QString &text, const QString &legacyKey);
 
     Q_INVOKABLE bool exportTextFile(const QUrl &url, const QString &text);
-    /// Empty for a file over \p maxBytes or one that can't be read, so picking a large unrelated file can't stall
-    /// the app.
+    /// Empty when over \p maxBytes or unreadable, so a large wrong file can't stall the app.
     Q_INVOKABLE QString readTextFile(const QUrl &url, qint64 maxBytes = 64 * 1024 * 1024) const;
     Q_INVOKABLE bool saveImage(const QUrl &url, const QImage &image);
     Q_INVOKABLE void copyToClipboard(const QString &text);
@@ -47,9 +44,9 @@ class SettingsController final : public QObject {
     Q_INVOKABLE QString readRecentLogs(int maxLines = 150) const;
     Q_INVOKABLE void clearLogs();
     Q_INVOKABLE void openLogFile();
-    /// The languages there are translations for, as {code, name}, each named in its own language.
+    /// {code, name}, each named in its own language.
     Q_INVOKABLE QVariantList languages() const;
-    /// Saves the interface language, a code from languages() or empty to follow the system, and switches to it.
+    /// Empty follows the system.
     Q_INVOKABLE void setLanguage(const QString &code);
 
   signals:

@@ -7,7 +7,7 @@ AppListView {
     id: root
     required property var items
     required property var lines
-    // The item kept in view, and the line drawn as the one being sung. They differ while tapping to sync.
+    // They differ while tapping to sync.
     required property int activeItemIndex
     required property int activeLineIndex
     required property real positionMs
@@ -27,7 +27,7 @@ AppListView {
     property real followShift: 0
     property int followTick: 0
     property double followAt: 0
-    // The player reports its position a few times a second; in between it's estimated so the fill moves every frame.
+    // Estimated between position reports so the fill moves every frame.
     property real livePositionMs: positionMs
     property double positionAt: Date.now()
 
@@ -35,7 +35,7 @@ AppListView {
         if (browsing || activeItemIndex < 0)
             return
         let item = itemAtIndex(activeItemIndex)
-        // A line far from the view has no item yet; jumping near it creates one.
+        // A far line has no item yet; jumping near it creates one.
         if (!item) {
             positionViewAtIndex(activeItemIndex, ListView.Center)
             item = itemAtIndex(activeItemIndex)
@@ -43,7 +43,7 @@ AppListView {
         }
         if (!item)
             return
-        // Whole pixels, so the text and its effects stay sharp.
+        // Whole pixels, so text and effects stay sharp.
         const target = Math.round(Math.max(originY - topMargin, item.y + item.height / 2 - height * anchorRatio))
         followShift = animated ? target - contentY : 0
         followAt = Date.now()
@@ -84,7 +84,7 @@ AppListView {
         livePositionMs = positionMs
         positionAt = Date.now()
     }
-    // A pause stops the reports without moving the position, so the estimate restarts from it on resume.
+    // A pause stops reports without moving the position.
     onPlayingChanged: {
         livePositionMs = positionMs
         positionAt = Date.now()
@@ -93,7 +93,7 @@ AppListView {
         browsing = false
         Qt.callLater(follow, false)
     }
-    // Scrolled here rather than through currentIndex, whose own scrolling keeps the line at the edge of the view.
+    // Not through currentIndex, whose scrolling keeps the line at the view's edge.
     onActiveItemIndexChanged: Qt.callLater(follow, true)
     onHeightChanged: Qt.callLater(follow, false)
     onVisibleChanged: if (visible) Qt.callLater(follow, false)
@@ -217,7 +217,7 @@ AppListView {
                 font.pixelSize: root.fontSize
                 font.weight: root.fontWeight
                 font.letterSpacing: -0.3
-                // Only the words not yet lit, so the lit copy above never has faint text showing at its edges.
+                // Only unlit words, so the lit copy never shows faint text at its edges.
                 layer.enabled: entry.words.length > 0
                 layer.effect: MultiEffect {
                     maskEnabled: true

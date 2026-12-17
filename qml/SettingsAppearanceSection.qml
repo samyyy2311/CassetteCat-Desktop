@@ -56,7 +56,7 @@ ColumnLayout {
     signal homeSectionsSelected(var value)
     signal playerBarButtonsSelected(var value)
 
-    // Items that can each be turned on or off and moved up or down, as [{ id, shown }].
+    // [{ id, shown }].
     component ChoiceList: SettingCard {
         id: choiceList
         required property var choices
@@ -364,7 +364,7 @@ ColumnLayout {
         }
     }
 
-    // The setup sheet doesn't arrange Home or the player bar, so it shows neither section.
+    // Setup doesn't arrange Home or the player bar.
     SectionLabel {
         visible: root.homeSections.length > 0
         text: qsTr("Home")

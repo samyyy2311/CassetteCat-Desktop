@@ -5,8 +5,7 @@
 #include <QObject>
 #include <QVariantMap>
 
-// App-wide shortcuts on Linux through the desktop portal, which is how Wayland desktops let an app hear keys while
-// it isn't focused. The desktop asks the user to approve the shortcuts and may let them pick other keys.
+// How Wayland lets an unfocused app hear keys. The desktop asks the user and may change the keys.
 class PortalShortcuts final : public QObject {
     Q_OBJECT
 
@@ -17,7 +16,7 @@ class PortalShortcuts final : public QObject {
     void bind(const QList<QPair<QString, QPair<QString, QString>>> &shortcuts);
     void close();
 
-    // "Ctrl+Alt+Space" as the portal writes triggers, "CTRL+ALT+space".
+    // "Ctrl+Alt+Space" becomes "CTRL+ALT+space".
     static QString portalTrigger(const QString &shortcut);
 
   signals:

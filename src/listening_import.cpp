@@ -29,16 +29,16 @@ namespace listening_import {
 namespace {
 
 constexpr qint64 hourMs = 3'600'000;
-// A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
+// A few hundred megabytes at most; larger isn't one and would fill memory.
 constexpr qint64 kMaxHistoryFile = qint64(1) << 29;
-// Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
+// Untimed plays are spaced like songs, so they don't read as repeats.
 constexpr qint64 slotMs = 180'000;
-// Plays of the same song this close together are one play, however each file timed it.
+// Same-song plays this close are one, however each file timed it.
 constexpr qint64 samePlayMs = 75'000;
-// A stream shorter than this was skipped at once; kept, it would count a day as one with music.
+// Kept, it would count a day as one with music.
 constexpr qint64 heardMs = 1000;
 
-// The rule a listen here counts as a play by: most of the song, or half a minute when its length is unknown.
+// Most of the song, or half a minute without a length.
 bool countsAsPlay(qint64 listenedMs, qint64 durationMs) {
     return listenedMs >= (durationMs > 0 ? durationMs * 9 / 10 : 30'000);
 }
@@ -47,12 +47,12 @@ QString songKey(const QString &title, const QString &artist) {
     return LibraryController::matchKey({{"title", title}, {"artist", artist}});
 }
 
-// A time as exports write it: ISO with a zone, or a plain date and time, which they give in UTC.
+// Plain times in exports are UTC.
 qint64 parseTime(const QString &text) {
     QString value = text.trimmed();
     if (value.size() > 10 && value.at(10) == ' ')
         value[10] = 'T';
-    // Read as UTC from the start, as read in local time an hour skipped by a clock change wouldn't exist.
+    // As UTC, as local time skips an hour at clock changes.
     static const QRegularExpression zone(QStringLiteral("(Z|[+-]\\d{2}:?\\d{2})$"));
     if (!zone.match(value).hasMatch())
         value += 'Z';
@@ -64,21 +64,21 @@ QString text(const QJsonObject &record, const QString &key) {
     return record.value(key).toString().trimmed();
 }
 
-// A number some exports write as a string.
+// Some exports write numbers as strings.
 qint64 number(const QJsonObject &record, const QString &key) {
     const QJsonValue value = record.value(key);
     const double number = value.isString() ? value.toString().toDouble() : value.toDouble();
-    // Far beyond any real time or length, and small enough to turn seconds into milliseconds safely.
+    // Beyond any real time, and safe to scale seconds to ms.
     return std::isfinite(number) && std::abs(number) < 1e15 ? static_cast<qint64>(number) : 0;
 }
 
-// A number from a CSV cell, kept to the same bounds as a JSON one.
+// Same bounds as a JSON number.
 qint64 cellNumber(const QString &cell) {
     const qint64 number = cell.toLongLong();
     return number > -qint64(1e15) && number < qint64(1e15) ? number : 0;
 }
 
-// Rows of comma-separated values, with quoted fields that may hold commas, quotes and line breaks.
+// Quoted fields may hold commas, quotes and line breaks.
 QList<QStringList> csvRows(const QString &csv) {
     QList<QStringList> rows;
     QStringList row;
@@ -126,7 +126,6 @@ bool isHistoryFile(const QString &path) {
            (name.endsWith(".jsonl") && path.contains("listens/"));
 }
 
-// A song's plays in a day from Apple Music, with the hours they fell in.
 struct DailyRow {
     QString title;
     QString artist;
@@ -149,7 +148,7 @@ struct ZipMember {
     quint32 offset;
 };
 
-// What a zip's directory lists. The unpacked sizes it gives aren't read, as a damaged or hostile zip can give any.
+// Declared sizes aren't trusted, as a hostile zip can claim anything.
 QList<ZipMember> zipMembers(QIODevice *device) {
     const auto word = [](const QByteArray &data, qsizetype at) {
         return qFromLittleEndian<quint16>(data.constData() + at);
@@ -157,11 +156,10 @@ QList<ZipMember> zipMembers(QIODevice *device) {
     const auto dword = [](const QByteArray &data, qsizetype at) {
         return qFromLittleEndian<quint32>(data.constData() + at);
     };
-    // The end record comes last, with a comment of up to 64 KB after it.
+    // The end record is last, followed by up to a 64 KB comment.
     device->seek(qMax<qint64>(0, device->size() - 22 - 65535));
     const QByteArray tail = device->readAll();
-    // A comment can hold the signature too, so the record is the one whose comment ends the file. Failing that, the
-    // last one, as some tools pad the file after it.
+    // A comment can contain the signature, so take the one whose comment ends the file, else the last.
     const qsizetype last = tail.size() < 22 ? -1 : tail.lastIndexOf("PK\5\6", tail.size() - 22);
     qsizetype end = last;
     while (end > 0 && word(tail, end + 20) != tail.size() - end - 22)
@@ -183,8 +181,7 @@ QList<ZipMember> zipMembers(QIODevice *device) {
     return members;
 }
 
-// The file unpacked, empty when it can't be. One larger than \p limit comes back just over it, so it's never whole in
-// memory. \p produced counts what was unpacked, even when it's thrown away.
+// Larger than \p limit comes back just over it, never whole in memory. \p produced counts even discarded bytes.
 QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit, qint64 *produced) {
     constexpr qint64 chunk = 256 * 1024;
     if (!device->seek(member.offset))
@@ -221,7 +218,7 @@ QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit, qi
             status = inflate(&stream, Z_NO_FLUSH);
             data.append(out.constData(), out.size() - stream.avail_out);
         } while (status == Z_OK && stream.avail_out == 0 && data.size() <= limit);
-        // The last piece filled the buffer exactly, so there was nothing more to unpack from this one.
+        // The last piece filled the buffer exactly.
         if (status == Z_BUF_ERROR)
             status = Z_OK;
     }
@@ -247,10 +244,7 @@ class Reader {
             readFile(file.readAll());
     }
 
-    // Apple Music keeps its plays twice: a day's plays of each song with the artist, timed to the hour, and every
-    // play on its own, timed exactly but without the artist. The day's plays are counted, each timed by a play of the
-    // same song in the same hour from the other file when it has one. Plays on days the daily file doesn't cover are
-    // taken from the other file.
+    // Apple keeps plays twice: daily per song with artist, and each play without. Daily rows count, timed from the other file.
     QList<QJsonObject> listens() {
         if (m_dailyRows.isEmpty())
             return m_listens + m_eachPlay;
@@ -259,10 +253,9 @@ class Reader {
         QHash<QString, QSet<QString>> coveredDays;
         for (const DailyRow &row : std::as_const(m_dailyRows))
             coveredDays[dayKey(row.title, row.hours.first())].insert(row.artist.toLower());
-        // Times given to each song so far, so a play without an exact start isn't put where it would read as a repeat.
-        // The phone times them the same way, so the same download gives the same listens on both.
+        // The phone times them the same way, so one download gives the same listens on both.
         QHash<QString, QList<qint64>> taken;
-        // The exact starts have no artist, so where two artists' songs share a title in an hour, neither takes them.
+        // Exact starts have no artist, so titles shared by two artists in an hour are skipped.
         QHash<QString, QSet<QString>> artistsInHour;
         for (const DailyRow &row : std::as_const(m_dailyRows)) {
             for (const qint64 hour : row.hours)
@@ -275,7 +268,7 @@ class Reader {
                     found += m_exactStarts.value(startKey(row.title, hour));
             }
             std::sort(found.begin(), found.end());
-            // Resuming after a pause logs another start of the same play; only starts far enough apart are plays.
+            // Resuming after a pause logs another start.
             QList<qint64> starts;
             for (const qint64 start : std::as_const(found)) {
                 if (starts.isEmpty() || start - starts.last() > samePlayMs)
@@ -290,8 +283,7 @@ class Reader {
                     times.append(starts.at(index));
                     return starts.at(index);
                 }
-                // A whole play apart, at least, so two long plays aren't later read as one, and spread over the
-                // hours the row names before a second one in any of them.
+                // A whole play apart, spread over the row's hours first.
                 const qint64 apart = qMax(slotMs, row.plays > 0 ? row.ms / row.plays : row.ms);
                 for (qint64 step = 0;; step += apart) {
                     for (const qint64 hour : row.hours) {
@@ -308,15 +300,13 @@ class Reader {
                 for (int index = 0; index < row.plays; ++index)
                     addCounted(startOf(index), row.title, row.artist, {}, row.ms / row.plays);
             } else {
-                // Time on a song skipped before it counted, without a play.
                 QJsonObject skip = play(startOf(0), row.title, row.artist, {}, row.ms, 0);
                 skip.insert("counted", false);
                 m_listens.append(skip);
             }
         }
         for (const QJsonObject &listen : std::as_const(m_eachPlay)) {
-            // The play-by-play file's artist may be the library's guess, so a title only one artist has that day is
-            // theirs; where two share it, the artist decides.
+            // The play-by-play artist may be the library's guess, so a title unique that day goes to its artist.
             const QSet<QString> artists =
                 coveredDays.value(dayKey(listen.value("title").toString(), qint64(listen.value("at").toDouble())));
             if (artists.isEmpty() ||
@@ -326,7 +316,7 @@ class Reader {
         return m_listens;
     }
 
-    // Apple's playlists list their songs by library id.
+    // Apple lists playlist songs by library id.
     QList<ImportedPlaylist> playlists() const {
         QList<ImportedPlaylist> playlists = m_playlists;
         for (const auto &[name, ids] : m_applePlaylists) {
@@ -345,7 +335,7 @@ class Reader {
         return title.toLower() + ':' + QString::number(hour);
     }
 
-    // The song and the day, in UTC as the daily file counts them.
+    // UTC, as the daily file counts days.
     static QString dayKey(const QString &title, qint64 at) {
         return title.toLower() + ':' + QDateTime::fromMSecsSinceEpoch(at, QTimeZone::UTC).date().toString(Qt::ISODate);
     }
@@ -353,8 +343,7 @@ class Reader {
     void readZip(QIODevice *device, int depth) {
         for (const ZipMember &member : zipMembers(device)) {
             const QString path = member.path.toLower();
-            // Some downloads wrap their files in further zips; two levels is as deep as they go. Everything else in a
-            // download, often gigabytes of it, is never unpacked.
+            // Nested at most two deep; the rest of a download, often gigabytes, is never unpacked.
             const bool innerZip = path.endsWith(".zip") && depth < 2;
             if (!innerZip && !isHistoryFile(path))
                 continue;
@@ -395,7 +384,7 @@ class Reader {
                 records.append(document.object());
             }
         } else {
-            // One record a line, as in some exports.
+            // One record a line in some exports.
             for (const QString &line : content.split('\n', Qt::SkipEmptyParts))
                 records.append(QJsonDocument::fromJson(line.toUtf8()).object());
         }
@@ -411,18 +400,18 @@ class Reader {
             if (!title.isEmpty())
                 m_appleTracks.insert(number(record, "Track Identifier"), {title, text(record, "Artist")});
         } else if (record.contains("Container Type")) {
-            // Only playlists the person made: not favourites, subscribed playlists or folders.
+            // Only playlists the person made.
             const QString name = text(record, "Title");
             QList<qint64> ids;
             for (const QJsonValue &id : record.value("Playlist Item Identifiers").toArray()) {
-                // Checked, as a number too large for an id can't be converted.
+                // An id too large to convert is skipped.
                 if (const qint64 number = id.toInteger(-1); number >= 0)
                     ids.append(number);
             }
             if (text(record, "Container Type") == "Playlist" && !name.isEmpty() && !ids.isEmpty())
                 m_applePlaylists.append({name, ids});
         } else if (record.contains("ms_played")) {
-            // Spotify's full history: one record a stream, timed at its end; podcasts have no track name.
+            // One record a stream, timed at its end; podcasts have no track name.
             const QString title = text(record, "master_metadata_track_name");
             const QString artist = text(record, "master_metadata_album_artist_name");
             const qint64 ms = number(record, "ms_played");
@@ -431,7 +420,7 @@ class Reader {
                 m_listens.append(
                     play(end - ms, title, artist, text(record, "master_metadata_album_album_name"), ms, 0));
         } else if (record.contains("msPlayed")) {
-            // Spotify's past year, timed to the minute at its end.
+            // Timed to the minute at its end.
             const QString title = text(record, "trackName");
             const QString artist = text(record, "artistName");
             const qint64 ms = number(record, "msPlayed");
@@ -445,7 +434,7 @@ class Reader {
         }
     }
 
-    // Spotify's account data: songs saved from elsewhere and podcast episodes have no track, so they're left out.
+    // Songs from elsewhere and podcasts have no track.
     void addSpotifyPlaylists(const QJsonObject &record) {
         for (const QJsonValue &value : record.value("playlists").toArray()) {
             const QJsonObject playlist = value.toObject();
@@ -461,7 +450,7 @@ class Reader {
         }
     }
 
-    // A scrobble was already a play; how long it lasted is only known when the scrobbler sent it.
+    // Length is only known when the scrobbler sent it.
     void addScrobble(const QJsonObject &record) {
         const QJsonObject metadata = record.value("track_metadata").toObject();
         const QJsonObject info = metadata.value("additional_info").toObject();
@@ -478,7 +467,7 @@ class Reader {
                        ms);
     }
 
-    // YouTube's watch history lists what was played on YouTube Music, by the artist's channel, but not for how long.
+    // Music app plays by the artist's channel, without length.
     void addWatched(const QJsonObject &record) {
         if (!text(record, "header").contains("Music") && !text(record, "titleUrl").contains("music."))
             return;
@@ -512,14 +501,13 @@ class Reader {
         };
         const int played = column({"Play Duration Milliseconds"});
 
-        // A song's plays in a day, described as "Artist - Song", with the hours they fell in, in UTC.
+        // "Artist - Song", with the UTC hours of its plays.
         const int description = column({"Track Description"});
         if (description >= 0) {
             const int date = column({"Date Played"});
             const int count = column({"Play Count"});
             const int hours = column({"Hours"});
-            // Two downloads chosen together repeat the days they share; a row the same as one from an earlier file is
-            // that file's, so it's counted once.
+            // Downloads chosen together repeat shared days, so identical rows count once.
             QSet<QString> earlier;
             for (const DailyRow &row : std::as_const(m_dailyRows))
                 earlier.insert(row.identity());
@@ -527,7 +515,7 @@ class Reader {
                 const QString described = cell(row, description);
                 const qsizetype dash = described.indexOf(" - ");
                 const QDate day = QDate::fromString(cell(row, date), "yyyyMMdd");
-                // No song is played more than once a minute all day; a damaged count would take forever to time.
+                // Capped at once a minute, as a damaged count would take forever to time.
                 const int plays = std::min(cell(row, count).toInt(), 24 * 60);
                 const qint64 ms = cellNumber(cell(row, played));
                 if (dash < 0 || !day.isValid() || (plays <= 0 && ms <= 0))
@@ -549,7 +537,6 @@ class Reader {
             return;
         }
 
-        // One row a play, timed exactly.
         const int title = column({"Song Name", "Content Name", "Title"});
         const int artist = column({"Artist Name", "Artist"});
         const int album = column({"Album Name", "Container Album Name"});
@@ -564,7 +551,7 @@ class Reader {
             if (name.isEmpty() || ms <= 0 || at <= 0)
                 continue;
             m_exactStarts[startKey(name, at - at % hourMs)].append(at);
-            // On its own, without an artist, the library can still say who it was.
+            // No artist here, so ask the library.
             const QString by =
                 cell(row, artist).isEmpty() ? m_findSong(name, {}).value("artist").toString() : cell(row, artist);
             if (!by.isEmpty())
@@ -585,7 +572,7 @@ class Reader {
         return listen;
     }
 
-    // A stream of \p ms, counted as a play by the same rule as playing here.
+    // Counted by the same rule as playing here.
     QJsonObject play(qint64 at, const QString &title, const QString &artist, const QString &album, qint64 ms,
                      qint64 mediaMs) {
         const QVariantMap song = m_findSong(title, artist);
@@ -596,7 +583,7 @@ class Reader {
         return listen;
     }
 
-    // A play the service already counted; without its length, the library's length of the song stands in.
+    // Without a length, the library's stands in.
     void addCounted(qint64 at, const QString &title, const QString &artist, const QString &album, qint64 ms) {
         if (title.isEmpty() || artist.isEmpty())
             return;
@@ -606,7 +593,7 @@ class Reader {
     }
 
     SongFinder m_findSong;
-    // How much the zips' members read so far unpack to, by what they declare, and how much they may.
+    // By declared size, against the allowance.
     qint64 m_unzipped = 0;
     qint64 m_unzipLimit;
     QList<QJsonObject> m_listens;
@@ -630,7 +617,7 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
 }
 
 namespace {
-// A play matched to a library song is that song however the download credits its artists.
+// Matched however the download credits artists.
 QStringList repeatKeys(const QJsonObject &listen) {
     QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
     if (!listen.value("path").toString().isEmpty())
@@ -672,7 +659,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     };
     const auto counted = [](const QJsonObject &listen) { return listen.value("counted").toBool(true); };
     const auto keys = repeatKeys;
-    // Each play seen, by when it's timed, with its length and where it is in the result; -1 is one in the log.
+    // -1 is one in the log.
     struct Seen {
         qint64 ms;
         bool counted;
@@ -680,11 +667,11 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         qint64 start = 0;
     };
     QHash<QString, std::map<qint64, Seen>> seen;
-    // Listens already in the record by when they ended: one logged here is timed then, one imported when it began.
+    // Logged listens are timed at their end, imports at their start.
     QHash<QString, std::map<qint64, Seen>> loggedEnds;
-    // Each song's longest listen in the record, which bounds how far past a time a listen covering it can end.
+    // Bounds how far past a time a covering listen can end.
     QHash<QString, qint64> longest;
-    // Each song's longest play among those compared by their times, which bounds how far apart two of the same can be.
+    // Bounds how far apart two copies of a play can be.
     QHash<QString, qint64> longestSeen;
     const auto mark = [&](const QJsonObject &listen, Seen entry) {
         for (const QString &key : keys(listen)) {
@@ -693,14 +680,13 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         }
     };
     for (const QJsonObject &listen : existing) {
-        // A month's total is a month of plays dated its first day, not one listen covering any time.
+        // A month's total covers no time.
         if (listen.contains("plays"))
             continue;
         const bool importedBefore = listen.contains("imported");
         if (importedBefore)
             mark(listen, {msOf(listen), counted(listen), -1});
-        // One imported ends just before its length is up, so a play starting then is the next one. One logged here
-        // ends at its time, as do plays imported before they were marked, which a re-import must still find there.
+        // Imports end just before their length is up; logged plays, and older unmarked imports, end at their time.
         const qint64 start = importedBefore ? at(listen) : at(listen) - msOf(listen);
         const qint64 end = importedBefore ? at(listen) + msOf(listen) - 1 : at(listen);
         for (const QString &key : keys(listen)) {
@@ -716,15 +702,12 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         const Seen *near = nullptr;
         const Seen *skip = nullptr;
         for (const QString &key : keys(listen)) {
-            // Downloads time a play when it began and ListenBrainz part way through, so one inside a listen already
-            // in the record is it: from a quarter of the way in, or 75 seconds, to its end. A play just before or
-            // after it of the same song is another, as is a play inside a skip. Listens can overlap, so each one
-            // ending from then on that could reach back to it is looked at.
+            // Downloads time at the start, ListenBrainz part way, so a play inside a logged listen is it, from a quarter or 75 s in.
             const std::map<qint64, Seen> &ends = loggedEnds[key];
             for (auto logged = ends.lower_bound(time);
                  logged != ends.end() && logged->first <= time + longest.value(key); ++logged) {
                 const Seen &span = logged->second;
-                // An export times a listen at its start, to the second, so one read back from it lands right there.
+                // Exports time listens at their start, to the second.
                 const bool exportedStart = time <= span.start && span.start - time < 1000;
                 if ((exportedStart || time >= span.start + qMin(span.ms / 4, samePlayMs)) &&
                     (span.counted || !counted(listen))) {
@@ -734,9 +717,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             }
             if (near)
                 break;
-            // Two downloads of one play time it a little differently: less than half of the earlier one's length
-            // apart, so a short song played twice in a row is two plays. At the same time it's the same play however
-            // long it was, as a length may be unknown.
+            // Less than half the earlier one apart is the same play, so a short song twice in a row is two.
             const std::map<qint64, Seen> &plays = seen[key];
             const qint64 reach = qMax(samePlayMs, qMax(longestSeen.value(key), msOf(listen)) / 2);
             for (auto play = plays.lower_bound(time - reach); play != plays.end() && play->first <= time + reach;
@@ -744,7 +725,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
                 const qint64 half = (play->first <= time ? play->second.ms : msOf(listen)) / 2;
                 if (play->first != time && qAbs(time - play->first) >= half)
                     continue;
-                // A play found is the listen; a skip only stands in for one until a play turns up.
+                // A skip only stands in until a play turns up.
                 if (play->second.counted) {
                     near = &play->second;
                     break;
@@ -762,7 +743,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
             added.append(listen);
             continue;
         }
-        // A skip and a play of the same song this close are one listen, and it was a play.
+        // A skip and a play this close are one listen, a play.
         if (!counted(listen) || near->counted)
             continue;
         if (near->added >= 0) {
@@ -781,7 +762,6 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
 
 namespace {
 
-// The files a check writes, in a folder of their own, and the library they're matched to.
 class TestFiles {
   public:
     explicit TestFiles(SelfCheck &check) : m_check(check) {}
@@ -840,7 +820,7 @@ QList<QJsonObject> checkSpotify(SelfCheck &check) {
                   library);
     check.expect(zero.isEmpty(), "leaves out streams skipped at once");
 
-    // Half past two on the night many clocks go forward, which doesn't exist in local time there.
+    // 2:30 on a spring-forward night doesn't exist in local time.
     const QList<QJsonObject> utc =
         readFiles({write("StreamingHistory_music_1.json",
                          R"([{"endTime":"2024-03-31 02:30","artistName":"Bo","trackName":"Other","msPlayed":60000}])")},
@@ -887,7 +867,7 @@ void checkOtherServices(SelfCheck &check) {
     const QList<QJsonObject> zipped = readFiles({files.path("export.zip")}, library);
     check.expect(zipped.size() == 1, "reads only the history files in zips inside zips");
 
-    // Everything else in a download doesn't use up what may be unpacked before the history is reached.
+    // Other files don't use up the unpack allowance.
     {
         QZipWriter zip(files.path("large.zip"));
         zip.addFile("Apple Media Services/Videos/clip.bin", QByteArray(1000, 'x'));
@@ -909,7 +889,7 @@ void checkOtherServices(SelfCheck &check) {
                         R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
                              "master_metadata_album_artist_name":"Ann"}])");
     }
-    // The unpacked size its directory gives.
+    // The directory's declared size.
     lying.replace(lying.lastIndexOf("PK\1\2") + 24, 4, QByteArray(4, '\0'));
     const QString lyingPath = files.write("lying.zip", lying);
     Reader whole(library);

@@ -13,9 +13,9 @@ Item {
     property color sheetBorderColor: root.appWindow.borderVariant
 
     signal closed()
-    // Holds the focus until Tab goes on to the first control inside.
+    // Holds focus until Tab moves to the first control inside.
     activeFocusOnTab: true
-    // Before the sheet itself comes the page behind, so Shift+Tab goes round to the last control inside.
+    // Shift+Tab wraps to the last control inside.
     Keys.onBacktabPressed: event => {
         event.accepted = activeFocus
         if (!activeFocus) return
@@ -31,7 +31,7 @@ Item {
             focusBefore = focusedItem
             forceActiveFocus()
         } else {
-            // Nothing that took the focus as the sheet closed, such as a dialog it opened, loses it.
+            // Focus taken while closing, as by a dialog it opened, is kept.
             if (focusBefore && (!focusedItem || focusedItem === Window.contentItem || holds(root, focusedItem)))
                 focusBefore.forceActiveFocus()
             focusBefore = null
@@ -39,7 +39,7 @@ Item {
     }
     Component.onDestruction: if (isOpen && typeof window !== "undefined") --window.openDialogs
 
-    // Tab stays in the sheet; a menu or dialog opened over it keeps its own focus.
+    // A menu or dialog opened over it keeps its own focus.
     readonly property Item focusedItem: Window.activeFocusItem
     onFocusedItemChanged: Qt.callLater(keepFocus)
 
@@ -59,7 +59,7 @@ Item {
         isOpen = true
     }
 
-    // The owner sets isOpen (often through a binding) in response to closed(), so it is not written here.
+    // The owner sets isOpen in response to closed().
     function close() {
         if (isOpen) closed()
     }
@@ -84,7 +84,7 @@ Item {
         MouseArea {
             anchors.fill: parent
             onClicked: root.close()
-            // A scroll the sheet's own list doesn't use, as at its end, would otherwise move the page behind.
+            // Scrolls the list doesn't use would otherwise move the page behind.
             onWheel: wheel => wheel.accepted = true
         }
     }

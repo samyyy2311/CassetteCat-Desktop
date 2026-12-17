@@ -1,8 +1,6 @@
 .pragma library
 
-// Turning shuffle off keeps the songs already heard where they were, so Previous still goes back to what was
-// played. Only the songs still to come return to their original order, starting after the current song and
-// wrapping round so none are dropped.
+// Heard songs stay put so Previous still works; upcoming ones return to order, wrapping so none drop.
 function unshuffled(queue, currentIndex, original, identity) {
     const position = {}
     original.forEach((track, index) => { position[identity(track)] = index })
@@ -15,7 +13,7 @@ function unshuffled(queue, currentIndex, original, identity) {
     return queue.slice(0, currentIndex + 1).concat(upcoming)
 }
 
-// Play Next has to survive turning shuffle off, so the original order gets the song right after the current one.
+// So Play Next survives turning shuffle off.
 function withNext(original, current, track, identity) {
     const rest = original.filter(candidate => identity(candidate) !== identity(track))
     const at = rest.findIndex(candidate => identity(candidate) === identity(current))

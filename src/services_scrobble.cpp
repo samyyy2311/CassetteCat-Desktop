@@ -64,7 +64,7 @@ QByteArray signedRequestBody(const ScrobbleNetwork &network, QMap<QString, QStri
                   QString::fromLatin1(QCryptographicHash::hash(signature.toUtf8(), QCryptographicHash::Md5).toHex()));
     params.insert("format", "json");
 
-    // Not QUrlQuery, which leaves "+" as it is, and the service reads that as a space.
+    // Not QUrlQuery, which leaves "+", read as a space.
     QByteArrayList fields;
     for (auto it = params.cbegin(); it != params.cend(); ++it)
         fields.append(QUrl::toPercentEncoding(it.key()) + '=' + QUrl::toPercentEncoding(it.value()));
@@ -77,8 +77,7 @@ struct ScrobbleFields {
     QString album;
 };
 
-// Radio streams aren't scrobbled, and a song needs an artist and a title to be, so both come back empty for them.
-// Each account's record is kept by service and username, so signing in to a different account starts afresh.
+// Radio and songs without artist and title aren't scrobbled. Keyed per account.
 QString lovedKey(const QString &service) {
     const QString user = SettingsController::globalValue("scrobble/" + service + "_user").toString();
     return "scrobble/loved_" + service + "/" + user;
@@ -177,7 +176,7 @@ void ServicesController::disconnectListenBrainz() {
     CredentialVault vault;
     vault.clearSecret("scrobble/listenbrainz_token");
     SettingsController::setGlobalValue("scrobble_secure/listenbrainz_token", QVariant());
-    // What this account loved is forgotten, as the next sign-in may be someone else.
+    // The next sign-in may be someone else.
     SettingsController::setGlobalValue(lovedKey(QStringLiteral("listenbrainz")), QVariant());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_enabled", false);
@@ -232,20 +231,19 @@ QNetworkReply *ServicesController::submitToListenBrainz(const char *listenType, 
     auto *reply = trackReply(m_net->post(request, QJsonDocument(root).toJson(QJsonDocument::Compact)));
     connect(reply, &QNetworkReply::finished, this, [this, reply, listenType, token = m_listenBrainzToken] {
         reply->deleteLater();
-        // An answer about a token that has since been replaced says nothing about the current one.
+        // An answer for a replaced token says nothing about the current one.
         if (token != m_listenBrainzToken)
             return;
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         if (reply->error() == QNetworkReply::NoError) {
-            // Playing-now is only kept for a moment, so only a saved listen shows the problem is gone.
+            // Playing-now is short-lived, so only a saved listen clears the problem.
             if (qstrcmp(listenType, "single") == 0)
                 setListenBrainzProblem({});
             return;
         }
         const QString reason = QJsonDocument::fromJson(reply->readAll()).object().value("error").toString();
         qWarning().noquote() << "[SCROBBLE] ListenBrainz refused" << listenType << "status=" << status << reason;
-        // Without an answer it was the network, which sorts itself out; an answer says what the person must fix,
-        // such as verifying their email, so its first sentence goes to Settings.
+        // No answer means the network; an answer says what to fix, so its first sentence goes to Settings.
         if (status != 0)
             setListenBrainzProblem(reason.isEmpty() ? tr("ListenBrainz didn't accept your listens.")
                                                     : reason.section(QStringLiteral(". "), 0, 0) + '.');
@@ -320,7 +318,7 @@ void ServicesController::validateListenBrainzToken(const QString &token) {
     request.setRawHeader("Authorization", "Token " + trimmed.toUtf8());
     request.setTransferTimeout(services::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    // The transfer timeout only notices silence, so a sign-in check also has a hard deadline.
+    // The transfer timeout only catches silence.
     QTimer::singleShot(services::detail::requestTimeoutMs, reply, [reply] {
         if (reply->isRunning())
             reply->abort();
@@ -370,7 +368,7 @@ void ServicesController::authenticateScrobbleAccount(const QString &service, con
     params.insert("method", "auth.getMobileSession");
     params.insert("username", user);
     if (service == kLibreFm.id) {
-        // Libre.fm takes a token made from the password, Last.fm the password itself over HTTPS.
+        // Libre.fm takes a password token, Last.fm the password over HTTPS.
         const QByteArray passMd5 = QCryptographicHash::hash(password.toUtf8(), QCryptographicHash::Md5).toHex();
         const QByteArray token = user.toLower().toUtf8() + passMd5;
         params.insert("authToken",
@@ -402,7 +400,7 @@ void ServicesController::authenticateScrobbleAccount(const QString &service, con
         }
 
         if (sessionKey.isEmpty()) {
-            // Both networks answer a wrong password with an error body, which Qt reports as an HTTP error.
+            // Wrong passwords return an error body, which Qt reports as an HTTP error.
             const bool answered = !responseData.isEmpty();
             emit scrobbleAccountAuthFinished(service, false, {},
                                              answered ? tr("Invalid username or password")
@@ -442,7 +440,7 @@ void ServicesController::scrobbleNowPlaying(const QVariantMap &track) {
 
 void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
     initScrobbleCredentials();
-    // A choice made while Sync Likes reads the accounts is the newer one, so the sync leaves that song alone.
+    // A choice made during the read is newer, so the sync leaves it.
     if (m_likesSync) {
         const auto [artist, title, album] = scrobbleFields(track);
         m_likesSync->changed.insert(loveKey(artist, title));
@@ -450,14 +448,14 @@ void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
     loveTrackOn(track, loved, {});
 }
 
-// A love skips accounts that already have it: by the account's own list when it was read, else by the app's record.
+// Skips accounts that have it: by their own list when read, else the app's record.
 void ServicesController::loveTrackOn(const QVariantMap &track, bool loved, const AccountLoves &onAccounts) {
     if (!onlineEnabled())
         return;
     const auto [artist, title, album] = scrobbleFields(track);
     if (artist.isEmpty() || title.isEmpty())
         return;
-    // A song liked and unliked before its turn is sent once, as it ended up.
+    // Liked and unliked before its turn, it's sent once as it ended up.
     m_loves.removeIf([&](const Love &queued) { return queued.artist == artist && queued.title == title; });
     const QString song = loveKey(artist, title);
     QStringList to;
@@ -523,18 +521,18 @@ void ServicesController::sendLoveToScrobblers(const Love &love) {
                                             {"track", love.title},
                                             {"sk", it.value()}};
         QNetworkReply *sent = trackReply(m_net->post(scrobbleRequest(*network), signedRequestBody(*network, params)));
-        // The record is the account this was sent from, even if someone else signs in before the answer comes.
+        // The account it was sent from, even if someone signs in before the answer.
         connect(sent, &QNetworkReply::finished, this, [this, sent, record, key, loved = love.loved] {
             sent->deleteLater();
             m_unloving.remove(unloveId(record, key));
-            // Only what the account took is recorded, so a failed love or unlove is sent again by the next Sync Likes.
+            // Only what the account took is recorded, so failures resend next sync.
             if (sent->error() == QNetworkReply::NoError && !sent->readAll().contains("\"error\""))
                 recordLove(record, key, loved);
         });
     }
 }
 
-// ListenBrainz takes feedback for a MusicBrainz recording, which the files don't name, so it's looked up first.
+// Feedback needs a MusicBrainz recording, which the files don't name.
 void ServicesController::sendLoveToListenBrainz(const Love &love) {
     const QString record = lovedKey(QStringLiteral("listenbrainz"));
     if (!love.loved)
@@ -544,7 +542,7 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
     QNetworkRequest lookup(lookupUrl);
     lookup.setRawHeader("Authorization", "Token " + m_listenBrainzToken.toUtf8());
     lookup.setTransferTimeout(services::detail::requestTimeoutMs);
-    // Lookups can finish out of order, so only the newest like or unlike of a song is sent.
+    // Lookups can finish out of order.
     const QString song = love.artist + u'\x1f' + love.title;
     const quint64 generation = ++m_loveGenerations[song];
     auto *reply = trackReply(m_net->get(lookup));
@@ -558,7 +556,7 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                                      token == m_listenBrainzToken && m_loveGenerations.value(song) == generation;
                 if (current)
                     m_loveGenerations.remove(song);
-                // ListenBrainz may have been turned off, or the app taken offline, while the lookup ran.
+                // Disabled or taken offline during the lookup.
                 if (current && onlineEnabled() &&
                     SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
                     sendListenBrainzFeedback(mbid, loved, key, record, token);
@@ -583,7 +581,7 @@ void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool love
     });
 }
 
-// Each account's own list of loves is read first, so loves sent from another device or the website aren't sent again.
+// Each account's list first, so loves from elsewhere aren't resent.
 void ServicesController::syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks) {
     initScrobbleCredentials();
     m_likesSync = LikesSync{likedTracks, libraryTracks};
@@ -620,7 +618,7 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
     QNetworkRequest request(url);
     request.setTransferTimeout(services::detail::requestTimeoutMs);
     QNetworkReply *reply = trackReply(m_net->get(request));
-    // The list is kept by account record, so one read before someone else signed in is never used for them.
+    // Keyed by account record, so a list read before another sign-in isn't used for it.
     connect(reply, &QNetworkReply::finished, this,
             [this, reply, service, sync, position, listenBrainz, record = lovedKey(service)] {
                 reply->deleteLater();
@@ -631,8 +629,7 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
                     reply->error() != QNetworkReply::NoError || record != lovedKey(service) ? std::nullopt
                     : listenBrainz                                                          ? feedbackPage(body)
                                                                                             : lovedTracksPage(body);
-                // An account whose list can't be read whole, or whose sign-in changed meanwhile, is left to the app's
-                // record.
+                // Falls back to the app's record.
                 if (!page) {
                     m_likesSync->onAccounts.remove(record);
                 } else {
@@ -652,7 +649,7 @@ std::optional<ServicesController::LovedPage> ServicesController::lovedTracksPage
     const QJsonValue loved = reply.value("lovedtracks");
     if (!loved.isObject())
         return std::nullopt;
-    // A page holding a single song gives it as an object rather than a list of one.
+    // A single song comes as an object, not a list.
     const QJsonValue track = loved["track"];
     const QJsonArray tracks = track.isArray() ? track.toArray() : QJsonArray{track};
     LovedPage page;
@@ -671,7 +668,7 @@ std::optional<ServicesController::LovedPage> ServicesController::feedbackPage(co
         return std::nullopt;
     LovedPage page;
     for (const QJsonValue &value : reply.value("feedback").toArray()) {
-        // Recordings ListenBrainz has no details for can't be matched to a song.
+        // Recordings without details can't be matched.
         const QString title = value["track_metadata"]["track_name"].toString();
         const QString artist = value["track_metadata"]["artist_name"].toString();
         if (!title.isEmpty() && !artist.isEmpty())
@@ -691,7 +688,7 @@ void ServicesController::finishLikesSync() {
         if (!sync.changed.contains(loveKey(artist, title)))
             loveTrackOn(track, true, sync.onAccounts);
     }
-    // A love is only taken back from the accounts the app sent it to, so one made on the website stays.
+    // Only from accounts the app sent it to, so website loves stay.
     QStringList records;
     for (const QString &service : lovingServices())
         records.append(lovedKey(service));
@@ -763,7 +760,7 @@ void ServicesController::scrobbleTrack(const QVariantMap &track, qint64 timestam
         to.append(lovedKey(service));
     if (to.isEmpty())
         return;
-    // Reads the waiting scrobbles first, so this one goes after them.
+    // Loads waiting scrobbles first, so this goes after them.
     sendScrobbles();
     const qint64 at = timestampSec > 0 ? timestampSec : QDateTime::currentSecsSinceEpoch();
     m_scrobbles.append({artist, title, album, at, to});
@@ -778,7 +775,7 @@ void ServicesController::loadScrobbles() {
         m_scrobblesLoaded = true;
         return;
     }
-    // Tried again on the next send; until then nothing is saved over the file.
+    // Nothing is saved over the file until it reads.
     if (!file.open(QIODevice::ReadOnly)) {
         qWarning() << "[SCROBBLE] Waiting scrobbles could not be read.";
         return;
@@ -786,7 +783,7 @@ void ServicesController::loadScrobbles() {
     const QJsonDocument saved = QJsonDocument::fromJson(file.readAll());
     file.close();
     if (!saved.isArray()) {
-        // Kept beside the queue under its own name, so a later failure can't replace it.
+        // Set aside under its own name, so a later failure can't replace it.
         const QString aside = path + "." + QString::number(QDateTime::currentSecsSinceEpoch()) + ".bad";
         if (QFile::rename(path, aside))
             m_scrobblesLoaded = true;
@@ -805,7 +802,7 @@ void ServicesController::loadScrobbles() {
 }
 
 void ServicesController::sendScrobbles() {
-    // Not during a pass, as the loaded scrobbles go in front of the ones it is working through.
+    // Not mid-pass, as loaded scrobbles go in front.
     if (!m_scrobblesLoaded && !m_scrobblesSending)
         loadScrobbles();
     if (m_scrobblesSending || m_scrobbles.isEmpty() || !onlineEnabled())
@@ -815,8 +812,7 @@ void ServicesController::sendScrobbles() {
     sendScrobble(0, {});
 }
 
-// Goes through the waiting scrobbles in order. An account that's switched off or didn't answer keeps its scrobbles
-// for the rest of the pass, so they stay in order while the other accounts still get theirs.
+// An off or unanswering account holds its scrobbles for the pass, keeping order while others proceed.
 void ServicesController::sendScrobble(qsizetype index, const QStringList &held) {
     if (index >= m_scrobbles.size() || !onlineEnabled()) {
         m_scrobblesSending = false;
@@ -825,13 +821,13 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
         return;
     }
     const Scrobble scrobble = m_scrobbles.at(index);
-    // Starts at one for this function, so the scrobble is settled only after every account was asked.
+    // Starts at one, so it settles only after every account was asked.
     auto waiting = std::make_shared<int>(1);
     auto kept = std::make_shared<QStringList>();
     const auto settle = [this, index, held, waiting, kept] {
         if (--*waiting > 0)
             return;
-        // A disconnect meanwhile dropped what was waiting for that account.
+        // A disconnect meanwhile dropped that account's share.
         kept->removeIf([this, index](const QString &record) { return !m_scrobbles.at(index).to.contains(record); });
         qsizetype next = index;
         if (kept->isEmpty()) {
@@ -846,7 +842,7 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
         }
         QStringList stillHeld = held + *kept;
         stillHeld.removeDuplicates();
-        // Queued, so a long run of scrobbles with nothing to send doesn't nest calls.
+        // Queued, so a long run with nothing to send doesn't nest calls.
         QTimer::singleShot(0, this, [this, next, stillHeld] { sendScrobble(next, stillHeld); });
     };
     QMap<QString, QString> params{{"method", "track.scrobble"},
@@ -856,7 +852,7 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
     if (!scrobble.album.isEmpty())
         params.insert("album", scrobble.album);
     const QStringList enabled = lovingServices();
-    // An account signed out, or swapped for another, since the play is skipped.
+    // Accounts signed out or swapped since the play are skipped.
     for (const QString &service : signedInServices()) {
         const QString record = lovedKey(service);
         if (!scrobble.to.contains(record))
@@ -877,22 +873,20 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
         connect(
             sent, &QNetworkReply::finished, this,
             [this, sent, service, record, session = m_scrobbleSessionKeys.value(service), listenBrainz, kept, settle] {
-                // No answer, a server error or a rate limit is tried again later; a refusal would only be refused
-                // again.
+                // No answer, 5xx or rate limits retry; refusals wouldn't change.
                 const int status = sent->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
                 if (status == 429) {
-                    // Tried again once the limit resets, as the account says, or after a minute when it doesn't.
+                    // After the reset the account names, or a minute.
                     const int resetIn = sent->rawHeader("X-RateLimit-Reset-In").toInt();
                     QTimer::singleShot((resetIn > 0 ? resetIn : 60) * 1000, this, &ServicesController::sendScrobbles);
                 }
                 bool retry = sent->error() != QNetworkReply::NoError && (status == 0 || status == 429 || status >= 500);
-                // Last.fm-style accounts answer with an error number: 11, 16 and 29 mean try again later, and after 9
-                // the scrobbles wait for a new sign-in.
+                // Errors 11, 16 and 29 mean later; after 9 the scrobbles wait for a new sign-in.
                 if (!retry && !listenBrainz) {
                     const int error = QJsonDocument::fromJson(sent->readAll()).object().value("error").toInt();
                     retry = error == 9 || error == 11 || error == 16 || error == 29;
                     if (error == 9) {
-                        // Not when the account signed in again while this was on its way.
+                        // Not if the account signed in again meanwhile.
                         if (session == m_scrobbleSessionKeys.value(service))
                             setScrobbleSignInNeeded(service, true);
                     } else if (error == 29)
@@ -911,7 +905,7 @@ void ServicesController::sendScrobble(qsizetype index, const QStringList &held) 
 void ServicesController::dropWaitingScrobbles(const QString &service) {
     if (!m_scrobblesLoaded && !m_scrobblesSending)
         loadScrobbles();
-    // A pass may be working through the list, so the emptied ones are left for it to remove.
+    // A pass may be iterating, so it removes the emptied ones.
     for (Scrobble &scrobble : m_scrobbles)
         scrobble.to.removeAll(lovedKey(service));
     saveScrobbles();

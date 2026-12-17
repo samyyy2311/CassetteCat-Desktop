@@ -97,7 +97,7 @@ ColumnLayout {
                         onClicked: root.moveSidebarPage(sidebarEntry.index, 1)
                     }
 
-                    // Invisible for Library, but keeps the arrows aligned.
+                    // Invisible for Library but keeps the arrows aligned.
                     SettingSwitch {
                         opacity: sidebarEntry.modelData === "library" ? 0 : 1
                         enabled: sidebarEntry.modelData !== "library"
@@ -114,7 +114,7 @@ ColumnLayout {
     SettingCard {
         SettingChoiceGroup {
             id: languageChoice
-            // A list that grows with every translation, so always a menu.
+            // Grows with every translation.
             forceMenu: true
             property string language: appSettings.value("ui/language", "")
             iconName: "languages"
@@ -180,7 +180,7 @@ ColumnLayout {
         }
     }
 
-    // Its only setting is keeping the window on top, which Wayland can't do.
+    // Wayland can't keep a window on top.
     readonly property bool canStayOnTop: !Qt.platform.pluginName.startsWith("wayland")
 
     SectionLabel { text: qsTr("Mini Player Window"); visible: root.canStayOnTop }

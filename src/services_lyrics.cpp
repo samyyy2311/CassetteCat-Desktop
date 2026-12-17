@@ -93,7 +93,7 @@ void ServicesController::fetchLyrics(const QString &title, const QString &artist
     lookUpLyrics(song, [this, title, artist, album, requestToken](LyricsLookup result, const QString &text) {
         if (result != LyricsLookup::Found)
             return;
-        // Lyrics picked by hand while the lookup ran are kept, and stay on screen.
+        // Lyrics picked during the lookup are kept.
         const QString key = lyrics::key(title, artist, album);
         if (lyrics::save(key, text, "LRCLIB"))
             emit lyricsSaved(key, text);
@@ -133,7 +133,7 @@ void ServicesController::lookUpLyrics(const QVariantMap &song,
         reply->deleteLater();
         if (!onlineEnabled() || !serviceEnabled("lrclib"))
             return done(LyricsLookup::Failed, {});
-        // No exact match is a 404, or a 503 for some album queries. Fall back to search.
+        // 404 means no exact match, as does 503 for some album queries.
         const bool noMatch = reply->error() == QNetworkReply::ContentNotFoundError ||
                              reply->error() == QNetworkReply::ServiceUnavailableError;
         if (reply->error() != QNetworkReply::NoError && !noMatch)
@@ -171,7 +171,7 @@ void ServicesController::searchLyrics(const QString &title, const QString &artis
 }
 
 void ServicesController::fetchLibraryLyrics(const QVariantList &tracks) {
-    // Reading every song's saved lyrics takes a while for a large library, so it's done off the interface thread.
+    // Reading every song's lyrics is slow on large libraries.
     const quint64 scan = ++m_libraryLyricsScan;
     m_libraryLyricsHandled.clear();
     QtConcurrent::run(scanLibraryLyrics, tracks).then(this, [this, scan](const LibraryLyricsScan &result) {

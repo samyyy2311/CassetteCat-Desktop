@@ -29,7 +29,7 @@ QString dataFilePath(const QString &name) {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" + name + ".json";
 }
 
-// QSettings reads INI values back as text, so a switch can come back as "true" or "1".
+// QSettings reads INI values back as text, "true" or "1".
 std::optional<bool> boolFromText(const QVariant &value, bool acceptDigits) {
     if (value.typeId() != QMetaType::QString)
         return std::nullopt;
@@ -41,7 +41,7 @@ std::optional<bool> boolFromText(const QVariant &value, bool acceptDigits) {
     return std::nullopt;
 }
 
-// QML passes whole-number defaults such as 1.0 as int, so keep a stored fraction.
+// QML passes whole defaults like 1.0 as int.
 QVariant wholeOrFraction(const QVariant &val) {
     bool isNumber = false;
     const double number = val.toDouble(&isNumber);
@@ -49,7 +49,7 @@ QVariant wholeOrFraction(const QVariant &val) {
         return 0;
     if (isNumber && number != std::floor(number))
         return number;
-    // A time in milliseconds doesn't fit an int, and toInt() cuts it short without saying so.
+    // Milliseconds overflow int, and toInt() truncates silently.
     const qint64 whole = val.toLongLong();
     return whole == int(whole) ? QVariant(int(whole)) : QVariant(whole);
 }
@@ -196,7 +196,7 @@ QString SettingsController::loadDataFile(const QString &name, const QString &leg
 }
 
 bool SettingsController::saveDataFile(const QString &name, const QString &text, const QString &legacyKey) {
-    // What's being saved was built without the data already there, so it would replace all of it.
+    // Built without the existing data, so it would replace all of it.
     if (s_unreadData.contains(name))
         return false;
     QDir().mkpath(QFileInfo(dataFilePath(name)).absolutePath());
@@ -219,8 +219,7 @@ bool SettingsController::saveData(const QString &name, const QString &text, cons
     return saveDataFile(name, text, legacyKey);
 }
 
-// QSettings writes the file itself once the event loop is idle, so changes made together are saved in one write.
-// Forcing a write for every value rewrote the whole file each time, which stalled resizing and song changes.
+// QSettings writes once idle, batching changes; forcing a write per value stalled resizing and song changes.
 void SettingsController::setValue(const QString &key, const QVariant &value) {
     QMutexLocker locker(&m_mutex);
     m_settings.setValue(key, value);
@@ -255,7 +254,7 @@ bool SettingsController::exportTextFile(const QUrl &url, const QString &text) {
     return output.commit();
 }
 
-// Written whole or not at all, so a failed save leaves no half-written file.
+// Atomic, so a failed save leaves no partial file.
 bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
     const QString path = url.toLocalFile();
     if (path.isEmpty())
@@ -271,7 +270,7 @@ QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const
     QFile input(path);
     if (input.size() > maxBytes || !input.open(QIODevice::ReadOnly | QIODevice::Text))
         return {};
-    // Read with the limit too, as the file can grow after its size was checked.
+    // Read with the limit too, as the file can grow after the size check.
     const QByteArray data = input.read(maxBytes + 1);
     return data.size() > maxBytes ? QString() : QString::fromUtf8(data);
 }
@@ -301,7 +300,7 @@ void SettingsController::showInFolder(const QString &filePath) {
 #endif
 }
 
-// Off when Windows' "Show animations" is, which people turn off when motion bothers them.
+// Off when Windows' "Show animations" is.
 bool SettingsController::systemAnimations() const {
 #if defined(Q_OS_WIN)
     BOOL on = TRUE;
@@ -370,7 +369,7 @@ bool SettingsController::selfCheck() {
                               coerceSettingsValue(QStringLiteral("1765812345678"), 0).toLongLong() == 1765812345678;
     const bool rejectsNaN = coerceSettingsValue(std::nan(""), 1).toInt() == 0;
     const bool readsBool = coerceSettingsValue(QStringLiteral("true"), false).toBool();
-    // A folder in the file's place stands in for a file that exists but can't be opened.
+    // A folder in the file's place stands in for an unreadable file.
     const QString unread = QStringLiteral("self-check-unread");
     QDir().mkpath(dataFilePath(unread));
     const bool readNothing = loadDataFile(unread, unread).isEmpty();
@@ -391,7 +390,7 @@ QVariantList SettingsController::languages() const {
         if (!offered.contains(code))
             continue;
         const QLocale locale(code);
-        // Qt names English with no country "American English"; the source language is just English here.
+        // Qt calls bare en "American English".
         QString name = code == QLatin1String("en") ? QStringLiteral("English") : locale.nativeLanguageName();
         if (code.contains(QLatin1Char('_')))
             name += QStringLiteral(" (%1)").arg(locale.nativeTerritoryName());

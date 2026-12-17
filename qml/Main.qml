@@ -2054,7 +2054,7 @@ ApplicationWindow {
 
     // The settings file keeps the codes only where there's no password store.
     function saveRemoteCodes() {
-        if (phoneRemote.codesUnread())
+        if (phoneRemote.codesUnread)
             return
         const stored = phoneRemote.saveCodes()
         appSettings.setValue("services/phoneRemoteCode", stored ? "" : phoneRemote.code)

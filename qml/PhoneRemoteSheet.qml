@@ -113,6 +113,7 @@ AppDialog {
                 SettingButton {
                     iconName: "refresh-cw"
                     accessibleName: qsTr("New pairing code. Paired phones will need to pair again.")
+                    enabled: !root.remote.codesUnread
                     onClicked: newCodeConfirm.open()
                 }
             }

@@ -29,6 +29,8 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     /// For pairing by address; phones allowed here get their own code.
     Q_PROPERTY(QString code READ code WRITE setCode NOTIFY codeChanged)
+    /// Set with the codes, which load once.
+    Q_PROPERTY(bool codesUnread READ codesUnread NOTIFY codeChanged)
     /// Such as ABC234-B2JT; the end lets a phone verify it reached this computer.
     Q_PROPERTY(QString codeWithCheck READ codeWithCheck NOTIFY codeChanged)
     /// {name, code}; removing one unpairs only it.
@@ -84,7 +86,7 @@ class RemoteControlServer final : public QObject {
     /// False when there's no password store to hold the codes, so the settings file has to.
     Q_INVOKABLE bool saveCodes();
     /// Then neither copy is saved, or the next start would replace the store's codes with this run's.
-    Q_INVOKABLE bool codesUnread() const;
+    bool codesUnread() const;
     Q_INVOKABLE void unpairPhone(const QString &code);
     bool startFailed() const;
     QString address() const;

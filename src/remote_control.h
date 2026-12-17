@@ -254,6 +254,7 @@ class RemoteControlServer final : public QObject {
     QByteArray m_pairingNonce;
     QString m_pairingNumber;
     QString m_pairingAddress;
+    QHash<QString, QDeadlineTimer> m_declinedAddresses;
     bool m_allowsUnnumbered = false;
     bool m_numberSeen = false;
     int m_abandonedPairings = 0;

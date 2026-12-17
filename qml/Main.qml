@@ -2052,14 +2052,16 @@ ApplicationWindow {
     onHomeSectionsChanged: saveSetting("home/sections", JSON.stringify(homeSections))
     onPlayerBarButtonsChanged: saveSetting("player/barButtons", JSON.stringify(playerBarButtons))
 
-    // Unknown ids are dropped and new ones appended.
     // The settings file keeps the codes only where there's no password store.
     function saveRemoteCodes() {
+        if (phoneRemote.codesUnread())
+            return
         const stored = phoneRemote.saveCodes()
         appSettings.setValue("services/phoneRemoteCode", stored ? "" : phoneRemote.code)
         appSettings.setValue("services/phoneRemotePhones", stored ? "[]" : JSON.stringify(phoneRemote.pairedPhones))
     }
 
+    // Unknown ids are dropped and new ones appended.
     function savedChoices(saved, defaults) {
         let list = []
         try {

@@ -596,6 +596,10 @@ void RemoteControlServer::loadCodes(const QString &code, const QString &phones) 
     emit pairedPhonesChanged();
 }
 
+bool RemoteControlServer::codesUnread() const {
+    return m_codesUnread;
+}
+
 bool RemoteControlServer::saveCodes() {
     if (m_codesUnread)
         return false;

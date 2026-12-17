@@ -83,6 +83,8 @@ class RemoteControlServer final : public QObject {
     Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
     /// False when there's no password store to hold the codes, so the settings file has to.
     Q_INVOKABLE bool saveCodes();
+    /// Then neither copy is saved, or the next start would replace the store's codes with this run's.
+    Q_INVOKABLE bool codesUnread() const;
     Q_INVOKABLE void unpairPhone(const QString &code);
     bool startFailed() const;
     QString address() const;

@@ -54,12 +54,17 @@ TestCase {
     function test_large_queue_loads_quickly() {
         const big = []
         for (let i = 0; i < 2000; ++i) big.push(next("song" + i, i))
-        model.entries = []
-        const started = Date.now()
-        model.entries = big
+        const timeToLoad = rows => {
+            model.entries = []
+            const started = Date.now()
+            model.entries = rows
+            return Date.now() - started
+        }
+        // Compared with a quarter as many rows, so a slow machine doesn't fail it; quadratic would take 16 times as long.
+        const quarter = timeToLoad(big.slice(0, 500))
+        const whole = timeToLoad(big)
         compare(model.count, 2000)
-        // The quadratic version took seconds.
-        verify(Date.now() - started < 1000, "loading 2000 rows took " + (Date.now() - started) + " ms")
+        verify(whole < Math.max(100, quarter * 10), "2000 rows took " + whole + " ms, 500 took " + quarter + " ms")
         big.push(big.shift())
         model.entries = big.slice()
         compare(model.get(1999).key, "next:song0#0")

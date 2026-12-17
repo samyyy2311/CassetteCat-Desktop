@@ -462,7 +462,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
     if (tokenSnapshot != m_jellyfinRefreshToken)
         return;
 
-    QUrl url(base + "/Users/" + userId + "/Items");
+    QUrl url(base + "/Users/" + QUrl::toPercentEncoding(userId) + "/Items");
     QUrlQuery q;
     q.addQueryItem("IncludeItemTypes", "Audio");
     q.addQueryItem("Recursive", "true");
@@ -510,7 +510,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
             if (!artItem.isEmpty()) {
                 QUrl artUrl(base + "/Items/" + QUrl::toPercentEncoding(artItem) + "/Images/Primary");
                 QUrlQuery aq;
-                aq.addQueryItem("api_key", accessToken);
+                aq.addQueryItem("ApiKey", accessToken);
                 aq.addQueryItem("fillWidth", "500");
                 aq.addQueryItem("fillHeight", "500");
                 aq.addQueryItem("cropWhitespace", "true");

@@ -13,6 +13,7 @@
 
 #include <memory>
 
+#include "stream_relay.h"
 #include "streaming_protocols.h"
 
 class QNetworkAccessManager;
@@ -125,8 +126,8 @@ class StreamingController final : public QObject {
     /// Asks the Subsonic server which songs sound like \p filePath; servers that can't tell send nothing back.
     Q_INVOKABLE void fetchSoundsAlike(const QString &filePath);
 
-    // Carries the server's credentials, so it's never exposed to QML.
-    QUrl streamSourceFor(const QString &source, const QString &remoteId) const;
+    /// Where \p player can read a server song: its downloaded file, or an address on this computer that passes it on.
+    QUrl streamSourceFor(const QString &source, const QString &remoteId, const QString &player = "player");
     /// Opens a server song for a speaker, passing \p range on. With \p transcode the server sends MP3 at 320 kbps.
     /// Unlike other requests it has no overall time limit, as a speaker reads a song only as fast as it plays it.
     /// The chosen stream quality for the current connection, or 0 for the original file.
@@ -279,6 +280,8 @@ class StreamingController final : public QObject {
     int m_downloadKbps = 0;
     int m_downloadedCount = 0;
     qint64 m_downloadedBytes = 0;
+    // Last, so its thread has ended before anything it reads is gone.
+    std::unique_ptr<StreamRelay> m_relay;
 };
 
 namespace streaming {

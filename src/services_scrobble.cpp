@@ -928,7 +928,7 @@ void ServicesController::saveScrobbles() const {
                                      {"at", scrobble.at},
                                      {"to", QJsonArray::fromStringList(scrobble.to)}});
     QSaveFile file(scrobbleOutboxFilePath());
-    if (!file.open(QIODevice::WriteOnly) || file.write(QJsonDocument(scrobbles).toJson(QJsonDocument::Compact)) < 0 ||
-        !file.commit())
+    const QByteArray json = QJsonDocument(scrobbles).toJson(QJsonDocument::Compact);
+    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
         qWarning() << "[SCROBBLE] Waiting scrobbles could not be saved.";
 }

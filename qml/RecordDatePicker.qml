@@ -190,7 +190,7 @@ AppDialog {
                     activeFocusOnTab: allowed
                     Keys.onReturnPressed: if (allowed) root.pick(date)
                     Keys.onEnterPressed: if (allowed) root.pick(date)
-                    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+                    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
                     Keys.onSpacePressed: event => { if (allowed && !event.isAutoRepeat) root.pick(date) }
 
                     // The band runs between the ends, reaching only inward from each.

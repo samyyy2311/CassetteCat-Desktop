@@ -3,6 +3,7 @@
 #include <QCache>
 #include <QElapsedTimer>
 #include <QMediaPlayer>
+#include <QDeadlineTimer>
 #include <QObject>
 #include <QString>
 #include <QUrl>
@@ -21,7 +22,7 @@ class StreamingController;
 class PlayerController final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QVariantMap currentTrack READ currentTrack NOTIFY currentTrackChanged)
-    Q_PROPERTY(QVariantMap audioFormat READ audioFormat NOTIFY currentTrackChanged)
+    Q_PROPERTY(QVariantMap audioFormat READ audioFormat NOTIFY audioFormatChanged)
     Q_PROPERTY(bool isPlaying READ isPlaying NOTIFY isPlayingChanged)
     Q_PROPERTY(qint64 position READ position NOTIFY positionChanged)
     Q_PROPERTY(qint64 duration READ duration NOTIFY durationChanged)
@@ -129,6 +130,7 @@ class PlayerController final : public QObject {
   signals:
     void playbackRequested(const QVariantList &tracks, int startIndex);
     void currentTrackChanged();
+    void audioFormatChanged();
     void currentLyricsChanged();
     void isPlayingChanged();
     /// Also sent when a song is paused before it started, which leaves isPlaying unchanged.
@@ -176,6 +178,7 @@ class PlayerController final : public QObject {
     void onPlaybackStateChanged(QMediaPlayer::PlaybackState state);
     void followPlaybackState(bool playing, bool naturalEnd);
     void resumeIfUnexpected(QMediaPlayer::PlaybackState state, bool wasPlaying);
+    void resumeStopped();
     void onMediaStatusChanged(QMediaPlayer::MediaStatus status);
     void onPlayerError(const QString &message);
     void onPlayerPosition(qint64 pos);
@@ -198,6 +201,9 @@ class PlayerController final : public QObject {
     StreamingController *m_streaming = nullptr;
     QVariantMap m_currentTrack;
     quint64 m_tracksLoaded = 0;
+    // Times this song was resumed after stopping on its own, forgotten once it has played for a minute since.
+    int m_resumes = 0;
+    QDeadlineTimer m_lastResume;
     // Songs skipped since one last played, so a queue where nothing plays isn't gone through forever.
     int m_skippedInARow = 0;
     QVariantMap m_audioFormat;

@@ -59,7 +59,7 @@ Rectangle {
         Keys.onReturnPressed: root.shareRequested(milestone)
         Keys.onEnterPressed: root.shareRequested(milestone)
         // Space opens the poster rather than reaching the play/pause shortcut.
-        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+        Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
         Keys.onSpacePressed: event => { if (!event.isAutoRepeat) root.shareRequested(milestone) }
 
         RowLayout {

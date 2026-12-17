@@ -7,6 +7,14 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Concurrent QuickEffects Network Widgets LinguistTools
     CorePrivate)
+# Qt's own copy of zlib, or the system's where Qt was built on that.
+find_package(Qt6 OPTIONAL_COMPONENTS ZlibPrivate QUIET)
+if(TARGET Qt6::ZlibPrivate)
+    set(zlibTarget Qt6::ZlibPrivate)
+else()
+    find_package(ZLIB REQUIRED)
+    set(zlibTarget ZLIB::ZLIB)
+endif()
 # Makes the phone remote's TLS certificate.
 find_package(OpenSSL 3 REQUIRED COMPONENTS Crypto)
 if(UNIX AND NOT APPLE)
@@ -74,6 +82,7 @@ qt_add_executable(CassetteCat
     src/streaming_library.cpp
     src/streaming_downloads.cpp
     src/local_http.cpp
+    src/stream_relay.cpp
     src/speakers.cpp
     src/cast_session.cpp
     src/remote_track_model.h
@@ -452,8 +461,8 @@ if(TARGET tag)
     set_target_properties(tag PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 endif()
 
-# Qt6::CorePrivate is for QZipReader, which reads only the history files out of a service's data download.
-target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets Qt6::CorePrivate tag OpenSSL::Crypto)
+# Qt6::CorePrivate is for QZipWriter, which makes the zips the self-check reads.
+target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets Qt6::CorePrivate ${zlibTarget} tag OpenSSL::Crypto)
 if(UNIX AND NOT APPLE)
     target_link_libraries(CassetteCat PRIVATE PkgConfig::LIBSECRET Qt6::DBus)
     target_compile_definitions(CassetteCat PRIVATE CASSETTECAT_HAVE_LIBSECRET=1 CASSETTECAT_HAVE_DBUS=1)
@@ -627,10 +636,7 @@ endif()
 
 if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS QmlTools)
-    add_test(NAME library-scan COMMAND CassetteCat --library-self-check)
-    add_test(NAME streaming-protocol COMMAND CassetteCat --streaming-self-check)
-    add_test(NAME service-cancellation COMMAND CassetteCat --services-self-check)
-    add_test(NAME audio-meter COMMAND CassetteCat --player-self-check)
+    add_test(NAME self-check COMMAND CassetteCat --self-check)
     add_test(NAME catalog-tracklist COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_catalogtracklist.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME track-titles COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_tracktitles.qml")
     add_test(NAME queue-order COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queueorder.qml")

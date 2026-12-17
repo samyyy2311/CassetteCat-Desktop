@@ -203,7 +203,7 @@ void StreamingController::downloadNext() {
     m_downloadPath = path;
     // A short write would leave a song that looks whole but is cut off.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
-    connect(reply, &QNetworkReply::readyRead, reply, [this, reply, part, path, write] {
+    connect(reply, &QNetworkReply::readyRead, this, [this, reply, part, path, write] {
         // A full disk, or a song bigger than all the space, isn't tried again until something changes. Lower songs
         // are only let go once this one is whole, so it's measured against all the space.
         if (!write(reply->readAll()) || part->size() > m_downloadLimit) {

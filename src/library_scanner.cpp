@@ -6,9 +6,11 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QDataStream>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QSet>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QUrl>
@@ -16,6 +18,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <sstream>
 
 namespace {
 QHash<QString, TrackInfo> cachedTracks() {
@@ -52,22 +55,28 @@ QString folderCover(const QString &folderPath) {
 } // namespace
 
 QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
-    const QStringList filters = {"*.aac", "*.aiff", "*.alac", "*.flac", "*.m4a",
-                                 "*.mp3", "*.ogg",  "*.opus", "*.wav",  "*.wma"};
+    static const QSet<QString> suffixes = {"aac", "aiff", "alac", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wma"};
     QList<TrackInfo> trackList;
     QHash<QString, QString> artworkByFolder;
     const QHash<QString, TrackInfo> cached = cachedTracks();
-    QDirIterator iterator(folder, filters, QDir::Files, QDirIterator::Subdirectories);
+    // Every entry, not only songs, so a slow drive full of other files still shows the scan is going.
+    QDirIterator iterator(folder, QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
+    QElapsedTimer sinceSign;
+    sinceSign.start();
 
     while (iterator.hasNext()) {
         const QString filePath = iterator.next();
+        if (sinceSign.elapsed() >= 1000) {
+            std::cerr << '\n';
+            sinceSign.start();
+        }
         const QFileInfo fileInfo(filePath);
+        if (!suffixes.contains(fileInfo.suffix().toLower()) || !fileInfo.isFile())
+            continue;
         if (fileInfo.fileName().startsWith('.') || fileInfo.isHidden() || skipped.contains(filePath)) {
             continue;
         }
 
-        // A line for each song shows the scan is still going when none of them changed.
-        std::cerr << '\n';
         const QString folderPath = fileInfo.absolutePath();
         if (!artworkByFolder.contains(folderPath))
             artworkByFolder.insert(folderPath, folderCover(folderPath));
@@ -83,6 +92,8 @@ QVariantList scanTracks(const QString &folder, const QStringList &skipped) {
         } else {
             std::cerr << kScanReading << filePath.toUtf8().constData() << '\n';
             track = readTrackInfo(filePath);
+            // Nothing is being read now, so a crash over the next folder's cover isn't put down to this song.
+            std::cerr << kScanReading << '\n';
             track.fileSize = fileSize;
             track.lastModified = lastModified;
         }
@@ -126,7 +137,16 @@ bool scanSelfCheck() {
     track.close();
     dotTrack.close();
 
+    QDir(folder.path()).mkdir("Not a song.mp3");
+    std::ostringstream said;
+    std::streambuf *const errors = std::cerr.rdbuf(said.rdbuf());
     const QVariantList tracks = scanTracks(folder.path());
+    std::cerr.rdbuf(errors);
+    const QString signs = QString::fromStdString(said.str());
+    if (!signs.contains(kScanReading + track.fileName()) ||
+        !signs.trimmed().endsWith(QString(kScanReading).trimmed())) {
+        return false;
+    }
     if (tracks.size() != 1 || !scanTracks(folder.path(), {track.fileName()}).isEmpty()) {
         return false;
     }

@@ -279,7 +279,18 @@ Popup {
         content.forceActiveFocus()
     }
     onClosed: release()
-    Component.onDestruction: release()
+    // Closes the player view's Escape off while this takes it, as AppDialog does.
+    property bool counted: false
+    function countOpen(open) {
+        if (counted === open || typeof window === "undefined") return
+        counted = open
+        window.openDialogs += open ? 1 : -1
+    }
+    onVisibleChanged: countOpen(visible)
+    Component.onDestruction: {
+        countOpen(false)
+        release()
+    }
 
     parent: Overlay.overlay
     // Not fully transparent: the scene graph skips such items, and each card must be drawn once ahead.
@@ -556,10 +567,26 @@ Popup {
 
     // Painting these at a card's size is slow, so a card's are only ever painted once.
     component Grooves : Canvas {
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
+        id: grooves
+        property bool shown: true
+        property bool painted: false
+        onWidthChanged: repaint()
+        onHeightChanged: repaint()
+        onShownChanged: repaint()
+        // Once as it's shown, then only after the size has settled.
+        function repaint() {
+            if (!shown) return
+            if (painted) settle.restart()
+            else requestPaint()
+        }
+        Timer {
+            id: settle
+            interval: 150
+            onTriggered: grooves.requestPaint()
+        }
         onPaint: {
             const ctx = getContext("2d")
+            painted = width > 0 && height > 0
             ctx.clearRect(0, 0, width, height)
             ctx.strokeStyle = "rgba(255, 255, 255, 0.05)"
             ctx.lineWidth = 2
@@ -2223,6 +2250,7 @@ Popup {
         Grooves {
             id: pageGrooves
             anchors.fill: parent
+            shown: root.visible
             visible: false
             layer.enabled: true
         }

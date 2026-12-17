@@ -28,7 +28,7 @@ Rectangle {
     Accessible.onPressAction: if (root.enabled) root.toggled(!root.checked)
 
     // Space reaches this rather than the play/pause shortcut.
-    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space
+    Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
     Keys.onSpacePressed: event => {
         event.accepted = true
         root.toggled(!root.checked)

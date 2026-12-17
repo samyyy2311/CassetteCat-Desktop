@@ -48,10 +48,12 @@ void MprisController::setRepeatMode(int mode) {
 }
 
 void MprisController::onTrackChanged() {
+    followPosition();
     notifyLinuxMprisTrackChanged(m_backend);
 }
 
 void MprisController::onPlayingChanged() {
+    followPosition();
     notifyLinuxMprisPlayingChanged(m_backend);
 }
 
@@ -70,7 +72,11 @@ void MprisController::onPositionChanged() {
         m_position + (m_player->isPlaying() && m_positionAge.isValid() ? m_positionAge.elapsed() : 0);
     if (qAbs(position - expected) > 1000)
         notifyLinuxMprisSeeked(m_backend, position * 1000);
-    m_position = position;
+    followPosition();
+}
+
+void MprisController::followPosition() {
+    m_position = m_player->position();
     m_positionAge.start();
 }
 
@@ -222,5 +228,14 @@ bool MprisController::selfCheck() {
     check.expect(fullMeta.value(QStringLiteral("xesam:url")).toString() ==
                      QUrl::fromLocalFile(QStringLiteral("/music/test.flac")).toString(),
                  "file link");
+
+    PlayerController player;
+    MprisController mpris(&player);
+    mpris.m_position = 5000;
+    emit player.isPlayingChanged();
+    check.expect(mpris.m_position == player.position(), "counts on from where a song resumes");
+    mpris.m_position = 5000;
+    emit player.currentTrackChanged();
+    check.expect(mpris.m_position == player.position(), "counts on from where a new song starts");
     return check.passed();
 }

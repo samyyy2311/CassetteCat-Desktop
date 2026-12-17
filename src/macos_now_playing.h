@@ -16,6 +16,8 @@ struct Commands {
 };
 
 void initialize(Commands commands);
+/// Stops answering the media keys.
+void shutdown();
 void setTrack(const QString &title, const QString &artist, const QString &album, const QString &artworkPath);
 void setPlaying(bool playing);
 /// Reports the position; macOS advances it on its own, so it is only resent after a seek or a duration change.

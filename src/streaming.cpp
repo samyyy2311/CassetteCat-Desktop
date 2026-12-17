@@ -439,7 +439,7 @@ QNetworkReply *StreamingController::trackReply(QNetworkReply *reply, bool allowS
     const QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (allowSelfSigned || trustsSavedServer(settings, "subsonic", originalUrl) ||
         trustsSavedServer(settings, "jellyfin", originalUrl)) {
-        connect(reply, &QNetworkReply::sslErrors, reply,
+        connect(reply, &QNetworkReply::sslErrors, this,
                 [this, reply, originalUrl, allowSelfSigned](const QList<QSslError> &errors) {
                     handleSslErrors(reply, originalUrl, allowSelfSigned, errors);
                 });
@@ -737,9 +737,18 @@ void StreamingController::disconnectServer(const QString &protocol) {
         cancelJellyfinQuickConnect();
         // Best effort: the server forgets this sign-in too, if it can be reached.
         const QString token = vault.loadSecret("jellyfin");
-        if (!blackoutEnabled() && !token.isEmpty())
-            trackReply(
+        if (!blackoutEnabled() && !token.isEmpty()) {
+            QNetworkReply *reply = trackReply(
                 m_net->post(jellyfinRequest(QUrl(serverBase("jellyfin") + "/Sessions/Logout"), token), QByteArray()));
+            // The saved certificate is gone below, before this connects, so it's kept here for this one request.
+            const QString digest = settings.value("stream/jellyfinCertDigest").toString();
+            connect(reply, &QNetworkReply::sslErrors, reply, [reply, digest](const QList<QSslError> &errors) {
+                const QByteArray shown = reply->sslConfiguration().peerCertificate().digest(QCryptographicHash::Sha256);
+                const std::optional<QList<QSslError>> ignorable = ignorableErrors(errors);
+                if (ignorable && !digest.isEmpty() && digest == QString::fromLatin1(shown.toHex()))
+                    reply->ignoreSslErrors(*ignorable);
+            });
+        }
         ++m_jellyConnectToken;
         ++m_jellyfinRefreshToken;
         vault.clearSecret("jellyfin");
@@ -787,8 +796,10 @@ void StreamingController::setServerFavorite(const QString &filePath, bool favori
             return;
         }
         const QString base = serverBase(QStringLiteral("jellyfin"));
-        const QNetworkRequest request = jellyfinRequest(
-            QUrl(base + "/Users/" + userId + "/FavoriteItems/" + QUrl::toPercentEncoding(filePath.mid(9))), token);
+        const QNetworkRequest request =
+            jellyfinRequest(QUrl(base + "/Users/" + QUrl::toPercentEncoding(userId) + "/FavoriteItems/" +
+                                 QUrl::toPercentEncoding(filePath.mid(9))),
+                            token);
         QNetworkReply *reply =
             favorite ? trackReply(m_net->post(request, QByteArray())) : trackReply(m_net->deleteResource(request));
         connect(reply, &QNetworkReply::finished, this, [=, this] {
@@ -978,10 +989,19 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
     return {};
 }
 
-QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId) const {
+QUrl StreamingController::streamSourceFor(const QString &source, const QString &remoteId, const QString &player) {
     if (const QString file = downloadedFile(source + ':' + remoteId); !file.isEmpty())
         return QUrl::fromLocalFile(file);
-    return serverSource(source, remoteId, streamLimitKbps());
+    const QUrl server = serverSource(source, remoteId, streamLimitKbps());
+    if (server.isEmpty())
+        return {};
+    if (!m_relay) {
+        // On the relay's thread, where only the saved certificates are read.
+        m_relay = std::make_unique<StreamRelay>([this](QNetworkReply *reply, const QList<QSslError> &errors) {
+            handleSslErrors(reply, reply->url(), false, errors);
+        });
+    }
+    return m_relay->addressFor(player, server);
 }
 
 QUrl StreamingController::serverSource(const QString &source, const QString &remoteId, int kbps) const {
@@ -1020,7 +1040,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         q.addQueryItem("maxStreamingBitrate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("140000000"));
         q.addQueryItem("userId", settings.value("stream/jellyfinUserId").toString());
         q.addQueryItem("deviceId", settings.value("stream/deviceId").toString());
-        q.addQueryItem("api_key", token);
+        q.addQueryItem("ApiKey", token);
         url.setQuery(q);
         return url;
     }

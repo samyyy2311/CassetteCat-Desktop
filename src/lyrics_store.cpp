@@ -37,8 +37,8 @@ QJsonObject readObject(const QString &key) {
 bool writeObject(const QString &key, const QJsonObject &object) {
     QDir().mkpath(folder());
     QSaveFile file(pathFor(key));
-    return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(object).toJson(QJsonDocument::Compact)) >= 0 &&
-           file.commit();
+    const QByteArray json = QJsonDocument(object).toJson(QJsonDocument::Compact);
+    return file.open(QIODevice::WriteOnly) && file.write(json) == json.size() && file.commit();
 }
 
 } // namespace

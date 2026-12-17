@@ -5,7 +5,7 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A local-first desktop music player")
 set(CPACK_PACKAGE_VERSION "${CASSETTECAT_PACKAGE_VERSION}")
 set(CPACK_PACKAGE_FILE_NAME "CassetteCat-${CASSETTECAT_PACKAGE_VERSION}-${CMAKE_SYSTEM_NAME}")
 
-set(CPACK_GENERATOR "TGZ;DEB;RPM")
+set(CPACK_GENERATOR "DEB;RPM")
 # Qt comes with the app, so it stays out of /usr, where its libraries and qt.conf would reach other Qt programs.
 set(CPACK_SET_DESTDIR ON)
 set(CPACK_INSTALL_PREFIX /opt/cassettecat)

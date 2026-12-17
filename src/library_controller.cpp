@@ -192,6 +192,7 @@ LibraryController::LibraryController(QObject *parent)
     connect(this, &LibraryController::tracksChanged, this, [this] {
         m_catalogGroups.clear();
         m_songTitlesByArtist.clear();
+        m_foldedTexts.clear();
         m_lyricsRead = false;
         ++m_lyricsRevision;
         emit lyricsChanged();
@@ -293,7 +294,7 @@ void LibraryController::finishScan() {
                 continue;
             seenPaths.insert(path);
             // A folder inside another may keep its songs while the scan of the outer one just read them again.
-            track = scanned.value(path, track).toMap();
+            track = m_changedDuringScan.value(path, scanned.value(path, track)).toMap();
             const QString custom = customArtwork(path);
             if (!custom.isEmpty())
                 track.insert("artworkUrl", custom);
@@ -301,6 +302,7 @@ void LibraryController::finishScan() {
         }
     }
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
 
     updateFolderWatch();
     // A scan usually finds what the cache already restored; announcing it anyway rebuilt every page.
@@ -613,6 +615,24 @@ bool LibraryController::checkTagEdits() {
     const TrackInfo saved = readTrackInfo(wavPath);
     check.expect(saved.artist == "New", "edits a tag on several songs");
     check.expect(saved.title == "Keep", "keeps the tags it wasn't asked to change");
+
+    const QVariantMap edited = tagged.m_tracks.first().toMap();
+    tagged.m_folders = {tagDir.path()};
+    tagged.m_scannedTracks = {{tagDir.path(), {before}}};
+    tagged.finishScan();
+    check.expect(tagged.m_tracks.first().toMap() == edited, "keeps new tags when a scan read the file before them");
+    tagged.m_scannedTracks = {{tagDir.path(), {before}}};
+    tagged.finishScan();
+    check.expect(tagged.m_tracks.first().toMap() == before, "takes a later scan's tags");
+    tagged.m_tracks = {edited};
+    tagged.updateTracksMetadata({wavPath}, {{"artist", "Newest"}}, {});
+    tagged.m_fileChanges.waitForDone();
+    // The scan finishes first, with the new tags.
+    tagged.m_tracks = {readTrackInfo(wavPath).toMap()};
+    waitForChanges();
+    check.expect(lyrics::load(lyrics::keyFor(tagged.m_tracks.first().toMap())).text == "La la",
+                 "keeps chosen lyrics when a scan sees the new tags first");
+    tagged.m_folders.clear();
 
     const QString coverPath = tagDir.filePath("cover.png");
     QImage(4, 4, QImage::Format_RGB32).save(coverPath);
@@ -1115,15 +1135,19 @@ void LibraryController::updateTracksMetadata(const QStringList &filePaths, const
 
 void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, const QJSValue &done) {
     const auto changed = std::make_shared<QVariantList>();
+    const auto lyricsKeys = std::make_shared<QList<std::pair<QString, QString>>>();
     changeFiles(
-        [tracks, changed] {
+        [tracks, changed, lyricsKeys] {
             QStringList failed;
             for (const QVariant &value : tracks) {
                 const QVariantMap metadata = value.toMap();
                 const QString filePath = metadata.value("filePath").toString();
+                // From the file, as a scan can put the new tags in the library before this is done.
+                const QString lyricsBefore = lyrics::keyFor(readTrackInfo(filePath).toMap());
                 QString error;
                 if (writeTrackInfo(metadata, &error)) {
                     changed->append(readTrackInfo(filePath).toMap());
+                    lyricsKeys->append({lyricsBefore, lyrics::keyFor(changed->constLast().toMap())});
                 } else {
                     qWarning().noquote() << "METADATA_UPDATE_FAILED:" << filePath << error;
                     failed.append(filePath);
@@ -1131,7 +1155,10 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             }
             return failed;
         },
-        [this, changed, done](const QStringList &failed) {
+        // On the main thread, where lyrics are chosen, so a choice made meanwhile isn't overwritten.
+        [this, changed, lyricsKeys, done](const QStringList &failed) {
+            for (const auto &[before, after] : std::as_const(*lyricsKeys))
+                lyrics::keepChosen(before, after);
             applyTracks(*changed);
             if (!changed->isEmpty())
                 publishTrackChanges();
@@ -1228,6 +1255,7 @@ void LibraryController::applyTracks(QVariantList &tracks) {
         lyrics::keepChosen(lyrics::keyFor(existing), lyrics::keyFor(track));
         *changed = track;
         value = track;
+        m_changedDuringScan.insert(track.value("filePath").toString(), track);
     }
 }
 
@@ -1695,32 +1723,25 @@ bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     return true;
 }
 
-// Folding every song's fields on each key typed is slow, so each text is folded once.
-const QString &foldedOnce(const QString &text) {
-    static QHash<QString, QString> folded;
-    auto it = folded.constFind(text);
-    if (it == folded.constEnd())
-        it = folded.insert(text, foldedForSearch(text));
-    return *it;
-}
+} // namespace
 
-bool matchesQuery(const QVariantMap &track, const QString &query) {
-    const QString folded = foldedForSearch(query);
+bool LibraryController::matchesQuery(const QVariantMap &track, const QString &query, const QString &folded) {
     return std::any_of(std::begin(kSearchFields), std::end(kSearchFields), [&](const char *field) {
         const QString text = track.value(field).toString();
         // A search for symbols alone, such as "!!!", has nothing left once folded.
-        return folded.isEmpty() ? text.toLower().contains(query) : foldedOnce(text).contains(folded);
+        if (folded.isEmpty())
+            return text.toLower().contains(query);
+        auto it = m_foldedTexts.constFind(text);
+        if (it == m_foldedTexts.constEnd())
+            it = m_foldedTexts.insert(text, foldedForSearch(text));
+        return it->contains(folded);
     });
 }
-} // namespace
 
 bool LibraryController::matchesVisibleFilter(const QVariantMap &track) const {
     if (m_favoritesOnly && !m_favorites.contains(favoriteKey(track.value("filePath").toString())))
         return false;
-    if (!matchesFormat(m_format, m_strictFormat, track.value("format").toString().toUpper()))
-        return false;
-    const QString query = m_query.trimmed().toLower();
-    return query.isEmpty() || matchesQuery(track, query);
+    return matchesFormat(m_format, m_strictFormat, track.value("format").toString().toUpper());
 }
 
 namespace {
@@ -1780,8 +1801,11 @@ void LibraryController::rebuildVisibleRows() {
 
 void LibraryController::filterVisibleRows() {
     m_visibleRows.clear();
+    const QString query = m_query.trimmed().toLower();
+    const QString folded = foldedForSearch(query);
     for (const int row : std::as_const(m_sortedRows)) {
-        if (matchesVisibleFilter(m_tracks.at(row).toMap()))
+        const QVariantMap track = m_tracks.at(row).toMap();
+        if (matchesVisibleFilter(track) && (query.isEmpty() || matchesQuery(track, query, folded)))
             m_visibleRows.append(row);
     }
 }
@@ -1816,6 +1840,7 @@ void LibraryController::setFolderPaths(QStringList paths) {
     emit visibleTracksChanged();
 
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
     m_crashingFiles.clear();
     m_pendingScanPaths = m_folders;
     SettingsController::setGlobalValue("library/folders", m_folders);
@@ -1838,6 +1863,7 @@ void LibraryController::rescanChangedFolders() {
     }
     m_changedFolders.clear();
     m_scannedTracks.clear();
+    m_changedDuringScan.clear();
     // A damaged file may have been replaced since.
     m_crashingFiles.clear();
     startScan();
@@ -1922,7 +1948,7 @@ void LibraryController::saveLibraryCache() {
     QSaveFile file(cachePath);
     if (!file.open(QIODevice::WriteOnly))
         return;
-    const QJsonDocument doc = QJsonDocument::fromVariant(m_tracks);
-    file.write(doc.toJson(QJsonDocument::Compact));
-    file.commit();
+    const QByteArray json = QJsonDocument::fromVariant(m_tracks).toJson(QJsonDocument::Compact);
+    if (file.write(json) != json.size() || !file.commit())
+        qWarning() << "[LIBRARY] Could not save the library cache:" << file.errorString();
 }

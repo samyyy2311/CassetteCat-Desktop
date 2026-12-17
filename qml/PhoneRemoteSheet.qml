@@ -13,7 +13,7 @@ AppDialog {
     readonly property bool remoteOn: enabledSetting && !offlineBlackout
     // A phone playing its own music is never controlling this computer, whatever else it last asked for.
     readonly property bool controlled: remote.controllerName !== "" && !remote.phonePlayback.isPlaying
-    readonly property string phoneName: remote.phonePlayback.name || remote.controllerName
+    readonly property string phoneName: controlled ? remote.controllerName : remote.phonePlayback.name || remote.controllerName
     property bool showAddress: false
 
     maxWidth: 440
@@ -136,7 +136,7 @@ AppDialog {
                 visible: root.remoteOn && root.phoneName !== ""
                 text: qsTr("Disconnect")
                 onClicked: {
-                    root.remote.disconnectPhone()
+                    root.remote.disconnectPhone(root.phoneName)
                     root.close()
                 }
             }

@@ -251,13 +251,26 @@ Item {
                 anchors.margins: 8
                 spacing: 4
 
+                // Sized to this song's length, which takes more room from an hour up.
+                TextMetrics {
+                    id: durationMetrics
+                    font.family: root.miniPlayer.monoFont
+                    font.pixelSize: 9
+                    text: PlaybackTime.formatTime(root.miniPlayer.playerController.duration)
+                }
+                TextMetrics {
+                    id: remainingMetrics
+                    font: durationMetrics.font
+                    text: "-" + durationMetrics.text
+                }
+
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 14
                     spacing: 8
 
                     Label {
-                        Layout.preferredWidth: 28
+                        Layout.preferredWidth: Math.ceil(Math.max(durationMetrics.advanceWidth, implicitWidth))
                         text: PlaybackTime.formatTime(root.miniPlayer.playerController.position)
                         color: "#B0FFFFFF"
                         font.family: root.miniPlayer.monoFont
@@ -343,7 +356,7 @@ Item {
                     }
 
                     Label {
-                        Layout.preferredWidth: 32
+                        Layout.preferredWidth: Math.ceil(remainingMetrics.advanceWidth)
                         text: root.miniPlayer.showRemainingTime ? PlaybackTime.formatRemaining(root.miniPlayer.playerController.position, root.miniPlayer.playerController.duration) : PlaybackTime.formatTime(root.miniPlayer.playerController.duration)
                         color: "#B0FFFFFF"
                         font.family: root.miniPlayer.monoFont

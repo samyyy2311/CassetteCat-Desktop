@@ -15,8 +15,10 @@
 #include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTimeZone>
-#include <private/qzipreader_p.h>
+#include <QtEndian>
 #include <private/qzipwriter_p.h>
+
+#include <zlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +30,7 @@ namespace {
 
 constexpr qint64 hourMs = 3'600'000;
 // A history file is at most a few hundred megabytes; anything far larger isn't one, and would fill memory.
-constexpr qint64 kMaxHistoryFile = qint64(1) << 30;
+constexpr qint64 kMaxHistoryFile = qint64(1) << 29;
 // Plays without a time of their own are spaced like songs, so they don't read as the same play twice.
 constexpr qint64 slotMs = 180'000;
 // Plays of the same song this close together are one play, however each file timed it.
@@ -139,6 +141,94 @@ struct DailyRow {
         return parts.join(QChar(0x1f));
     }
 };
+
+struct ZipMember {
+    QString path;
+    quint16 method;
+    quint32 compressedSize;
+    quint32 offset;
+};
+
+// What a zip's directory lists. The unpacked sizes it gives aren't read, as a damaged or hostile zip can give any.
+QList<ZipMember> zipMembers(QIODevice *device) {
+    const auto word = [](const QByteArray &data, qsizetype at) {
+        return qFromLittleEndian<quint16>(data.constData() + at);
+    };
+    const auto dword = [](const QByteArray &data, qsizetype at) {
+        return qFromLittleEndian<quint32>(data.constData() + at);
+    };
+    // The end record comes last, with a comment of up to 64 KB after it.
+    device->seek(qMax<qint64>(0, device->size() - 22 - 65535));
+    const QByteArray tail = device->readAll();
+    // A comment can hold the signature too, so the record is the one whose comment ends the file. Failing that, the
+    // last one, as some tools pad the file after it.
+    const qsizetype last = tail.size() < 22 ? -1 : tail.lastIndexOf("PK\5\6", tail.size() - 22);
+    qsizetype end = last;
+    while (end > 0 && word(tail, end + 20) != tail.size() - end - 22)
+        end = tail.lastIndexOf("PK\5\6", end - 1);
+    if (end < 0 || word(tail, end + 20) != tail.size() - end - 22)
+        end = last;
+    if (end < 0)
+        return {};
+    if (!device->seek(dword(tail, end + 16)))
+        return {};
+    const QByteArray directory = device->read(qMin<qint64>(dword(tail, end + 12), 64 << 20));
+    QList<ZipMember> members;
+    for (qsizetype at = 0; at + 46 <= directory.size() && QByteArrayView(directory).sliced(at).startsWith("PK\1\2");) {
+        const quint16 nameSize = word(directory, at + 28);
+        members.append({QString::fromUtf8(directory.mid(at + 46, nameSize)), word(directory, at + 10),
+                        dword(directory, at + 20), dword(directory, at + 42)});
+        at += 46 + nameSize + word(directory, at + 30) + word(directory, at + 32);
+    }
+    return members;
+}
+
+// The file unpacked, empty when it can't be. One larger than \p limit comes back just over it, so it's never whole in
+// memory. \p produced counts what was unpacked, even when it's thrown away.
+QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit, qint64 *produced) {
+    constexpr qint64 chunk = 256 * 1024;
+    if (!device->seek(member.offset))
+        return {};
+    const QByteArray header = device->read(30);
+    if (header.size() < 30 || !header.startsWith("PK\3\4"))
+        return {};
+    const qint64 start = qint64(member.offset) + 30 + qFromLittleEndian<quint16>(header.constData() + 26) +
+                         qFromLittleEndian<quint16>(header.constData() + 28);
+    if (!device->seek(start))
+        return {};
+    if (member.method == 0) {
+        const QByteArray data = device->read(qMin<qint64>(member.compressedSize, limit + 1));
+        *produced = data.size();
+        return data;
+    }
+    z_stream stream{};
+    if (member.method != Z_DEFLATED || inflateInit2(&stream, -MAX_WBITS) != Z_OK)
+        return {};
+    QByteArray data;
+    QByteArray out(chunk, Qt::Uninitialized);
+    qint64 left = member.compressedSize;
+    int status = Z_OK;
+    while (status == Z_OK && left > 0 && data.size() <= limit) {
+        QByteArray in = device->read(qMin(left, chunk));
+        if (in.isEmpty())
+            break;
+        left -= in.size();
+        stream.next_in = reinterpret_cast<Bytef *>(in.data());
+        stream.avail_in = uInt(in.size());
+        do {
+            stream.next_out = reinterpret_cast<Bytef *>(out.data());
+            stream.avail_out = uInt(out.size());
+            status = inflate(&stream, Z_NO_FLUSH);
+            data.append(out.constData(), out.size() - stream.avail_out);
+        } while (status == Z_OK && stream.avail_out == 0 && data.size() <= limit);
+        // The last piece filled the buffer exactly, so there was nothing more to unpack from this one.
+        if (status == Z_BUF_ERROR)
+            status = Z_OK;
+    }
+    inflateEnd(&stream);
+    *produced = data.size();
+    return status == Z_STREAM_END || data.size() > limit ? data : QByteArray();
+}
 
 class Reader {
   public:
@@ -261,26 +351,25 @@ class Reader {
     }
 
     void readZip(QIODevice *device, int depth) {
-        QZipReader zip(device);
-        for (const QZipReader::FileInfo &info : zip.fileInfoList()) {
-            const QString path = info.filePath.toLower();
-            if (info.isDir)
-                continue;
+        for (const ZipMember &member : zipMembers(device)) {
+            const QString path = member.path.toLower();
             // Some downloads wrap their files in further zips; two levels is as deep as they go. Everything else in a
             // download, often gigabytes of it, is never unpacked.
             const bool innerZip = path.endsWith(".zip") && depth < 2;
             if (!innerZip && !isHistoryFile(path))
                 continue;
-            if (info.size > kMaxHistoryFile || m_unzipped + info.size > m_unzipLimit)
+            const qint64 limit = qMin(kMaxHistoryFile, m_unzipLimit - m_unzipped);
+            qint64 produced = 0;
+            QByteArray data = unzipped(device, member, limit, &produced);
+            m_unzipped += produced;
+            if (data.size() > limit)
                 continue;
-            m_unzipped += info.size;
             if (innerZip) {
-                QByteArray inner = zip.fileData(info.filePath);
-                QBuffer buffer(&inner);
+                QBuffer buffer(&data);
                 if (buffer.open(QIODevice::ReadOnly))
                     readZip(&buffer, depth + 1);
             } else {
-                readFile(zip.fileData(info.filePath));
+                readFile(data);
             }
         }
     }
@@ -809,6 +898,32 @@ void checkOtherServices(SelfCheck &check) {
     Reader limited(library, 1024);
     limited.readPath(files.path("large.zip"));
     check.expect(limited.listens().size() == 1, "doesn't count files it never unpacks towards the limit");
+
+    QByteArray lying;
+    {
+        QBuffer buffer(&lying);
+        buffer.open(QIODevice::WriteOnly);
+        QZipWriter zip(&buffer);
+        zip.addFile("Streaming_History_Audio_2023.json",
+                    QByteArray(8 << 20, ' ') +
+                        R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
+                             "master_metadata_album_artist_name":"Ann"}])");
+    }
+    // The unpacked size its directory gives.
+    lying.replace(lying.lastIndexOf("PK\1\2") + 24, 4, QByteArray(4, '\0'));
+    const QString lyingPath = files.write("lying.zip", lying);
+    Reader whole(library);
+    whole.readPath(lyingPath);
+    Reader capped(library, 1 << 20);
+    capped.readPath(lyingPath);
+    check.expect(whole.listens().size() == 1 && capped.listens().isEmpty(),
+                 "stops unpacking at the limit, whatever size a zip claims");
+    QByteArray cut = lying;
+    cut.replace(lying.indexOf("PK\3\4") + 200, 2000, QByteArray(2000, '\xff'));
+    Reader damaged(library);
+    damaged.readPath(files.write("damaged.zip", cut));
+    damaged.readPath(files.write("cut.zip", lying.left(lying.size() - 30)));
+    check.expect(damaged.listens().isEmpty(), "leaves out damaged zips");
 }
 
 void checkApple(SelfCheck &check) {

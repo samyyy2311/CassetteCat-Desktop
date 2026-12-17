@@ -212,11 +212,7 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
         emit controllerChanged();
     });
     m_phoneTimeout.setSingleShot(true);
-    connect(&m_phoneTimeout, &QTimer::timeout, this, [this] {
-        m_phonePlayback.clear();
-        m_phoneCommands.clear();
-        emit phonePlaybackChanged();
-    });
+    connect(&m_phoneTimeout, &QTimer::timeout, this, &RemoteControlServer::forgetPhonePlayback);
     connect(&m_discovery, &QUdpSocket::readyRead, this, [this] {
         while (m_discovery.hasPendingDatagrams()) {
             const QNetworkDatagram datagram = m_discovery.receiveDatagram(64);
@@ -240,15 +236,16 @@ void RemoteControlServer::setEnabled(bool enabled) {
             regenerateCode();
         // Phones only speak to this computer over TLS, so without a certificate it doesn't listen at all.
         const QSslConfiguration tls = remoteTlsConfiguration();
+        // Empty without a certificate, so the code shown carries no check for an earlier one.
+        m_fingerprint = tls.localCertificate().digest(QCryptographicHash::Sha256);
         if (tls.localCertificate().isNull()) {
             qWarning() << "Phone remote is off: no TLS certificate";
         } else {
             m_server.setSslConfiguration(tls);
-            m_fingerprint = tls.localCertificate().digest(QCryptographicHash::Sha256);
-            emit codeChanged();
             if (!m_server.listen(QHostAddress::Any, kPreferredPort) && !m_server.listen(QHostAddress::Any))
                 qWarning().noquote() << "Phone remote could not listen:" << m_server.errorString();
         }
+        emit codeChanged();
         if (!m_discovery.bind(QHostAddress::AnyIPv4, kPreferredPort, QUdpSocket::ShareAddress))
             qWarning().noquote() << "Phone remote cannot be found automatically:" << m_discovery.errorString();
     } else {
@@ -282,26 +279,35 @@ void RemoteControlServer::continueOnPhone() {
         m_handoffToPhone = true;
 }
 
-void RemoteControlServer::disconnectPhone() {
-    m_disconnectPhoneName = m_controllerName.isEmpty() ? m_phonePlayback.value("name").toString() : m_controllerName;
-    m_disconnectPhoneUntil.setRemainingTime(75 * 1000);
-    m_controllerName.clear();
-    m_controllerTimeout.stop();
+void RemoteControlServer::disconnectPhone(const QString &name) {
+    m_disconnects.insert(name, QDeadlineTimer(75 * 1000));
+    if (m_controllerName == name) {
+        m_controllerName.clear();
+        m_controllerTimeout.stop();
+        m_handoffToPhone = false;
+        emit controllerChanged();
+    }
+    if (m_phonePlayback.value("name") == name)
+        forgetPhonePlayback();
+}
+
+void RemoteControlServer::forgetPhonePlayback() {
     m_phonePlayback.clear();
+    m_phoneCommands.clear();
+    m_phonePlayNext = {};
     m_phoneTimeout.stop();
-    emit controllerChanged();
     emit phonePlaybackChanged();
 }
 
 bool RemoteControlServer::disconnectRequestedFor(const QByteArray &deviceName) const {
-    return !m_disconnectPhoneUntil.hasExpired() && !deviceName.isEmpty() &&
-           QString::fromUtf8(deviceName) == m_disconnectPhoneName;
+    const auto it = m_disconnects.constFind(QString::fromUtf8(deviceName));
+    return !deviceName.isEmpty() && it != m_disconnects.cend() && !it->hasExpired();
 }
 
 bool RemoteControlServer::takeDisconnectRequest(const QByteArray &deviceName) {
     if (!disconnectRequestedFor(deviceName))
         return false;
-    m_disconnectPhoneUntil = QDeadlineTimer(0);
+    m_disconnects.remove(QString::fromUtf8(deviceName));
     return true;
 }
 
@@ -709,7 +715,7 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const QByteArray code = head.authorization.mid(7);
     // Asking to pair ignores the code, so nothing here may depend on it.
     const bool pairing = QUrl(QString::fromLatin1(head.target)).path() == "/api/pair-request";
-    const bool refused = !isLocalPeer(peer) || lockedOut(peer);
+    const bool refused = !isLocalPeer(peer) || lockedOut(peer, pairing);
     const bool paired = bearer && !pairing && !refused && acceptsCode(code);
     const bool partial = data.size() - headerEnd - 4 < head.contentLength;
     const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
@@ -740,11 +746,12 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     socket->disconnectFromHost();
 }
 
-bool RemoteControlServer::lockedOut(const QHostAddress &peer) const {
+bool RemoteControlServer::lockedOut(const QHostAddress &peer, bool pairing) const {
     if (const auto failed = m_failedCodes.constFind(peer);
         failed != m_failedCodes.cend() && failed->lockedSince.isValid() && failed->lockedSince.elapsed() < kLockoutMs)
         return true;
-    return m_recentFailures >= kMaxRecentFailures && m_failuresSince.elapsed() < kLockoutMs &&
+    // Asking to pair tries no code and has a limit of its own.
+    return !pairing && m_recentFailures >= kMaxRecentFailures && m_failuresSince.elapsed() < kLockoutMs &&
            !m_knownPeers.contains(peer);
 }
 
@@ -769,10 +776,11 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     const QByteArray path = url.path().toLatin1();
     if (!isLocalPeer(peer))
         return {403, {}};
-    if (lockedOut(peer))
+    const bool pairing = path == "/api/pair-request";
+    if (lockedOut(peer, pairing))
         return {429, {}};
     // Asking to pair needs no code: the person at this computer allows or denies it.
-    if (path == "/api/pair-request")
+    if (pairing)
         return answerPairRequest(method, url, body, peer);
     if (const QString guest = guestFor(requestCode(method, path, url, authorization)); !guest.isEmpty()) {
         m_knownPeers.insert(peer);
@@ -786,24 +794,27 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
     m_knownPeers.insert(peer);
     const bool control = controlsPlayback(path);
     if (control)
-        noteController(deviceName);
+        noteController(deviceName, method == "POST");
 
     if (method == "GET")
         return answerGet(url, deviceName);
     if (method != "POST")
         return {404, {}};
     const QJsonObject request = QJsonDocument::fromJson(body).object();
-    return control ? answerControl(path, request) : answerSync(path, request, body, deviceName);
+    return control ? answerControl(path, request, deviceName) : answerSync(path, request, body, deviceName);
 }
 
-void RemoteControlServer::noteController(const QByteArray &deviceName) {
+void RemoteControlServer::noteController(const QByteArray &deviceName, bool acted) {
     // The poll that carries a disconnect request doesn't name the phone again.
     if (deviceName.isEmpty() || disconnectRequestedFor(deviceName))
         return;
     const QString name = QString::fromUtf8(deviceName);
+    if (!acted && !m_controllerName.isEmpty() && m_controllerName != name)
+        return;
     m_controllerTimeout.start();
     if (m_controllerName != name) {
         m_controllerName = name;
+        m_handoffToPhone = false;
         emit controllerChanged();
     }
 }
@@ -988,7 +999,8 @@ RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray 
     return {200, file.readAll(), file.fileName().endsWith(".png") ? "image/png" : "image/jpeg"};
 }
 
-RemoteControlServer::Response RemoteControlServer::answerControl(const QByteArray &path, const QJsonObject &request) {
+RemoteControlServer::Response RemoteControlServer::answerControl(const QByteArray &path, const QJsonObject &request,
+                                                                 const QByteArray &deviceName) {
     if (path == "/api/playback") {
         static const QHash<QString, void (RemoteControlServer::*)()> actions = {
             {"play", &RemoteControlServer::playRequested},
@@ -1012,7 +1024,7 @@ RemoteControlServer::Response RemoteControlServer::answerControl(const QByteArra
         return {200, {}};
     }
     if (path == "/api/handoff" && request.value("tracks").isArray())
-        return startHandoff(request);
+        return startHandoff(request, deviceName);
     if (path == "/api/library/play")
         return playFromLibrary(request);
     return answerQueue(path, request);
@@ -1167,7 +1179,23 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                     {"artwork", artwork},
                     {"filePath", filePath}};
     }
-    QStringList commands = std::exchange(m_phoneCommands, {});
+    // With several phones, the one shown stays until it goes quiet or another plays while it doesn't. What's pressed
+    // here is for that phone alone.
+    // A phone collecting its disconnect leaves the one shown as it is.
+    const bool leaving = takeDisconnectRequest(deviceName);
+    if (leaving)
+        playback.clear();
+    const bool shownPhone =
+        !leaving && (m_phonePlayback.isEmpty() || m_phonePlayback.value("name") == QString::fromUtf8(deviceName));
+    // Not while a pause waits for the shown phone, as it shows before that phone hears it.
+    const bool takesOver = !leaving && !shownPhone && playback.value("isPlaying").toBool() &&
+                           !m_phonePlayback.value("isPlaying").toBool() && !m_phoneCommands.contains("pause");
+    if (takesOver) {
+        m_phoneCommands.clear();
+        m_phonePlayNext = {};
+    }
+    const bool shown = shownPhone || takesOver;
+    QStringList commands = shown ? std::exchange(m_phoneCommands, {}) : QStringList();
     // This check-in was taken before the phone runs the commands it collects, so what they were shown to do stays;
     // anything else the phone reports, such as a pause made on it, is taken.
     // A volume holds across songs; play, pause and a seek only for the song they were pressed on.
@@ -1189,26 +1217,27 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                 playback[key] = m_phonePlayback.value(key);
         }
     }
-    if (takeDisconnectRequest(deviceName)) {
-        playback.clear();
+    if (leaving)
         commands = {"disconnect"};
-    }
     if (m_lookSyncEnabled)
         takePhoneLook(request.value("look").toObject());
-    // A phone paused for a while checks in only every 30 seconds.
-    if (playback.isEmpty())
-        m_phoneTimeout.stop();
-    else
-        m_phoneTimeout.start(playback.value("isPlaying").toBool() ? 12 * 1000 : 75 * 1000);
-    if (playback != m_phonePlayback) {
-        m_phonePlayback = playback;
-        emit phonePlaybackChanged();
+    if (shown) {
+        // A phone paused for a while checks in only every 30 seconds.
+        if (playback.isEmpty())
+            m_phoneTimeout.stop();
+        else
+            m_phoneTimeout.start(playback.value("isPlaying").toBool() ? 12 * 1000 : 75 * 1000);
+        if (playback != m_phonePlayback) {
+            m_phonePlayback = playback;
+            emit phonePlaybackChanged();
+        }
     }
-    const QJsonObject reply{{"ok", true},
-                            {"commands", QJsonArray::fromStringList(commands)},
-                            {"playNext", std::exchange(m_phonePlayNext, {})},
-                            {"likesRevision", m_likesRevision},
-                            {"needsArtwork", !playback.isEmpty() && playback.value("artwork").toString().isEmpty()}};
+    const QJsonObject reply{
+        {"ok", true},
+        {"commands", QJsonArray::fromStringList(commands)},
+        {"playNext", shown ? std::exchange(m_phonePlayNext, {}) : QJsonArray()},
+        {"likesRevision", m_likesRevision},
+        {"needsArtwork", shown && !playback.isEmpty() && playback.value("artwork").toString().isEmpty()}};
     if (!m_lookSyncEnabled)
         return {200, QJsonDocument(reply).toJson(QJsonDocument::Compact)};
     QJsonObject withLook = reply;
@@ -1243,7 +1272,8 @@ void RemoteControlServer::takePhoneLook(const QJsonObject &phoneLook) {
     emit lookChanged();
 }
 
-RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObject &request) {
+RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObject &request,
+                                                                const QByteArray &deviceName) {
     // The phone plays the song itself when this computer doesn't have it, so it is told which happened.
     const QJsonArray tracks = request.value("tracks").toArray();
     const QString wanted =
@@ -1253,11 +1283,8 @@ RemoteControlServer::Response RemoteControlServer::startHandoff(const QJsonObjec
         return LibraryController::matchKey(track.toMap()) == wanted;
     });
     // The phone stops playing when it hands over, so its strip goes at once.
-    if (played && !m_phonePlayback.isEmpty()) {
-        m_phonePlayback.clear();
-        m_phoneTimeout.stop();
-        emit phonePlaybackChanged();
-    }
+    if (played && m_phonePlayback.value("name") == QString::fromUtf8(deviceName))
+        forgetPhonePlayback();
     emit handoffRequested(tracks.toVariantList(), request.value("index").toInt(),
                           qMax<qint64>(0, request.value("positionMs").toInteger()), request.value("playing").toBool());
     return {200, QJsonDocument(QJsonObject{{"played", played}}).toJson(QJsonDocument::Compact)};
@@ -1365,6 +1392,7 @@ QByteArray RemoteControlServer::discoveryReply(const QByteArray &datagram, const
 QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
     const QVariantMap track = m_player->currentTrack();
     const QString title = track.value("title").toString();
+    const bool inControl = QString::fromUtf8(deviceName) == m_controllerName;
     return {
         {"isPlaying", m_player->isPlaying()},
         {"trackTitle", title.isEmpty() ? track.value("fileName").toString() : title},
@@ -1377,9 +1405,9 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"queueRevision", m_queueRevision},
         {"artworkKey", artworkKey(track)},
         {"deviceName", computerName()},
-        {"handoffRequested", std::exchange(m_handoffToPhone, false)},
+        {"handoffRequested", inControl && std::exchange(m_handoffToPhone, false)},
         {"disconnectRequested", takeDisconnectRequest(deviceName)},
-        {"syncRequested", std::exchange(m_syncRequested, false)},
+        {"syncRequested", (inControl || m_controllerName.isEmpty()) && std::exchange(m_syncRequested, false)},
     };
 }
 
@@ -1557,7 +1585,9 @@ bool RemoteControlServer::checkPhone() {
     check.expect(remote.controllerName() == phone, "names the phone in control");
     remote.continueOnPhone();
     const auto handoffAsked = [&] {
-        return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan).body).value("handoffRequested").toBool();
+        return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan, phone).body)
+            .value("handoffRequested")
+            .toBool();
     };
     check.expect(handoffAsked(), "asks the phone to take over");
     check.expect(!handoffAsked(), "asks the phone to take over once");
@@ -1629,7 +1659,7 @@ bool RemoteControlServer::checkPhone() {
     check.expect(checkIn(R"({"title":"Next","artist":"Ann"})").value("needsArtwork").toBool(),
                  "asks for a new song's cover");
 
-    remote.disconnectPhone();
+    remote.disconnectPhone(phone);
     const auto pollAsks = [&](const QByteArray &device) {
         return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan, device).body)
             .value("disconnectRequested")
@@ -1650,6 +1680,44 @@ bool RemoteControlServer::checkPhone() {
     check.expect(playNext() == QJsonArray{QJsonObject{{"title", "Two"}, {"artist", "Bo"}}},
                  "relays play next to the phone");
     check.expect(playNext().isEmpty(), "relays play next once");
+
+    const char *other = "pixel 9";
+    const auto asOther = [&](const char *method, const char *path, const QByteArray &body) {
+        return jsonOf(remote.respond(method, path, auth, body, lan, other).body);
+    };
+    const QByteArray paused = R"({"title":"Song","isPlaying":false})";
+    const QByteArray otherPlaying = R"({"title":"Else","isPlaying":true})";
+    const auto shownName = [&] { return remote.phonePlayback().value("name"); };
+    int changes = 0;
+    connect(&remote, &RemoteControlServer::controllerChanged, &remote, [&] { ++changes; });
+    remote.respond("POST", "/api/volume", auth, R"({"percent":50})", lan, phone);
+    remote.continueOnPhone();
+    changes = 0;
+    check.expect(!asOther("GET", "/api/playback", {}).value("handoffRequested").toBool() && changes == 0 &&
+                     remote.controllerName() == phone && handoffAsked(),
+                 "keeps the phone in control while another is connected");
+    asOther("POST", "/api/volume", R"({"percent":50})");
+    remote.respond("GET", "/api/playback", auth, {}, lan, phone);
+    check.expect(remote.controllerName() == other && changes == 1, "follows another phone once it's used");
+
+    remote.sendToPhone("next");
+    remote.playNextOnPhone("Two", "Bo");
+    const QJsonObject otherReply = asOther("POST", "/api/phone-state", otherPlaying);
+    check.expect(shownName() == phone && otherReply.value("commands").toArray().isEmpty() &&
+                     otherReply.value("playNext").toArray().isEmpty(),
+                 "keeps what's pressed for the playing phone from another");
+    const QJsonObject ownReply = checkIn(paused);
+    check.expect(ownReply.value("commands") == QJsonArray{"next"} && ownReply.value("playNext").toArray().size() == 1,
+                 "still sends it to the playing phone");
+    remote.sendToPhone("next");
+    check.expect(asOther("POST", "/api/phone-state", otherPlaying).value("commands").toArray().isEmpty() &&
+                     shownName() == other,
+                 "shows another phone that plays while this one is paused");
+    checkIn(paused);
+    remote.disconnectPhone(phone);
+    check.expect(shownName() == other && checkIn(paused).value("commands") == QJsonArray{"disconnect"} &&
+                     shownName() == other,
+                 "disconnects one phone and keeps the other");
     return check.passed();
 }
 
@@ -1881,6 +1949,11 @@ bool RemoteControlServer::checkParty() {
         remote.respond("GET", "/api/playback", "Bearer WRONG1", {}, QHostAddress(0x0a000001 + i));
     check.expect(remote.respond("GET", "/api/party", guest, {}, lan).status == 200,
                  "keeps a guest in while others guess codes");
+    const QHostAddress newcomer("192.168.1.30");
+    check.expect(
+        remote.respond("GET", "/api/playback", "Bearer ABC234", {}, newcomer).status == 429 &&
+            remote.respond("POST", "/api/pair-request", {}, R"({"name":"Ann","guest":true})", newcomer).status == 200,
+        "lets someone new ask while others guess codes, but not try a code");
     check.expect(remote.respond("POST", "/api/playback", guest, R"({"action":"next"})", lan).status == 403,
                  "keeps a guest away from playback");
     check.expect(remote.respond("GET", "/api/likes", guest, {}, lan).status == 403, "keeps a guest away from likes");

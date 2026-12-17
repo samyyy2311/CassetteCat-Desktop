@@ -95,7 +95,7 @@ class RemoteControlServer final : public QObject {
     Q_INVOKABLE void continueOnPhone();
     /// Asks the phone to stop controlling and reporting to this computer, while staying paired, so each plays its own
     /// music. It picks this up on its next poll or check-in.
-    Q_INVOKABLE void disconnectPhone();
+    Q_INVOKABLE void disconnectPhone(const QString &name);
     Q_INVOKABLE void requestSync();
     QVariantMap phonePlayback() const;
     Q_INVOKABLE void sendToPhone(const QString &command);
@@ -183,7 +183,7 @@ class RemoteControlServer final : public QObject {
     bool partySongWaiting(const QString &filePath) const;
     Response answerGet(const QUrl &url, const QByteArray &deviceName);
     Response answerMedia(const QByteArray &path, const QUrlQuery &query);
-    Response answerControl(const QByteArray &path, const QJsonObject &request);
+    Response answerControl(const QByteArray &path, const QJsonObject &request, const QByteArray &deviceName);
     Response playFromLibrary(const QJsonObject &request);
     Response answerQueue(const QByteArray &path, const QJsonObject &request);
     Response answerSync(const QByteArray &path, const QJsonObject &request, const QByteArray &body,
@@ -193,7 +193,7 @@ class RemoteControlServer final : public QObject {
     Response playlistsForPhone() const;
     Response updatePhoneState(const QJsonObject &request, const QByteArray &deviceName);
     void takePhoneLook(const QJsonObject &phoneLook);
-    Response startHandoff(const QJsonObject &request);
+    Response startHandoff(const QJsonObject &request, const QByteArray &deviceName);
     Response applyPhoneLikes(const QJsonObject &request);
     Response savePhoneListens(const QJsonObject &request);
     Response savePhonePlaylist(const QJsonObject &request);
@@ -203,7 +203,9 @@ class RemoteControlServer final : public QObject {
     QJsonObject status(const QByteArray &deviceName);
     bool takeDisconnectRequest(const QByteArray &deviceName);
     bool disconnectRequestedFor(const QByteArray &deviceName) const;
-    void noteController(const QByteArray &deviceName);
+    /// With several phones connected, the one in control stays until it goes quiet or another is used (\p acted).
+    void noteController(const QByteArray &deviceName, bool acted);
+    void forgetPhonePlayback();
     void checkAddress();
 
     PlayerController *m_player = nullptr;
@@ -237,7 +239,7 @@ class RemoteControlServer final : public QObject {
     int m_recentFailures = 0;
     QElapsedTimer m_failuresSince;
     QSet<QHostAddress> m_knownPeers;
-    bool lockedOut(const QHostAddress &peer) const;
+    bool lockedOut(const QHostAddress &peer, bool pairing = false) const;
     void noteFailedCode(const QHostAddress &peer);
     QString m_controllerName;
     // A controlling phone polls every couple of seconds; when it stops, it is no longer shown.
@@ -245,8 +247,8 @@ class RemoteControlServer final : public QObject {
     bool m_handoffToPhone = false;
     // Long enough for a paused phone's slowest check-in, and no longer, so a phone connecting again later isn't sent
     // away.
-    QDeadlineTimer m_disconnectPhoneUntil{0};
-    QString m_disconnectPhoneName;
+    // Phones asked to disconnect, until they collect it.
+    QHash<QString, QDeadlineTimer> m_disconnects;
     bool m_syncRequested = false;
     QVariantMap m_phonePlayback;
     QStringList m_phoneCommands;

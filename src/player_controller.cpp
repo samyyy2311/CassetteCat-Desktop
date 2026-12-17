@@ -209,14 +209,26 @@ void PlayerController::resumeIfUnexpected(QMediaPlayer::PlaybackState state, boo
                 m_player->mediaStatus() == QMediaPlayer::EndOfMedia)
                 return;
             qWarning().noquote() << "[PLAYER] unexpected backend stop; resuming positionMs=" << m_player->position();
-            m_player->play();
+            resumeStopped();
         });
     }
     if (state == QMediaPlayer::PausedState && wasPlaying && !m_pauseExpected &&
         m_player->mediaStatus() != QMediaPlayer::EndOfMedia) {
         qWarning() << "[PLAYER] unexpected backend pause; resuming";
-        QTimer::singleShot(0, m_player, &QMediaPlayer::play);
+        QTimer::singleShot(0, this, &PlayerController::resumeStopped);
     }
+}
+
+void PlayerController::resumeStopped() {
+    if (m_lastResume.hasExpired())
+        m_resumes = 0;
+    if (m_resumes >= 3) {
+        qWarning() << "[PLAYER] the song keeps stopping; leaving it stopped";
+        return;
+    }
+    ++m_resumes;
+    m_lastResume.setRemainingTime(60 * 1000);
+    m_player->play();
 }
 
 void PlayerController::onMediaStatusChanged(QMediaPlayer::MediaStatus status) {
@@ -505,6 +517,22 @@ bool PlayerController::checkSettings() {
             QCoreApplication::processEvents();
         }
         check.expect(skipped == 10 && !failing.m_switchingTrack, "skips songs that won't play, but not forever");
+        failing.playTrack({{"filePath", QDir::temp().filePath("cassettecat-missing.flac")}});
+        failing.stop();
+        failing.m_switchingTrack = true;
+        failing.onPlayerError("can't play");
+        QCoreApplication::processEvents();
+        check.expect(skipped == 11, "skips again once a song is started by hand");
+    }
+
+    {
+        PlayerController stopping;
+        for (int i = 0; i < 5; ++i)
+            stopping.resumeStopped();
+        check.expect(stopping.m_resumes == 3, "resumes a song that keeps stopping only a few times");
+        stopping.m_lastResume.setRemainingTime(0);
+        stopping.resumeStopped();
+        check.expect(stopping.m_resumes == 1, "starts over once it has played for a while");
     }
 
     emit player.m_pipeline->levelReceived(0.25);
@@ -872,6 +900,7 @@ void PlayerController::restoreTrack(const QVariantMap &track, qint64 positionMs)
 }
 
 bool PlayerController::playTrack(const QVariantMap &track) {
+    m_skippedInARow = 0;
     if (m_casting)
         return castTrack(track, -1, true);
     // The next track fades in on the other player while this one plays out: over the crossfade at a track's natural
@@ -925,6 +954,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
 
     m_currentTrack = track;
     ++m_tracksLoaded;
+    m_resumes = 0;
     m_crossfadeReady = false;
     if (!m_error.isEmpty()) {
         m_error.clear();
@@ -954,6 +984,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     emit durationChanged();
     // Told only now the new file is staged, so a seek made on the change waits for it.
     emit currentTrackChanged();
+    emit audioFormatChanged();
     emit currentLyricsChanged();
     emit positionChanged();
     if (mediaSource.isLocalFile())
@@ -971,9 +1002,11 @@ void PlayerController::readTrackDetails(const QString &filePath) {
             if (!self || self->m_tracksLoaded != loaded)
                 return;
             self->m_audioFormat = format;
-            if (!cover.isEmpty() && self->m_currentTrack.value("artworkUrl").toString().isEmpty())
+            emit self->audioFormatChanged();
+            if (!cover.isEmpty() && self->m_currentTrack.value("artworkUrl").toString().isEmpty()) {
                 self->m_currentTrack.insert("artworkUrl", cover);
-            emit self->currentTrackChanged();
+                emit self->currentTrackChanged();
+            }
         });
     });
 }
@@ -997,7 +1030,7 @@ void PlayerController::togglePlay() {
         m_pauseExpected = true;
         m_player->pause();
     } else if (m_player->playbackState() == QMediaPlayer::PausedState) {
-        m_player->play();
+        play();
     } else if (!m_currentTrack.isEmpty()) {
         playTrack(m_currentTrack);
     }
@@ -1016,6 +1049,7 @@ void PlayerController::play() {
         m_pauseExpected = false;
         openDeferredSource();
     }
+    m_resumes = 0;
     if (m_player->playbackState() != QMediaPlayer::PlayingState)
         m_player->play();
 }
@@ -1056,8 +1090,11 @@ void PlayerController::stop() {
 // nothing claims to play.
 void PlayerController::skipUnplayable() {
     const quint64 loaded = m_tracksLoaded;
-    if (++m_skippedInARow <= 10)
+    const int skipped = m_skippedInARow + 1;
+    if (skipped <= 10)
         emit trackUnplayable();
+    // Set afterwards, as the next song started from that signal begins a new count.
+    m_skippedInARow = skipped;
     if (m_tracksLoaded == loaded)
         setPlaying(false);
 }
@@ -1262,7 +1299,7 @@ void PreviewPlayer::load(const QString &path) {
     QUrl source;
     if (StreamingController::isRemotePath(path)) {
         const qsizetype colon = path.indexOf(':');
-        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1));
+        source = m_streaming->streamSourceFor(path.left(colon), path.mid(colon + 1), "preview");
     } else if (!path.isEmpty()) {
         source = QUrl::fromLocalFile(path);
     }

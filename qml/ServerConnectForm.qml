@@ -200,7 +200,8 @@ ColumnLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
-        visible: !root.useAppKey
+        // Quick Connect signs in without them.
+        visible: !root.useAppKey && !root.quickConnecting
         spacing: 6
 
         Label { text: qsTr("Username"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
@@ -217,7 +218,7 @@ ColumnLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
-        visible: !root.useAppKey
+        visible: !root.useAppKey && !root.quickConnecting
         spacing: 6
 
         Label { text: qsTr("Password"); color: textSecondary; font.family: monoFont; font.pixelSize: 10; font.weight: Font.DemiBold; font.letterSpacing: 0.8 }
@@ -319,6 +320,7 @@ ColumnLayout {
         spacing: 10
 
         SettingButton {
+            visible: !root.quickConnecting
             Layout.preferredWidth: 124
             Layout.preferredHeight: 40
             Layout.alignment: Qt.AlignLeft

@@ -201,7 +201,8 @@ bool SettingsController::saveDataFile(const QString &name, const QString &text, 
         return false;
     QDir().mkpath(QFileInfo(dataFilePath(name)).absolutePath());
     QSaveFile file(dataFilePath(name));
-    if (!file.open(QIODevice::WriteOnly) || file.write(text.toUtf8()) < 0 || !file.commit()) {
+    const QByteArray data = text.toUtf8();
+    if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
         qWarning() << "Could not save" << name << file.errorString();
         return false;
     }

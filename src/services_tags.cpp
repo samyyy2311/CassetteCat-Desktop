@@ -96,13 +96,13 @@ struct EarliestRelease {
 };
 
 void addReleaseTags(QVariantMap &tags, const QJsonObject &release) {
-    const QJsonObject medium = release[QStringLiteral("media")].toArray().first().toObject();
+    const QJsonObject medium = release[QStringLiteral("media")].toArray().at(0).toObject();
     tags.insert("album", release[QStringLiteral("title")].toString());
     if (const QString releaseId = release[QStringLiteral("id")].toString(); !releaseId.isEmpty())
         tags.insert("releaseId", releaseId);
     if (const int year = release[QStringLiteral("date")].toString().left(4).toInt(); year > 0)
         tags.insert("year", year);
-    const QJsonObject entry = medium[QStringLiteral("track")].toArray().first().toObject();
+    const QJsonObject entry = medium[QStringLiteral("track")].toArray().at(0).toObject();
     if (const int number = entry[QStringLiteral("number")].toString().toInt(); number > 0)
         tags.insert("trackNumber", number);
     if (const int disc = medium[QStringLiteral("position")].toInt(); disc > 0)

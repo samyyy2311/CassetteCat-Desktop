@@ -65,6 +65,19 @@ void shrinkOversizedCachedImages() {
                 output.commit();
         }
     }
+    // Covers read out of song files are made again when missing, so the oldest go once they pass a limit. Downloaded
+    // and chosen ones can't be, so they stay.
+    constexpr qint64 kMaxExtractedCovers = qint64(2) << 30;
+    const QFileInfoList extracted = QDir(root + "/covers_v2").entryInfoList(QDir::Files, QDir::Time | QDir::Reversed);
+    qint64 total = 0;
+    for (const QFileInfo &file : extracted)
+        total += file.size();
+    for (const QFileInfo &file : extracted) {
+        if (total <= kMaxExtractedCovers)
+            break;
+        if (QFile::remove(file.filePath()))
+            total -= file.size();
+    }
 }
 
 QString saveCachedImage(const QByteArray &image, const QString &key, bool png, const QString &category) {

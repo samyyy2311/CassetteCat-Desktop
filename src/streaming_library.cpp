@@ -510,7 +510,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
             if (!artItem.isEmpty()) {
                 QUrl artUrl(base + "/Items/" + QUrl::toPercentEncoding(artItem) + "/Images/Primary");
                 QUrlQuery aq;
-                aq.addQueryItem("api_key", accessToken);
+                aq.addQueryItem("ApiKey", accessToken);
                 aq.addQueryItem("fillWidth", "500");
                 aq.addQueryItem("fillHeight", "500");
                 aq.addQueryItem("cropWhitespace", "true");

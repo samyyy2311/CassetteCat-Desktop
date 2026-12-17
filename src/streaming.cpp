@@ -1040,7 +1040,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         q.addQueryItem("maxStreamingBitrate", kbps > 0 ? QString::number(kbps * 1000) : QStringLiteral("140000000"));
         q.addQueryItem("userId", settings.value("stream/jellyfinUserId").toString());
         q.addQueryItem("deviceId", settings.value("stream/deviceId").toString());
-        q.addQueryItem("api_key", token);
+        q.addQueryItem("ApiKey", token);
         url.setQuery(q);
         return url;
     }

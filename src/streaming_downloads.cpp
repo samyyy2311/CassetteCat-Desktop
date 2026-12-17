@@ -202,7 +202,8 @@ void StreamingController::downloadNext() {
     // A short write would leave a truncated song that looks whole.
     const auto write = [part](const QByteArray &data) { return part->write(data) == data.size(); };
     connect(reply, &QNetworkReply::readyRead, this, [this, reply, part, path, write] {
-        // Not retried until something changes; measured against all space, as lower songs are only let go once this is whole.
+        // Not retried until something changes; measured against all space, as lower songs are only let go once this is
+        // whole.
         if (!write(reply->readAll()) || part->size() > m_downloadLimit) {
             m_downloadSkipped.insert(path);
             reply->abort();

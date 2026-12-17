@@ -128,7 +128,8 @@ class ListeningLog {
         return m_generation;
     }
 
-    // Skipped if cleared since \p generation. A partial write is undone, or the half line would swallow the next listen.
+    // Skipped if cleared since \p generation. A partial write is undone, or the half line would swallow the next
+    // listen.
     bool append(const QList<QJsonObject> &listens, quint64 generation) {
         QMutexLocker lock(&m_mutex);
         if (generation != m_generation)

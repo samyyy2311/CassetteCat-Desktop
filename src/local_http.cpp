@@ -81,7 +81,8 @@ bool isLanAddress(const QHostAddress &address) {
 }
 
 QString localIpv4(const QHostAddress &peer) {
-    // The default-route adapter is the home network; hotspot or VM adapters can also be 192.168. Connecting UDP sends nothing.
+    // The default-route adapter is the home network; hotspot or VM adapters can also be 192.168. Connecting UDP sends
+    // nothing.
     QUdpSocket route;
     route.connectToHost(peer.isNull() ? QHostAddress(QStringLiteral("192.0.2.1")) : peer, 9);
     if (route.waitForConnected(100) && route.localAddress().isPrivateUse())

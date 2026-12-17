@@ -95,7 +95,8 @@ class StreamingController final : public QObject {
     }
     QString downloadsHeldBy() const;
 
-    /// Fetches missing ones one at a time at \p kbps (0 is original), deletes unlisted ones, and stops at \p limitBytes.
+    /// Fetches missing ones one at a time at \p kbps (0 is original), deletes unlisted ones, and stops at \p
+    /// limitBytes.
     Q_INVOKABLE void syncDownloads(const QStringList &filePaths, qint64 limitBytes, int kbps);
     Q_INVOKABLE void removeDownloads();
 
@@ -194,7 +195,8 @@ class StreamingController final : public QObject {
     void setRemoteLibraryLoading(bool loading);
     bool blackoutEnabled() const;
     QString deviceId();
-    /// Deleted after its queued handlers run. Without \p deadline there's no overall limit, for downloads and speaker streams.
+    /// Deleted after its queued handlers run. Without \p deadline there's no overall limit, for downloads and speaker
+    /// streams.
     QNetworkReply *trackReply(QNetworkReply *reply, bool allowSelfSigned = false, bool deadline = true);
     void pollJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert, int count);
     void authenticateJellyfinQuickConnect(const QString &base, const QString &secret, int attempt, bool trustCert);

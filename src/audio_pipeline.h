@@ -17,7 +17,8 @@ class QAudioBuffer;
 class QAudioBufferOutput;
 class QAudioSink;
 
-/// Each player decodes into its own short queue, so the next song starts under the last one's tail. Fed from its own thread.
+/// Each player decodes into its own short queue, so the next song starts under the last one's tail. Fed from its own
+/// thread.
 class AudioPipeline final : public QObject {
     Q_OBJECT
 

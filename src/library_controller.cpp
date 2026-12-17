@@ -1859,6 +1859,11 @@ void LibraryController::setAutoScan(bool on) {
     m_autoScan = on;
     SettingsController::setGlobalValue("library/autoScan", on);
     emit autoScanChanged();
+    if (!on) {
+        // A change seen just before would otherwise still be scanned.
+        m_watchDebounce.stop();
+        m_changedFolders.clear();
+    }
     // Catches up on what changed while it was off.
     if (on && !m_folders.isEmpty())
         scanNow();

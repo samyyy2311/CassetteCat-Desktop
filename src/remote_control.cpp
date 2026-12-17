@@ -586,10 +586,12 @@ bool RemoteControlServer::usedBefore() const {
 void RemoteControlServer::loadCodes(const QString &code, const QString &phones) {
     const QJsonObject stored = QJsonDocument::fromJson(CredentialVault().loadSecret("phoneRemote").toUtf8()).object();
     m_codesUnread = CredentialVault::unavailable();
+    const QVariantList saved = QJsonDocument::fromJson(phones.toUtf8()).array().toVariantList();
+    // The settings file holds codes only from before the store or after a failed save to it, so they're newer.
+    const bool fromSettings = stored.isEmpty() || !code.isEmpty() || !saved.isEmpty();
     // Both before either signal, as each change saves the two together.
-    m_code = stored.isEmpty() ? code : stored.value("code").toString();
-    m_pairedPhones = stored.isEmpty() ? QJsonDocument::fromJson(phones.toUtf8()).array().toVariantList()
-                                      : stored.value("phones").toArray().toVariantList();
+    m_code = fromSettings ? code : stored.value("code").toString();
+    m_pairedPhones = fromSettings ? saved : stored.value("phones").toArray().toVariantList();
     emit codeChanged();
     emit pairedPhonesChanged();
 }

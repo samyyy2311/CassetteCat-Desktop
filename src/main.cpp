@@ -205,8 +205,11 @@ void writeDebugLog(QtMsgType, const QMessageLogContext &, const QString &message
     if (gDebugLogPath.isEmpty())
         return;
 
-    const QByteArray line =
-        QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss.zzz ").toUtf8() + redacted.toUtf8() + '\n';
+    // Every line of a message, as some diagnostics span several.
+    const QByteArray time = QDateTime::currentDateTime().toString("yyyy-MM-dd HH:mm:ss.zzz ").toUtf8();
+    QByteArray line;
+    for (const QString &part : redacted.trimmed().split('\n'))
+        line += time + part.toUtf8() + '\n';
     rotateDebugLogIfNeeded(line.size());
 
     QFile logFile(gDebugLogPath);

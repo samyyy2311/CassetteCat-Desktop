@@ -134,7 +134,10 @@ QString CredentialVault::loadSecret(const QString &key) const {
 #ifdef _WIN32
     const std::wstring target = (QCoreApplication::applicationName() + '/' + key).toStdWString();
     PCREDENTIALW credential = nullptr;
-    if (CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &credential) == FALSE) {
+    const bool read = CredReadW(target.c_str(), CRED_TYPE_GENERIC, 0, &credential) != FALSE;
+    // A secret that's there but unreadable isn't a missing one.
+    g_unavailable = !read && GetLastError() != ERROR_NOT_FOUND;
+    if (!read) {
         return {};
     }
     const QString secret = QString::fromWCharArray(reinterpret_cast<const wchar_t *>(credential->CredentialBlob),
@@ -164,6 +167,7 @@ QString CredentialVault::loadSecret(const QString &key) const {
     CFTypeRef result = nullptr;
     const OSStatus status = SecItemCopyMatching(query, &result);
     CFRelease(query);
+    g_unavailable = status != errSecSuccess && status != errSecItemNotFound;
     if (status != errSecSuccess || !result) {
         return {};
     }

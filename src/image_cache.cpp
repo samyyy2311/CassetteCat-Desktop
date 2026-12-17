@@ -117,7 +117,11 @@ QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QS
         const QString trackPath =
             QString::fromUtf8(QByteArray::fromBase64(source.mid(6).toLatin1(), QByteArray::Base64UrlEncoding));
         const int longEdge = qMax(requestedSize.width(), requestedSize.height());
-        imagePath = QUrl(extractEmbeddedArtwork(trackPath, longEdge > 512 ? kFullArtworkSize : 512)).toLocalFile();
+        const int edge = longEdge > 512 ? kFullArtworkSize : 512;
+        imagePath = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
+        // The startup cleanup can remove the file just found; asking again makes it anew.
+        if (!imagePath.isEmpty() && !QFileInfo::exists(imagePath))
+            imagePath = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
     } else if (source.startsWith(QStringLiteral("qrc:"))) {
         imagePath = ':' + QUrl(source).path();
     } else {

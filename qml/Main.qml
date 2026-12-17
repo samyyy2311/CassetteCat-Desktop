@@ -979,8 +979,9 @@ ApplicationWindow {
         showRemainingTime = appSettings.value("player/showRemainingTime", true)
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
-        ignoreShortClips = appSettings.value("library/ignoreShortClips", false)
+        // Before the switch, as turning it on refilters the library and restores the queue.
         shortClipSeconds = Number(appSettings.value("library/shortClipSeconds", 30))
+        ignoreShortClips = appSettings.value("library/ignoreShortClips", false)
         defaultLaunchPage = appSettings.value("ui/defaultLaunchPage", "last")
         try {
             setSidebarPages(JSON.parse(appSettings.value("ui/sidebarOrder", "[]")), JSON.parse(appSettings.value("ui/sidebarHidden", "[]")))
@@ -1459,8 +1460,8 @@ ApplicationWindow {
             const at = index >= 0 && index <= others.length ? index : others.length
             playbackQueue = others.slice(0, at).concat([song], others.slice(at))
             // The original order can differ from the queue's.
-            originalPlaybackQueue = QueueOrder.withGuestSong(originalPlaybackQueue, at > 0 ? others[at - 1] : null, song,
-                                                             trackIdentity, candidate => !!candidate.partyGuest)
+            originalPlaybackQueue = QueueOrder.withGuestSong(originalPlaybackQueue, others.slice(0, at), song, trackIdentity,
+                                                             candidate => !!candidate.partyGuest)
             queueRevision++
             return true
         }
@@ -1469,8 +1470,8 @@ ApplicationWindow {
         const at = earlier >= 0 && earlier < index ? index - 1 : index
         const rest = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
         playbackQueue = rest.slice(0, at).concat([song], rest.slice(at))
-        originalPlaybackQueue = QueueOrder.withGuestSong(originalPlaybackQueue, at > 0 ? rest[at - 1] : null, song,
-                                                         trackIdentity, candidate => !!candidate.partyGuest)
+        originalPlaybackQueue = QueueOrder.withGuestSong(originalPlaybackQueue, rest.slice(0, at), song, trackIdentity,
+                                                         candidate => !!candidate.partyGuest)
         queueRevision++
         return true
     }

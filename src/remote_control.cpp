@@ -682,8 +682,7 @@ void RemoteControlServer::serve(QTcpSocket *socket) {
 }
 
 void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes) {
-    // Paired phones restart the deadline per chunk; others keep a fixed one, so a trickled body can't hold the
-    // connection.
+    // Paired phones restart the deadline per chunk; others keep a fixed one, so a trickled body can't hold the socket.
     if (socket->bytesAvailable() < requestBytes) {
         if (socket->property("paired").toBool())
             deadline->start();
@@ -708,8 +707,7 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const bool paired = bearer && !pairing && !refused && acceptsCode(code);
     const bool partial = data.size() - headerEnd - 4 < head.contentLength;
     const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
-    // Only paired phones may make it hold a large upload. Wrong codes are answered at once, or timing would tell them
-    // apart.
+    // Only paired phones may hold a large upload. Wrong codes are answered at once, or timing would tell them apart.
     if (refused || (!paired && (head.contentLength > kMaxBodyBytes || (wrongCode && partial)))) {
         response = respond(head.method, head.target, head.authorization, {}, peer, head.deviceName);
     } else if (head.contentLength >= 0 && head.contentLength <= maxBodyBytes(head.target)) {
@@ -1192,8 +1190,7 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     }
     const bool shown = shownPhone || takesOver;
     QStringList commands = shown ? std::exchange(m_phoneCommands, {}) : QStringList();
-    // Taken before the phone runs collected commands, so their shown effect stays. Volume holds across songs; the rest
-    // per song.
+    // Taken before the phone runs its commands, so their shown effect stays. Volume holds across songs, the rest don't.
     if (!playback.isEmpty()) {
         const bool sameSong = playback.value("title") == m_phonePlayback.value("title") &&
                               playback.value("artist") == m_phonePlayback.value("artist");

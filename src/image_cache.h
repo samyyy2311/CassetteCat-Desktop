@@ -8,8 +8,7 @@ QString saveCachedImage(const QByteArray &image, const QString &key, bool png, c
 /// Keeps file names so saved references still work.
 void shrinkOversizedCachedImages();
 
-/// image://cover/<radius>/<source>; source is a file URL or track:<base64 path>; radius is a fraction of the shorter
-/// side.
+/// image://cover/<radius>/<source>; source is a file URL or track:<base64 path>; radius is a share of the shorter side.
 class CoverImageProvider final : public QQuickImageProvider {
   public:
     CoverImageProvider();

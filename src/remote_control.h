@@ -38,8 +38,7 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(bool startFailed READ startFailed NOTIFY enabledChanged)
     Q_PROPERTY(QString computerName READ computerName CONSTANT)
     Q_PROPERTY(QString controllerName READ controllerName NOTIFY controllerChanged)
-    /// {name, title, artist, isPlaying, positionMs, durationMs, updatedAt, volumePercent, artwork, filePath}; filePath
-    /// is the local copy.
+    /// {name, title, artist, isPlaying, positionMs, durationMs, updatedAt, volumePercent, artwork, filePath (local)}
     Q_PROPERTY(QVariantMap phonePlayback READ phonePlayback NOTIFY phonePlaybackChanged)
     Q_PROPERTY(int repeatMode MEMBER m_repeatMode)
     /// So a controlling phone refetches upNext.

@@ -53,6 +53,10 @@ jobs:
       - name: Build
         run: cmake --build build/ci --parallel 2
 
+      # Fails on QML errors; the style warnings it also prints don't fail it.
+      - name: Lint QML
+        run: cmake --build build/ci --target CassetteCat_qmllint
+
       - name: Run self-check
         run: .\build\ci\CassetteCat.exe --self-check
 

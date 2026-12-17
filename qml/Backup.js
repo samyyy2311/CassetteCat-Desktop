@@ -23,6 +23,7 @@ const settings = {
     trackDensity: oneOf("comfortable", "compact"),
     showFormatBadges: isSwitch,
     ignoreShortClips: isSwitch,
+    shortClipSeconds: between(1, 600),
     defaultLaunchPage: oneOf("last", "home", "library", "radio", "search", "settings"),
     excludedFolders: value => Array.isArray(value) && value.every(isText),
     resumeQueueOnLaunch: isSwitch,

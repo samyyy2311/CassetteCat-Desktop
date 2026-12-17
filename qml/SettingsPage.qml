@@ -9,6 +9,7 @@ Item {
     property var libraryFolders: []
     property var excludedFolders: []
     property bool ignoreShortClips: false
+    property int shortClipSeconds: 30
     property string defaultLaunchPage: "last"
     property string songSortMetric: "title"
     property string trackDensity: "comfortable"
@@ -107,6 +108,7 @@ Item {
     signal addExcludeRequested()
     signal removeExcludeRequested(string path)
     signal ignoreShortClipsSelected(bool value)
+    signal shortClipSecondsSelected(int value)
     signal defaultLaunchPageSelected(string value)
     signal songSortSelected(string value)
     signal trackDensitySelected(string value)
@@ -407,12 +409,14 @@ Item {
                                         libraryFolders: root.libraryFolders
                                         excludedFolders: root.excludedFolders
                                         ignoreShortClips: root.ignoreShortClips
+                                        shortClipSeconds: root.shortClipSeconds
                                         songSortMetric: root.songSortMetric
                                         onAddLibraryFolderRequested: root.addLibraryFolderRequested()
                                         onRemoveLibraryFolderRequested: path => root.removeLibraryFolderRequested(path)
                                         onAddExcludeRequested: root.addExcludeRequested()
                                         onRemoveExcludeRequested: path => root.removeExcludeRequested(path)
                                         onIgnoreShortClipsSelected: value => root.ignoreShortClipsSelected(value)
+                                        onShortClipSecondsSelected: value => root.shortClipSecondsSelected(value)
                                         onSongSortSelected: value => root.songSortSelected(value)
                                     }
                                 }

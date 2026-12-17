@@ -406,6 +406,7 @@ ApplicationWindow {
     property string settingsSection: "library"
     property var excludedFolders: []
     property bool ignoreShortClips: false
+    property int shortClipSeconds: 30
     property string trackDensity: "comfortable"
     property bool showFormatBadges: true
     property int albumArtRadius: 16
@@ -704,10 +705,10 @@ ApplicationWindow {
 
     function updateVisibleLibrary() {
         if (page === "search") {
-            library.setSearchFilter(searchQuery, activeFormatFilter, excludedFolders, ignoreShortClips)
+            library.setSearchFilter(searchQuery, activeFormatFilter, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         } else {
             library.setLibraryFilter(libSearchQuery, songFilterMode, favoriteTracks, songSortMetric,
-                                     songSortAscending, excludedFolders, ignoreShortClips)
+                                     songSortAscending, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         }
     }
 
@@ -977,6 +978,7 @@ ApplicationWindow {
         trackDensity = appSettings.value("ui/trackDensity", "comfortable")
         showFormatBadges = appSettings.value("ui/showFormatBadges", true)
         ignoreShortClips = appSettings.value("library/ignoreShortClips", false)
+        shortClipSeconds = Number(appSettings.value("library/shortClipSeconds", 30))
         defaultLaunchPage = appSettings.value("ui/defaultLaunchPage", "last")
         try {
             setSidebarPages(JSON.parse(appSettings.value("ui/sidebarOrder", "[]")), JSON.parse(appSettings.value("ui/sidebarHidden", "[]")))
@@ -2008,6 +2010,10 @@ ApplicationWindow {
         saveSetting("library/ignoreShortClips", ignoreShortClips)
         updateVisibleLibrary()
     }
+    onShortClipSecondsChanged: {
+        saveSetting("library/shortClipSeconds", shortClipSeconds)
+        updateVisibleLibrary()
+    }
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
@@ -2287,6 +2293,7 @@ ApplicationWindow {
             "ui/trackDensity": trackDensity,
             "ui/showFormatBadges": showFormatBadges,
             "library/ignoreShortClips": ignoreShortClips,
+            "library/shortClipSeconds": shortClipSeconds,
             "lyrics/fontSize": lyricsFontSize,
             "ui/font": appFont,
             "lyrics/font": lyricsFont,
@@ -3754,6 +3761,7 @@ ApplicationWindow {
                 trackDensity: window.trackDensity,
                 showFormatBadges: window.showFormatBadges,
                 ignoreShortClips: window.ignoreShortClips,
+                shortClipSeconds: window.shortClipSeconds,
                 defaultLaunchPage: window.defaultLaunchPage,
                 sidebarOrder: window.sidebarOrder,
                 sidebarHidden: window.sidebarHidden,
@@ -4918,6 +4926,7 @@ ApplicationWindow {
                                 defaultLaunchPage: window.defaultLaunchPage
                                 excludedFolders: window.excludedFolders
                                 ignoreShortClips: window.ignoreShortClips
+                                shortClipSeconds: window.shortClipSeconds
                                 songSortMetric: window.songSortMetric
                                 trackDensity: window.trackDensity
                                 showFormatBadges: window.showFormatBadges
@@ -4990,6 +4999,7 @@ ApplicationWindow {
                                 onAddExcludeRequested: excludeFolderDialog.open()
                                 onRemoveExcludeRequested: path => window.excludedFolders = window.excludedFolders.filter(p => p !== path)
                                 onIgnoreShortClipsSelected: value => window.ignoreShortClips = value
+                                onShortClipSecondsSelected: value => window.shortClipSeconds = value
                                 onSongSortSelected: value => window.songSortMetric = value
                                 onTrackDensitySelected: value => window.trackDensity = value
                                 onShowFormatBadgesSelected: value => window.showFormatBadges = value

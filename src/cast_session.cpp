@@ -97,7 +97,7 @@ CastMessage parseMessage(const QByteArray &data) {
 } // namespace
 
 CastSession::CastSession(const QHostAddress &host, quint16 port, QObject *parent) : QObject(parent) {
-    // Cast certificates are signed per device, not per address, so they can't be checked like a website's; still encrypted.
+    // Cast certificates are signed per device, not address, so they can't be checked like a website's. Still encrypted.
     m_socket.setPeerVerifyMode(QSslSocket::VerifyNone);
     connect(&m_socket, &QSslSocket::encrypted, this, [this] {
         m_lastHeard.start();

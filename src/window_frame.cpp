@@ -34,7 +34,7 @@ void WindowFrame::setMaximizeButton(QQuickItem *button) {
     m_button = button;
 }
 
-// Qt restores the normal size before maximizing, flashing the small window, so the full-screen size is kept until maximized.
+// Qt restores the normal size before maximizing, flashing the small window, so full-screen size stays until maximized.
 void WindowFrame::showMaximizedFromFullScreen(QWindow *window) {
 #ifdef Q_OS_WIN
     m_keepFullScreenSize = true;

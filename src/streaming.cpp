@@ -1017,7 +1017,7 @@ QUrl StreamingController::serverSource(const QString &source, const QString &rem
         if (token.isEmpty()) {
             return {};
         }
-        // Converted only when the player can't decode it; with a chosen quality only MP3, so speakers needing MP3 always get it.
+        // Converted only when the player can't decode it; with a chosen quality only MP3, so MP3-only speakers get it.
         QUrl url(serverBase(QStringLiteral("jellyfin")) + "/Audio/" + QUrl::toPercentEncoding(remoteId) + "/universal");
         QUrlQuery q;
         q.addQueryItem("container", kbps > 0 ? QStringLiteral("mp3")

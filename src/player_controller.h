@@ -41,7 +41,7 @@ class PlayerController final : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString currentLyrics READ currentLyrics NOTIFY currentLyricsChanged)
     Q_PROPERTY(QString replayGainMode READ replayGainMode WRITE setReplayGainMode NOTIFY replayGainModeChanged)
-    /// Simple bands are ten gains, -12 to 12 dB, 31 Hz to 16 kHz. Advanced is {preamp, filters}, filter {type, hz, gain, q}.
+    /// Simple: ten gains, -12 to 12 dB, 31 Hz to 16 kHz. Advanced: {preamp, filters}, each filter {type, hz, gain, q}.
     Q_PROPERTY(QVariantMap equalizer READ equalizer NOTIFY equalizerChanged)
     /// A first-used output starts from the current settings.
     Q_PROPERTY(bool equalizerPerOutput READ equalizerPerOutput WRITE setEqualizerPerOutput NOTIFY equalizerChanged)

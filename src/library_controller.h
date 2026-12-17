@@ -71,7 +71,7 @@ class LibraryController final : public QAbstractListModel {
     bool appendPhoneListens(const QList<QJsonObject> &listens);
     /// {listens, imports}: listens after \p since (all imports too when 0), and a counter that changes on each import.
     QJsonObject listensForPhone(qint64 since) const;
-    /// Off the main thread; only the latest request is answered. With \p to after \p from, the recap covers that range in ms.
+    /// Off the main thread; only the latest request counts. With \p to after \p from (ms), the recap covers that range.
     Q_INVOKABLE void loadListeningRecord(int year, int month, qint64 from = 0, qint64 to = 0);
     /// Off the main thread.
     Q_INVOKABLE void loadRewindOffer(int year, int month);

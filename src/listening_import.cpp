@@ -244,7 +244,7 @@ class Reader {
             readFile(file.readAll());
     }
 
-    // Apple keeps plays twice: daily per song with artist, and each play without. Daily rows count, timed from the other file.
+    // Apple keeps plays twice: daily per song with artist, and each play without. Daily rows count, timed by the other.
     QList<QJsonObject> listens() {
         if (m_dailyRows.isEmpty())
             return m_listens + m_eachPlay;
@@ -702,7 +702,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         const Seen *near = nullptr;
         const Seen *skip = nullptr;
         for (const QString &key : keys(listen)) {
-            // Downloads time at the start, ListenBrainz part way, so a play inside a logged listen is it, from a quarter or 75 s in.
+            // Downloads time at the start, ListenBrainz part way: a play inside a logged listen is it, 1/4 or 75 s in.
             const std::map<qint64, Seen> &ends = loggedEnds[key];
             for (auto logged = ends.lower_bound(time);
                  logged != ends.end() && logged->first <= time + longest.value(key); ++logged) {

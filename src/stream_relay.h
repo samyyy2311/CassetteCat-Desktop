@@ -30,6 +30,7 @@ class StreamRelay {
 
   private:
     void serve(QTcpSocket *socket);
+    QUrl sourceFor(const QByteArray &path);
 
     struct Song {
         QByteArray path;

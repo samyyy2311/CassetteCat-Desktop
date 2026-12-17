@@ -44,5 +44,10 @@ TestCase {
         compare(QueueOrder.withGuestSong(["A", "X", "G"], ["A", "X"], "Y", id, guest), ["A", "X", "Y", "G"])
         compare(QueueOrder.withGuestSong(["A", "B"], ["A"], "Z", id, guest), ["A", "Z", "B"])
         compare(QueueOrder.withGuestSong(["A", "B"], [], "Z", id, guest), ["Z", "A", "B"])
+        // X waits after A although it comes before A in the original order.
+        const original = QueueOrder.withGuestSong(["H", "X", "A", "Y"], ["H", "A", "Y", "X"], "Z", id, guest, "A")
+        compare(original, ["H", "X", "Z", "A", "Y"])
+        compare(QueueOrder.unshuffled(["H", "A", "Y", "X", "Z"], 1, original, id), ["H", "A", "Y", "X", "Z"])
+        compare(QueueOrder.withGuestSong(["H", "A", "B"], ["H", "A"], "Z", id, guest, "A"), ["H", "A", "Z", "B"])
     }
 }

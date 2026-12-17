@@ -1471,7 +1471,7 @@ ApplicationWindow {
         const rest = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(song))
         playbackQueue = rest.slice(0, at).concat([song], rest.slice(at))
         originalPlaybackQueue = QueueOrder.withGuestSong(originalPlaybackQueue, rest.slice(0, at), song, trackIdentity,
-                                                         candidate => !!candidate.partyGuest)
+                                                         candidate => !!candidate.partyGuest, player.currentTrack)
         queueRevision++
         return true
     }

@@ -559,13 +559,21 @@ Item {
         }
     }
 
-    Item {
+    // Scrolls when the form is taller than the space above the player bar, which would hide its buttons.
+    Flickable {
+        id: connectView
         anchors.fill: parent
         visible: !root.connected
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        bottomMargin: root.appWindow.pageBottomInset
+        contentHeight: Math.max(connectForm.implicitHeight + 64, height - bottomMargin)
+        ScrollBar.vertical: AutoHideScrollBar {}
 
         ServerConnectForm {
+            id: connectForm
             anchors.centerIn: parent
-            width: Math.min(parent.width - 80, 440)
+            width: Math.min(connectView.width - 80, 440)
             appWindow: root.appWindow
             streamingController: root.streamingController
             protocol: root.protocol

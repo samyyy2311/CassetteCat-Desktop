@@ -213,7 +213,8 @@ void StreamingController::saveAwayUrl(const QString &protocol, QSettings &settin
         settings.setValue("stream/" + protocol + "AwayUrl", away);
 }
 
-// Home first; nothing answering keeps the current address.
+// Home first; nothing answering keeps the current address. A Subsonic server has no ID to check, so a plain address
+// comes after a secure one, which then gets the sign-in on networks that aren't home.
 void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
@@ -227,7 +228,10 @@ void StreamingController::checkServerAddresses() {
             continue;
         }
         QStringList candidates{home, away};
-        std::stable_sort(candidates.begin(), candidates.end(), [](const QString &a, const QString &b) {
+        std::stable_sort(candidates.begin(), candidates.end(), [&protocol](const QString &a, const QString &b) {
+            const bool secureA = QUrl(a).scheme() == u"https";
+            if (protocol == u"subsonic" && secureA != (QUrl(b).scheme() == u"https"))
+                return secureA;
             return isPrivateOrLocalHost(QUrl(a).host()) && !isPrivateOrLocalHost(QUrl(b).host());
         });
         probeServerAddress(protocol, candidates, ++m_addressChecks[protocol]);

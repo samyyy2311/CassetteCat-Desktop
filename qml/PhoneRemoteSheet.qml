@@ -14,6 +14,9 @@ AppDialog {
     // A phone playing its own music is never controlling this computer, whatever else it last asked for.
     readonly property bool controlled: remote.controllerName !== "" && !remote.phonePlayback.isPlaying
     readonly property string phoneName: controlled ? remote.controllerName : remote.phonePlayback.name || remote.controllerName
+    // With two phones, one controls this computer while the other's music is shown, and either can be disconnected.
+    readonly property string otherPhone: [remote.controllerName, remote.phonePlayback.name || ""]
+        .find(name => name !== "" && name !== phoneName) || ""
     property bool showAddress: false
 
     maxWidth: 440
@@ -127,6 +130,26 @@ AppDialog {
 
         RowLayout {
             Layout.fillWidth: true
+            visible: root.remoteOn && root.otherPhone !== ""
+            spacing: 10
+
+            DialogText {
+                Layout.fillWidth: true
+                text: qsTr("%1 is also connected.").arg(root.otherPhone)
+            }
+
+            SettingButton {
+                text: qsTr("Disconnect")
+                accessibleName: qsTr("Disconnect %1").arg(root.otherPhone)
+                onClicked: {
+                    root.remote.disconnectPhone(root.otherPhone)
+                    root.close()
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
             Layout.topMargin: 4
             spacing: 10
 
@@ -135,6 +158,7 @@ AppDialog {
             SettingButton {
                 visible: root.remoteOn && root.phoneName !== ""
                 text: qsTr("Disconnect")
+                accessibleName: qsTr("Disconnect %1").arg(root.phoneName)
                 onClicked: {
                     root.remote.disconnectPhone(root.phoneName)
                     root.close()

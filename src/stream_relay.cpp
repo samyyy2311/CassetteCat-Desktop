@@ -58,17 +58,19 @@ QUrl StreamRelay::addressFor(const QString &player, const QUrl &source) {
     return QUrl(QStringLiteral("http://127.0.0.1:%1%2").arg(m_port).arg(QString::fromLatin1(path)));
 }
 
+QUrl StreamRelay::sourceFor(const QByteArray &path) {
+    const QMutexLocker locker(&m_mutex);
+    for (const Song &song : std::as_const(m_songs)) {
+        if (song.path == path)
+            return song.source;
+    }
+    return {};
+}
+
 void StreamRelay::serve(QTcpSocket *socket) {
     QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
     onRequest(socket, [this, socket](const QByteArray &method, const QByteArray &path, const QByteArray &range) {
-        QUrl source;
-        {
-            const QMutexLocker locker(&m_mutex);
-            for (const Song &song : std::as_const(m_songs)) {
-                if (song.path == path)
-                    source = song.source;
-            }
-        }
+        const QUrl source = sourceFor(path);
         if (source.isEmpty() || method != "GET") {
             socket->write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
             socket->disconnectFromHost();

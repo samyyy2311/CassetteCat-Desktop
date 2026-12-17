@@ -1030,7 +1030,7 @@ void PlayerController::togglePlay() {
         m_pauseExpected = true;
         m_player->pause();
     } else if (m_player->playbackState() == QMediaPlayer::PausedState) {
-        m_player->play();
+        play();
     } else if (!m_currentTrack.isEmpty()) {
         playTrack(m_currentTrack);
     }

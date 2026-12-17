@@ -160,14 +160,21 @@ QList<ZipMember> zipMembers(QIODevice *device) {
     // The end record comes last, with a comment of up to 64 KB after it.
     device->seek(qMax<qint64>(0, device->size() - 22 - 65535));
     const QByteArray tail = device->readAll();
-    const qsizetype end = tail.lastIndexOf("PK\5\6");
-    if (end < 0 || tail.size() - end < 22)
+    // A comment can hold the signature too, so the record is the one whose comment ends the file. Failing that, the
+    // last one, as some tools pad the file after it.
+    const qsizetype last = tail.size() < 22 ? -1 : tail.lastIndexOf("PK\5\6", tail.size() - 22);
+    qsizetype end = last;
+    while (end > 0 && word(tail, end + 20) != tail.size() - end - 22)
+        end = tail.lastIndexOf("PK\5\6", end - 1);
+    if (end < 0 || word(tail, end + 20) != tail.size() - end - 22)
+        end = last;
+    if (end < 0)
         return {};
     if (!device->seek(dword(tail, end + 16)))
         return {};
     const QByteArray directory = device->read(qMin<qint64>(dword(tail, end + 12), 64 << 20));
     QList<ZipMember> members;
-    for (qsizetype at = 0; at + 46 <= directory.size() && directory.sliced(at).startsWith("PK\1\2");) {
+    for (qsizetype at = 0; at + 46 <= directory.size() && QByteArrayView(directory).sliced(at).startsWith("PK\1\2");) {
         const quint16 nameSize = word(directory, at + 28);
         members.append({QString::fromUtf8(directory.mid(at + 46, nameSize)), word(directory, at + 10),
                         dword(directory, at + 20), dword(directory, at + 42)});
@@ -177,8 +184,8 @@ QList<ZipMember> zipMembers(QIODevice *device) {
 }
 
 // The file unpacked, empty when it can't be. One larger than \p limit comes back just over it, so it's never whole in
-// memory.
-QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit) {
+// memory. \p produced counts what was unpacked, even when it's thrown away.
+QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit, qint64 *produced) {
     constexpr qint64 chunk = 256 * 1024;
     if (!device->seek(member.offset))
         return {};
@@ -189,8 +196,11 @@ QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit) {
                          qFromLittleEndian<quint16>(header.constData() + 28);
     if (!device->seek(start))
         return {};
-    if (member.method == 0)
-        return device->read(qMin<qint64>(member.compressedSize, limit + 1));
+    if (member.method == 0) {
+        const QByteArray data = device->read(qMin<qint64>(member.compressedSize, limit + 1));
+        *produced = data.size();
+        return data;
+    }
     z_stream stream{};
     if (member.method != Z_DEFLATED || inflateInit2(&stream, -MAX_WBITS) != Z_OK)
         return {};
@@ -216,6 +226,7 @@ QByteArray unzipped(QIODevice *device, const ZipMember &member, qint64 limit) {
             status = Z_OK;
     }
     inflateEnd(&stream);
+    *produced = data.size();
     return status == Z_STREAM_END || data.size() > limit ? data : QByteArray();
 }
 
@@ -348,8 +359,9 @@ class Reader {
             if (!innerZip && !isHistoryFile(path))
                 continue;
             const qint64 limit = qMin(kMaxHistoryFile, m_unzipLimit - m_unzipped);
-            QByteArray data = unzipped(device, member, limit);
-            m_unzipped += data.size();
+            qint64 produced = 0;
+            QByteArray data = unzipped(device, member, limit, &produced);
+            m_unzipped += produced;
             if (data.size() > limit)
                 continue;
             if (innerZip) {

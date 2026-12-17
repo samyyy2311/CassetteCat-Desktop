@@ -1473,8 +1473,8 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
                 listen.insert("imported", true);
             bool readOk = false;
             const QList<QJsonObject> logged = listeningLog().entries(&readOk);
-            const QList<QJsonObject> added =
-                readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
+            QList<QJsonObject> added = readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
+            added.removeIf([](const QJsonObject &listen) { return !hasPossibleTime(listen); });
             // Written here, as years of history take a while; clearing the log since drops them. A log that couldn't be
             // read fails the import rather than letting plays already in it in again.
             const bool saved = readOk && listeningLog().append(added, generation);

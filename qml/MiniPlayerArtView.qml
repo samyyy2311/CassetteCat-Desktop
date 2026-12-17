@@ -270,7 +270,7 @@ Item {
                     spacing: 8
 
                     Label {
-                        Layout.preferredWidth: Math.ceil(durationMetrics.advanceWidth)
+                        Layout.preferredWidth: Math.ceil(Math.max(durationMetrics.advanceWidth, implicitWidth))
                         text: PlaybackTime.formatTime(root.miniPlayer.playerController.position)
                         color: "#B0FFFFFF"
                         font.family: root.miniPlayer.monoFont

@@ -247,8 +247,8 @@ class RemoteControlServer final : public QObject {
     bool m_handoffToPhone = false;
     // Long enough for a paused phone's slowest check-in, and no longer, so a phone connecting again later isn't sent
     // away.
-    QDeadlineTimer m_disconnectPhoneUntil{0};
-    QString m_disconnectPhoneName;
+    // Phones asked to disconnect, until they collect it.
+    QHash<QString, QDeadlineTimer> m_disconnects;
     bool m_syncRequested = false;
     QVariantMap m_phonePlayback;
     QStringList m_phoneCommands;

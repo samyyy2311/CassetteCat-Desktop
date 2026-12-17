@@ -280,8 +280,7 @@ void RemoteControlServer::continueOnPhone() {
 }
 
 void RemoteControlServer::disconnectPhone(const QString &name) {
-    m_disconnectPhoneName = name;
-    m_disconnectPhoneUntil.setRemainingTime(75 * 1000);
+    m_disconnects.insert(name, QDeadlineTimer(75 * 1000));
     if (m_controllerName == name) {
         m_controllerName.clear();
         m_controllerTimeout.stop();
@@ -301,14 +300,14 @@ void RemoteControlServer::forgetPhonePlayback() {
 }
 
 bool RemoteControlServer::disconnectRequestedFor(const QByteArray &deviceName) const {
-    return !m_disconnectPhoneUntil.hasExpired() && !deviceName.isEmpty() &&
-           QString::fromUtf8(deviceName) == m_disconnectPhoneName;
+    const auto it = m_disconnects.constFind(QString::fromUtf8(deviceName));
+    return !deviceName.isEmpty() && it != m_disconnects.cend() && !it->hasExpired();
 }
 
 bool RemoteControlServer::takeDisconnectRequest(const QByteArray &deviceName) {
     if (!disconnectRequestedFor(deviceName))
         return false;
-    m_disconnectPhoneUntil = QDeadlineTimer(0);
+    m_disconnects.remove(QString::fromUtf8(deviceName));
     return true;
 }
 
@@ -1182,9 +1181,15 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     }
     // With several phones, the one shown stays until it goes quiet or another plays while it doesn't. What's pressed
     // here is for that phone alone.
-    const bool shownPhone = m_phonePlayback.isEmpty() || m_phonePlayback.value("name") == QString::fromUtf8(deviceName);
-    const bool takesOver =
-        !shownPhone && playback.value("isPlaying").toBool() && !m_phonePlayback.value("isPlaying").toBool();
+    // A phone collecting its disconnect leaves the one shown as it is.
+    const bool leaving = takeDisconnectRequest(deviceName);
+    if (leaving)
+        playback.clear();
+    const bool shownPhone =
+        !leaving && (m_phonePlayback.isEmpty() || m_phonePlayback.value("name") == QString::fromUtf8(deviceName));
+    // Not while a pause waits for the shown phone, as it shows before that phone hears it.
+    const bool takesOver = !leaving && !shownPhone && playback.value("isPlaying").toBool() &&
+                           !m_phonePlayback.value("isPlaying").toBool() && !m_phoneCommands.contains("pause");
     if (takesOver) {
         m_phoneCommands.clear();
         m_phonePlayNext = {};
@@ -1212,10 +1217,8 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
                 playback[key] = m_phonePlayback.value(key);
         }
     }
-    if (takeDisconnectRequest(deviceName)) {
-        playback.clear();
+    if (leaving)
         commands = {"disconnect"};
-    }
     if (m_lookSyncEnabled)
         takePhoneLook(request.value("look").toObject());
     if (shown) {

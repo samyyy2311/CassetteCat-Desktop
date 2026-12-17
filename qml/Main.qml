@@ -2529,6 +2529,12 @@ ApplicationWindow {
         onActivated: goBack()
     }
 
+    Shortcut {
+        sequence: "Alt+Left"
+        enabled: shortcutAllowed("Alt+Left") && openDialogs === 0 && lyricsTapSyncing
+        onActivated: goBack()
+    }
+
     TapHandler {
         enabled: openDialogs === 0
         acceptedButtons: Qt.BackButton

@@ -1135,8 +1135,9 @@ void LibraryController::updateTracksMetadata(const QStringList &filePaths, const
 
 void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, const QJSValue &done) {
     const auto changed = std::make_shared<QVariantList>();
+    const auto lyricsKeys = std::make_shared<QList<std::pair<QString, QString>>>();
     changeFiles(
-        [tracks, changed] {
+        [tracks, changed, lyricsKeys] {
             QStringList failed;
             for (const QVariant &value : tracks) {
                 const QVariantMap metadata = value.toMap();
@@ -1146,7 +1147,7 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
                 QString error;
                 if (writeTrackInfo(metadata, &error)) {
                     changed->append(readTrackInfo(filePath).toMap());
-                    lyrics::keepChosen(lyricsBefore, lyrics::keyFor(changed->constLast().toMap()));
+                    lyricsKeys->append({lyricsBefore, lyrics::keyFor(changed->constLast().toMap())});
                 } else {
                     qWarning().noquote() << "METADATA_UPDATE_FAILED:" << filePath << error;
                     failed.append(filePath);
@@ -1154,7 +1155,10 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             }
             return failed;
         },
-        [this, changed, done](const QStringList &failed) {
+        // On the main thread, where lyrics are chosen, so a choice made meanwhile isn't overwritten.
+        [this, changed, lyricsKeys, done](const QStringList &failed) {
+            for (const auto &[before, after] : std::as_const(*lyricsKeys))
+                lyrics::keepChosen(before, after);
             applyTracks(*changed);
             if (!changed->isEmpty())
                 publishTrackChanges();
@@ -1946,5 +1950,5 @@ void LibraryController::saveLibraryCache() {
         return;
     const QByteArray json = QJsonDocument::fromVariant(m_tracks).toJson(QJsonDocument::Compact);
     if (file.write(json) != json.size() || !file.commit())
-        qWarning() << "Could not save the library cache:" << file.errorString();
+        qWarning() << "[LIBRARY] Could not save the library cache:" << file.errorString();
 }

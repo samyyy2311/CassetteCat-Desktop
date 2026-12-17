@@ -143,7 +143,8 @@ bool scanSelfCheck() {
     const QVariantList tracks = scanTracks(folder.path());
     std::cerr.rdbuf(errors);
     const QString signs = QString::fromStdString(said.str());
-    if (!signs.contains(kScanReading + track.fileName()) || !signs.endsWith(QString(kScanReading) + '\n')) {
+    if (!signs.contains(kScanReading + track.fileName()) ||
+        !signs.trimmed().endsWith(QString(kScanReading).trimmed())) {
         return false;
     }
     if (tracks.size() != 1 || !scanTracks(folder.path(), {track.fileName()}).isEmpty()) {

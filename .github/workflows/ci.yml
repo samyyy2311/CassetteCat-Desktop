@@ -22,6 +22,13 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Check TagLib is the same version in both builds
+        shell: bash
+        run: |
+          cmake=$(sed -n 's/.*GIT_TAG \([0-9a-f]\{40\}\).*/\1/p' CMakeLists.txt)
+          flatpak=$(grep -A1 'taglib/taglib.git' packaging/flatpak/io.github.samyyy2311.CassetteCat.yml | sed -n 's/.*commit: \([0-9a-f]\{40\}\).*/\1/p')
+          [[ -n "$cmake" && "$cmake" == "$flatpak" ]] || { echo "::error::TagLib is $cmake in CMakeLists.txt but $flatpak in the Flatpak manifest"; exit 1; }
+
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:

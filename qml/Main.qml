@@ -1014,12 +1014,7 @@ ApplicationWindow {
         svcDiscord = appSettings.value("services/discord", false)
         homeSections = savedChoices(appSettings.value("home/sections", ""), defaultHomeSections)
         playerBarButtons = savedChoices(appSettings.value("player/barButtons", ""), defaultPlayerBarButtons)
-        phoneRemote.code = appSettings.value("services/phoneRemoteCode", "")
-        try {
-            phoneRemote.pairedPhones = JSON.parse(appSettings.value("services/phoneRemotePhones", "[]"))
-        } catch (e) {
-            phoneRemote.pairedPhones = []
-        }
+        phoneRemote.loadCodes(appSettings.value("services/phoneRemoteCode", ""), appSettings.value("services/phoneRemotePhones", "[]"))
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
@@ -2055,6 +2050,13 @@ ApplicationWindow {
     onPlayerBarButtonsChanged: saveSetting("player/barButtons", JSON.stringify(playerBarButtons))
 
     // Unknown ids are dropped and new ones appended.
+    // The settings file keeps the codes only where there's no password store.
+    function saveRemoteCodes() {
+        const stored = phoneRemote.saveCodes()
+        appSettings.setValue("services/phoneRemoteCode", stored ? "" : phoneRemote.code)
+        appSettings.setValue("services/phoneRemotePhones", stored ? "[]" : JSON.stringify(phoneRemote.pairedPhones))
+    }
+
     function savedChoices(saved, defaults) {
         let list = []
         try {
@@ -3958,8 +3960,8 @@ ApplicationWindow {
             const queue = window.activePlaybackQueue()
             if (index >= 0 && index < queue.length) window.removeQueuedTrack(queue[index])
         }
-        function onCodeChanged() { appSettings.setValue("services/phoneRemoteCode", phoneRemote.code) }
-        function onPairedPhonesChanged() { appSettings.setValue("services/phoneRemotePhones", JSON.stringify(phoneRemote.pairedPhones)) }
+        function onCodeChanged() { window.saveRemoteCodes() }
+        function onPairedPhonesChanged() { window.saveRemoteCodes() }
         function onPairingNumberSeenChanged() { appSettings.setValue("services/phoneRemoteNumberSeen", phoneRemote.pairingNumberSeen) }
         function onAllowsUnnumberedChanged() { appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered) }
         function onPairingReplaced(name) {

@@ -3,6 +3,7 @@
 
 #include "app_paths.h"
 #include "audio_metadata.h"
+#include "credential_vault.h"
 #include "remote_tls.h"
 #include "self_check.h"
 #include "library_controller.h"
@@ -582,6 +583,29 @@ bool RemoteControlServer::usedBefore() const {
     return !m_code.isEmpty() || !m_pairedPhones.isEmpty();
 }
 
+void RemoteControlServer::loadCodes(const QString &code, const QString &phones) {
+    const QJsonObject stored = QJsonDocument::fromJson(CredentialVault().loadSecret("phoneRemote").toUtf8()).object();
+    m_codesUnread = CredentialVault::unavailable();
+    // Both before either signal, as each change saves the two together.
+    m_code = stored.isEmpty() ? code : stored.value("code").toString();
+    m_pairedPhones = stored.isEmpty() ? QJsonDocument::fromJson(phones.toUtf8()).array().toVariantList()
+                                      : stored.value("phones").toArray().toVariantList();
+    emit codeChanged();
+    emit pairedPhonesChanged();
+}
+
+bool RemoteControlServer::saveCodes() {
+    if (m_codesUnread)
+        return false;
+    CredentialVault vault;
+    if (m_code.isEmpty() && m_pairedPhones.isEmpty()) {
+        vault.clearSecret("phoneRemote");
+        return true;
+    }
+    const QJsonObject codes{{"code", m_code}, {"phones", QJsonArray::fromVariantList(m_pairedPhones)}};
+    return vault.saveSecret("phoneRemote", QString::fromUtf8(QJsonDocument(codes).toJson(QJsonDocument::Compact)));
+}
+
 void RemoteControlServer::unpairPhone(const QString &code) {
     QVariantList phones = m_pairedPhones;
     phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("code") == code; });
@@ -853,9 +877,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         emit pairingReplaced(m_pairingRequestName);
     }
     m_pairingRequestGuest = guest;
-    bool isIpv4 = false;
-    const quint32 ipv4 = peer.toIPv4Address(&isIpv4);
-    m_pairingAddress = (isIpv4 ? QHostAddress(ipv4) : peer).toString();
+    m_pairingAddress = address;
     m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
                          QString::number(QRandomGenerator::system()->generate64(), 16);
     m_pairingRequestName = name.trimmed();

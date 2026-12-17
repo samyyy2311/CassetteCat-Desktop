@@ -79,6 +79,10 @@ class RemoteControlServer final : public QObject {
     void setPairedPhones(const QVariantList &phones);
     /// The code counts too, as a phone that typed it isn't listed.
     Q_INVOKABLE bool usedBefore() const;
+    /// From the password store, else from the settings file as older versions kept them.
+    Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
+    /// False when there's no password store to hold the codes, so the settings file has to.
+    Q_INVOKABLE bool saveCodes();
     Q_INVOKABLE void unpairPhone(const QString &code);
     bool startFailed() const;
     QString address() const;
@@ -212,6 +216,8 @@ class RemoteControlServer final : public QObject {
     // Of the certificate phones are shown.
     QByteArray m_fingerprint;
     QVariantList m_pairedPhones;
+    // Saving then would overwrite phones the store holds but couldn't give.
+    bool m_codesUnread = false;
     bool m_enabled = false;
     int m_repeatMode = 0;
     int m_queueRevision = 0;

@@ -77,12 +77,20 @@ void shrinkOversizedCachedImages() {
     for (const QFileInfo &file : extracted)
         total += file.size();
     for (const QFileInfo &file : extracted) {
+        if (total <= kMaxExtractedCovers)
+            break;
+        const QMutexLocker lock(&coverCacheMutex());
         // Read again, as the cover may have been used since the list was made.
-        if (total <= kMaxExtractedCovers || QFileInfo(file.filePath()).lastModified() > dayAgo)
+        if (QFileInfo(file.filePath()).lastModified() > dayAgo)
             break;
         if (QFile::remove(file.filePath()))
             total -= file.size();
     }
+}
+
+QMutex &coverCacheMutex() {
+    static QMutex mutex;
+    return mutex;
 }
 
 QString saveCachedImage(const QByteArray &image, const QString &key, bool png, const QString &category) {

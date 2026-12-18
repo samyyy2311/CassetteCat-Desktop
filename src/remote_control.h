@@ -225,6 +225,7 @@ class RemoteControlServer final : public QObject {
     QVariantList m_pairedPhones;
     // Saving then would overwrite phones the store holds but couldn't give.
     bool m_codesUnread = false;
+    QString m_backupsDir;
     bool m_enabled = false;
     int m_repeatMode = 0;
     int m_queueRevision = 0;

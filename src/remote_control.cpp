@@ -85,6 +85,17 @@ bool saveBackupFor(const QString &dir, const QString &id, const QString &name, c
            nameFile.commit() && saveBackup(QDir(dir).filePath(id + ".json"), backup);
 }
 
+// A new pairing can take a removed phone's name, so a removed phone's backups no longer answer to it.
+void forgetBackupName(const QString &dir, const QString &name) {
+    for (const QFileInfo &file : QDir(dir).entryInfoList({"*.name"}, QDir::Files)) {
+        QFile nameFile(file.filePath());
+        if (nameFile.open(QIODevice::ReadOnly) && QString::fromUtf8(nameFile.readAll()) == name) {
+            nameFile.close();
+            QFile::remove(file.filePath());
+        }
+    }
+}
+
 // The install ID only picks a backup; the pairing code already let the phone in. A reinstall gets a new ID, so it
 // falls back to the newest backup saved under the same phone name, never one from another phone.
 QString backupToRestore(const QString &dir, const QString &id, const QString &name, const QString &shared) {
@@ -206,6 +217,7 @@ QByteArray reasonPhrase(int status) {
 
 RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryController *library, QObject *parent)
     : QObject(parent), m_player(player), m_library(library) {
+    m_backupsDir = phoneBackupsDir();
     connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] { ++m_likesRevision; });
     connect(m_library, &LibraryController::tracksChanged, this, [this] {
         ++m_likesRevision;
@@ -651,7 +663,12 @@ bool RemoteControlServer::saveCodes() {
 
 void RemoteControlServer::unpairPhone(const QString &code) {
     QVariantList phones = m_pairedPhones;
-    phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("code") == code; });
+    phones.removeIf([&](const QVariant &phone) {
+        if (phone.toMap().value("code") != code)
+            return false;
+        forgetBackupName(m_backupsDir, phone.toMap().value("name").toString());
+        return true;
+    });
     setPairedPhones(phones);
 }
 
@@ -1055,7 +1072,7 @@ RemoteControlServer::Response RemoteControlServer::answerBackup(const QByteArray
         return {400, {}};
     const QString name = QString::fromUtf8(deviceName);
     if (method == "GET") {
-        QFile file(backupToRestore(phoneBackupsDir(), installId, name, phoneBackupFilePath()));
+        QFile file(backupToRestore(m_backupsDir, installId, name, phoneBackupFilePath()));
         if (!file.open(QIODevice::ReadOnly))
             return {404, {}};
         return {200, file.readAll()};
@@ -1064,7 +1081,7 @@ RemoteControlServer::Response RemoteControlServer::answerBackup(const QByteArray
         return {404, {}};
     if (QJsonDocument::fromJson(body).object().isEmpty())
         return {400, {}};
-    if (!saveBackupFor(phoneBackupsDir(), installId, name, body, phoneBackupFilePath())) {
+    if (!saveBackupFor(m_backupsDir, installId, name, body, phoneBackupFilePath())) {
         qWarning() << "Could not save the phone backup";
         return {500, {}};
     }
@@ -1811,6 +1828,8 @@ bool RemoteControlServer::checkPairing() {
     PlayerController player;
     LibraryController library;
     RemoteControlServer remote(&player, &library);
+    QTemporaryDir backups;
+    remote.m_backupsDir = backups.path();
     const QHostAddress lan("192.168.1.20");
     SelfCheck check("Remote control pairing");
     // Default when never saved.
@@ -2175,6 +2194,10 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(contents(backupToRestore(dir, newId, "Other", shared)) == R"({"n":"shared"})" &&
                      contents(backupToRestore(dir, {}, "Pixel", shared)) == R"({"n":"shared"})",
                  "never gives a phone another phone's backup");
+    forgetBackupName(dir, "Pixel");
+    check.expect(contents(backupToRestore(dir, newId, "Pixel", shared)) == R"({"n":"shared"})" &&
+                     contents(backupToRestore(dir, pixelId, "Pixel", shared)) == R"({"n":"pixel"})",
+                 "gives a removed phone's name to no new phone");
     return check.passed();
 }
 

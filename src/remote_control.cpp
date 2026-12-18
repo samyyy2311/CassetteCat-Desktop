@@ -11,6 +11,7 @@
 
 #include <QCryptographicHash>
 #include <QDateTime>
+#include <QDir>
 #include <QEventLoop>
 #include <QFile>
 #include <QFileInfo>
@@ -67,6 +68,53 @@ bool saveBackup(const QString &path, const QByteArray &backup) {
     }
     QSaveFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write(backup) == backup.size() && file.commit();
+}
+
+bool isInstallId(const QString &id) {
+    static const QRegularExpression uuid("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+    return uuid.match(id).hasMatch();
+}
+
+// Phones that send no install ID share one backup, as before.
+bool saveBackupFor(const QString &dir, const QString &id, const QString &name, const QByteArray &backup,
+                   const QString &shared) {
+    if (id.isEmpty())
+        return saveBackup(shared, backup);
+    QSaveFile nameFile(QDir(dir).filePath(id + ".name"));
+    return QDir().mkpath(dir) && nameFile.open(QIODevice::WriteOnly) && nameFile.write(name.toUtf8()) >= 0 &&
+           nameFile.commit() && saveBackup(QDir(dir).filePath(id + ".json"), backup);
+}
+
+// A new pairing can take a removed phone's name, so a removed phone's backups no longer answer to it.
+void forgetBackupName(const QString &dir, const QString &name) {
+    for (const QFileInfo &file : QDir(dir).entryInfoList({"*.name"}, QDir::Files)) {
+        QFile nameFile(file.filePath());
+        if (nameFile.open(QIODevice::ReadOnly) && QString::fromUtf8(nameFile.readAll()) == name) {
+            nameFile.close();
+            QFile::remove(file.filePath());
+        }
+    }
+}
+
+// The install ID only picks a backup; the pairing code already let the phone in. A reinstall gets a new ID, so it
+// falls back to the newest backup saved under the same phone name, never one from another phone.
+QString backupToRestore(const QString &dir, const QString &id, const QString &name, const QString &shared) {
+    if (!id.isEmpty()) {
+        const QString own = QDir(dir).filePath(id + ".json");
+        if (QFileInfo::exists(own))
+            return own;
+        QFileInfo newest;
+        for (const QFileInfo &file : QDir(dir).entryInfoList({"*.json"}, QDir::Files)) {
+            QFile nameFile(QDir(dir).filePath(file.completeBaseName() + ".name"));
+            if (!name.isEmpty() && nameFile.open(QIODevice::ReadOnly) &&
+                QString::fromUtf8(nameFile.readAll()) == name &&
+                (!newest.exists() || file.lastModified() > newest.lastModified()))
+                newest = file;
+        }
+        if (newest.exists())
+            return newest.filePath();
+    }
+    return QFileInfo::exists(shared) ? shared : QString();
 }
 
 // Doesn't reveal the path to the phone.
@@ -169,6 +217,7 @@ QByteArray reasonPhrase(int status) {
 
 RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryController *library, QObject *parent)
     : QObject(parent), m_player(player), m_library(library) {
+    m_backupsDir = phoneBackupsDir();
     connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] { ++m_likesRevision; });
     connect(m_library, &LibraryController::tracksChanged, this, [this] {
         ++m_likesRevision;
@@ -233,7 +282,7 @@ void RemoteControlServer::setEnabled(bool enabled) {
         return;
     m_enabled = enabled;
     if (enabled) {
-        if (m_code.isEmpty())
+        if (m_code.isEmpty() && !m_codesUnread)
             regenerateCode();
         // Phones only use TLS, so without a certificate it doesn't listen.
         const QSslConfiguration tls = remoteTlsConfiguration();
@@ -614,7 +663,12 @@ bool RemoteControlServer::saveCodes() {
 
 void RemoteControlServer::unpairPhone(const QString &code) {
     QVariantList phones = m_pairedPhones;
-    phones.removeIf([&](const QVariant &phone) { return phone.toMap().value("code") == code; });
+    phones.removeIf([&](const QVariant &phone) {
+        if (phone.toMap().value("code") != code)
+            return false;
+        forgetBackupName(m_backupsDir, phone.toMap().value("name").toString());
+        return true;
+    });
     setPairedPhones(phones);
 }
 
@@ -650,6 +704,7 @@ struct RequestHead {
     QByteArray target;
     QByteArray authorization;
     QByteArray deviceName;
+    QByteArray installId;
     QByteArray range;
     qsizetype contentLength = 0;
     bool complete = false;
@@ -668,6 +723,8 @@ RequestHead parseRequestHead(const QByteArray &header) {
             head.authorization = value;
         else if (name == "x-device-name")
             head.deviceName = deviceNamePrefix(value);
+        else if (name == "x-install-id")
+            head.installId = value.toLower();
         else if (name == "content-length")
             head.contentLength = value.toLongLong();
         else if (name == "range")
@@ -745,15 +802,16 @@ void RemoteControlServer::readRequest(QTcpSocket *socket, QTimer *deadline, qsiz
     const bool wrongCode = bearer && !pairing && !paired && guestFor(code).isEmpty();
     // Only paired phones may hold a large upload. Wrong codes are answered at once, or timing would tell them apart.
     if (refused || (!paired && (head.contentLength > kMaxBodyBytes || (wrongCode && partial)))) {
-        response = respond(head.method, head.target, head.authorization, {}, peer, head.deviceName);
+        response = respond(head.method, head.target, head.authorization, {}, peer, head.deviceName, head.installId);
     } else if (head.contentLength >= 0 && head.contentLength <= maxBodyBytes(head.target)) {
         requestBytes = headerEnd + 4 + head.contentLength;
         socket->setProperty("paired", paired);
         if (partial)
             return;
-        response = head.complete ? respond(head.method, head.target, head.authorization,
-                                           data.mid(headerEnd + 4, head.contentLength), peer, head.deviceName)
-                                 : Response{400, {}};
+        response = head.complete
+                       ? respond(head.method, head.target, head.authorization,
+                                 data.mid(headerEnd + 4, head.contentLength), peer, head.deviceName, head.installId)
+                       : Response{400, {}};
     }
     // One answer per connection; a pipelined request would land mid-response.
     disconnect(socket, &QTcpSocket::readyRead, socket, nullptr);
@@ -794,7 +852,8 @@ void RemoteControlServer::noteFailedCode(const QHostAddress &peer) {
 
 RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &method, const QByteArray &target,
                                                            const QByteArray &authorization, const QByteArray &body,
-                                                           const QHostAddress &peer, const QByteArray &deviceName) {
+                                                           const QHostAddress &peer, const QByteArray &deviceName,
+                                                           const QByteArray &installId) {
     const QUrl url(QString::fromLatin1(target));
     const QByteArray path = url.path().toLatin1();
     if (!isLocalPeer(peer))
@@ -824,6 +883,8 @@ RemoteControlServer::Response RemoteControlServer::respond(const QByteArray &met
             break;
         }
     }
+    if (path == "/api/backup")
+        return answerBackup(method, body, name, QString::fromLatin1(installId));
     const bool control = controlsPlayback(path);
     if (control)
         noteController(name, method == "POST");
@@ -868,6 +929,9 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         return {429, {}};
     if (!guest && pairingPaused())
         return {429, {}};
+    // A pairing that can't be saved would stop working after a restart. Guests are only kept until then anyway.
+    if (!guest && m_codesUnread)
+        return {503, {}};
     if (!guest && !compares && (m_numberSeen || !m_allowsUnnumbered)) {
         // Anyone can ask, so the hint isn't repeated each time.
         if (!m_refusedSince.isValid() || m_refusedSince.elapsed() >= 60 * 1000) {
@@ -998,13 +1062,30 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
     }
     if (path == "/api/playlists")
         return playlistsForPhone();
-    if (path == "/api/backup") {
-        QFile file(phoneBackupFilePath());
+    return {404, {}};
+}
+
+RemoteControlServer::Response RemoteControlServer::answerBackup(const QByteArray &method, const QByteArray &body,
+                                                                const QByteArray &deviceName,
+                                                                const QString &installId) {
+    if (!installId.isEmpty() && !isInstallId(installId))
+        return {400, {}};
+    const QString name = QString::fromUtf8(deviceName);
+    if (method == "GET") {
+        QFile file(backupToRestore(m_backupsDir, installId, name, phoneBackupFilePath()));
         if (!file.open(QIODevice::ReadOnly))
             return {404, {}};
         return {200, file.readAll()};
     }
-    return {404, {}};
+    if (method != "POST")
+        return {404, {}};
+    if (QJsonDocument::fromJson(body).object().isEmpty())
+        return {400, {}};
+    if (!saveBackupFor(m_backupsDir, installId, name, body, phoneBackupFilePath())) {
+        qWarning() << "Could not save the phone backup";
+        return {500, {}};
+    }
+    return {200, {}};
 }
 
 RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray &path, const QUrlQuery &query) {
@@ -1111,15 +1192,6 @@ RemoteControlServer::Response RemoteControlServer::answerSync(const QByteArray &
         return savePhoneListens(request);
     if (path == "/api/playlists")
         return savePhonePlaylist(request);
-    if (path == "/api/backup") {
-        if (request.isEmpty())
-            return {400, {}};
-        if (!saveBackup(phoneBackupFilePath(), body)) {
-            qWarning() << "Could not save the phone backup to" << phoneBackupFilePath();
-            return {500, {}};
-        }
-        return {200, {}};
-    }
     return {404, {}};
 }
 
@@ -1756,6 +1828,8 @@ bool RemoteControlServer::checkPairing() {
     PlayerController player;
     LibraryController library;
     RemoteControlServer remote(&player, &library);
+    QTemporaryDir backups;
+    remote.m_backupsDir = backups.path();
     const QHostAddress lan("192.168.1.20");
     SelfCheck check("Remote control pairing");
     // Default when never saved.
@@ -1788,6 +1862,9 @@ bool RemoteControlServer::checkPairing() {
         return remote.respond("GET", "/api/playback", authorization, {}, lan).status;
     };
 
+    remote.m_codesUnread = true;
+    check.expect(askWithoutNumber().status == 503, "pairs no phone while the codes can't be saved");
+    remote.m_codesUnread = false;
     const QString allowedId = pairingId();
     check.expect(!allowedId.isEmpty(), "gives a pairing request an id");
     check.expect(remote.pairingRequest() == "Pixel", "shows who asks to pair");
@@ -2094,6 +2171,33 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(saveBackup(backupPath, R"({"n":2})"), "replaces a backup");
     check.expect(contents(backupPath) == R"({"n":2})", "keeps the new backup");
     check.expect(contents(backupPath + ".previous") == R"({"n":1})", "keeps the previous backup");
+
+    check.expect(remote.respond("POST", "/api/backup", auth, R"({"n":1})", lan, {}, "../escape").status == 400,
+                 "rejects a bad install ID");
+    const QString dir = backupDir.filePath("phones");
+    const QString shared = backupDir.filePath("shared.json");
+    const QString pixelId = "00000000-0000-4000-8000-000000000001";
+    const QString motoId = "00000000-0000-4000-8000-000000000002";
+    const QString newId = "00000000-0000-4000-8000-000000000003";
+    check.expect(backupToRestore(dir, newId, "Pixel", shared).isEmpty(), "restores nothing when there's no backup");
+    check.expect(saveBackupFor(dir, {}, "Pixel", R"({"n":"shared"})", shared) &&
+                     contents(shared) == R"({"n":"shared"})",
+                 "keeps the shared backup for phones without an ID");
+    check.expect(saveBackupFor(dir, pixelId, "Pixel", R"({"n":"pixel"})", shared) &&
+                     saveBackupFor(dir, motoId, "Moto", R"({"n":"moto"})", shared),
+                 "saves a backup per phone");
+    check.expect(contents(backupToRestore(dir, pixelId, "Pixel", shared)) == R"({"n":"pixel"})" &&
+                     contents(backupToRestore(dir, motoId, "Pixel", shared)) == R"({"n":"moto"})",
+                 "restores each phone's own backup");
+    check.expect(contents(backupToRestore(dir, newId, "Pixel", shared)) == R"({"n":"pixel"})",
+                 "gives a reinstalled phone its own name's backup");
+    check.expect(contents(backupToRestore(dir, newId, "Other", shared)) == R"({"n":"shared"})" &&
+                     contents(backupToRestore(dir, {}, "Pixel", shared)) == R"({"n":"shared"})",
+                 "never gives a phone another phone's backup");
+    forgetBackupName(dir, "Pixel");
+    check.expect(contents(backupToRestore(dir, newId, "Pixel", shared)) == R"({"n":"shared"})" &&
+                     contents(backupToRestore(dir, pixelId, "Pixel", shared)) == R"({"n":"pixel"})",
+                 "gives a removed phone's name to no new phone");
     return check.passed();
 }
 

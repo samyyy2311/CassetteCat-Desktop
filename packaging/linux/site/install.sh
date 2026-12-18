@@ -1,6 +1,6 @@
 #!/bin/sh
 # Installs CassetteCat from its signed apt repository, or with Flatpak where apt can't be used.
-#   curl -fsSL https://samyyy2311.github.io/CassetteCat-Desktop/install.sh | sh
+#   curl -fsSL https://cassettecat.caffeinelabs.in/install.sh | sh
 set -eu
 
 site=${CASSETTECAT_SITE:-https://samyyy2311.github.io/CassetteCat-Desktop}

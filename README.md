@@ -76,7 +76,7 @@ Linux packages come for x86_64 and ARM64; pick the one for your machine. Every r
 These keep CassetteCat up to date with your system's other updates. The quickest way is one command, which uses apt on Debian and Ubuntu and Flatpak everywhere else:
 
 ```sh
-curl -fsSL https://samyyy2311.github.io/CassetteCat-Desktop/install.sh | sh
+curl -fsSL https://cassettecat.caffeinelabs.in/install.sh | sh
 ```
 
 Or set it up yourself:

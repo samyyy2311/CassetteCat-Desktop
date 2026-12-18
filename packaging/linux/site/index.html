@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CassetteCat for Linux</title>
+<link rel="icon" href="icon.png">
+<style>
+  :root { color-scheme: light dark; --bg: #f6f5f3; --card: #fff; --text: #1d1b19; --muted: #6b6560; --line: #e2ded9; --code: #f0eeeb; --accent: #c2410c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #141312; --card: #1d1c1a; --text: #f1efec; --muted: #a39d96; --line: #2f2d2a; --code: #262421; --accent: #fb923c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+  header { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+  header img { width: 64px; height: 64px; border-radius: 14px; }
+  h1 { font-size: 1.9rem; margin: 0; line-height: 1.2; }
+  .lead { color: var(--muted); margin: 8px 0 32px; }
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
+  nav button { font: inherit; padding: 8px 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  nav button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  nav button:focus-visible, .copy:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  section[hidden] { display: none; }
+  h2 { font-size: 1.2rem; margin: 0 0 4px; }
+  .for { color: var(--muted); margin: 0 0 20px; font-size: .95rem; }
+  ol { padding-left: 1.3em; margin: 0; }
+  li { margin-bottom: 18px; }
+  li:last-child { margin-bottom: 0; }
+  .cmd { position: relative; margin-top: 8px; }
+  pre { margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 12px 88px 12px 14px; font: 14px/1.5 ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .copy { position: absolute; top: 8px; right: 8px; font: 600 13px system-ui, sans-serif; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+  .note { color: var(--muted); font-size: .95rem; margin: 20px 0 0; }
+  footer { color: var(--muted); font-size: .85rem; margin-top: 32px; }
+  footer code { font-size: .85rem; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon.png" alt="">
+    <h1>CassetteCat for Linux</h1>
+  </header>
+  <p class="lead">Install it once from a terminal, and it updates along with the rest of your system.</p>
+
+  <nav role="tablist" aria-label="Your system">
+    <button role="tab" id="tab-apt" aria-controls="apt" aria-selected="true">Debian and Ubuntu</button>
+    <button role="tab" id="tab-flatpak" aria-controls="flatpak" aria-selected="false" tabindex="-1">Flatpak</button>
+  </nav>
+
+  <section id="apt" role="tabpanel" aria-labelledby="tab-apt">
+    <h2>Debian, Ubuntu and others that use apt</h2>
+    <p class="for">Linux Mint, Pop!_OS, elementary OS, Zorin OS and more. Works on x86_64 and ARM64.</p>
+    <ol>
+      <li>Add the CassetteCat repository and its signing key:
+        <div class="cmd"><pre>sudo apt update &amp;&amp; sudo apt install -y curl
+sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list</pre></div>
+      </li>
+      <li>Install CassetteCat:
+        <div class="cmd"><pre>sudo apt update &amp;&amp; sudo apt install cassettecat</pre></div>
+      </li>
+    </ol>
+    <p class="note">New versions arrive with your usual updates, or with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.</p>
+  </section>
+
+  <section id="flatpak" role="tabpanel" aria-labelledby="tab-flatpak" hidden>
+    <h2>Flatpak</h2>
+    <p class="for">Any distribution with Flatpak, such as Fedora, openSUSE, Arch or Linux Mint.</p>
+    <ol>
+      <li>Install CassetteCat:
+        <div class="cmd"><pre>flatpak install --user https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref</pre></div>
+      </li>
+      <li>Open it from your app menu, or run:
+        <div class="cmd"><pre>flatpak run io.github.samyyy2311.CassetteCat</pre></div>
+      </li>
+    </ol>
+    <p class="note">Your software centre shows new versions, or run <code>flatpak update</code>.</p>
+  </section>
+
+  <footer>
+    <p>Both repositories are signed with the key <code>87BD 9D72 9E61 E310 001A C1E2 7752 2356 3A68 7D1E</code>.</p>
+    <p><a href="https://github.com/samyyy2311/CassetteCat-Desktop">CassetteCat on GitHub</a></p>
+  </footer>
+</main>
+<script>
+  for (const pre of document.querySelectorAll('.cmd pre')) {
+    const button = document.createElement('button');
+    button.className = 'copy';
+    button.type = 'button';
+    button.textContent = 'Copy';
+    button.setAttribute('aria-label', 'Copy command');
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(pre.textContent);
+      button.textContent = 'Copied';
+      setTimeout(() => { button.textContent = 'Copy'; }, 1500);
+    });
+    pre.parentElement.append(button);
+  }
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function select(tab) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    }
+    tab.focus();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') select(tabs[(i + 1) % tabs.length]);
+      if (e.key === 'ArrowLeft') select(tabs[(i + tabs.length - 1) % tabs.length]);
+    });
+  });
+  if (!/Ubuntu|Debian|Mint/i.test(navigator.userAgent) && /Fedora|openSUSE|Arch/i.test(navigator.userAgent)) {
+    select(tabs[1]);
+  }
+</script>
+</body>
+</html>

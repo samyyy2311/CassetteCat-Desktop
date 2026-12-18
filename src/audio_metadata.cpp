@@ -228,8 +228,10 @@ QString extractEmbeddedArtwork(const QString &filePath, int maxDimension) {
             // Marks it used, at most once a day, so the cache cleanup keeps it.
             if (cached.lastModified() < QDateTime::currentDateTime().addDays(-1)) {
                 QFile file(cached.filePath());
-                if (file.open(QIODevice::ReadWrite))
-                    file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime);
+                // Unmarked, the cleanup could still remove it, so it's made again instead.
+                if (!file.open(QIODevice::ReadWrite) ||
+                    !file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime))
+                    break;
             }
             return QUrl::fromLocalFile(cached.filePath()).toString();
         }

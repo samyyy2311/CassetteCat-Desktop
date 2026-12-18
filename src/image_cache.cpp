@@ -82,7 +82,7 @@ void shrinkOversizedCachedImages() {
         const QMutexLocker lock(&coverCacheMutex());
         // Read again, as the cover may have been used since the list was made.
         if (QFileInfo(file.filePath()).lastModified() > dayAgo)
-            break;
+            continue;
         if (QFile::remove(file.filePath()))
             total -= file.size();
     }

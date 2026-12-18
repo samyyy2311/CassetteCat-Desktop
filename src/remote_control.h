@@ -169,7 +169,8 @@ class RemoteControlServer final : public QObject {
     void serve(QTcpSocket *socket);
     void readRequest(QTcpSocket *socket, QTimer *deadline, qsizetype &requestBytes);
     Response respond(const QByteArray &method, const QByteArray &target, const QByteArray &authorization,
-                     const QByteArray &body, const QHostAddress &peer, const QByteArray &deviceName = {});
+                     const QByteArray &body, const QHostAddress &peer, const QByteArray &deviceName = {},
+                     const QByteArray &installId = {});
     Response startPairRequest(const QJsonObject &request, const QHostAddress &peer);
     Response revealPairRequest(const QJsonObject &request);
     Response answerPairRequest(const QByteArray &method, const QUrl &url, const QByteArray &body,
@@ -180,6 +181,8 @@ class RemoteControlServer final : public QObject {
     void forgetPlayedPartySongs();
     bool partySongWaiting(const QString &filePath) const;
     Response answerGet(const QUrl &url, const QByteArray &deviceName);
+    Response answerBackup(const QByteArray &method, const QByteArray &body, const QByteArray &deviceName,
+                          const QString &installId);
     Response answerMedia(const QByteArray &path, const QUrlQuery &query);
     Response answerControl(const QByteArray &path, const QJsonObject &request, const QByteArray &deviceName);
     Response playFromLibrary(const QJsonObject &request);

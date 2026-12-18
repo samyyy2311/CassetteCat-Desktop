@@ -170,7 +170,7 @@ ColumnLayout {
             visible: phoneRemote.codesUnread
             iconName: "key-round"
             title: qsTr("Password Store Unavailable")
-            subtitle: qsTr("Phones can't be removed and the code can't be changed until the system's password store can be read")
+            subtitle: qsTr("New phones can't pair, phones can't be removed and the code can't be changed until the system's password store can be read")
         }
 
         SettingRow {

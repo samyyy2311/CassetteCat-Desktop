@@ -53,7 +53,9 @@ AppDialog {
 
         DialogText {
             visible: root.remoteOn && root.phoneName === ""
-            text: root.remote.address === ""
+            text: root.remote.codesUnread
+                  ? qsTr("New phones can't pair, phones can't be removed and the code can't be changed until the system's password store can be read")
+                  : root.remote.address === ""
                   ? (root.remote.startFailed ? qsTr("Phone Remote couldn't start. Turn it off and on again in Settings, or restart CassetteCat.")
                                              : qsTr("Connect this computer to Wi-Fi to use your phone as a remote."))
                   : qsTr("On your phone, open CassetteCat on the same Wi-Fi, tap the devices button in Now Playing and choose %1. Then click Allow here.")
@@ -69,7 +71,7 @@ AppDialog {
 
         ColumnLayout {
             Layout.fillWidth: true
-            visible: root.remoteOn && root.remote.address !== "" && root.phoneName === ""
+            visible: root.remoteOn && root.remote.address !== "" && root.phoneName === "" && !root.remote.codesUnread
             spacing: 8
 
             Label {

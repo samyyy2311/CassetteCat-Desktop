@@ -541,6 +541,7 @@ void readFileTags(TagLib::FileRef &fileRef, const QString &suffix, TrackInfo &in
     if (TagLib::PropertyMap properties = fileRef.file()->properties(); !properties.isEmpty()) {
         info.label = recordLabel(properties);
         info.discNumber = firstProperty(properties, "DISCNUMBER").section('/', 0, 0).toInt();
+        info.albumArtist = firstProperty(properties, "ALBUMARTIST");
     }
     if (info.label.isEmpty() && suffix.toLower() == "mp3")
         info.label = id3Publisher(fileRef.file());

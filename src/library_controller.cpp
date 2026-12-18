@@ -313,11 +313,13 @@ void LibraryController::finishScan() {
     if (tracks == m_tracks)
         return;
 
+    const QVariantList before = m_tracks;
     beginResetModel();
     m_tracks = tracks;
     rebuildVisibleRows();
     endResetModel();
     saveLibraryCache();
+    noteDepartedSongs(before);
     emit changed();
     emit tracksChanged();
     emit visibleTracksChanged();
@@ -354,6 +356,7 @@ bool LibraryController::selfCheck() {
     check.expect(checkPlaylistMatches(), "playlists from another device");
     check.expect(checkSimilarTracks(), "similar tracks");
     check.expect(checkFolders(), "folders");
+    check.expect(checkAlbumsAndMoves(), "albums and moved songs");
     return check.passed();
 }
 
@@ -1377,6 +1380,79 @@ QVariantList LibraryController::similarTracks(const QVariantMap &seed, const QSt
 }
 
 namespace {
+QString albumTitle(const QVariantMap &track) {
+    const QString album = track.value("album").toString();
+    return album.isEmpty() ? QString("Unknown Album") : album;
+}
+
+// A "CD 2" or "Disc 2" folder belongs to the album folder above it.
+QString albumFolder(const QString &filePath) {
+    static const QRegularExpression disc("^(cd|disc|disk)\\s*\\d+$", QRegularExpression::CaseInsensitiveOption);
+    const QString folder = QFileInfo(QDir::fromNativeSeparators(filePath)).path();
+    return disc.match(QFileInfo(folder).fileName().trimmed()).hasMatch() ? QFileInfo(folder).path() : folder;
+}
+
+// Same-titled albums by different artists stay apart. Without an album artist, an album is its songs' artist's when
+// they all share one, or else its folder's, which keeps a compilation together.
+QHash<QString, QString> albumKeys(const QVariantList &tracks) {
+    QHash<QString, QSet<QString>> artistsByTitle;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = value.toMap();
+        if (track.value("albumArtist").toString().trimmed().isEmpty())
+            artistsByTitle[albumTitle(track)].insert(track.value("artist").toString().trimmed().toLower());
+    }
+    QHash<QString, QString> keys;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = value.toMap();
+        const QString path = track.value("filePath").toString();
+        const QString title = albumTitle(track);
+        const QString albumArtist = track.value("albumArtist").toString().trimmed().toLower();
+        const QSet<QString> artists = artistsByTitle.value(title);
+        QString owner;
+        if (track.value("album").toString().isEmpty())
+            owner = QString();
+        else if (!albumArtist.isEmpty())
+            owner = albumArtist;
+        else if (artists.size() == 1)
+            owner = *artists.cbegin();
+        else
+            owner = QChar(0x1e) + albumFolder(path);
+        keys.insert(path, title + QChar(0x1f) + owner);
+    }
+    return keys;
+}
+
+// A song that turns up once elsewhere with the same title, artist, album and length is taken to have moved.
+QVariantMap movedSongs(const QVariantList &departed, const QVariantList &tracks) {
+    const auto songOf = [](const QVariantMap &track) {
+        return track.value("title").toString().trimmed().toLower() + QChar(0x1f) +
+               track.value("artist").toString().trimmed().toLower() + QChar(0x1f) +
+               track.value("album").toString().trimmed().toLower();
+    };
+    QHash<QString, QVariantList> bySong;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = value.toMap();
+        if (!track.value("title").toString().trimmed().isEmpty() && track.value("durationSeconds").toInt() > 0)
+            bySong[songOf(track)].append(track);
+    }
+    QVariantMap moved;
+    for (const QVariant &value : departed) {
+        const QVariantMap song = value.toMap();
+        const int seconds = song.value("durationSeconds").toInt();
+        QString match;
+        int matches = 0;
+        for (const QVariant &candidate : bySong.value(songOf(song))) {
+            if (std::abs(candidate.toMap().value("durationSeconds").toInt() - seconds) <= 2) {
+                match = candidate.toMap().value("filePath").toString();
+                ++matches;
+            }
+        }
+        if (seconds > 0 && matches == 1 && match != song.value("filePath").toString())
+            moved.insert(song.value("filePath").toString(), match);
+    }
+    return moved;
+}
+
 void addToGroup(QHash<QString, QVariantMap> &groups, const QString &key, const QVariantMap &track,
                 const QVariantMap &initial) {
     auto it = groups.find(key);
@@ -1454,6 +1530,7 @@ QVariantMap LibraryController::catalogGroups() const {
     QHash<QString, QVariantMap> albums;
     QHash<QString, QVariantMap> genres;
     QHash<QString, QVariantMap> folders;
+    const QHash<QString, QString> keys = albumKeys(m_tracks);
     FormatCounts formats;
     for (const QVariant &value : m_tracks) {
         const QVariantMap track = value.toMap();
@@ -1462,9 +1539,8 @@ QVariantMap LibraryController::catalogGroups() const {
         formats.add(track.value("format").toString().toUpper());
         for (const QString &artist : splitArtists(track.value("artist").toString()))
             addToGroup(artists, artist, track, {{"name", artist}});
-        const QString album =
-            track.value("album").toString().isEmpty() ? QString("Unknown Album") : track.value("album").toString();
-        addToGroup(albums, album, track, {{"name", album}});
+        const QString album = albumTitle(track);
+        addToGroup(albums, keys.value(track.value("filePath").toString(), album), track, {{"name", album}});
         const QString genre = track.value("genre").toString().trimmed().isEmpty()
                                   ? QString("Soundtrack")
                                   : track.value("genre").toString().trimmed();
@@ -1485,6 +1561,78 @@ QVariantMap LibraryController::catalogGroups() const {
                        {"folders", toVariantList(sortedByName(folders))},
                        {"formats", formats.toMap()}};
     return m_catalogGroups;
+}
+
+QVariantList LibraryController::albumTracks(const QVariantMap &track) const {
+    const QHash<QString, QString> keys = albumKeys(m_tracks);
+    const QString key = keys.value(track.value("filePath").toString());
+    const QString title = albumTitle(track);
+    QVariantList result;
+    for (const QVariant &value : m_tracks) {
+        const QVariantMap other = value.toMap();
+        const bool same =
+            key.isEmpty() ? albumTitle(other) == title : keys.value(other.value("filePath").toString()) == key;
+        if (same && isAvailable(other))
+            result.append(other);
+    }
+    return result;
+}
+
+void LibraryController::keepDataBeforeMoves() const {
+    const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+    // Kept until the person removes it.
+    if (data.exists("backup-before-moves") || !data.mkpath("backup-before-moves"))
+        return;
+    for (const QString &path : {data.filePath("play-counts.json"), data.filePath("seen-at.json"), settingsFilePath()})
+        QFile::copy(path, data.filePath("backup-before-moves/" + QFileInfo(path).fileName()));
+}
+
+void LibraryController::noteDepartedSongs(const QVariantList &before) {
+    QSet<QString> present;
+    for (const QVariant &track : std::as_const(m_tracks))
+        present.insert(track.toMap().value("filePath").toString());
+    if (!m_departedLoaded) {
+        QFile file(departedTracksFilePath());
+        if (file.open(QIODevice::ReadOnly))
+            m_departed = QJsonDocument::fromJson(file.readAll()).toVariant().toList();
+        m_departedLoaded = true;
+    }
+    const qsizetype count = m_departed.size();
+    QSet<QString> departed;
+    m_departed.removeIf([&](const QVariant &song) {
+        const QString path = song.toMap().value("filePath").toString();
+        if (present.contains(path) || departed.contains(path))
+            return true;
+        departed.insert(path);
+        return false;
+    });
+    bool changed = m_departed.size() != count;
+    for (const QVariant &value : before) {
+        const QVariantMap track = value.toMap();
+        const QString path = track.value("filePath").toString();
+        if (path.isEmpty() || present.contains(path) || departed.contains(path))
+            continue;
+        departed.insert(path);
+        m_departed.append(QVariantMap{{"filePath", path},
+                                      {"title", track.value("title")},
+                                      {"artist", track.value("artist")},
+                                      {"album", track.value("album")},
+                                      {"durationSeconds", track.value("durationSeconds")}});
+        changed = true;
+    }
+    // ponytail: newest 5000 kept; a bigger library moved at once would need more.
+    if (m_departed.size() > 5000) {
+        m_departed.remove(0, m_departed.size() - 5000);
+        changed = true;
+    }
+    if (changed) {
+        QSaveFile file(departedTracksFilePath());
+        const QByteArray json = QJsonDocument::fromVariant(m_departed).toJson(QJsonDocument::Compact);
+        if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
+            qWarning() << "[LIBRARY] Could not save departed songs:" << file.errorString();
+    }
+    if (const QVariantMap moved = movedSongs(m_departed, m_tracks); !moved.isEmpty())
+        emit songsMoved(moved);
 }
 
 QVariantList LibraryController::visibleTracks() const {
@@ -1819,11 +1967,13 @@ void LibraryController::setFolderPaths(QStringList paths) {
     } else if (foldersChanged) {
         const QVariantList retained = tracksInFolders(m_tracks, m_folders);
         if (retained.size() != m_tracks.size()) {
+            const QVariantList before = m_tracks;
             beginResetModel();
             m_tracks = retained;
             rebuildVisibleRows();
             endResetModel();
             saveLibraryCache();
+            noteDepartedSongs(before);
         }
     }
 
@@ -1937,9 +2087,12 @@ void LibraryController::loadLibraryCache() {
         return;
 
     // Folders can be removed while cached.
-    QVariantList list = tracksInFolders(doc.toVariant().toList(), m_folders);
-    if (list.isEmpty())
+    const QVariantList saved = doc.toVariant().toList();
+    QVariantList list = tracksInFolders(saved, m_folders);
+    if (list.isEmpty()) {
+        noteDepartedSongs(saved);
         return;
+    }
 
     for (QVariant &item : list) {
         QVariantMap track = item.toMap();
@@ -1957,6 +2110,7 @@ void LibraryController::loadLibraryCache() {
     m_tracks = list;
     rebuildVisibleRows();
     endResetModel();
+    noteDepartedSongs(saved);
     emit tracksChanged();
     emit visibleTracksChanged();
 }
@@ -1969,4 +2123,42 @@ void LibraryController::saveLibraryCache() {
     const QByteArray json = QJsonDocument::fromVariant(m_tracks).toJson(QJsonDocument::Compact);
     if (file.write(json) != json.size() || !file.commit())
         qWarning() << "[LIBRARY] Could not save the library cache:" << file.errorString();
+}
+
+bool LibraryController::checkAlbumsAndMoves() {
+    SelfCheck check("Albums and moved songs");
+    const auto song = [](const QString &path, const QString &title, const QString &artist, const QString &album,
+                         const QString &albumArtist = {}, int seconds = 200) {
+        return QVariantMap{{"filePath", path},           {"title", title},
+                           {"artist", artist},           {"album", album},
+                           {"albumArtist", albumArtist}, {"durationSeconds", seconds}};
+    };
+    const QHash<QString, QString> keys = albumKeys({
+        song("/a/Hits/1.mp3", "One", "Ann", "Hits", "Ann"),
+        song("/b/Hits/1.mp3", "Two", "Bob", "Hits", "Bob"),
+        song("/c/Live/1.mp3", "Three", "Cat", "Live"),
+        song("/c/Live/2.mp3", "Four", "Cat", "Live"),
+        song("/d/Mix/CD1/1.mp3", "Five", "Dan", "Mix"),
+        song("/d/Mix/Disc 2/1.mp3", "Six", "Eve", "Mix"),
+        song("/e/Mix/1.mp3", "Seven", "Fay", "Mix"),
+    });
+    check.expect(keys.value("/a/Hits/1.mp3") != keys.value("/b/Hits/1.mp3"),
+                 "keeps same-titled albums by different album artists apart");
+    check.expect(keys.value("/c/Live/1.mp3") == keys.value("/c/Live/2.mp3"),
+                 "groups an album whose songs share one artist");
+    check.expect(keys.value("/d/Mix/CD1/1.mp3") == keys.value("/d/Mix/Disc 2/1.mp3"),
+                 "keeps a multi-disc album in disc folders together");
+    check.expect(keys.value("/d/Mix/CD1/1.mp3") != keys.value("/e/Mix/1.mp3"),
+                 "keeps same-titled compilations in other folders apart");
+
+    const QVariantList departed{song("/old/One.mp3", "One", "Ann", "Hits"), song("/old/Two.mp3", "Two", "Bob", "B"),
+                                song("/old/Three.mp3", "Three", "Cat", "C")};
+    const QVariantMap moved = movedSongs(departed, {song("/new/One.mp3", "one ", "ANN", "Hits", {}, 201),
+                                                    song("/new/Two.mp3", "Two", "Bob", "B", {}, 260),
+                                                    song("/new/Three.mp3", "Three", "Cat", "C"),
+                                                    song("/new/Three copy.mp3", "Three", "Cat", "C")});
+    check.expect(moved.value("/old/One.mp3") == "/new/One.mp3", "follows a moved song");
+    check.expect(!moved.contains("/old/Two.mp3"), "leaves a song of another length alone");
+    check.expect(!moved.contains("/old/Three.mp3"), "leaves a song with two matches alone");
+    return check.passed();
 }

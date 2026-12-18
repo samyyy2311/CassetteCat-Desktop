@@ -8,4 +8,5 @@ QString libraryCacheFilePath();
 QString listeningLogFilePath();
 QString phoneBackupFilePath();
 QString phoneBackupsDir();
+QString departedTracksFilePath();
 QString scrobbleOutboxFilePath();

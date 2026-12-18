@@ -636,6 +636,7 @@ ApplicationWindow {
                 : added === 0 ? qsTr("Everything in these files is already in your record")
                 : qsTr("Added %n play(s) to your record", "", added)
         }
+        function onSongsMoved(moved) { followMovedSongs(moved) }
         function onTracksChanged() {
             libraryRevision++
             refreshLibraryState()
@@ -1391,6 +1392,30 @@ ApplicationWindow {
         const placeOf = path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path
         playlists = LibraryTidy.movedInPlaylists(playlists, keptBy, placeOf)
         if (deletedPlaylist) deletedPlaylist = LibraryTidy.movedInPlaylists([deletedPlaylist], keptBy, placeOf)[0]
+    }
+
+    // moved is {old path: new path}. It comes after every library change, so only songs still known by an old path
+    // are moved, and a later try finishes what an earlier one couldn't.
+    function followMovedSongs(moved) {
+        if (!settingsInitialized) return
+        const placeOf = path => Qt.platform.os === "windows" ? normalizedPlaylistPath(path) : path
+        const listed = new Set()
+        playlists.forEach(playlist => (playlist.trackPaths || []).forEach(path => listed.add(placeOf(path))))
+        const keptBy = {}
+        Object.keys(moved).filter(path => isFavorite(path) || playCounts[path] || seenAt[path] || listed.has(placeOf(path)))
+            .forEach(path => keptBy[path] = moved[path])
+        const paths = Object.keys(keptBy)
+        if (paths.length === 0) return
+        library.keepDataBeforeMoves()
+        keepCopiesRecord(keptBy)
+        // The earlier date, so a moved song isn't shown as newly added.
+        const dates = Object.assign({}, seenAt)
+        paths.filter(path => dates[path]).forEach(path => {
+            dates[keptBy[path]] = Math.min(dates[keptBy[path]] || dates[path], dates[path])
+            delete dates[path]
+        })
+        seenAt = dates
+        playlistStatus = qsTr("Found %n moved song(s)", "", paths.length)
     }
 
     function playPlaylist(playlist) {
@@ -3099,7 +3124,9 @@ ApplicationWindow {
         if (mode === "playlist") return playlistTracks(title)
         const trackPool = pool || ((heroTrack && heroTrack.remoteId) ? playbackTracks() : availableTracks())
         const normTitle = (title || "").trim().toLowerCase()
-        const result = trackPool.filter(track => {
+        // Library albums are told apart by more than their title.
+        const localAlbum = mode === "album" && heroTrack && heroTrack.filePath && !heroTrack.remoteId
+        const result = localAlbum ? Array.from(library.albumTracks(heroTrack)) : trackPool.filter(track => {
             if (!track) return false
             if (mode === "artist") {
                 const artists = splitArtists(track.artist || "").map(a => a.trim().toLowerCase())

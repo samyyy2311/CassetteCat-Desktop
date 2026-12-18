@@ -1,11 +1,9 @@
 name: Linux repositories
 
-# Runs from main after a release, as only main may publish the site. A pull request that changes the packaging builds
-# and tests the repositories from the latest release with a throwaway key, and publishes nothing.
+# The release workflow starts this on main after publishing, as only main may publish the site. A pull request that
+# changes the packaging builds and tests the repositories from the latest release with a throwaway key, and publishes
+# nothing.
 on:
-  workflow_run:
-    workflows: [Release]
-    types: [completed]
   workflow_dispatch:
   pull_request:
     paths:
@@ -25,7 +23,6 @@ env:
 
 jobs:
   repositories:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -50,6 +47,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y apt-utils flatpak ostree
       - name: Import the signing key
+        id: key
         env:
           LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
           EVENT: ${{ github.event_name }}
@@ -60,8 +58,10 @@ jobs:
             [[ -n "$LINUX_SIGNING_KEY" ]] || { echo "::error::LINUX_SIGNING_KEY is not set"; exit 1; }
             gpg --batch --import <<< "$LINUX_SIGNING_KEY"
           fi
-          echo "SIGNING_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+          echo "fingerprint=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_OUTPUT"
       - name: Build the repositories
+        env:
+          SIGNING_KEY: ${{ steps.key.outputs.fingerprint }}
         run: packaging/linux/build-repos.sh assets out "$SIGNING_KEY" "$SITE"
       - name: Install from them on a clean Debian
         run: |
@@ -119,7 +119,9 @@ jobs:
           chown builder /home/builder/PKGBUILD
           # Installed here first, so a missing dependency stops it before it reaches the AUR.
           su builder -c 'cd ~ && makepkg -si --noconfirm && makepkg --printsrcinfo > .SRCINFO'
-          if ldd /opt/cassettecat/bin/CassetteCat | grep 'not found'; then
+          # Theme plugins stay out, as they need the GTK of the desktop they run on.
+          if find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
+              -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u; then
             echo "The AUR package misses a dependency"
             exit 1
           fi

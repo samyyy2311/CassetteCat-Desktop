@@ -12,7 +12,9 @@ echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] $base/
 apt-get update -qq
 apt-get install -y -qq cassettecat > /dev/null
 dpkg -s cassettecat | grep '^Version:'
-if ldd /opt/cassettecat/bin/CassetteCat | grep 'not found'; then
+# Theme plugins stay out, as they need the GTK of the desktop they run on.
+if find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
+    -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u; then
     echo "The installed app misses a library"
     exit 1
 fi

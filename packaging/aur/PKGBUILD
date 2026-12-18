@@ -7,7 +7,8 @@ pkgdesc="A local-first desktop music player"
 arch=('x86_64' 'aarch64')
 url="https://github.com/samyyy2311/CassetteCat-Desktop"
 license=('GPL-3.0-or-later')
-depends=('gst-plugins-base-libs' 'gst-plugins-good' 'libpipewire' 'libsecret' 'openssl' 'xcb-util-cursor')
+depends=('gst-plugins-base-libs' 'gst-plugins-good' 'libpipewire' 'libsecret' 'libxkbcommon' 'libxkbcommon-x11'
+         'openssl' 'xcb-util-cursor' 'xcb-util-image' 'xcb-util-keysyms' 'xcb-util-renderutil' 'xcb-util-wm')
 provides=('cassettecat')
 conflicts=('cassettecat')
 options=('!strip' '!debug')

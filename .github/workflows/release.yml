@@ -406,6 +406,18 @@ jobs:
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
 
+  linux-repositories:
+    needs: publish-release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Update the Linux repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run linux-repos.yml --ref main
+
   announce-discord:
     needs: publish-release
     runs-on: ubuntu-latest

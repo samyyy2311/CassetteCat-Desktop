@@ -57,14 +57,16 @@
     border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
   }
   .copy.done { border-color: var(--accent); color: var(--accent); }
-  .quick { margin-bottom: 44px; }
+  .quick { margin-bottom: 16px; }
+  details.steps { margin-top: 0; }
+  details.steps > div { padding-top: 4px; }
   .quick pre { font-size: 15px; padding-top: 16px; padding-bottom: 16px; border-color: var(--accent); }
   .steps-title { font-size: 1.1rem; }
   .updates { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
   code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .92em; }
 
   details { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 18px; }
-  details:first-of-type { margin-top: 40px; }
+  details.steps + details { margin-top: 40px; }
   summary { cursor: pointer; padding: 14px 0; font-weight: 600; }
   details > div { padding-bottom: 16px; }
   details p { margin: 0 0 8px; color: var(--muted); }
@@ -94,11 +96,13 @@
   </picture>
 
   <h2>Install</h2>
-  <p class="sub">Paste this into a terminal. It uses apt on Ubuntu, Debian and Mint, and Flatpak everywhere else, and CassetteCat then updates along with the rest of your system.</p>
-  <div class="cmd quick"><pre>curl -fsSL https://samyyy2311.github.io/CassetteCat-Desktop/install.sh | sh</pre></div>
+  <p class="sub">Paste this into a terminal. CassetteCat then updates along with the rest of your system.</p>
+  <div class="cmd quick"><pre>curl -fsSL https://cassettecat.caffeinelabs.in/install.sh | sh</pre></div>
 
-  <h2 class="steps-title">Or step by step</h2>
-  <p class="sub">Pick your system to see each command first.</p>
+  <details class="steps">
+  <summary>Run each step yourself</summary>
+  <div>
+  <p class="sub">It uses apt on Ubuntu, Debian and Mint, and Flatpak everywhere else. Pick your system to see the commands.</p>
 
   <div class="systems" role="tablist" aria-label="Your system">
     <button role="tab" id="tab-apt" aria-controls="apt" aria-selected="true">
@@ -115,8 +119,8 @@
       <div>
         <p>Add the CassetteCat repository and install it:</p>
         <div class="cmd"><pre>sudo apt update &amp;&amp; sudo apt install -y curl
-sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
+sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://cassettecat.caffeinelabs.in/linux/cassettecat-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://cassettecat.caffeinelabs.in/apt ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
 sudo apt update &amp;&amp; sudo apt install -y cassettecat</pre></div>
       </div>
     </div>
@@ -132,7 +136,7 @@ sudo apt update &amp;&amp; sudo apt install -y cassettecat</pre></div>
       <div class="num">1</div>
       <div>
         <p>Install CassetteCat:</p>
-        <div class="cmd"><pre>flatpak install --user https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref</pre></div>
+        <div class="cmd"><pre>flatpak install --user https://cassettecat.caffeinelabs.in/linux/cassettecat.flatpakref</pre></div>
       </div>
     </div>
     <div class="step">
@@ -141,6 +145,8 @@ sudo apt update &amp;&amp; sudo apt install -y cassettecat</pre></div>
     </div>
     <p class="updates">Your software centre shows new versions, or run <code>flatpak update</code>.</p>
   </section>
+  </div>
+  </details>
 
   <details>
     <summary>Don't have Flatpak?</summary>

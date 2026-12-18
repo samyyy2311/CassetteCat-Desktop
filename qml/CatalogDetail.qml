@@ -24,11 +24,12 @@ Rectangle {
         const groups = Object.create(null)
         tracks.forEach(track => {
             const name = track.album || "Unknown Album"
-            if (!groups[name]) groups[name] = { name: name, track: track, count: 0, year: 0 }
-            groups[name].count++
-            groups[name].year = Math.max(groups[name].year, track.year || 0)
+            const key = library.albumKey(track) || name
+            if (!groups[key]) groups[key] = { name: name, track: track, count: 0, year: 0 }
+            groups[key].count++
+            groups[key].year = Math.max(groups[key].year, track.year || 0)
         })
-        const list = Object.keys(groups).map(name => groups[name])
+        const list = Object.keys(groups).map(key => groups[key])
         list.sort((a, b) => (b.year - a.year) || root.appWindow.compareSortKey(a.name, b.name))
         return list
     }

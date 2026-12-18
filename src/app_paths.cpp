@@ -47,6 +47,11 @@ QString phoneBackupFilePath() {
     return QDir(dataDir).filePath("phone_backup.json");
 }
 
+QString departedTracksFilePath() {
+    return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation))
+        .filePath("departed-tracks.json");
+}
+
 QString phoneBackupsDir() {
     return QDir(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)).filePath("phone_backups");
 }

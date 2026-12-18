@@ -107,6 +107,13 @@ class LibraryController final : public QAbstractListModel {
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},
                                            const QVariantMap &soundsAlike = {}) const;
     Q_INVOKABLE QVariantMap catalogGroups() const;
+    /// Empty for a song not in the library.
+    Q_INVOKABLE QString albumKey(const QVariantMap &track) const;
+    Q_INVOKABLE QVariantList albumTracks(const QString &key) const;
+    /// Copies likes, plays and playlists aside the first time moved songs are followed; false if that failed.
+    Q_INVOKABLE bool keepDataBeforeMoves() const;
+    /// Sends songsMoved again, for moves noted before anyone listened.
+    Q_INVOKABLE void announceMoves();
     Q_INVOKABLE QVariantList visibleTracks() const;
     Q_INVOKABLE void setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,
                                       const QString &sortMetric, bool ascending, const QVariantList &excludedFolders,
@@ -131,6 +138,8 @@ class LibraryController final : public QAbstractListModel {
     void autoScanChanged();
     void missingArtworkCounted(int count);
     void tracksChanged();
+    /// {old path: new path} for songs that left the library and turned up elsewhere.
+    void songsMoved(const QVariantMap &moved);
     void visibleTracksChanged();
     void lyricsChanged();
     void listensChanged();
@@ -148,6 +157,9 @@ class LibraryController final : public QAbstractListModel {
     static bool checkFolders();
     static bool checkPlaylistMatches();
     static bool checkSimilarTracks();
+    static bool checkAlbumsAndMoves();
+    void noteDepartedSongs(const QVariantList &before);
+    void loadDeparted();
     // Plays within half an hour of \p seed, by matchKey, and songs played in the last day.
     static std::pair<QHash<QString, int>, QSet<QString>> listeningAround(const QVariantMap &seed);
 
@@ -190,11 +202,14 @@ class LibraryController final : public QAbstractListModel {
 
     QStringList m_folders;
     QVariantList m_tracks;
+    QVariantList m_departed;
+    bool m_departedLoaded = false;
     QList<TrackLyrics> m_lyrics;
     bool m_lyricsRead = false;
     bool m_lyricsLoading = false;
     bool m_lyricsWanted = false;
     mutable QVariantMap m_catalogGroups;
+    mutable QHash<QString, QString> m_albumKeys;
     mutable QHash<QString, QStringList> m_songTitlesByArtist;
     int m_lyricsRevision = 0;
     // In the chosen order, so search only filters.

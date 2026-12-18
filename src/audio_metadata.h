@@ -10,6 +10,7 @@ struct TrackInfo {
     QString title;
     QString artist;
     QString album;
+    QString albumArtist;
     QString genre = "Soundtrack";
     QString label;
     QString comment;
@@ -31,6 +32,7 @@ struct TrackInfo {
         return {{"title", title},
                 {"artist", artist},
                 {"album", album},
+                {"albumArtist", albumArtist},
                 {"genre", genre.isEmpty() ? "Soundtrack" : genre},
                 {"label", label},
                 {"comment", comment},
@@ -54,6 +56,7 @@ struct TrackInfo {
         info.title = map.value("title").toString();
         info.artist = map.value("artist").toString();
         info.album = map.value("album").toString();
+        info.albumArtist = map.value("albumArtist").toString();
         info.genre = map.value("genre", "Soundtrack").toString();
         info.label = map.value("label").toString();
         info.comment = map.value("comment").toString();

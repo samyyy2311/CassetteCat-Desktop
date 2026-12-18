@@ -32,6 +32,9 @@ QHash<QString, TrackInfo> cachedTracks() {
     QHash<QString, TrackInfo> tracks;
     tracks.reserve(list.size());
     for (const QVariant &item : list) {
+        // Saved before album artists were read, so read once more.
+        if (!item.toMap().contains("albumArtist"))
+            continue;
         const TrackInfo info = TrackInfo::fromMap(item.toMap());
         if (!info.filePath.isEmpty())
             tracks.insert(info.filePath, info);

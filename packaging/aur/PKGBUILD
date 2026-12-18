@@ -1,0 +1,30 @@
+# Maintainer: CassetteCat contributors <https://github.com/samyyy2311/CassetteCat-Desktop/issues>
+# The release workflow fills in the version and checksums and pushes this to the AUR.
+pkgname=cassettecat-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="A local-first desktop music player"
+arch=('x86_64' 'aarch64')
+url="https://github.com/samyyy2311/CassetteCat-Desktop"
+license=('GPL-3.0-or-later')
+depends=('gst-plugins-base-libs' 'gst-plugins-good' 'libpipewire' 'libsecret' 'libxkbcommon' 'libxkbcommon-x11'
+         'openssl' 'xcb-util-cursor' 'xcb-util-image' 'xcb-util-keysyms' 'xcb-util-renderutil' 'xcb-util-wm')
+provides=('cassettecat')
+conflicts=('cassettecat')
+options=('!strip' '!debug')
+source_x86_64=("$pkgname-$pkgver-x86_64.tar.gz::$url/releases/download/v$pkgver/CassetteCat-v$pkgver-linux-x64.tar.gz")
+source_aarch64=("$pkgname-$pkgver-aarch64.tar.gz::$url/releases/download/v$pkgver/CassetteCat-v$pkgver-linux-arm64.tar.gz")
+sha256sums_x86_64=('@SHA256_X64@')
+sha256sums_aarch64=('@SHA256_ARM64@')
+
+package() {
+    install -d "$pkgdir/opt/cassettecat" "$pkgdir/usr/bin"
+    cp -a CassetteCat/. "$pkgdir/opt/cassettecat/"
+    ln -s /opt/cassettecat/bin/CassetteCat "$pkgdir/usr/bin/CassetteCat"
+    install -Dm644 CassetteCat/share/applications/io.github.samyyy2311.CassetteCat.desktop \
+        "$pkgdir/usr/share/applications/io.github.samyyy2311.CassetteCat.desktop"
+    install -Dm644 CassetteCat/share/metainfo/io.github.samyyy2311.CassetteCat.metainfo.xml \
+        "$pkgdir/usr/share/metainfo/io.github.samyyy2311.CassetteCat.metainfo.xml"
+    install -Dm644 CassetteCat/share/icons/hicolor/256x256/apps/io.github.samyyy2311.CassetteCat.png \
+        "$pkgdir/usr/share/icons/hicolor/256x256/apps/io.github.samyyy2311.CassetteCat.png"
+}

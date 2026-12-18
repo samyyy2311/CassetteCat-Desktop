@@ -212,11 +212,14 @@ jobs:
           for dir in AppDir/usr/plugins/*/; do
             [[ $dir == */platformthemes/ ]] || plugins+=(--deploy-deps-only "$dir")
           done
+          # Lets the AppImage update itself from the newest release; the .zsync made beside it goes on the release too.
+          export LDAI_UPDATE_INFORMATION="gh-releases-zsync|samyyy2311|CassetteCat-Desktop|latest|CassetteCat-*-linux-${{ matrix.arch }}.AppImage.zsync"
+          export LDAI_OUTPUT="CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
           ./linuxdeploy.AppImage --appdir AppDir --executable AppDir/usr/bin/CassetteCat "${plugins[@]}" --desktop-file packaging/linux/io.github.samyyy2311.CassetteCat.desktop --icon-file io.github.samyyy2311.CassetteCat.png --output appimage
           if find AppDir/usr/plugins -name '*.so' -not -path '*/platformthemes/*' -exec ldd {} + | grep 'not found'; then
             echo "A Qt plugin in the AppImage misses a library"; exit 1
           fi
-          mv CassetteCat*.AppImage "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
+          test -f "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage.zsync" || { echo "No .zsync was made for the AppImage"; exit 1; }
           chmod +x "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.AppImage"
           # Without the runner's own Qt, and with the window opened: it is stopped after 20 seconds if it is still up.
           run() { xvfb-run -a env -u QT_PLUGIN_PATH -u QML_IMPORT_PATH -u QML2_IMPORT_PATH -u LD_LIBRARY_PATH -u QT_QPA_PLATFORM QT_QUICK_BACKEND=software "$@"; }
@@ -246,6 +249,7 @@ jobs:
           name: release-linux-${{ matrix.arch }}
           path: |
             CassetteCat-${{ env.RELEASE_TAG }}-linux-${{ matrix.arch }}.AppImage
+            CassetteCat-${{ env.RELEASE_TAG }}-linux-${{ matrix.arch }}.AppImage.zsync
             CassetteCat-${{ env.RELEASE_TAG }}-linux-${{ matrix.tar-arch }}.tar.gz
             CassetteCat-${{ env.RELEASE_TAG }}-linux-${{ matrix.deb-arch }}.deb
             CassetteCat-${{ env.RELEASE_TAG }}-linux-${{ matrix.arch }}.rpm
@@ -335,6 +339,7 @@ jobs:
             tar_arch=$([[ $arch == x86_64 ]] && echo x64 || echo arm64)
             expected+=(
               "CassetteCat-${TAG}-linux-${arch}.AppImage"
+              "CassetteCat-${TAG}-linux-${arch}.AppImage.zsync"
               "CassetteCat-${TAG}-linux-${tar_arch}.tar.gz"
               "CassetteCat-${TAG}-linux-${deb_arch}.deb"
               "CassetteCat-${TAG}-linux-${arch}.rpm"
@@ -400,6 +405,18 @@ jobs:
           args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes --notes "Talk about this release on [Discord](https://discord.gg/5Ejyj72uUk).")
           [[ "$TAG" == *-* ]] && args+=(--prerelease)
           gh release create "${args[@]}"
+
+  linux-repositories:
+    needs: publish-release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Update the Linux repositories
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run linux-repos.yml --ref main
 
   announce-discord:
     needs: publish-release

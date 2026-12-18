@@ -71,6 +71,35 @@ Everything else is on the [latest release](https://github.com/samyyy2311/Cassett
 
 Linux packages come for x86_64 and ARM64; pick the one for your machine. Every release lists `SHA256SUMS.txt` for checking your download.
 
+### Linux
+
+These keep CassetteCat up to date with your system's other updates.
+
+**Debian, Ubuntu and others that use apt:**
+
+```sh
+sudo apt update && sudo apt install -y curl
+sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
+sudo apt update && sudo apt install cassettecat
+```
+
+After that, `sudo apt update && sudo apt upgrade` brings new versions.
+
+**Flatpak:** open [cassettecat.flatpakref](https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref) in your software centre, or run:
+
+```sh
+flatpak install --user https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref
+```
+
+Your software centre and `flatpak update` bring new versions.
+
+**Arch Linux:** install `cassettecat-bin` from the AUR, for example with `yay -S cassettecat-bin`.
+
+**AppImage:** run [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) on the file to update it to the latest release.
+
+The apt and Flatpak repositories are signed with the key fingerprinted `87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E`.
+
 A macOS app is in development. It isn't ready to use yet, so releases don't include it for now.
 
 ---

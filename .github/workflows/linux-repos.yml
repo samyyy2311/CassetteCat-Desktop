@@ -1,0 +1,146 @@
+name: Linux repositories
+
+# Runs from main after a release, as only main may publish the site. A pull request that changes the packaging builds
+# and tests the repositories from the latest release with a throwaway key, and publishes nothing.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/linux-repos.yml
+      - packaging/aur/**
+      - packaging/linux/build-repos.sh
+      - packaging/linux/test-repos.sh
+
+permissions: {}
+
+concurrency:
+  group: linux-repos
+  cancel-in-progress: false
+
+env:
+  SITE: https://samyyy2311.github.io/CassetteCat-Desktop
+
+jobs:
+  repositories:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the latest release's packages
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # The latest release leaves out pre-releases, so they never reach these repositories.
+          tag=$(gh release view --json tagName -q .tagName)
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          gh release download "$tag" --pattern '*.deb' --pattern '*.flatpak' --dir assets
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apt-utils flatpak ostree
+      - name: Import the signing key
+        env:
+          LINUX_SIGNING_KEY: ${{ secrets.LINUX_SIGNING_KEY }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ $EVENT == pull_request ]]; then
+            gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key "Test key <test@cassettecat.invalid>" rsa3072 sign 1d
+          else
+            [[ -n "$LINUX_SIGNING_KEY" ]] || { echo "::error::LINUX_SIGNING_KEY is not set"; exit 1; }
+            gpg --batch --import <<< "$LINUX_SIGNING_KEY"
+          fi
+          echo "SIGNING_KEY=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')" >> "$GITHUB_ENV"
+      - name: Build the repositories
+        run: packaging/linux/build-repos.sh assets out "$SIGNING_KEY" "$SITE"
+      - name: Install from them on a clean Debian
+        run: |
+          python3 -m http.server 8000 --directory out > /dev/null 2>&1 &
+          sleep 1
+          docker run --rm --privileged --network host -v "$PWD/packaging/linux/test-repos.sh:/test-repos.sh:ro" \
+            debian:stable bash /test-repos.sh http://localhost:8000
+      - name: Attach the apt index to the release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: gh release upload "$TAG" out/apt/Packages out/apt/Packages.gz out/apt/Release out/apt/InRelease out/apt/Release.gpg --clobber
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: github.event_name != 'pull_request'
+        with:
+          path: out/site
+
+  pages:
+    needs: repositories
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  aur:
+    needs: repositories
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and install the AUR package
+        env:
+          TAG: ${{ needs.repositories.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          pacman -Syu --noconfirm --needed git openssh
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
+          sum() { curl -fsSL "https://github.com/$REPO/releases/download/$TAG/CassetteCat-$TAG-linux-$1.tar.gz" | sha256sum | cut -d' ' -f1; }
+          sed -e "s/@VERSION@/${TAG#v}/" -e "s/@SHA256_X64@/$(sum x64)/" -e "s/@SHA256_ARM64@/$(sum arm64)/" \
+            packaging/aur/PKGBUILD > /home/builder/PKGBUILD
+          chown builder /home/builder/PKGBUILD
+          # Installed here first, so a missing dependency stops it before it reaches the AUR.
+          su builder -c 'cd ~ && makepkg -si --noconfirm && makepkg --printsrcinfo > .SRCINFO'
+          if ldd /opt/cassettecat/bin/CassetteCat | grep 'not found'; then
+            echo "The AUR package misses a dependency"
+            exit 1
+          fi
+      - name: Push it to the AUR
+        env:
+          AUR_SSH_KEY: ${{ secrets.AUR_SSH_KEY }}
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ needs.repositories.outputs.tag }}
+        run: |
+          if [[ -z "$AUR_SSH_KEY" || $EVENT == pull_request ]]; then
+            echo "No AUR_SSH_KEY secret, so the AUR package isn't updated."
+            exit 0
+          fi
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$AUR_SSH_KEY" > ~/.ssh/aur && chmod 600 ~/.ssh/aur
+          ssh-keyscan aur.archlinux.org >> ~/.ssh/known_hosts 2> /dev/null
+          export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/cassettecat-bin.git aur
+          cp /home/builder/PKGBUILD /home/builder/.SRCINFO aur/
+          cd aur
+          git add PKGBUILD .SRCINFO
+          git diff --cached --quiet && exit 0
+          git -c user.name="CassetteCat releases" -c user.email="releases@cassettecat.invalid" commit -m "Update to ${TAG#v}"
+          git push origin HEAD:master

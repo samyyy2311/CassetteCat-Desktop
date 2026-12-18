@@ -85,17 +85,17 @@ Or set it up yourself:
 
 ```sh
 sudo apt update && sudo apt install -y curl
-sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
+sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://cassettecat.caffeinelabs.in/linux/cassettecat-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://cassettecat.caffeinelabs.in/apt ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
 sudo apt update && sudo apt install cassettecat
 ```
 
 After that, `sudo apt update && sudo apt upgrade` brings new versions.
 
-**Flatpak:** open [cassettecat.flatpakref](https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref) in your software centre, or run:
+**Flatpak:** open [cassettecat.flatpakref](https://cassettecat.caffeinelabs.in/linux/cassettecat.flatpakref) in your software centre, or run:
 
 ```sh
-flatpak install --user https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref
+flatpak install --user https://cassettecat.caffeinelabs.in/linux/cassettecat.flatpakref
 ```
 
 Your software centre and `flatpak update` bring new versions.

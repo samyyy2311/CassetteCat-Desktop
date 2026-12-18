@@ -7,10 +7,8 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
 apt-get install -y -qq ca-certificates curl flatpak > /dev/null
 
-curl -fsSL "$base/site/cassettecat-archive-keyring.gpg" -o /usr/share/keyrings/cassettecat-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] $base/apt ./" > /etc/apt/sources.list.d/cassettecat.list
-apt-get update -qq
-apt-get install -y -qq cassettecat > /dev/null
+# The same one-line install the page shows, pointed at this test copy.
+curl -fsSL "$base/site/install.sh" | CASSETTECAT_SITE="$base/site" CASSETTECAT_APT="$base/apt" sh > /dev/null
 dpkg -s cassettecat | grep '^Version:'
 # Theme plugins stay out, as they need the GTK of the desktop they run on.
 missing=$(find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \

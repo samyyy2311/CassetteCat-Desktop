@@ -57,6 +57,9 @@
     border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
   }
   .copy.done { border-color: var(--accent); color: var(--accent); }
+  .quick { margin-bottom: 44px; }
+  .quick pre { font-size: 15px; padding-top: 16px; padding-bottom: 16px; border-color: var(--accent); }
+  .steps-title { font-size: 1.1rem; }
   .updates { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
   code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .92em; }
 
@@ -91,7 +94,11 @@
   </picture>
 
   <h2>Install</h2>
-  <p class="sub">Pick your system, then paste the commands into a terminal. CassetteCat then updates along with everything else.</p>
+  <p class="sub">Paste this into a terminal. It uses apt on Ubuntu, Debian and Mint, and Flatpak everywhere else, and CassetteCat then updates along with the rest of your system.</p>
+  <div class="cmd quick"><pre>curl -fsSL https://samyyy2311.github.io/CassetteCat-Desktop/install.sh | sh</pre></div>
+
+  <h2 class="steps-title">Or step by step</h2>
+  <p class="sub">Pick your system to see each command first.</p>
 
   <div class="systems" role="tablist" aria-label="Your system">
     <button role="tab" id="tab-apt" aria-controls="apt" aria-selected="true">

@@ -7,6 +7,7 @@ ColumnLayout {
     property var libraryFolders: []
     property var excludedFolders: []
     property bool ignoreShortClips: false
+    property int shortClipSeconds: 30
     property string songSortMetric: "title"
 
     signal addLibraryFolderRequested()
@@ -14,6 +15,7 @@ ColumnLayout {
     signal addExcludeRequested()
     signal removeExcludeRequested(string path)
     signal ignoreShortClipsSelected(bool value)
+    signal shortClipSecondsSelected(int value)
     signal songSortSelected(string value)
 
     Layout.fillWidth: true
@@ -60,6 +62,26 @@ ColumnLayout {
             paths: root.excludedFolders
             onRemoveRequested: path => root.removeExcludeRequested(path)
         }
+
+        SettingDivider {}
+
+        SettingRow {
+            iconName: "refresh-cw"
+            title: qsTr("Scan Automatically")
+            subtitle: library.autoScan ? qsTr("Look for new and changed songs at launch and when folders change")
+                                       : qsTr("The library changes only when you scan")
+
+            SettingButton {
+                visible: !library.autoScan
+                text: qsTr("Scan Now")
+                onClicked: library.scanNow()
+            }
+
+            SettingSwitch {
+                checked: library.autoScan
+                onToggled: val => library.autoScan = val
+            }
+        }
     }
 
     ConfirmPopup {
@@ -80,12 +102,29 @@ ColumnLayout {
         SettingRow {
             iconName: "clock"
             title: qsTr("Ignore Short Clips")
-            subtitle: qsTr("Hide audio tracks shorter than 30 seconds from library and search")
+            subtitle: qsTr("Hide audio tracks shorter than %n second(s) from library and search", "", root.shortClipSeconds)
 
             SettingSwitch {
                 checked: root.ignoreShortClips
                 onToggled: val => root.ignoreShortClipsSelected(val)
             }
+        }
+
+        SettingDivider { visible: root.ignoreShortClips }
+
+        SettingChoiceGroup {
+            visible: root.ignoreShortClips
+            iconName: "clock"
+            title: qsTr("Shortest Song Kept")
+            options: [
+                { value: "30", label: qsTr("30 s") },
+                { value: "60", label: qsTr("1 min") },
+                { value: "90", label: qsTr("90 s") },
+                { value: "120", label: qsTr("2 min") },
+                { value: "180", label: qsTr("3 min") }
+            ]
+            selectedValue: String(root.shortClipSeconds)
+            onOptionSelected: val => root.shortClipSecondsSelected(Number(val))
         }
     }
 

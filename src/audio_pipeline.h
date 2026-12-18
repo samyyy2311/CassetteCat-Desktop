@@ -83,6 +83,8 @@ class AudioPipeline final : public QObject {
         float gain = 1.0f;
         // So the queue never starts empty.
         bool primed = false;
+        // Mixed while waiting with nothing new: a sound shorter than the priming has ended.
+        qint64 waitedFrames = 0;
     };
 
     void append(QAudioBufferOutput *output, const QAudioBuffer &buffer);

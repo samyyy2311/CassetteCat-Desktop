@@ -3,6 +3,7 @@
 
 #include "app_paths.h"
 #include "audio_metadata.h"
+#include "credential_vault.h"
 #include "remote_tls.h"
 #include "self_check.h"
 #include "library_controller.h"
@@ -50,6 +51,8 @@ constexpr int kMaxRecentFailures = 100;
 // Abandoned before the number showed, across all addresses, within kPairingPauseMs.
 constexpr int kMaxAbandonedPairings = 3;
 constexpr int kPairingPauseMs = 10 * 60 * 1000;
+// Else a device turned down asks again at once and keeps the one prompt busy.
+constexpr int kDeclinedWaitMs = 2 * 60 * 1000;
 constexpr int kPartySongsPerGuest = 3;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // No look-alike characters, as on Android.
@@ -180,6 +183,8 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
     connect(&m_pairingTimeout, &QTimer::timeout, this, [this] {
         if (!pairingRequest().isEmpty()) {
             answerPairing(false);
+            // Unanswered isn't turned down.
+            m_declinedAddresses.remove(m_pairingAddress);
             return;
         }
         if (!m_pairingCommit.isEmpty())
@@ -359,6 +364,8 @@ void RemoteControlServer::answerPairing(bool allow) {
     if (pairingRequest().isEmpty())
         return;
     m_pairingAnswer = allow ? PairingAnswer::Allowed : PairingAnswer::Denied;
+    if (!allow)
+        m_declinedAddresses.insert(m_pairingAddress, QDeadlineTimer(kDeclinedWaitMs));
     // The phone checks every second, so the answer is held only briefly.
     m_pairingTimeout.start(10 * 1000);
     emit pairingRequestChanged();
@@ -574,6 +581,35 @@ void RemoteControlServer::setPairedPhones(const QVariantList &phones) {
 
 bool RemoteControlServer::usedBefore() const {
     return !m_code.isEmpty() || !m_pairedPhones.isEmpty();
+}
+
+void RemoteControlServer::loadCodes(const QString &code, const QString &phones) {
+    const QJsonObject stored = QJsonDocument::fromJson(CredentialVault().loadSecret("phoneRemote").toUtf8()).object();
+    m_codesUnread = CredentialVault::unavailable();
+    const QVariantList saved = QJsonDocument::fromJson(phones.toUtf8()).array().toVariantList();
+    // The settings file holds codes only from before the store or after a failed save to it, so they're newer.
+    const bool fromSettings = stored.isEmpty() || !code.isEmpty() || !saved.isEmpty();
+    // Both before either signal, as each change saves the two together.
+    m_code = fromSettings ? code : stored.value("code").toString();
+    m_pairedPhones = fromSettings ? saved : stored.value("phones").toArray().toVariantList();
+    emit codeChanged();
+    emit pairedPhonesChanged();
+}
+
+bool RemoteControlServer::codesUnread() const {
+    return m_codesUnread;
+}
+
+bool RemoteControlServer::saveCodes() {
+    if (m_codesUnread)
+        return false;
+    CredentialVault vault;
+    if (m_code.isEmpty() && m_pairedPhones.isEmpty()) {
+        vault.clearSecret("phoneRemote");
+        return true;
+    }
+    const QJsonObject codes{{"code", m_code}, {"phones", QJsonArray::fromVariantList(m_pairedPhones)}};
+    return vault.saveSecret("phoneRemote", QString::fromUtf8(QJsonDocument(codes).toJson(QJsonDocument::Compact)));
 }
 
 void RemoteControlServer::unpairPhone(const QString &code) {
@@ -825,6 +861,11 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         return {400, {}};
     if (guest && !m_partyMode)
         return {403, {}};
+    bool isIpv4 = false;
+    const quint32 ipv4 = peer.toIPv4Address(&isIpv4);
+    const QString address = (isIpv4 ? QHostAddress(ipv4) : peer).toString();
+    if (!m_declinedAddresses.value(address, QDeadlineTimer(0)).hasExpired())
+        return {429, {}};
     if (!guest && pairingPaused())
         return {429, {}};
     if (!guest && !compares && (m_numberSeen || !m_allowsUnnumbered)) {
@@ -842,9 +883,7 @@ RemoteControlServer::Response RemoteControlServer::startPairRequest(const QJsonO
         emit pairingReplaced(m_pairingRequestName);
     }
     m_pairingRequestGuest = guest;
-    bool isIpv4 = false;
-    const quint32 ipv4 = peer.toIPv4Address(&isIpv4);
-    m_pairingAddress = (isIpv4 ? QHostAddress(ipv4) : peer).toString();
+    m_pairingAddress = address;
     m_pairingRequestId = QString::number(QRandomGenerator::system()->generate64(), 16) +
                          QString::number(QRandomGenerator::system()->generate64(), 16);
     m_pairingRequestName = name.trimmed();
@@ -1786,6 +1825,9 @@ bool RemoteControlServer::checkPairing() {
     const QJsonObject denied = pairingStatus(deniedId);
     check.expect(denied.value("status") == "denied", "tells a denied phone");
     check.expect(!denied.contains("code"), "gives a denied phone no code");
+    check.expect(!remote.m_declinedAddresses.isEmpty() && pairingId().isEmpty(),
+                 "makes a phone that was turned down wait before asking again");
+    remote.m_declinedAddresses.clear();
     check.expect(
         remote.respond("POST", "/api/pair-request", {}, R"({"name":"Pixel"})", QHostAddress("8.8.8.8")).status == 403,
         "refuses pairing from outside the network");
@@ -1903,6 +1945,7 @@ bool RemoteControlServer::checkPairing() {
     check.expect(!guest.value("id").toString().isEmpty(), "still lets guests ask while paused");
     remote.answerPairing(false);
     pairingStatus(guest.value("id").toString());
+    remote.m_declinedAddresses.clear();
     remote.resumePairing();
     const QString finalId = ask().value("id").toString();
     post({{"id", finalId}, {"reveal", reveal}});

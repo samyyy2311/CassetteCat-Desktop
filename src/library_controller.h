@@ -25,6 +25,7 @@
 class LibraryController final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList folders READ folders NOTIFY changed)
+    Q_PROPERTY(bool autoScan READ autoScan WRITE setAutoScan NOTIFY autoScanChanged)
     Q_PROPERTY(int trackCount READ trackCount NOTIFY tracksChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY visibleTracksChanged)
     Q_PROPERTY(int lyricsRevision READ lyricsRevision NOTIFY lyricsChanged)
@@ -52,6 +53,9 @@ class LibraryController final : public QAbstractListModel {
     /// Title and artist, ignoring case, here and on the phone.
     Q_INVOKABLE static QString matchKey(const QVariantMap &track);
     Q_INVOKABLE void removeFolder(const QString &path);
+    Q_INVOKABLE void scanNow();
+    bool autoScan() const;
+    void setAutoScan(bool on);
     Q_INVOKABLE QString localPath(const QUrl &url) const;
     Q_INVOKABLE QString artworkFor(const QString &filePath);
     Q_INVOKABLE void setCustomArtwork(const QString &filePath, const QString &artworkPath);
@@ -106,7 +110,7 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QVariantList visibleTracks() const;
     Q_INVOKABLE void setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,
                                       const QString &sortMetric, bool ascending, const QVariantList &excludedFolders,
-                                      bool ignoreShortClips);
+                                      int shortClipSeconds);
     /// {track, line}, best first; empty until indexed.
     Q_INVOKABLE QVariantList lyricMatches(const QString &query);
     Q_INVOKABLE void loadLyrics();
@@ -119,11 +123,12 @@ class LibraryController final : public QAbstractListModel {
     }
     void addLyrics(const QString &key, const QString &text);
     Q_INVOKABLE void setSearchFilter(const QString &query, const QString &format, const QVariantList &excludedFolders,
-                                     bool ignoreShortClips);
+                                     int shortClipSeconds);
     Q_INVOKABLE QVariantList parseM3u(const QString &filePath) const;
 
   signals:
     void changed();
+    void autoScanChanged();
     void missingArtworkCounted(int count);
     void tracksChanged();
     void visibleTracksChanged();
@@ -159,7 +164,7 @@ class LibraryController final : public QAbstractListModel {
     void updateFolderWatch();
     void setFilter(const QString &query, const QString &format, bool strictFormat, bool favoritesOnly,
                    const QVariantMap &favorites, const QString &sortMetric, bool ascending,
-                   const QVariantList &excludedFolders, bool ignoreShortClips);
+                   const QVariantList &excludedFolders, int shortClipSeconds);
     void rebuildVisibleRows();
     void filterVisibleRows();
     void loadLibraryCache();
@@ -205,7 +210,10 @@ class LibraryController final : public QAbstractListModel {
     bool m_strictFormat = false;
     bool m_favoritesOnly = false;
     bool m_sortAscending = true;
-    bool m_ignoreShortClips = false;
+    // Songs shorter than this are left out; 0 keeps them all.
+    int m_shortClipSeconds = 0;
+    // Off, the library changes only when asked to scan or when folders are added.
+    bool m_autoScan = true;
     int m_trackCount = 0;
     QHash<QString, QString> m_artworkUrls;
     QFileSystemWatcher m_folderWatcher;

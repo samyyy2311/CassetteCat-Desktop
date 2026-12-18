@@ -219,9 +219,22 @@ QString extractEmbeddedArtwork(const QString &filePath, int maxDimension) {
     if (filePath.isEmpty())
         return {};
     const QString cachedBase = artworkCacheBase(artworkCacheKey(filePath, maxDimension > 0 ? maxDimension : 512));
-    for (const char *extension : {".jpg", ".png"}) {
-        if (QFileInfo::exists(cachedBase + extension))
-            return QUrl::fromLocalFile(cachedBase + extension).toString();
+    {
+        const QMutexLocker lock(&coverCacheMutex());
+        for (const char *extension : {".jpg", ".png"}) {
+            const QFileInfo cached(cachedBase + extension);
+            if (!cached.exists())
+                continue;
+            // Marks it used, at most once a day, so the cache cleanup keeps it.
+            if (cached.lastModified() < QDateTime::currentDateTime().addDays(-1)) {
+                QFile file(cached.filePath());
+                // Unmarked, the cleanup could still remove it, so it's made again instead.
+                if (!file.open(QIODevice::ReadWrite) ||
+                    !file.setFileTime(QDateTime::currentDateTime(), QFileDevice::FileModificationTime))
+                    break;
+            }
+            return QUrl::fromLocalFile(cached.filePath()).toString();
+        }
     }
     const QString suffix = QFileInfo(filePath).suffix().toLower();
     if (suffix == "m4a" || suffix == "mp4" || suffix == "alac")

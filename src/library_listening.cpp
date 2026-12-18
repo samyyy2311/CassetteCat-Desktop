@@ -20,9 +20,11 @@
 #include <QTimeZone>
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 
 namespace {
 
@@ -128,11 +130,19 @@ class ListeningLog {
         return m_generation;
     }
 
+    quint64 changes() {
+        QMutexLocker lock(&m_mutex);
+        return m_changes;
+    }
+
     // Skipped if cleared since \p generation. A partial write is undone, or its half line would swallow the next one.
-    bool append(const QList<QJsonObject> &listens, quint64 generation) {
+    // With \p readAt, the changes() before the entries they were checked against, listens logged since fail it.
+    bool append(const QList<QJsonObject> &listens, quint64 generation, std::optional<quint64> readAt = {}) {
         QMutexLocker lock(&m_mutex);
         if (generation != m_generation)
             return true;
+        if (readAt && *readAt != m_changes)
+            return false;
         QList<QJsonObject> added;
         std::copy_if(listens.cbegin(), listens.cend(), std::back_inserter(added), hasPossibleTime);
         QByteArray lines;
@@ -193,6 +203,26 @@ class ListeningLog {
 ListeningLog &listeningLog() {
     static ListeningLog log;
     return log;
+}
+
+// Checked against the log and written, again if listens were logged meanwhile, as an import and a phone sync can
+// meet. Nothing when the log can't be read or written.
+std::optional<QList<QJsonObject>>
+appendNewListens(quint64 generation, const std::function<QList<QJsonObject>(const QList<QJsonObject> &)> &newOnes) {
+    for (int attempt = 0; attempt < 5; ++attempt) {
+        const quint64 readAt = listeningLog().changes();
+        bool readOk = false;
+        const QList<QJsonObject> logged = listeningLog().entries(&readOk);
+        if (!readOk)
+            return std::nullopt;
+        QList<QJsonObject> added = newOnes(logged);
+        added.removeIf([](const QJsonObject &listen) { return !hasPossibleTime(listen); });
+        if (listeningLog().append(added, generation, readAt))
+            return added;
+        if (listeningLog().changes() == readAt)
+            return std::nullopt;
+    }
+    return std::nullopt;
 }
 
 // Pre-skip listens are all plays; phone month totals carry their own.
@@ -1292,15 +1322,13 @@ void LibraryController::recordListen(const QVariantMap &track, qint64 listenedMs
 }
 
 bool LibraryController::appendPhoneListens(const QList<QJsonObject> &listens) {
-    bool readOk = false;
-    const QList<QJsonObject> logged = listeningLog().entries(&readOk);
     // Without the log nothing can be deduplicated; the phone resends.
-    if (!readOk)
+    const std::optional<QList<QJsonObject>> added =
+        appendNewListens(listeningLog().generation(),
+                         [&](const QList<QJsonObject> &logged) { return newPhoneListens(listens, logged); });
+    if (!added)
         return false;
-    const QList<QJsonObject> added = newPhoneListens(listens, logged);
-    if (!listeningLog().append(added, listeningLog().generation()))
-        return false;
-    if (!added.isEmpty())
+    if (!added->isEmpty())
         emit listensChanged();
     return true;
 }
@@ -1440,18 +1468,18 @@ void LibraryController::importListeningHistory(const QStringList &paths) {
             }
             for (QJsonObject &listen : found)
                 listen.insert("imported", true);
-            bool readOk = false;
-            const QList<QJsonObject> logged = listeningLog().entries(&readOk);
-            QList<QJsonObject> added = readOk ? listening_import::withoutRepeats(found, logged) : QList<QJsonObject>();
-            added.removeIf([](const QJsonObject &listen) { return !hasPossibleTime(listen); });
             // A clear since drops them; an unreadable log fails the import.
-            const bool saved = readOk && listeningLog().append(added, generation);
-            const bool cleared = listeningLog().generation() != generation;
-            QMetaObject::invokeMethod(
-                qApp, [self, saved, cleared, added = int(added.size()), found = int(found.size()), offered, listed] {
-                    if (self)
-                        self->finishImport(cleared ? -2 : saved ? added : -1, found, offered, listed);
+            const std::optional<QList<QJsonObject>> added =
+                appendNewListens(generation, [&](const QList<QJsonObject> &logged) {
+                    return listening_import::withoutRepeats(found, logged);
                 });
+            const bool saved = added.has_value();
+            const bool cleared = listeningLog().generation() != generation;
+            QMetaObject::invokeMethod(qApp, [self, saved, cleared, added = saved ? int(added->size()) : 0,
+                                             found = int(found.size()), offered, listed] {
+                if (self)
+                    self->finishImport(cleared ? -2 : saved ? added : -1, found, offered, listed);
+            });
         });
 }
 

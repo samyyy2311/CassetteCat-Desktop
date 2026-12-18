@@ -4,8 +4,10 @@
 
 #include <QBuffer>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QPainter>
@@ -65,6 +67,30 @@ void shrinkOversizedCachedImages() {
                 output.commit();
         }
     }
+    // Covers read out of song files are made again when missing, so the least recently used go once they pass a
+    // limit. Downloaded and chosen ones can't be, so they stay. Ones used in the last day stay too, as a song showing
+    // now may hold its cover's address.
+    constexpr qint64 kMaxExtractedCovers = qint64(2) << 30;
+    const QDateTime dayAgo = QDateTime::currentDateTime().addDays(-1);
+    const QFileInfoList extracted = QDir(root + "/covers_v2").entryInfoList(QDir::Files, QDir::Time | QDir::Reversed);
+    qint64 total = 0;
+    for (const QFileInfo &file : extracted)
+        total += file.size();
+    for (const QFileInfo &file : extracted) {
+        if (total <= kMaxExtractedCovers)
+            break;
+        const QMutexLocker lock(&coverCacheMutex());
+        // Read again, as the cover may have been used since the list was made.
+        if (QFileInfo(file.filePath()).lastModified() > dayAgo)
+            continue;
+        if (QFile::remove(file.filePath()))
+            total -= file.size();
+    }
+}
+
+QMutex &coverCacheMutex() {
+    static QMutex mutex;
+    return mutex;
 }
 
 QString saveCachedImage(const QByteArray &image, const QString &key, bool png, const QString &category) {
@@ -99,26 +125,37 @@ QString CoverImageProvider::urlFor(const QString &filePath) {
 QImage CoverImageProvider::requestImage(const QString &id, QSize *size, const QSize &requestedSize) {
     const double radiusFraction = id.section('/', 0, 0).toDouble();
     const QString source = id.section('/', 1);
-    QString imagePath;
+    const auto contents = [](const QString &path) {
+        QFile file(path);
+        return path.isEmpty() || !file.open(QIODevice::ReadOnly) ? QByteArray() : file.readAll();
+    };
+    QByteArray bytes;
     if (source.startsWith(QStringLiteral("track:"))) {
         const QString trackPath =
             QString::fromUtf8(QByteArray::fromBase64(source.mid(6).toLatin1(), QByteArray::Base64UrlEncoding));
         const int longEdge = qMax(requestedSize.width(), requestedSize.height());
-        imagePath = QUrl(extractEmbeddedArtwork(trackPath, longEdge > 512 ? kFullArtworkSize : 512)).toLocalFile();
+        const int edge = longEdge > 512 ? kFullArtworkSize : 512;
+        // The startup cleanup can remove the file between finding and reading it. Asking again makes it anew, and
+        // the cleanup removes each file only once.
+        const QString found = QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile();
+        bytes = contents(found);
+        if (bytes.isEmpty() && !found.isEmpty())
+            bytes = contents(QUrl(extractEmbeddedArtwork(trackPath, edge)).toLocalFile());
     } else if (source.startsWith(QStringLiteral("qrc:"))) {
-        imagePath = ':' + QUrl(source).path();
+        bytes = contents(':' + QUrl(source).path());
     } else {
-        imagePath = QUrl(source).toLocalFile();
+        bytes = contents(QUrl(source).toLocalFile());
     }
     // Qt warns on every failed request, so a missing cover is a 1x1 image.
-    if (imagePath.isEmpty() || !QFileInfo::exists(imagePath)) {
+    if (bytes.isEmpty()) {
         *size = QSize(1, 1);
         QImage none(1, 1, QImage::Format_ARGB32_Premultiplied);
         none.fill(Qt::transparent);
         return none;
     }
 
-    QImageReader reader(imagePath);
+    QBuffer buffer(&bytes);
+    QImageReader reader(&buffer);
     reader.setAutoTransform(true);
     *size = reader.size();
     // Unlaid-out items request 0x0.

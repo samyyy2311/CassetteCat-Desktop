@@ -206,6 +206,8 @@ LibraryController::LibraryController(QObject *parent)
             saveLibraryCache();
     });
     connect(&m_folderWatcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &path) {
+        if (!m_autoScan)
+            return;
         const QString changed = folderPrefix(path);
         for (const QString &folder : std::as_const(m_folders)) {
             if (changed.startsWith(folderPrefix(folder)))
@@ -265,13 +267,15 @@ LibraryController::LibraryController(QObject *parent)
         savedFolders = {SettingsController::globalValue("library/folder").toString()};
     savedFolders.removeAll(QString());
     m_folders = savedFolders;
+    m_autoScan = SettingsController::globalValue("library/autoScan", true).toBool();
 
     loadLibraryCache();
 
     if (!savedFolders.isEmpty()) {
         // Read ahead, so the first play doesn't wait for years of listens.
         QThreadPool::globalInstance()->start([] { preloadListeningLog(); });
-        QTimer::singleShot(100, this, [this] { setFolderPaths(m_folders); });
+        if (m_autoScan)
+            QTimer::singleShot(100, this, [this] { setFolderPaths(m_folders); });
     }
 }
 
@@ -380,7 +384,7 @@ bool LibraryController::checkSortKeys() {
     searched.m_tracks = {QVariantMap{{"filePath", "/a.flac"}, {"title", QStringLiteral("Déjà Vu")}, {"artist", "!!!"}}};
     searched.rebuildVisibleRows();
     const auto finds = [&searched](const QString &query) {
-        searched.setSearchFilter(query, "ALL", {}, false);
+        searched.setSearchFilter(query, "ALL", {}, 0);
         return searched.visibleTracks().size() == 1;
     };
     check.expect(finds("deja vu") && finds("!!!") && !finds("dejb"), "finds songs without their accents");
@@ -404,7 +408,7 @@ bool LibraryController::checkSortKeys() {
             {"filePath", title}, {"title", title}, {"album", "A"}, {"discNumber", disc}, {"trackNumber", track}};
     };
     library.m_tracks = {song("b", 0, 0), song("a", 1, 2), song("d", 2, 1), song("c", 0, 1)};
-    library.setLibraryFilter({}, "ALL", {}, "album", true, {}, false);
+    library.setLibraryFilter({}, "ALL", {}, "album", true, {}, 0);
     QString order;
     for (const int row : std::as_const(library.m_visibleRows))
         order += library.m_tracks.at(row).toMap().value("title").toString();
@@ -432,7 +436,7 @@ bool LibraryController::checkFilters() {
                     {"durationSeconds", 180}},
     };
 
-    library.setLibraryFilter({}, "ALL", {}, "title", true, {"C:/Music/hidden"}, true);
+    library.setLibraryFilter({}, "ALL", {}, "title", true, {"C:/Music/hidden"}, 30);
     check.expect(library.trackCount() == 2, "leaves out excluded folders and short clips");
     check.expect(library.visibleTrackCount() == 2, "shows every song left");
     const QVariantList found =
@@ -468,10 +472,10 @@ bool LibraryController::checkFilters() {
     check.expect(library.data(library.index(0, 0), TrackRole).toMap().value("filePath").toString() ==
                      "C:/Music/alternate.wav",
                  "sorts the library");
-    library.setLibraryFilter({}, "FAVORITES", {{"c:/music/keep.flac", true}}, "title", true, {"C:/Music/hidden"}, true);
+    library.setLibraryFilter({}, "FAVORITES", {{"c:/music/keep.flac", true}}, "title", true, {"C:/Music/hidden"}, 30);
     check.expect(library.visibleTrackCount() == 1, "matches favourites whatever the path's case");
 
-    library.setSearchFilter({}, "FLAC", {}, false);
+    library.setSearchFilter({}, "FLAC", {}, 0);
     const QVariantMap groups = library.catalogGroups();
     check.expect(library.trackCount() == 4, "searches every song");
     check.expect(library.visibleTrackCount() == 2, "shows songs of the chosen format");
@@ -493,7 +497,7 @@ bool LibraryController::checkFilters() {
     const int outsideLive = 2;
 #endif
     for (const QString &folder : {QString("/Music/Live"), QString("/Music/Live/")}) {
-        library.setSearchFilter({}, "ALL", {folder}, false);
+        library.setSearchFilter({}, "ALL", {folder}, 0);
         check.expect(library.trackCount() == outsideLive, "excludes a folder and the folders inside it");
         check.expect(library.firstPlayableTrack().value("filePath").toString() == "/Music/Live Sessions/song.flac",
                      "keeps a folder whose name only starts the same");
@@ -505,7 +509,7 @@ bool LibraryController::checkFilters() {
     check.expect(inside.size() == 1, "finds songs in a folder");
     check.expect(inside.value(0).toMap().value("filePath") == "/Music/Live/song.flac",
                  "finds only songs in that folder");
-    library.setSearchFilter({}, "ALL", {"/"}, false);
+    library.setSearchFilter({}, "ALL", {"/"}, 0);
     check.expect(library.trackCount() == 0, "excludes everything under the root");
     return check.passed();
 }
@@ -1493,14 +1497,14 @@ QVariantList LibraryController::visibleTracks() const {
 
 void LibraryController::setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,
                                          const QString &sortMetric, bool ascending, const QVariantList &excludedFolders,
-                                         bool ignoreShortClips) {
+                                         int shortClipSeconds) {
     setFilter(query, filter, true, filter == "FAVORITES", favorites, sortMetric, ascending, excludedFolders,
-              ignoreShortClips);
+              shortClipSeconds);
 }
 
 void LibraryController::setSearchFilter(const QString &query, const QString &format,
-                                        const QVariantList &excludedFolders, bool ignoreShortClips) {
-    setFilter(query, format, false, false, {}, {}, true, excludedFolders, ignoreShortClips);
+                                        const QVariantList &excludedFolders, int shortClipSeconds) {
+    setFilter(query, format, false, false, {}, {}, true, excludedFolders, shortClipSeconds);
 }
 
 QVariantList LibraryController::lyricMatches(const QString &query) {
@@ -1645,7 +1649,7 @@ void LibraryController::addLyrics(const QString &key, const QString &text) {
 
 void LibraryController::setFilter(const QString &query, const QString &format, bool strictFormat, bool favoritesOnly,
                                   const QVariantMap &favorites, const QString &sortMetric, bool ascending,
-                                  const QVariantList &excludedFolders, bool ignoreShortClips) {
+                                  const QVariantList &excludedFolders, int shortClipSeconds) {
     QStringList folders;
     folders.reserve(excludedFolders.size());
     for (const QVariant &value : excludedFolders) {
@@ -1655,7 +1659,7 @@ void LibraryController::setFilter(const QString &query, const QString &format, b
     QSet<QString> favoritePaths = likedKeys(favorites);
 
     const bool sortChanged = m_sortMetric != sortMetric || m_sortAscending != ascending;
-    const bool availabilityChanged = m_excludedFolders != folders || m_ignoreShortClips != ignoreShortClips;
+    const bool availabilityChanged = m_excludedFolders != folders || m_shortClipSeconds != shortClipSeconds;
     const bool favoritesChanged = favoritesOnly && (m_favorites != favoritePaths);
     if (m_query == query && m_format == format && m_strictFormat == strictFormat && m_favoritesOnly == favoritesOnly &&
         !favoritesChanged && !sortChanged && !availabilityChanged) {
@@ -1671,7 +1675,7 @@ void LibraryController::setFilter(const QString &query, const QString &format, b
     m_sortMetric = sortMetric;
     m_sortAscending = ascending;
     m_excludedFolders = std::move(folders);
-    m_ignoreShortClips = ignoreShortClips;
+    m_shortClipSeconds = shortClipSeconds;
 
     beginResetModel();
     if (sortChanged || availabilityChanged)
@@ -1688,11 +1692,8 @@ bool LibraryController::isAvailable(const QVariantMap &track) const {
     const QString filePath = track.value("filePath").toString();
     if (filePath.isEmpty())
         return false;
-    if (m_ignoreShortClips) {
-        const int duration = track.value("durationSeconds").toInt();
-        if (duration > 0 && duration < 30)
-            return false;
-    }
+    if (const int duration = track.value("durationSeconds").toInt(); duration > 0 && duration < m_shortClipSeconds)
+        return false;
 
     const QString path = normalizedPath(filePath);
     for (const QString &folder : m_excludedFolders) {
@@ -1842,6 +1843,30 @@ void LibraryController::setFolderPaths(QStringList paths) {
         m_scanProcess.kill();
     else if (!m_pendingScanPaths.isEmpty())
         startScan();
+}
+
+void LibraryController::scanNow() {
+    setFolderPaths(m_folders);
+}
+
+bool LibraryController::autoScan() const {
+    return m_autoScan;
+}
+
+void LibraryController::setAutoScan(bool on) {
+    if (m_autoScan == on)
+        return;
+    m_autoScan = on;
+    SettingsController::setGlobalValue("library/autoScan", on);
+    emit autoScanChanged();
+    if (!on) {
+        // A change seen just before would otherwise still be scanned.
+        m_watchDebounce.stop();
+        m_changedFolders.clear();
+    }
+    // Catches up on what changed while it was off.
+    if (on && !m_folders.isEmpty())
+        scanNow();
 }
 
 void LibraryController::rescanChangedFolders() {

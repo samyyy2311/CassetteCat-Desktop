@@ -35,4 +35,19 @@ TestCase {
         // Shuffled on B, with D next.
         compare(QueueOrder.unshuffled(["A", "B", "D", "C"], 1, original, id), ["A", "B", "D", "C"])
     }
+
+    function test_guest_songs_keep_their_turns() {
+        const guest = track => ["G", "X", "Y", "Z"].includes(track)
+        // The host moved Y before X; Z still lands after both.
+        compare(QueueOrder.withGuestSong(["A", "B", "X", "Y"], ["A", "B", "Y", "X"], "Z", id, guest), ["A", "B", "X", "Y", "Z"])
+        // Another guest's first song goes before a guest's second, as the queue put it.
+        compare(QueueOrder.withGuestSong(["A", "X", "G"], ["A", "X"], "Y", id, guest), ["A", "X", "Y", "G"])
+        compare(QueueOrder.withGuestSong(["A", "B"], ["A"], "Z", id, guest), ["A", "Z", "B"])
+        compare(QueueOrder.withGuestSong(["A", "B"], [], "Z", id, guest), ["Z", "A", "B"])
+        // X waits after A although it comes before A in the original order.
+        const original = QueueOrder.withGuestSong(["H", "X", "A", "Y"], ["H", "A", "Y", "X"], "Z", id, guest, "A")
+        compare(original, ["H", "X", "Z", "A", "Y"])
+        compare(QueueOrder.unshuffled(["H", "A", "Y", "X", "Z"], 1, original, id), ["H", "A", "Y", "X", "Z"])
+        compare(QueueOrder.withGuestSong(["H", "A", "B"], ["H", "A"], "Z", id, guest, "A"), ["H", "A", "Z", "B"])
+    }
 }

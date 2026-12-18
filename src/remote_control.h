@@ -29,6 +29,8 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY enabledChanged)
     /// For pairing by address; phones allowed here get their own code.
     Q_PROPERTY(QString code READ code WRITE setCode NOTIFY codeChanged)
+    /// Set with the codes, which load once.
+    Q_PROPERTY(bool codesUnread READ codesUnread NOTIFY codeChanged)
     /// Such as ABC234-B2JT; the end lets a phone verify it reached this computer.
     Q_PROPERTY(QString codeWithCheck READ codeWithCheck NOTIFY codeChanged)
     /// {name, code}; removing one unpairs only it.
@@ -79,6 +81,12 @@ class RemoteControlServer final : public QObject {
     void setPairedPhones(const QVariantList &phones);
     /// The code counts too, as a phone that typed it isn't listed.
     Q_INVOKABLE bool usedBefore() const;
+    /// From the password store, else from the settings file as older versions kept them.
+    Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
+    /// False when there's no password store to hold the codes, so the settings file has to.
+    Q_INVOKABLE bool saveCodes();
+    /// Then neither copy is saved, or the next start would replace the store's codes with this run's.
+    bool codesUnread() const;
     Q_INVOKABLE void unpairPhone(const QString &code);
     bool startFailed() const;
     QString address() const;
@@ -212,6 +220,8 @@ class RemoteControlServer final : public QObject {
     // Of the certificate phones are shown.
     QByteArray m_fingerprint;
     QVariantList m_pairedPhones;
+    // Saving then would overwrite phones the store holds but couldn't give.
+    bool m_codesUnread = false;
     bool m_enabled = false;
     int m_repeatMode = 0;
     int m_queueRevision = 0;
@@ -254,6 +264,7 @@ class RemoteControlServer final : public QObject {
     QByteArray m_pairingNonce;
     QString m_pairingNumber;
     QString m_pairingAddress;
+    QHash<QString, QDeadlineTimer> m_declinedAddresses;
     bool m_allowsUnnumbered = false;
     bool m_numberSeen = false;
     int m_abandonedPairings = 0;

@@ -16,7 +16,6 @@
 #include <QTemporaryDir>
 #include <QTimeZone>
 #include <QtEndian>
-#include <private/qzipwriter_p.h>
 
 #include <zlib.h>
 
@@ -761,6 +760,64 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
 }
 
 namespace {
+// Just enough of a zip for the self-check: deflated files and a directory.
+QByteArray zipOf(const QList<std::pair<QByteArray, QByteArray>> &files) {
+    const auto add = [](QByteArray &to, quint32 value, int bytes) {
+        for (int i = 0; i < bytes; ++i)
+            to.append(char((value >> (8 * i)) & 0xff));
+    };
+    QByteArray zip;
+    QByteArray directory;
+    for (const auto &[name, data] : files) {
+        z_stream stream{};
+        deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -MAX_WBITS, 8, Z_DEFAULT_STRATEGY);
+        QByteArray packed(qsizetype(deflateBound(&stream, uLong(data.size()))), Qt::Uninitialized);
+        stream.next_in = reinterpret_cast<Bytef *>(const_cast<char *>(data.constData()));
+        stream.avail_in = uInt(data.size());
+        stream.next_out = reinterpret_cast<Bytef *>(packed.data());
+        stream.avail_out = uInt(packed.size());
+        deflate(&stream, Z_FINISH);
+        packed.resize(qsizetype(stream.total_out));
+        deflateEnd(&stream);
+        const quint32 crc = quint32(crc32(0, reinterpret_cast<const Bytef *>(data.constData()), uInt(data.size())));
+        const quint32 offset = quint32(zip.size());
+        for (QByteArray *header : {&zip, &directory}) {
+            const bool central = header == &directory;
+            add(*header, central ? 0x02014b50 : 0x04034b50, 4);
+            if (central)
+                add(*header, 20, 2);
+            add(*header, 20, 2);
+            add(*header, 0, 2);
+            add(*header, Z_DEFLATED, 2);
+            add(*header, 0, 4);
+            add(*header, crc, 4);
+            add(*header, quint32(packed.size()), 4);
+            add(*header, quint32(data.size()), 4);
+            add(*header, quint32(name.size()), 2);
+            add(*header, 0, 2);
+            if (central) {
+                // Comment length, disk, internal and external attributes.
+                add(*header, 0, 2);
+                add(*header, 0, 2);
+                add(*header, 0, 2);
+                add(*header, 0, 4);
+                add(*header, offset, 4);
+            }
+            *header += name;
+        }
+        zip += packed;
+    }
+    const quint32 directoryAt = quint32(zip.size());
+    zip += directory;
+    add(zip, 0x06054b50, 4);
+    add(zip, 0, 4);
+    add(zip, quint32(files.size()), 2);
+    add(zip, quint32(files.size()), 2);
+    add(zip, quint32(directory.size()), 4);
+    add(zip, directoryAt, 4);
+    add(zip, 0, 2);
+    return zip;
+}
 
 class TestFiles {
   public:
@@ -850,45 +907,29 @@ void checkOtherServices(SelfCheck &check) {
     check.expect(others.value(0).value("artist") == "Cy", "names a YouTube Music play by the artist's channel");
     check.expect(others.value(1).value("ms").toDouble() == 200000, "times a scrobble by the library's song");
 
-    QByteArray inner;
-    {
-        QBuffer buffer(&inner);
-        buffer.open(QIODevice::WriteOnly);
-        QZipWriter zip(&buffer);
-        zip.addFile("Spotify Extended Streaming History/Streaming_History_Audio_2023.json",
-                    R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
-                         "master_metadata_album_artist_name":"Ann"}])");
-        zip.addFile("Spotify Extended Streaming History/Userdata.json", R"([{"ms_played":1}])");
-    }
-    {
-        QZipWriter zip(files.path("export.zip"));
-        zip.addFile("my_spotify_data.zip", inner);
-    }
+    const QByteArray inner =
+        zipOf({{"Spotify Extended Streaming History/Streaming_History_Audio_2023.json",
+                R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
+                     "master_metadata_album_artist_name":"Ann"}])"},
+               {"Spotify Extended Streaming History/Userdata.json", R"([{"ms_played":1}])"}});
+    files.write("export.zip", zipOf({{"my_spotify_data.zip", inner}}));
     const QList<QJsonObject> zipped = readFiles({files.path("export.zip")}, library);
     check.expect(zipped.size() == 1, "reads only the history files in zips inside zips");
 
     // Other files don't use up the unpack allowance.
-    {
-        QZipWriter zip(files.path("large.zip"));
-        zip.addFile("Apple Media Services/Videos/clip.bin", QByteArray(1000, 'x'));
-        zip.addFile("Apple Media Services/Apple Music - Play History Daily Tracks.csv",
-                    "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
-                    "\"Ann - Known\",20240312,9,200000,1\n");
-    }
+    files.write("large.zip", zipOf({{"Apple Media Services/Videos/clip.bin", QByteArray(1000, 'x')},
+                                    {"Apple Media Services/Apple Music - Play History Daily Tracks.csv",
+                                     "Track Description,Date Played,Hours,Play Duration Milliseconds,Play Count\n"
+                                     "\"Ann - Known\",20240312,9,200000,1\n"}}));
     Reader limited(library, 1024);
     limited.readPath(files.path("large.zip"));
     check.expect(limited.listens().size() == 1, "doesn't count files it never unpacks towards the limit");
 
-    QByteArray lying;
-    {
-        QBuffer buffer(&lying);
-        buffer.open(QIODevice::WriteOnly);
-        QZipWriter zip(&buffer);
-        zip.addFile("Streaming_History_Audio_2023.json",
-                    QByteArray(8 << 20, ' ') +
-                        R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
-                             "master_metadata_album_artist_name":"Ann"}])");
-    }
+    QByteArray lying =
+        zipOf({{"Streaming_History_Audio_2023.json",
+                QByteArray(8 << 20, ' ') +
+                    R"([{"ts":"2023-01-01T10:00:00Z","ms_played":200000,"master_metadata_track_name":"Known",
+                                        "master_metadata_album_artist_name":"Ann"}])"}});
     // The directory's declared size.
     lying.replace(lying.lastIndexOf("PK\1\2") + 24, 4, QByteArray(4, '\0'));
     const QString lyingPath = files.write("lying.zip", lying);
@@ -1122,12 +1163,9 @@ void checkPlaylists(SelfCheck &check) {
                    write("Apple Music Library Playlists.json", applePlaylists), write("Playlist1.json", spotify)},
                   &TestFiles::library, &chosen);
     check.expect(expected(chosen) && listens.isEmpty(), "reads Spotify's and Apple Music's playlists");
-    {
-        QZipWriter zip(files.path("playlists.zip"));
-        zip.addFile("Spotify Account Data/Playlist1.json", spotify);
-        zip.addFile("Apple Media Services/Apple Music Library Tracks.json", tracks);
-        zip.addFile("Apple Media Services/Apple Music Library Playlists.json", applePlaylists);
-    }
+    files.write("playlists.zip", zipOf({{"Spotify Account Data/Playlist1.json", spotify},
+                                        {"Apple Media Services/Apple Music Library Tracks.json", tracks},
+                                        {"Apple Media Services/Apple Music Library Playlists.json", applePlaylists}}));
     QList<ImportedPlaylist> zipped;
     readFiles({files.path("playlists.zip")}, &TestFiles::library, &zipped);
     check.expect(expected(zipped), "reads the playlists in a zip");

@@ -165,6 +165,14 @@ ColumnLayout {
     SettingCard {
         visible: root.remoteOn
 
+        // Nothing could be saved, so a removed phone would work again after a restart.
+        SettingRow {
+            visible: phoneRemote.codesUnread
+            iconName: "key-round"
+            title: qsTr("Password Store Unavailable")
+            subtitle: qsTr("Phones can't be removed and the code can't be changed until the system's password store can be read")
+        }
+
         SettingRow {
             visible: phoneRemote.pairedPhones.length === 0
             iconName: "smartphone"
@@ -190,6 +198,7 @@ ColumnLayout {
 
                     SettingButton {
                         text: qsTr("Remove")
+                        enabled: !phoneRemote.codesUnread
                         accessibleName: qsTr("Remove %1").arg(modelData.name)
                         onClicked: phoneRemote.unpairPhone(modelData.code)
                     }
@@ -246,6 +255,7 @@ ColumnLayout {
             SettingButton {
                 text: qsTr("New Code")
                 iconName: "refresh-cw"
+                enabled: !phoneRemote.codesUnread
                 onClicked: newCodeConfirm.open()
             }
         }

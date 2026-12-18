@@ -20,6 +20,7 @@
 #include <QUrlQuery>
 
 #include <memory>
+#include <utility>
 
 namespace {
 constexpr auto kListenBrainzBaseUrl = "https://api.listenbrainz.org/1";
@@ -923,6 +924,13 @@ void ServicesController::saveScrobbles() const {
                                      {"to", QJsonArray::fromStringList(scrobble.to)}});
     QSaveFile file(scrobbleOutboxFilePath());
     const QByteArray json = QJsonDocument(scrobbles).toJson(QJsonDocument::Compact);
-    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
+    if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit()) {
         qWarning() << "[SCROBBLE] Waiting scrobbles could not be saved.";
+        // Else a restart reloads the last saved queue and sends scrobbles already accepted again.
+        if (!std::exchange(m_scrobbleSaveRetry, true))
+            QTimer::singleShot(30 * 1000, this, [this] {
+                m_scrobbleSaveRetry = false;
+                saveScrobbles();
+            });
+    }
 }

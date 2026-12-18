@@ -151,6 +151,7 @@ void AudioPipeline::append(QAudioBufferOutput *output, const QAudioBuffer &buffe
     for (Source &s : m_sources) {
         if (s.output != output)
             continue;
+        s.waitedFrames = 0;
         // A NaN sample would stay in the filters and silence everything after.
         std::transform(data, data + count, std::back_inserter(s.samples),
                        [](float sample) { return std::isfinite(sample) ? sample : 0.0f; });
@@ -347,6 +348,8 @@ void AudioPipeline::setEqualizer(bool enabled, const std::vector<Filter> &filter
 void AudioPipeline::mix(float *out, qint64 frames) {
     std::fill(out, out + frames * kChannels, 0.0f);
     for (Source &s : m_sources) {
+        if (!s.primed && !s.samples.empty() && (s.waitedFrames += frames) >= kPrimeFrames)
+            s.primed = true;
         if (!s.primed)
             continue;
         if (qint64(s.samples.size()) > kMaxQueuedFrames * kChannels)
@@ -394,6 +397,12 @@ bool AudioPipeline::selfCheck() {
     const bool mixesSources = std::abs(mixOnce() - 0.45f) < 1e-6f;
     pipeline.clear(b);
     const bool clears = std::abs(mixOnce() - 0.25f) < 1e-6f;
+    pipeline.setGain(b, 1.0f);
+    feed(b, 0.2f, 64);
+    float heard = 0;
+    for (qint64 mixed = 0; mixed <= kPrimeFrames; mixed += 64)
+        heard = std::max(heard, mixOnce());
+    const bool playsShortSounds = heard > 0.4f;
 
     // Flat leaves 1 kHz alone; +12 dB roughly quadruples it.
     const auto toneGain = [&](float bandDb) {
@@ -428,6 +437,6 @@ bool AudioPipeline::selfCheck() {
     const bool shelfResponse = std::abs(responseDb(shelves, 20) - 5) < 0.2 &&
                                std::abs(responseDb(shelves, 20000) + 4) < 0.5 &&
                                std::abs(responseDb(shelves, 1000)) < 0.5;
-    return waitsForPrime && appliesGain && mixesSources && clears && flatIsUnity && boostsBand && findsTone &&
-           peakResponse && shelfResponse;
+    return waitsForPrime && appliesGain && mixesSources && clears && playsShortSounds && flatIsUnity && boostsBand &&
+           findsTone && peakResponse && shelfResponse;
 }

@@ -5,8 +5,7 @@ set(CASSETTECAT_PACKAGE_VERSION "${PROJECT_VERSION}" CACHE STRING "Version used 
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Concurrent QuickEffects Network Widgets LinguistTools
-    CorePrivate)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Multimedia Concurrent QuickEffects Network Widgets LinguistTools)
 # Qt's own copy of zlib, or the system's where Qt was built on that.
 find_package(Qt6 OPTIONAL_COMPONENTS ZlibPrivate QUIET)
 if(TARGET Qt6::ZlibPrivate)
@@ -461,8 +460,7 @@ if(TARGET tag)
     set_target_properties(tag PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 endif()
 
-# Qt6::CorePrivate is for QZipWriter, which makes the zips the self-check reads.
-target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets Qt6::CorePrivate ${zlibTarget} tag OpenSSL::Crypto)
+target_link_libraries(CassetteCat PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia Qt6::Concurrent Qt6::QuickEffects Qt6::Network Qt6::Widgets ${zlibTarget} tag OpenSSL::Crypto)
 if(UNIX AND NOT APPLE)
     target_link_libraries(CassetteCat PRIVATE PkgConfig::LIBSECRET Qt6::DBus)
     target_compile_definitions(CassetteCat PRIVATE CASSETTECAT_HAVE_LIBSECRET=1 CASSETTECAT_HAVE_DBUS=1)

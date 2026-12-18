@@ -19,3 +19,22 @@ function withNext(original, current, track, identity) {
     const at = rest.findIndex(candidate => identity(candidate) === identity(current))
     return rest.slice(0, at + 1).concat([track], rest.slice(at + 1))
 }
+
+// After the song before it and every guest song still to come ahead of it, so turning shuffle off keeps guests in turn.
+// Counted from the current song, as turning shuffle off plays on from it and wraps round the original order.
+function withGuestSong(original, ahead, song, identity, isGuest, current) {
+    const upcoming = ahead.slice(ahead.findIndex(candidate => current && identity(candidate) === identity(current)) + 1)
+    const after = new Set(upcoming.filter((candidate, index) => isGuest(candidate) || index === upcoming.length - 1).map(identity))
+    const rest = original.filter(candidate => identity(candidate) !== identity(song))
+    const start = current ? rest.findIndex(candidate => identity(candidate) === identity(current)) : -1
+    let at = start
+    let furthest = -1
+    rest.forEach((candidate, index) => {
+        const distance = (index - start - 1 + rest.length) % rest.length
+        if (after.has(identity(candidate)) && distance > furthest) {
+            furthest = distance
+            at = index
+        }
+    })
+    return rest.slice(0, at + 1).concat([song], rest.slice(at + 1))
+}

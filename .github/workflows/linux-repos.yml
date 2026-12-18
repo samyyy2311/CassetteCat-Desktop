@@ -117,7 +117,10 @@ jobs:
           useradd -m builder
           echo 'builder ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/builder
           sum() { curl -fsSL "https://github.com/$REPO/releases/download/$TAG/CassetteCat-$TAG-linux-$1.tar.gz" | sha256sum | cut -d' ' -f1; }
-          sed -e "s/@VERSION@/${TAG#v}/" -e "s/@SHA256_X64@/$(sum x64)/" -e "s/@SHA256_ARM64@/$(sum arm64)/" \
+          # Separate assignments, so a failed download stops the step instead of leaving the checksum of nothing.
+          x64=$(sum x64)
+          arm64=$(sum arm64)
+          sed -e "s/@VERSION@/${TAG#v}/" -e "s/@SHA256_X64@/$x64/" -e "s/@SHA256_ARM64@/$arm64/" \
             packaging/aur/PKGBUILD > /home/builder/PKGBUILD
           chown builder /home/builder/PKGBUILD
           # Installed here first, so a missing dependency stops it before it reaches the AUR.

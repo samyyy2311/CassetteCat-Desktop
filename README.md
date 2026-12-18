@@ -78,12 +78,13 @@ These keep CassetteCat up to date with your system's other updates.
 **Debian, Ubuntu and others that use apt:**
 
 ```sh
+sudo apt update && sudo apt install -y curl
 sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
 echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
 sudo apt update && sudo apt install cassettecat
 ```
 
-After that, `sudo apt upgrade` brings new versions.
+After that, `sudo apt update && sudo apt upgrade` brings new versions.
 
 **Flatpak:** open [cassettecat.flatpakref](https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref) in your software centre, or run:
 
@@ -95,7 +96,7 @@ Your software centre and `flatpak update` bring new versions.
 
 **Arch Linux:** install `cassettecat-bin` from the AUR, for example with `yay -S cassettecat-bin`.
 
-**AppImage:** it updates itself with [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate).
+**AppImage:** run [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) on the file to update it to the latest release.
 
 The apt and Flatpak repositories are signed with the key fingerprinted `87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E`.
 

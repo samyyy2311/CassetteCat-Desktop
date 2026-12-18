@@ -62,3 +62,5 @@ GPGKey=$public
 REF
 cp "$(dirname "$0")/site/index.html" "$out/site/"
 cp "$(dirname "$0")/../../assets/cassettecat_icon.png" "$out/site/icon.png"
+mkdir -p "$out/site/screenshots"
+cp "$(dirname "$0")"/../../assets/screenshots/home{,-light}.png "$out/site/screenshots/"

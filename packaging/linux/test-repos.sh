@@ -13,8 +13,10 @@ apt-get update -qq
 apt-get install -y -qq cassettecat > /dev/null
 dpkg -s cassettecat | grep '^Version:'
 # Theme plugins stay out, as they need the GTK of the desktop they run on.
-if find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
-    -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u; then
+missing=$(find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
+    -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u || true)
+if [[ -n $missing ]]; then
+    echo "$missing"
     echo "The installed app misses a library"
     exit 1
 fi

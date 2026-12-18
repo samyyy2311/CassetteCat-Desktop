@@ -101,6 +101,9 @@ jobs:
     container: archlinux:base-devel
     permissions:
       contents: read
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -120,8 +123,10 @@ jobs:
           # Installed here first, so a missing dependency stops it before it reaches the AUR.
           su builder -c 'cd ~ && makepkg -si --noconfirm && makepkg --printsrcinfo > .SRCINFO'
           # Theme plugins stay out, as they need the GTK of the desktop they run on.
-          if find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
-              -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u; then
+          missing=$(find /opt/cassettecat -type f \( -name CassetteCat -o -name '*.so*' \) -not -path '*/platformthemes/*' \
+            -exec ldd {} + 2> /dev/null | grep 'not found' | sort -u || true)
+          if [[ -n $missing ]]; then
+            echo "$missing"
             echo "The AUR package misses a dependency"
             exit 1
           fi

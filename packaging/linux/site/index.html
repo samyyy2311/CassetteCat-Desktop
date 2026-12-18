@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CassetteCat for Linux</title>
+<meta name="description" content="Install CassetteCat on Linux from its signed apt or Flatpak repository, and get new versions with your system updates.">
+<link rel="icon" href="icon.png">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f5f2; --card: #ffffff; --text: #1d1b19; --muted: #67615b; --line: #e3dfda; --code: #f2efeb; --accent: #c84a2f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121110; --card: #1b1a18; --text: #f2efeb; --muted: #a59f98; --line: #2e2c29; --code: #232120; --accent: #f0785c; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Ubuntu, Cantarell, sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 56px 20px 72px; }
+  a { color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .hero { text-align: center; }
+  .hero img.icon { width: 88px; height: 88px; }
+  h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); line-height: 1.15; margin: 12px 0 10px; letter-spacing: -0.01em; }
+  .tagline { color: var(--muted); font-size: 1.1rem; max-width: 560px; margin: 0 auto; }
+  .shot { display: block; width: 100%; height: auto; margin: 36px 0 48px; border-radius: 14px; border: 1px solid var(--line); }
+
+  h2 { font-size: 1.35rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+
+  .systems { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .systems button {
+    text-align: left; font: inherit; color: var(--text); background: var(--card); cursor: pointer;
+    border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px;
+  }
+  .systems button strong { display: block; }
+  .systems button span { color: var(--muted); font-size: .9rem; }
+  .systems button[aria-selected="true"] { border: 2px solid var(--accent); padding: 11px 15px; }
+
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  .panel[hidden] { display: none; }
+  .step { display: grid; grid-template-columns: 28px 1fr; gap: 12px; }
+  .step + .step { margin-top: 22px; }
+  .num {
+    width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line);
+    display: grid; place-items: center; font-size: .85rem; font-weight: 600; color: var(--muted);
+  }
+  .step p { margin: 2px 0 0; }
+  .cmd { position: relative; margin-top: 10px; }
+  pre {
+    margin: 0; background: var(--code); border: 1px solid var(--line); border-radius: 10px; padding: 12px 84px 12px 14px;
+    font: 13.5px/1.55 ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  .copy {
+    position: absolute; top: 8px; right: 8px; font: 600 13px system-ui, sans-serif; padding: 5px 12px; cursor: pointer;
+    border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  .copy.done { border-color: var(--accent); color: var(--accent); }
+  .updates { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+  code { font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace; font-size: .92em; }
+
+  details { margin-top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 0 18px; }
+  details:first-of-type { margin-top: 40px; }
+  summary { cursor: pointer; padding: 14px 0; font-weight: 600; }
+  details > div { padding-bottom: 16px; }
+  details p { margin: 0 0 8px; color: var(--muted); }
+
+  @media (max-width: 560px) {
+    main { padding-top: 36px; }
+    .panel { padding: 18px 14px; }
+    .step { grid-template-columns: 1fr; gap: 6px; }
+    .num { width: 24px; height: 24px; }
+    pre { padding: 42px 12px 12px; font-size: 12.5px; }
+  }
+  footer { margin-top: 48px; color: var(--muted); font-size: .9rem; text-align: center; }
+  footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <img class="icon" src="icon.png" alt="">
+    <h1>CassetteCat for Linux</h1>
+    <p class="tagline">A music player for the music you own: your own files, your Subsonic or Jellyfin server, and internet radio.</p>
+  </div>
+
+  <picture>
+    <source srcset="screenshots/home.png" media="(prefers-color-scheme: dark)" width="1920" height="1128">
+    <img class="shot" src="screenshots/home-light.png" alt="CassetteCat's home page, with recent albums and the player bar" width="1920" height="1200">
+  </picture>
+
+  <h2>Install</h2>
+  <p class="sub">Pick your system, then paste the commands into a terminal. CassetteCat then updates along with everything else.</p>
+
+  <div class="systems" role="tablist" aria-label="Your system">
+    <button role="tab" id="tab-apt" aria-controls="apt" aria-selected="true">
+      <strong>Ubuntu, Debian, Mint</strong><span>and others that use apt</span>
+    </button>
+    <button role="tab" id="tab-flatpak" aria-controls="flatpak" aria-selected="false" tabindex="-1">
+      <strong>Fedora, Arch, anything else</strong><span>with Flatpak</span>
+    </button>
+  </div>
+
+  <section class="panel" id="apt" role="tabpanel" aria-labelledby="tab-apt">
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <p>Add the CassetteCat repository and install it:</p>
+        <div class="cmd"><pre>sudo apt update &amp;&amp; sudo apt install -y curl
+sudo curl -fsSLo /usr/share/keyrings/cassettecat-archive-keyring.gpg https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/cassettecat-archive-keyring.gpg] https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest/download ./" | sudo tee /etc/apt/sources.list.d/cassettecat.list
+sudo apt update &amp;&amp; sudo apt install -y cassettecat</pre></div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <div><p>Open <strong>CassetteCat</strong> from your app menu.</p></div>
+    </div>
+    <p class="updates">New versions come with your system updates, or with <code>sudo apt update &amp;&amp; sudo apt upgrade</code>.</p>
+  </section>
+
+  <section class="panel" id="flatpak" role="tabpanel" aria-labelledby="tab-flatpak" hidden>
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <p>Install CassetteCat:</p>
+        <div class="cmd"><pre>flatpak install --user https://samyyy2311.github.io/CassetteCat-Desktop/cassettecat.flatpakref</pre></div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="num">2</div>
+      <div><p>Open <strong>CassetteCat</strong> from your app menu.</p></div>
+    </div>
+    <p class="updates">Your software centre shows new versions, or run <code>flatpak update</code>.</p>
+  </section>
+
+  <details>
+    <summary>Don't have Flatpak?</summary>
+    <div>
+      <p>Most systems have it already. If yours doesn't, install it with your package manager, for example:</p>
+      <div class="cmd"><pre>sudo dnf install flatpak</pre></div>
+    </div>
+  </details>
+  <details>
+    <summary>Remove CassetteCat</summary>
+    <div>
+      <p>If you installed it with apt:</p>
+      <div class="cmd"><pre>sudo apt remove cassettecat
+sudo rm /etc/apt/sources.list.d/cassettecat.list /usr/share/keyrings/cassettecat-archive-keyring.gpg</pre></div>
+      <p style="margin-top:14px">If you installed it with Flatpak:</p>
+      <div class="cmd"><pre>flatpak uninstall --user io.github.samyyy2311.CassetteCat</pre></div>
+    </div>
+  </details>
+  <details>
+    <summary>Check the signing key</summary>
+    <div>
+      <p>Both repositories are signed with this key. Its fingerprint is:</p>
+      <div class="cmd"><pre>87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E</pre></div>
+    </div>
+  </details>
+
+  <footer>
+    <nav>
+      <a href="https://cassettecat.caffeinelabs.in/docs">User guide</a>
+      <a href="https://github.com/samyyy2311/CassetteCat">Android app</a>
+      <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
+      <a href="https://github.com/samyyy2311/CassetteCat-Desktop">Source code</a>
+    </nav>
+    <p>CassetteCat is free and open source, under the GPL 3.0 or later.</p>
+  </footer>
+</main>
+<script>
+  for (const pre of document.querySelectorAll('.cmd pre')) {
+    const button = document.createElement('button');
+    button.className = 'copy';
+    button.type = 'button';
+    button.textContent = 'Copy';
+    button.setAttribute('aria-label', 'Copy');
+    button.addEventListener('click', async () => {
+      await navigator.clipboard.writeText(pre.textContent);
+      button.textContent = 'Copied';
+      button.classList.add('done');
+      setTimeout(() => { button.textContent = 'Copy'; button.classList.remove('done'); }, 1500);
+    });
+    pre.parentElement.append(button);
+  }
+  const tabs = [...document.querySelectorAll('[role=tab]')];
+  function select(tab, focus) {
+    for (const t of tabs) {
+      const on = t === tab;
+      t.setAttribute('aria-selected', on);
+      t.tabIndex = on ? 0 : -1;
+      document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    }
+    if (focus) tab.focus();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab, false));
+    tab.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); select(tabs[(i + 1) % tabs.length], true); }
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); select(tabs[(i + tabs.length - 1) % tabs.length], true); }
+    });
+  });
+  if (/Fedora|openSUSE|Arch/i.test(navigator.userAgent)) select(tabs[1], false);
+</script>
+</body>
+</html>

@@ -7,7 +7,15 @@ app=io.github.samyyy2311.CassetteCat
 mkdir -p "$out/apt" "$out/site"
 
 # A flat repository: the index goes on each release beside its .deb files, so apt reads it from releases/latest.
-cp "$assets"/*.deb "$out/apt/"
+# A package whose label doesn't match its file name is left out, so apt never offers the wrong build.
+for deb in "$assets"/*.deb; do
+    arch=$(dpkg-deb -f "$deb" Architecture)
+    if [[ $deb == *"-linux-$arch.deb" ]]; then
+        cp "$deb" "$out/apt/"
+    else
+        echo "Leaving out $(basename "$deb"): it is labelled $arch"
+    fi
+done
 (
     cd "$out/apt"
     apt-ftparchive packages . > Packages
@@ -52,10 +60,7 @@ RuntimeRepo=https://dl.flathub.org/repo/flathub.flatpakrepo
 IsRuntime=false
 GPGKey=$public
 REF
-cat > "$out/site/index.html" <<'HTML'
-<!doctype html>
-<meta charset="utf-8">
-<title>CassetteCat for Linux</title>
-<p>Package repositories for CassetteCat. Install steps are in the
-<a href="https://github.com/samyyy2311/CassetteCat-Desktop#linux">README</a>.</p>
-HTML
+cp "$(dirname "$0")/site/index.html" "$out/site/"
+cp "$(dirname "$0")/../../assets/cassettecat_icon.png" "$out/site/icon.png"
+mkdir -p "$out/site/screenshots"
+cp "$(dirname "$0")"/../../assets/screenshots/home{,-light}.png "$out/site/screenshots/"

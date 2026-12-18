@@ -1110,6 +1110,8 @@ ApplicationWindow {
         phoneRemote.look = { theme: appTheme, accent: accentName, customColor: customAccentColor,
             changedAt: Number(appSettings.value("phone/lookChangedAt", 0)) }
         settingsInitialized = true
+        // Moves found while starting came before anything could follow them.
+        library.announceMoves()
         services.sendScrobbles()
         checkForUpdatesOnLaunch()
         reconcileLibraryMaps()
@@ -1406,7 +1408,7 @@ ApplicationWindow {
             .forEach(path => keptBy[path] = moved[path])
         const paths = Object.keys(keptBy)
         if (paths.length === 0) return
-        library.keepDataBeforeMoves()
+        if (!library.keepDataBeforeMoves()) return
         keepCopiesRecord(keptBy)
         // The earlier date, so a moved song isn't shown as newly added.
         const dates = Object.assign({}, seenAt)
@@ -3124,9 +3126,10 @@ ApplicationWindow {
         if (mode === "playlist") return playlistTracks(title)
         const trackPool = pool || ((heroTrack && heroTrack.remoteId) ? playbackTracks() : availableTracks())
         const normTitle = (title || "").trim().toLowerCase()
-        // Library albums are told apart by more than their title.
-        const localAlbum = mode === "album" && heroTrack && heroTrack.filePath && !heroTrack.remoteId
-        const result = localAlbum ? Array.from(library.albumTracks(heroTrack)) : trackPool.filter(track => {
+        // Library albums are told apart by more than their title; an open album page holds its album's key.
+        const albumKey = mode !== "album" || (heroTrack && heroTrack.remoteId) ? ""
+            : String(title).includes("\u001f") ? title : library.albumKey(heroTrack || {})
+        const result = albumKey ? Array.from(library.albumTracks(albumKey)) : trackPool.filter(track => {
             if (!track) return false
             if (mode === "artist") {
                 const artists = splitArtists(track.artist || "").map(a => a.trim().toLowerCase())
@@ -3169,7 +3172,7 @@ ApplicationWindow {
         }
         catalogDetailMode = mode
         catalogDetailTitle = title
-        catalogDetailKey = key || title
+        catalogDetailKey = key || (mode === "album" && heroTrack && !heroTrack.remoteId && library.albumKey(heroTrack)) || title
         catalogDetailHeroTrack = heroTrack
         catalogDetailTracks = filterCatalogDetailTracks(mode, catalogDetailKey, heroTrack)
         catalogDetailOpen = true

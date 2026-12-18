@@ -191,6 +191,7 @@ LibraryController::LibraryController(QObject *parent)
     m_watchDebounce.setInterval(750);
     connect(this, &LibraryController::tracksChanged, this, [this] {
         m_catalogGroups.clear();
+        m_albumKeys.clear();
         m_songTitlesByArtist.clear();
         m_foldedTexts.clear();
         m_lyricsRead = false;
@@ -1422,8 +1423,8 @@ QHash<QString, QString> albumKeys(const QVariantList &tracks) {
     return keys;
 }
 
-// A song that turns up once elsewhere with the same title, artist, album and length is taken to have moved.
-QVariantMap movedSongs(const QVariantList &departed, const QVariantList &tracks) {
+// The tracks that are the same song as each departed one: same title, artist, album and length.
+QHash<QString, QStringList> sameSongs(const QVariantList &departed, const QVariantList &tracks) {
     const auto songOf = [](const QVariantMap &track) {
         return track.value("title").toString().trimmed().toLower() + QChar(0x1f) +
                track.value("artist").toString().trimmed().toLower() + QChar(0x1f) +
@@ -1435,20 +1436,29 @@ QVariantMap movedSongs(const QVariantList &departed, const QVariantList &tracks)
         if (!track.value("title").toString().trimmed().isEmpty() && track.value("durationSeconds").toInt() > 0)
             bySong[songOf(track)].append(track);
     }
-    QVariantMap moved;
+    QHash<QString, QStringList> same;
     for (const QVariant &value : departed) {
         const QVariantMap song = value.toMap();
         const int seconds = song.value("durationSeconds").toInt();
-        QString match;
-        int matches = 0;
+        if (seconds <= 0)
+            continue;
         for (const QVariant &candidate : bySong.value(songOf(song))) {
-            if (std::abs(candidate.toMap().value("durationSeconds").toInt() - seconds) <= 2) {
-                match = candidate.toMap().value("filePath").toString();
-                ++matches;
-            }
+            const QString path = candidate.toMap().value("filePath").toString();
+            if (std::abs(candidate.toMap().value("durationSeconds").toInt() - seconds) <= 2 &&
+                path != song.value("filePath").toString())
+                same[song.value("filePath").toString()].append(path);
         }
-        if (seconds > 0 && matches == 1 && match != song.value("filePath").toString())
-            moved.insert(song.value("filePath").toString(), match);
+    }
+    return same;
+}
+
+// A song that turns up once elsewhere is taken to have moved.
+QVariantMap movedSongs(const QVariantList &departed, const QVariantList &tracks) {
+    QVariantMap moved;
+    const QHash<QString, QStringList> same = sameSongs(departed, tracks);
+    for (auto it = same.cbegin(); it != same.cend(); ++it) {
+        if (it->size() == 1)
+            moved.insert(it.key(), it->first());
     }
     return moved;
 }
@@ -1563,40 +1573,50 @@ QVariantMap LibraryController::catalogGroups() const {
     return m_catalogGroups;
 }
 
-QVariantList LibraryController::albumTracks(const QVariantMap &track) const {
-    const QHash<QString, QString> keys = albumKeys(m_tracks);
-    const QString key = keys.value(track.value("filePath").toString());
-    const QString title = albumTitle(track);
+QString LibraryController::albumKey(const QVariantMap &track) const {
+    if (m_albumKeys.isEmpty())
+        m_albumKeys = albumKeys(m_tracks);
+    return m_albumKeys.value(track.value("filePath").toString());
+}
+
+QVariantList LibraryController::albumTracks(const QString &key) const {
+    if (m_albumKeys.isEmpty())
+        m_albumKeys = albumKeys(m_tracks);
     QVariantList result;
     for (const QVariant &value : m_tracks) {
-        const QVariantMap other = value.toMap();
-        const bool same =
-            key.isEmpty() ? albumTitle(other) == title : keys.value(other.value("filePath").toString()) == key;
-        if (same && isAvailable(other))
-            result.append(other);
+        if (m_albumKeys.value(value.toMap().value("filePath").toString()) == key && isAvailable(value.toMap()))
+            result.append(value);
     }
     return result;
 }
 
-void LibraryController::keepDataBeforeMoves() const {
-    const QDir data(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
+bool LibraryController::keepDataBeforeMoves() const {
+    QDir data(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
     // Kept until the person removes it.
-    if (data.exists("backup-before-moves") || !data.mkpath("backup-before-moves"))
-        return;
-    for (const QString &path : {data.filePath("play-counts.json"), data.filePath("seen-at.json"), settingsFilePath()})
-        QFile::copy(path, data.filePath("backup-before-moves/" + QFileInfo(path).fileName()));
+    if (data.exists("backup-before-moves"))
+        return true;
+    if (SettingsController *settings = SettingsController::instance())
+        settings->sync();
+    // Copied in full before it's named, so a failed copy is tried again next time.
+    QTemporaryDir staging(data.filePath("backup-before-moves-XXXXXX"));
+    if (!staging.isValid())
+        return false;
+    for (const QString &path : {data.filePath("play-counts.json"), data.filePath("seen-at.json"), settingsFilePath()}) {
+        if (QFile::exists(path) && !QFile::copy(path, staging.filePath(QFileInfo(path).fileName())))
+            return false;
+    }
+    staging.setAutoRemove(false);
+    if (data.rename(staging.path(), data.filePath("backup-before-moves")))
+        return true;
+    staging.setAutoRemove(true);
+    return false;
 }
 
 void LibraryController::noteDepartedSongs(const QVariantList &before) {
     QSet<QString> present;
     for (const QVariant &track : std::as_const(m_tracks))
         present.insert(track.toMap().value("filePath").toString());
-    if (!m_departedLoaded) {
-        QFile file(departedTracksFilePath());
-        if (file.open(QIODevice::ReadOnly))
-            m_departed = QJsonDocument::fromJson(file.readAll()).toVariant().toList();
-        m_departedLoaded = true;
-    }
+    loadDeparted();
     const qsizetype count = m_departed.size();
     QSet<QString> departed;
     m_departed.removeIf([&](const QVariant &song) {
@@ -1607,10 +1627,16 @@ void LibraryController::noteDepartedSongs(const QVariantList &before) {
         return false;
     });
     bool changed = m_departed.size() != count;
-    for (const QVariant &value : before) {
+    QVariantList survivors;
+    QVariantList leaving;
+    for (const QVariant &value : before)
+        (present.contains(value.toMap().value("filePath").toString()) ? survivors : leaving).append(value);
+    // A deleted copy of a song still in the library didn't move.
+    const QHash<QString, QStringList> copies = sameSongs(leaving, survivors);
+    for (const QVariant &value : std::as_const(leaving)) {
         const QVariantMap track = value.toMap();
         const QString path = track.value("filePath").toString();
-        if (path.isEmpty() || present.contains(path) || departed.contains(path))
+        if (path.isEmpty() || departed.contains(path) || copies.contains(path))
             continue;
         departed.insert(path);
         m_departed.append(QVariantMap{{"filePath", path},
@@ -1631,6 +1657,20 @@ void LibraryController::noteDepartedSongs(const QVariantList &before) {
         if (!file.open(QIODevice::WriteOnly) || file.write(json) != json.size() || !file.commit())
             qWarning() << "[LIBRARY] Could not save departed songs:" << file.errorString();
     }
+    announceMoves();
+}
+
+void LibraryController::loadDeparted() {
+    if (!m_departedLoaded) {
+        QFile file(departedTracksFilePath());
+        if (file.open(QIODevice::ReadOnly))
+            m_departed = QJsonDocument::fromJson(file.readAll()).toVariant().toList();
+        m_departedLoaded = true;
+    }
+}
+
+void LibraryController::announceMoves() {
+    loadDeparted();
     if (const QVariantMap moved = movedSongs(m_departed, m_tracks); !moved.isEmpty())
         emit songsMoved(moved);
 }
@@ -2160,5 +2200,8 @@ bool LibraryController::checkAlbumsAndMoves() {
     check.expect(moved.value("/old/One.mp3") == "/new/One.mp3", "follows a moved song");
     check.expect(!moved.contains("/old/Two.mp3"), "leaves a song of another length alone");
     check.expect(!moved.contains("/old/Three.mp3"), "leaves a song with two matches alone");
+    check.expect(sameSongs({song("/a/One.mp3", "One", "Ann", "Hits")}, {song("/b/One.mp3", "One", "Ann", "Hits")})
+                     .contains("/a/One.mp3"),
+                 "notices a deleted song still has a copy");
     return check.passed();
 }

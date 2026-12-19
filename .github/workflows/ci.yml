@@ -116,12 +116,16 @@ jobs:
     strategy:
       matrix:
         include:
+          # Qt's GStreamer plugin links libgstplay and libgstphotography, which the .deb's dependency scan must find.
+          # Ubuntu 26.04 moved them to plugins-extra; 24.04 has them in plugins-bad and plugins-good.
           - runner: ubuntu-latest
             qt-host: linux
             qt-arch: linux_gcc_64
+            gstreamer: libgstreamer-plugins-extra1.0-0
           - runner: ubuntu-24.04-arm
             qt-host: linux_arm64
             qt-arch: linux_gcc_arm64
+            gstreamer: libgstreamer-plugins-bad1.0-0 libgstreamer-plugins-good1.0-0
     runs-on: ${{ matrix.runner }}
     env:
       QT_QPA_PLATFORM: offscreen
@@ -132,7 +136,12 @@ jobs:
           persist-credentials: false
 
       - name: Install Linux dependencies
-        run: sudo apt-get update && sudo apt-get install -y gnome-keyring libpipewire-0.3-0 libsecret-1-dev libssl-dev rpm
+        env:
+          GSTREAMER: ${{ matrix.gstreamer }}
+        run: |
+          sudo apt-get update
+          # shellcheck disable=SC2086 # one or two package names
+          sudo apt-get install -y gnome-keyring libpipewire-0.3-0 libsecret-1-dev libssl-dev rpm $GSTREAMER
 
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0

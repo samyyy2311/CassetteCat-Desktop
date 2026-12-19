@@ -132,7 +132,7 @@ jobs:
           persist-credentials: false
 
       - name: Install Linux dependencies
-        run: sudo apt-get update && sudo apt-get install -y gnome-keyring libpipewire-0.3-0 libsecret-1-dev libssl-dev
+        run: sudo apt-get update && sudo apt-get install -y gnome-keyring libpipewire-0.3-0 libsecret-1-dev libssl-dev rpm
 
       - name: Install Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
@@ -172,6 +172,12 @@ jobs:
 
       - name: Run tests
         run: ctest --test-dir build/ci-linux --output-on-failure
+
+      # 1.2.0's .deb put its Qt and qt.conf in /usr and broke other Qt programs, so every change is packaged and checked.
+      - name: Check the .deb and .rpm stay in /opt
+        run: |
+          cpack --config build/ci-linux/CPackConfig.cmake -G "DEB;RPM" -B build/packages
+          packaging/linux/check-packages.sh build/packages/*.deb build/packages/*.rpm
 
   # The main branch requires a check named "linux"; it passes only when every Linux build did.
   linux:

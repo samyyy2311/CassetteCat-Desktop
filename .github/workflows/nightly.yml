@@ -117,6 +117,7 @@ jobs:
           rpm=$(find . -maxdepth 1 -name '*.rpm' -print -quit)
           test -n "$deb" && mv "$deb" "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-amd64.deb"
           test -n "$rpm" && mv "$rpm" "CassetteCat-nightly-${NIGHTLY_DATE}-${NIGHTLY_SHA_SHORT}.linux-x86_64.rpm"
+          packaging/linux/check-packages.sh CassetteCat-nightly-*.deb CassetteCat-nightly-*.rpm
           export APPIMAGE_EXTRACT_AND_RUN=1
           # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
           mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr

@@ -203,6 +203,7 @@ jobs:
           rpm=$(find . -maxdepth 1 -name '*.rpm' -print -quit)
           test -n "$deb" && mv "$deb" "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.deb-arch }}.deb"
           test -n "$rpm" && mv "$rpm" "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.rpm"
+          packaging/linux/check-packages.sh "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.deb-arch }}.deb" "CassetteCat-${RELEASE_TAG}-linux-${{ matrix.arch }}.rpm"
           export APPIMAGE_EXTRACT_AND_RUN=1
           # linuxdeploy follows only linked libraries; Qt loads its plugins and QML modules itself, so they go in first.
           mkdir -p AppDir && cp -a dist/CassetteCat AppDir/usr

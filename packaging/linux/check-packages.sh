@@ -14,13 +14,19 @@ for package in "$@"; do
     case $package in
         # Files and links only, without the leading "./" or "/"; folders are left out, as the system owns /usr's.
         *.deb)
-            files=$(dpkg-deb --fsys-tarfile "$package" | tar -tvf - | awk '$1 !~ /^d/' |
-                sed -E 's/^([^ ]+ +){5}//; s/ -> .*$//; s|^\./||')
-            scripts=$(tmp=$(mktemp -d) && dpkg-deb -e "$package" "$tmp" &&
-                cat "$tmp"/preinst "$tmp"/postinst "$tmp"/prerm "$tmp"/postrm 2> /dev/null; rm -rf "$tmp") ;;
+            # The plain listing marks folders with a trailing "/" and keeps names whole, links and spaces included.
+            files=$(dpkg-deb --fsys-tarfile "$package" | tar -tf - | sed '\|/$|d; s|^\./||')
+            control=$(mktemp -d)
+            if ! dpkg-deb -e "$package" "$control"; then
+                rm -rf "$control"
+                echo "::error::$package's install scripts could not be read"
+                status=1
+                continue
+            fi
+            scripts=$(cat "$control"/preinst "$control"/postinst "$control"/prerm "$control"/postrm 2> /dev/null || true)
+            rm -rf "$control" ;;
         *.rpm)
-            files=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$package" | awk '$1 !~ /^d/ {print $2}' |
-                sed 's|^/||')
+            files=$(rpm -qp --qf '[%{FILEMODES:perms} %{FILENAMES}\n]' "$package" | sed '/^d/d; s|^[^ ]* /||')
             scripts=$(rpm -qp --scripts "$package") ;;
         *) echo "::error::$package is neither a .deb nor an .rpm"; status=1; continue ;;
     esac

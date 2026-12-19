@@ -4,7 +4,7 @@
 # and qt.conf would be picked up by the system's own Qt programs, as happened with 1.2.0.
 # Usage: check-packages.sh <package.deb|package.rpm>...
 set -euo pipefail
-app=io.github.samyyy2311.CassetteCat
+app='io\.github\.samyyy2311\.CassetteCat'
 allowed="^(opt/cassettecat/.+|usr/bin/CassetteCat|usr/share/applications/$app\.desktop|usr/share/metainfo/$app\.metainfo\.xml|usr/share/icons/hicolor/256x256/apps/$app\.png|usr/lib/\.build-id/.+)$"
 required=(opt/cassettecat/bin/CassetteCat usr/bin/CassetteCat)
 

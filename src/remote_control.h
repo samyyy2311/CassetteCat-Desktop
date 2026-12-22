@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QRandomGenerator>
 #include <QSet>
 #include <QString>
 #include <QSslServer>
@@ -230,7 +231,8 @@ class RemoteControlServer final : public QObject {
     void rememberLikedServerKeys(bool forgetUnliked);
     QStringList hiddenLikedPaths(const QSet<QString> &keys) const;
     QVariantList m_playlists;
-    int m_likesRevision = 0;
+    // Starts somewhere new each launch, as phones resync only when it differs from the one they last synced.
+    int m_likesRevision = QRandomGenerator::global()->bounded(1, 1 << 30);
     mutable QHash<QString, QVariantMap> m_tracksById;
     QVariantMap m_look;
     bool m_lookSyncEnabled = false;

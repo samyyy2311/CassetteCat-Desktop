@@ -2208,6 +2208,11 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(unlikedPaths.isEmpty(), "ignores unlikes for songs outside the library");
     check.expect(remote.respond("POST", "/api/likes", auth, R"({"like":"a"})", lan).status == 400,
                  "rejects malformed likes");
+    // Two launches stand in for a restart.
+    const RemoteControlServer relaunched(&player, &library);
+    check.expect(jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body).value("revision").toInt() !=
+                     relaunched.m_likesRevision,
+                 "starts the likes revision somewhere new each launch, so a phone doesn't take it as already synced");
 
     const QString serverSong = "jellyfin:Home/Item1";
     const QString serverKey = LibraryController::matchKey({{"title", "Far"}, {"artist", "Bo"}});

@@ -527,8 +527,12 @@ void ServicesController::sendLoveToScrobblers(const Love &love) {
             sent->deleteLater();
             m_unloving.remove(unloveId(record, key));
             // Only what the account took is recorded, so failures resend next sync.
-            if (sent->error() == QNetworkReply::NoError && !sent->readAll().contains("\"error\""))
+            const QByteArray answer = sent->readAll();
+            if (sent->error() == QNetworkReply::NoError && !answer.contains("\"error\""))
                 recordLove(record, key, loved);
+            else
+                qWarning().noquote() << "[SCROBBLE]" << record << "didn't take a" << (loved ? "love" : "unlove")
+                                     << sent->errorString() << answer.left(200);
         });
     }
 }
@@ -553,6 +557,10 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                 reply->deleteLater();
                 const QString mbid =
                     QJsonDocument::fromJson(reply->readAll()).object().value("recording_mbid").toString();
+                if (reply->error() != QNetworkReply::NoError)
+                    qWarning().noquote() << "[SCROBBLE] ListenBrainz lookup for a love failed" << reply->errorString();
+                else if (mbid.isEmpty())
+                    qInfo() << "[SCROBBLE] ListenBrainz has no recording for a loved song, so it isn't sent";
                 const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
                                      token == m_listenBrainzToken && m_loveGenerations.value(song) == generation;
                 if (current)
@@ -579,6 +587,9 @@ void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool love
         m_unloving.remove(unloveId(record, key));
         if (sent->error() == QNetworkReply::NoError)
             recordLove(record, key, loved);
+        else
+            qWarning().noquote() << "[SCROBBLE] ListenBrainz didn't take a" << (loved ? "love" : "unlove")
+                                 << sent->errorString();
     });
 }
 

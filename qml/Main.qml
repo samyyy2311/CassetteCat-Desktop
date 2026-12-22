@@ -804,6 +804,7 @@ ApplicationWindow {
                 window.scrobbleListenBrainzEnabled = true
                 appSettings.setValue("scrobble/listenbrainz_user", userName)
                 appSettings.setValue("scrobble/listenbrainz_enabled", true)
+                likesSync.restart()
             }
         }
         function onScrobbleAccountAuthFinished(service, success, userName, error) {
@@ -820,6 +821,7 @@ ApplicationWindow {
             }
             appSettings.setValue("scrobble/" + service + "_user", userName)
             appSettings.setValue("scrobble/" + service + "_enabled", true)
+            likesSync.restart()
         }
         function onCoverApplied(album, artist, artworkPath, filePath) {
             library.setAlbumArtwork(album, artist, artworkPath)
@@ -1114,6 +1116,7 @@ ApplicationWindow {
         // Moves found while starting came before anything could follow them.
         library.announceMoves()
         services.sendScrobbles()
+        likesSync.restart()
         checkForUpdatesOnLaunch()
         reconcileLibraryMaps()
         refreshHomeRecommendations()
@@ -1913,6 +1916,7 @@ ApplicationWindow {
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
         if (!offlineBlackout) services.sendScrobbles()
+        if (!offlineBlackout && settingsInitialized) likesSync.restart()
         libraryLyricsTimer.restart()
         const path = player.currentTrack ? player.currentTrack.filePath || "" : ""
         if (offlineBlackout && (/^(subsonic|jellyfin):/.test(path) || /^https?:/i.test(path))) player.stop()
@@ -2009,6 +2013,13 @@ ApplicationWindow {
         id: downloadSync
         interval: 5000
         onTriggered: syncDownloads()
+    }
+    // Sends likes that never reached the scrobbling accounts, such as ones made offline or that failed. Waits for
+    // the library and servers to load after launch, and runs again after a sign-in or going back online.
+    Timer {
+        id: likesSync
+        interval: 60000
+        onTriggered: if (!offlineBlackout) loveAllFavorites()
     }
     onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)

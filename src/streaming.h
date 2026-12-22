@@ -50,6 +50,7 @@ class StreamingController final : public QObject {
   public:
     explicit StreamingController(const QString &settingsPath, QObject *parent = nullptr);
     static bool checkCertificateApproval();
+    static bool checkFetchedListAge();
 
     QVariantList remoteTracks() const {
         return m_remoteTracks;
@@ -245,6 +246,11 @@ class StreamingController final : public QObject {
     int m_jellyConnectToken = 0;
     int m_subsonicRefreshToken = 0;
     int m_jellyfinRefreshToken = 0;
+    // Server likes sent so far, and how many there were when each refresh began. A list from before a like or unlike
+    // can't show whether the server took it, so it isn't given out as fetched.
+    quint64 m_favoriteChanges = 0;
+    quint64 m_subsonicFavoriteMark = 0;
+    quint64 m_jellyfinFavoriteMark = 0;
     bool m_subsonicRefreshActive = false;
     bool m_jellyfinRefreshActive = false;
     bool m_refreshing = false;

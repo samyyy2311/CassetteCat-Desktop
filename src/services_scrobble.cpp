@@ -609,8 +609,7 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                             << "[SCROBBLE] ListenBrainz lookup for a love failed" << reply->errorString();
                     else if (mbid.isEmpty()) {
                         qInfo() << "[SCROBBLE] ListenBrainz has no recording for a loved song, so it isn't sent";
-                        // Nothing there to unlove.
-                        if (!loved && m_loveChoices.value(key) == choice)
+                        if (!loved && m_loveChoices.value(key) == choice && forgetsUnmatchedUnlove(record, key))
                             dropKeptUnlove(record, key);
                     }
                     const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
@@ -929,6 +928,14 @@ bool ServicesController::checkLoves() {
     kept.recordLove(libreFm, loveKey("Bo", "Far Away"), false);
     check.expect(SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty(),
                  "forgets a held-back unlove once the account takes it");
+    const QString unmatched = loveKey("Bo", "Far Away");
+    const bool neverLoved = kept.forgetsUnmatchedUnlove(listenBrainz, unmatched);
+    kept.recordLove(listenBrainz, unmatched, true);
+    const bool firstMiss = kept.forgetsUnmatchedUnlove(listenBrainz, unmatched);
+    const bool secondMiss = kept.forgetsUnmatchedUnlove(listenBrainz, unmatched);
+    check.expect(neverLoved && !firstMiss && !secondMiss && kept.forgetsUnmatchedUnlove(listenBrainz, unmatched),
+                 "keeps an unlove ListenBrainz can't match for a song loved there, for three tries");
+    kept.recordLove(listenBrainz, unmatched, false);
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
 
@@ -936,6 +943,13 @@ bool ServicesController::checkLoves() {
     const int second = services.listenBrainzDelay();
     check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
     return check.passed();
+}
+
+// Nothing there to unlove, unless the app sent a love under a recording the lookup no longer finds. That one is tried
+// at the next few syncs in case the lookup comes back.
+bool ServicesController::forgetsUnmatchedUnlove(const QString &record, const QString &song) {
+    constexpr int kTries = 3;
+    return !lovedSongs(record).contains(song) || ++m_unloveMisses[record + u'\x1f' + song] >= kTries;
 }
 
 QStringList ServicesController::lovedSongs(const QString &record) {

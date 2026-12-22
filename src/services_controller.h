@@ -240,6 +240,9 @@ class ServicesController : public QObject {
     QHash<QString, quint64> m_loveGenerations;
     // Counts like and unlike taps per song, so an answer to an older unlike keeps a newer one.
     QHash<QString, quint64> m_loveChoices;
+    // Lookups that found no recording for an unlove of a song loved there before, this launch.
+    QHash<QString, int> m_unloveMisses;
+    bool forgetsUnmatchedUnlove(const QString &record, const QString &song);
     // The love stays recorded until taken, so failures retry; relooking still sends the love.
     QSet<QString> m_unloving;
     bool m_lovesRunning = false;

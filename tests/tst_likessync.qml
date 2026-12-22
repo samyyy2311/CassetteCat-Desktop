@@ -19,6 +19,22 @@ TestCase {
         compare(LikesSync.allServerFavoritesFound(["c:/music/gone.mp3"], [undefined]), true)
     }
 
+    function test_a_server_song_out_of_reach_stands_in_by_its_remembered_title_and_artist() {
+        const local = { filePath: "c:/music/far.mp3", title: "Far", artist: "Bo" }
+        const remembered = path => path === "jellyfin:home/item1" ? { filePath: path, title: "Far", artist: "Bo" } : {}
+        const songs = LikesSync.withRemembered([undefined, local, undefined],
+                                               ["jellyfin:home/item1", "c:/music/far.mp3", "jellyfin:home/gone"],
+                                               remembered)
+        compare(songs[0].title, "Far")
+        compare(songs[1], local)
+        compare(songs[2], null)
+        // The local copy of a hidden server song is unliked with it.
+        const paths = LikesSync.withOtherLikedCopies(["jellyfin:home/item1"], [songs[0]], [local],
+                                                     track => (track.title + "|" + track.artist).toLowerCase(),
+                                                     () => true)
+        compare(paths, ["jellyfin:home/item1", "c:/music/far.mp3"])
+    }
+
     function keyOf(track) { return (track.title + "|" + track.artist).toLowerCase() }
 
     function test_unliking_one_copy_unlikes_the_others() {

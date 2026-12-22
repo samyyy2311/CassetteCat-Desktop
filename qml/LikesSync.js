@@ -7,6 +7,15 @@ function allServerFavoritesFound(favoritePaths, foundTracks) {
         && (path.toLowerCase().startsWith("subsonic:") || path.toLowerCase().startsWith("jellyfin:")))
 }
 
+// A server song out of reach has no track, so the title and artist remembered for it stand in, if any.
+function withRemembered(tracks, paths, remembered) {
+    return tracks.map((track, index) => {
+        if (track) return track
+        const song = remembered(paths[index])
+        return song && song.title ? song : null
+    })
+}
+
 // Unliking a song unlikes its other liked copies, such as the same song on a server, as the phone and the scrobbling
 // accounts know it by title and artist. Songs without both are left as they are. A server that hasn't loaded isn't in
 // tracks, so its copy is left alone.

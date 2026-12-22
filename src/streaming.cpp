@@ -503,6 +503,15 @@ void StreamingController::approveCertificate(const QString &fingerprint) {
     m_approvedCertDigest = QString(fingerprint).remove(':').toLower();
 }
 
+bool StreamingController::checkFetchedListAge() {
+    const QTemporaryDir dir;
+    StreamingController streaming(dir.filePath("s.ini"));
+    streaming.m_jellyfinFavoriteMark = streaming.m_favoriteChanges;
+    const bool before = streaming.m_jellyfinFavoriteMark == streaming.m_favoriteChanges;
+    streaming.setServerFavorite(QStringLiteral("jellyfin:item1"), false);
+    return before && streaming.m_jellyfinFavoriteMark != streaming.m_favoriteChanges;
+}
+
 bool StreamingController::checkCertificateApproval() {
     const QTemporaryDir dir;
     StreamingController streaming(dir.filePath("s.ini"));
@@ -636,6 +645,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("subsonic", message);
         } else {
             m_subsonicRefreshActive = true;
+            m_subsonicFavoriteMark = m_favoriteChanges;
             ++m_pendingStages;
             refreshSubsonic(serverBase(QStringLiteral("subsonic")), auth, ++m_subsonicRefreshToken);
         }
@@ -652,6 +662,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("jellyfin", message);
         } else {
             m_jellyfinRefreshActive = true;
+            m_jellyfinFavoriteMark = m_favoriteChanges;
             ++m_pendingStages;
             refreshJellyfin(serverBase(QStringLiteral("jellyfin")), userId, token, ++m_jellyfinRefreshToken);
         }
@@ -768,6 +779,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
 }
 
 void StreamingController::setServerFavorite(const QString &filePath, bool favorite) {
+    ++m_favoriteChanges;
     if (blackoutEnabled()) {
         emit serverFavoriteFailed(filePath);
         return;
@@ -1332,6 +1344,7 @@ bool runSelfChecks(bool includeVaultProbe) {
     }
 
     check(StreamingController::checkCertificateApproval(), "certificate-approval");
+    check(StreamingController::checkFetchedListAge(), "list-from-before-a-like-isnt-fetched");
     check(nextArtRetryMs({{"a", 0}, {"b", 30000}, {"c", 50000}}, 61000) == 29000 &&
               nextArtRetryMs({{"a", 0}}, 61000) == 0,
           "art-retry-waits-for-a-later-failed-cover");

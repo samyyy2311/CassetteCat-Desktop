@@ -14,8 +14,10 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QSysInfo>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QMutexLocker>
@@ -265,8 +267,15 @@ bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
 }
 
 namespace {
-const QString kAutoBackupName = QStringLiteral("CassetteCat backup.json");
-const QString kOlderBackupName = QStringLiteral("CassetteCat backup (older).json");
+// Named for the computer, so two computers saving to one synced folder keep a copy each.
+QString autoBackupName(QString computer, bool older) {
+    computer.remove(QRegularExpression(QStringLiteral(R"([<>:"/\\|?*\x00-\x1f])")));
+    computer = computer.trimmed();
+    return QStringLiteral("CassetteCat backup") + (computer.isEmpty() ? QString() : QStringLiteral(" - ") + computer) +
+           (older ? QStringLiteral(" (older)") : QString()) + QStringLiteral(".json");
+}
+const QString kAutoBackupName = autoBackupName(QSysInfo::machineHostName(), false);
+const QString kOlderBackupName = autoBackupName(QSysInfo::machineHostName(), true);
 
 QString writeAutoBackup(const QString &folder, const QByteArray &data) {
     const QDir dir(folder);
@@ -438,10 +447,13 @@ bool SettingsController::selfCheck() {
     dir.mkdir(kAutoBackupName + QStringLiteral(".part"));
     const bool keepsGoodCopy = writeAutoBackup(dir.path(), "five") == u"failed" &&
                                contents(kAutoBackupName) == "three" && contents(kOlderBackupName) == "two";
-    const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy;
+    const bool namesComputer =
+        autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
+        autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
+    const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && namesComputer;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
-                   << keepsGoodCopy;
+                   << keepsGoodCopy << namesComputer;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

@@ -50,6 +50,8 @@ class RemoteControlServer final : public QObject {
     /// However far down; set with upNext.
     Q_PROPERTY(QVariantList partyWaiting MEMBER m_partyWaiting)
     Q_PROPERTY(QStringList favoritePaths MEMBER m_favoritePaths NOTIFY favoritePathsChanged)
+    /// Songs from the signed-in servers, which the library doesn't hold; set by QML.
+    Q_PROPERTY(QVariantList serverTracks MEMBER m_serverTracks NOTIFY serverTracksChanged)
     Q_PROPERTY(QVariantList playlists MEMBER m_playlists)
     /// { theme, accent, customColor, changedAt }; the newer change wins.
     Q_PROPERTY(QVariantMap look MEMBER m_look NOTIFY lookChanged)
@@ -137,6 +139,7 @@ class RemoteControlServer final : public QObject {
     void handoffRequested(const QVariantList &tracks, int index, qint64 positionMs, bool playing);
     void playNextRequested(const QString &title, const QString &artist);
     void favoritePathsChanged();
+    void serverTracksChanged();
     void lookChanged();
     void pairingRequestChanged();
     void pairingReplaced(const QString &name);
@@ -191,6 +194,8 @@ class RemoteControlServer final : public QObject {
                         const QByteArray &deviceName);
     Response libraryPage(const QUrlQuery &query) const;
     Response likesSnapshot() const;
+    /// The library and server songs, as the heart sees them.
+    QVariantList likeableTracks() const;
     Response playlistsForPhone() const;
     Response updatePhoneState(const QJsonObject &request, const QByteArray &deviceName);
     void takePhoneLook(const QJsonObject &phoneLook);
@@ -212,6 +217,7 @@ class RemoteControlServer final : public QObject {
     PlayerController *m_player = nullptr;
     LibraryController *m_library = nullptr;
     QStringList m_favoritePaths;
+    QVariantList m_serverTracks;
     QVariantList m_playlists;
     int m_likesRevision = 0;
     mutable QHash<QString, QVariantMap> m_tracksById;

@@ -562,6 +562,7 @@ ApplicationWindow {
         // Unlikes only go the other way, so an older server copy never undoes a like here.
         function onRemoteTracksChanged() {
             downloadSync.restart()
+            phoneRemote.serverTracks = streaming.remoteTracks
             if (!settingsInitialized) return
             const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
             if (liked.length === 0) return

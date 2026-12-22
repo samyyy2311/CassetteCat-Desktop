@@ -219,6 +219,7 @@ RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryContro
     : QObject(parent), m_player(player), m_library(library) {
     m_backupsDir = phoneBackupsDir();
     connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] { ++m_likesRevision; });
+    connect(this, &RemoteControlServer::serverTracksChanged, this, [this] { ++m_likesRevision; });
     connect(m_library, &LibraryController::tracksChanged, this, [this] {
         ++m_likesRevision;
         m_tracksById.clear();
@@ -1220,15 +1221,28 @@ RemoteControlServer::Response RemoteControlServer::libraryPage(const QUrlQuery &
     return {200, QJsonDocument(QJsonObject{{"total", total}, {"tracks", page}}).toJson(QJsonDocument::Compact)};
 }
 
+QVariantList RemoteControlServer::likeableTracks() const {
+    return m_library->playbackTracks() + m_serverTracks;
+}
+
+// A song counts as liked when any copy of it is, so a liked server copy isn't unliked through a local one.
 RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
     QSet<QString> libraryKeys;
-    for (const QVariant &track : m_library->playbackTracks())
+    for (const QVariant &track : likeableTracks())
         libraryKeys.insert(LibraryController::matchKey(track.toMap()));
     QSet<QString> likedKeys;
     for (const QVariant &track :
          m_library->tracksForPaths(QVariantList(m_favoritePaths.cbegin(), m_favoritePaths.cend())))
         if (!track.toMap().isEmpty())
             likedKeys.insert(LibraryController::matchKey(track.toMap()));
+    // As QML's isFavorite() matches a server path: as stored, or as normalizedPlaylistPath() keys it.
+    const QSet<QString> favorites(m_favoritePaths.cbegin(), m_favoritePaths.cend());
+    for (const QVariant &value : m_serverTracks) {
+        const QString path = value.toMap().value("filePath").toString();
+        if (!path.isEmpty() &&
+            (favorites.contains(path) || favorites.contains(path.trimmed().replace(u'\\', u'/').toLower())))
+            likedKeys.insert(LibraryController::matchKey(value.toMap()));
+    }
     const QJsonObject likes{{"library", QJsonArray::fromStringList(libraryKeys.values())},
                             {"liked", QJsonArray::fromStringList(likedKeys.values())},
                             {"revision", m_likesRevision}};
@@ -1406,7 +1420,7 @@ RemoteControlServer::Response RemoteControlServer::applyPhoneLikes(const QJsonOb
     const QSet<QString> unlike = keys("unlike");
     QStringList likePaths;
     QStringList unlikePaths;
-    for (const QVariant &value : m_library->playbackTracks()) {
+    for (const QVariant &value : likeableTracks()) {
         const QVariantMap track = value.toMap();
         const QString key = LibraryController::matchKey(track);
         if (like.contains(key))
@@ -2121,6 +2135,26 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(unlikedPaths.isEmpty(), "ignores unlikes for songs outside the library");
     check.expect(remote.respond("POST", "/api/likes", auth, R"({"like":"a"})", lan).status == 400,
                  "rejects malformed likes");
+
+    const QString serverSong = "jellyfin:Home/Item1";
+    const QString serverKey = LibraryController::matchKey({{"title", "Far"}, {"artist", "Bo"}});
+    const QString otherKey = LibraryController::matchKey({{"title", "Near"}, {"artist", "Bo"}});
+    remote.setProperty(
+        "serverTracks",
+        QVariantList{QVariantMap{{"title", "Far"}, {"artist", "Bo"}, {"filePath", serverSong}},
+                     QVariantMap{{"title", "Near"}, {"artist", "Bo"}, {"filePath", "jellyfin:Home/Item2"}}});
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3", serverSong.toLower()});
+    const QJsonObject serverLikes = jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body);
+    check.expect(serverLikes.value("liked").toArray().contains(serverKey), "sends liked server songs to the phone");
+    check.expect(serverLikes.value("library").toArray().contains(otherKey) &&
+                     !serverLikes.value("liked").toArray().contains(otherKey),
+                 "lists unliked server songs as not liked");
+    QStringList likedPaths;
+    connect(&remote, &RemoteControlServer::likesChangeRequested,
+            [&](const QStringList &like, const QStringList &) { likedPaths = like; });
+    const QJsonObject phoneLike{{"like", QJsonArray{otherKey}}, {"unlike", QJsonArray{}}};
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(phoneLike).toJson(QJsonDocument::Compact), lan);
+    check.expect(likedPaths == QStringList{"jellyfin:Home/Item2"}, "takes the phone's likes for server songs");
 
     check.expect(remote.respond("POST", "/api/listens", auth, R"({"listens":"x"})", lan).status == 400,
                  "rejects malformed listens");

@@ -121,6 +121,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         checkServerAddresses();
         setStatus("subsonic", true, QString());
         updateStatusTexts();
+        emit serverAccountChanged("subsonic");
         emit serverConnected("subsonic", user);
         refreshLibrary();
     });
@@ -197,11 +198,13 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
         if (*failed) {
             // Albums that failed keep their known songs.
             replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
+            emit serverTracksFetched(*out);
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
         } else {
             replaceProviderTracks("subsonic:", *out);
+            emit serverTracksFetched(*out);
             setStatus("subsonic", true, QString());
         }
         finishRefreshStage("subsonic");
@@ -341,6 +344,7 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     emit jellyfinQuickConnectChanged();
     setStatus("jellyfin", true, QString());
     updateStatusTexts();
+    emit serverAccountChanged("jellyfin");
     emit serverConnected("jellyfin", user.value("Name").toString());
     refreshLibrary();
 }
@@ -523,6 +527,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
 
         if (items.size() < kJellyfinPageSize || repeated) {
             replaceProviderTracks("jellyfin:", *out);
+            emit serverTracksFetched(*out);
             setStatus("jellyfin", true, QString());
             finishRefreshStage("jellyfin");
             return;

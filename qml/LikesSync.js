@@ -31,17 +31,26 @@ function withServerUnlike(unsent, key, unliked) {
 }
 
 // What a server list means here: likes to take, kept unlikes to send again, and kept unlikes the server has taken.
-function readServerLikes(tracks, unsent, keyOf, isLiked) {
+// Only a list just fetched from the server answers for an unlike; one rebuilt from the cache or downloads carries
+// likes from before it.
+function readServerLikes(tracks, unsent, keyOf, isLiked, fetched) {
     const result = { like: [], resend: [], taken: [] }
     for (const track of tracks) {
         const key = keyOf(track.filePath)
         if (!unsent[key]) {
             if (track.isFavorite && !isLiked(track.filePath)) result.like.push(track)
-        } else if (track.isFavorite) {
-            result.resend.push(track)
-        } else {
-            result.taken.push(key)
+        } else if (fetched) {
+            if (track.isFavorite) result.resend.push(track)
+            else result.taken.push(key)
         }
     }
+    return result
+}
+
+// Song ids belong to one account on one server, so a sign-in or sign-out drops that provider's kept unlikes.
+function withoutProvider(unsent, protocol) {
+    const result = {}
+    for (const key of Object.keys(unsent))
+        if (!key.startsWith(protocol + ":")) result[key] = true
     return result
 }

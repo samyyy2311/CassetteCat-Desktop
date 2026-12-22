@@ -54,7 +54,7 @@ TestCase {
     function test_a_server_list_older_than_an_unlike_doesnt_bring_the_like_back() {
         const unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
         const stale = [{ filePath: "jellyfin:home/item1", isFavorite: true }]
-        const read = LikesSync.readServerLikes(stale, unsent, sameKey, () => false)
+        const read = LikesSync.readServerLikes(stale, unsent, sameKey, () => false, true)
         compare(read.like.length, 0, "not liked again")
         compare(read.resend.map(track => track.filePath), ["jellyfin:home/item1"], "the unlike is sent again")
     }
@@ -63,9 +63,9 @@ TestCase {
         // Saved as text, as the app keeps it between launches.
         const unsent = JSON.parse(JSON.stringify(LikesSync.withServerUnlike({}, "subsonic:home/7", true)))
         const listed = [{ filePath: "subsonic:home/7", isFavorite: true }]
-        compare(LikesSync.readServerLikes(listed, unsent, sameKey, () => false).resend.length, 1)
+        compare(LikesSync.readServerLikes(listed, unsent, sameKey, () => false, true).resend.length, 1)
         const taken = LikesSync.readServerLikes([{ filePath: "subsonic:home/7", isFavorite: false }], unsent, sameKey,
-                                                () => false)
+                                                () => false, true)
         compare(taken.taken, ["subsonic:home/7"], "forgotten once the server shows it taken")
     }
 
@@ -74,7 +74,24 @@ TestCase {
                                                   "jellyfin:home/item1", false)
         compare(Object.keys(unsent).length, 0)
         const liked = [{ filePath: "jellyfin:home/item2", isFavorite: true }]
-        compare(LikesSync.readServerLikes(liked, unsent, sameKey, () => false).like.length, 1,
+        compare(LikesSync.readServerLikes(liked, unsent, sameKey, () => false, true).like.length, 1,
                 "a like made on the server is taken")
+    }
+
+    function test_a_list_from_the_cache_or_downloads_doesnt_answer_for_an_unlike() {
+        // Liked here after the last list, then unliked while the server couldn't be told.
+        const unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
+        const cached = [{ filePath: "jellyfin:home/item1", isFavorite: false }]
+        const read = LikesSync.readServerLikes(cached, unsent, sameKey, () => false, false)
+        compare(read.taken.length, 0, "kept")
+        compare(read.resend.length, 0, "not sent from an old list")
+        compare(LikesSync.readServerLikes([{ filePath: "jellyfin:home/item1", isFavorite: true }], unsent, sameKey,
+                                          () => false, false).like.length, 0, "an old like doesn't come back")
+    }
+
+    function test_signing_in_or_out_drops_that_servers_kept_unlikes() {
+        let unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
+        unsent = LikesSync.withServerUnlike(unsent, "subsonic:home/7", true)
+        compare(Object.keys(LikesSync.withoutProvider(unsent, "jellyfin")), ["subsonic:home/7"])
     }
 }

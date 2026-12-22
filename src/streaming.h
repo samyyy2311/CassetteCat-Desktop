@@ -150,6 +150,10 @@ class StreamingController final : public QObject {
     void certificateApprovalNeeded(const QString &host, const QString &fingerprint, const QUrl &server);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
+    /// Songs just fetched from that server, unlike lists rebuilt from the cache or downloads.
+    void serverTracksFetched(const QVariantList &tracks);
+    /// Signed in or out, perhaps to another server or account that reuses song ids.
+    void serverAccountChanged(const QString &protocol);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
     /// 0 to 1 per file path.
     void soundsAlikeFound(const QString &filePath, const QVariantMap &scores);

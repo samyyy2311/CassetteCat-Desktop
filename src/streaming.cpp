@@ -761,6 +761,7 @@ void StreamingController::disconnectServer(const QString &protocol) {
         removeProviderDownloads("jellyfin:");
     }
     settings.sync();
+    emit serverAccountChanged(protocol);
 }
 
 void StreamingController::setServerFavorite(const QString &filePath, bool favorite) {

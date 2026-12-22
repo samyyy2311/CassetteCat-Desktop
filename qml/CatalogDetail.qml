@@ -16,6 +16,10 @@ Rectangle {
     readonly property bool artistDetail: mode === "artist"
     readonly property bool albumDetail: mode === "album"
     readonly property bool featuredDetail: artistDetail || albumDetail
+    // A playlist the user made, which can be exported or saved elsewhere; smart playlists can't.
+    readonly property var customPlaylist: mode === "playlist"
+        ? (appWindow.playlists || []).find(p => p.id === appWindow.catalogDetailKey && !Array.isArray(p.rules)) || null
+        : null
     readonly property int totalSeconds: tracks.reduce((total, track) => total + (track.durationSeconds || 0), 0)
     readonly property string durationText: totalSeconds > 3600
         ? qsTr("%1h %2m").arg(Math.floor(totalSeconds / 3600)).arg(Math.floor((totalSeconds % 3600) / 60))
@@ -425,6 +429,13 @@ Rectangle {
                                 accessibleName: qsTr("More for this album")
                                 onClicked: albumMenu.popup()
                             }
+
+                            SettingButton {
+                                visible: root.customPlaylist !== null
+                                iconName: "more-vertical"
+                                accessibleName: qsTr("More for this playlist")
+                                onClicked: playlistMenu.popup()
+                            }
                         }
                     }
                 }
@@ -495,6 +506,30 @@ Rectangle {
                 font.weight: Font.Bold
                 font.letterSpacing: -0.3
             }
+        }
+    }
+
+    Menu {
+        id: playlistMenu
+        implicitWidth: 210
+        padding: 6
+        background: MenuSurface {}
+
+        AppMenuItem {
+            text: qsTr("Export M3U")
+            icon.name: "external-link"
+            onTriggered: root.appWindow.requestPlaylistExport(root.customPlaylist)
+        }
+
+        AppMenuItem {
+            visible: root.appWindow.scrobbleListenBrainzConnected && root.appWindow.scrobbleListenBrainzEnabled
+                     && !root.appWindow.offlineBlackout
+            height: visible ? implicitHeight : 0
+            enabled: root.tracks.length > 0 && !!root.customPlaylist
+                     && !services.listenBrainzSaving.includes(root.customPlaylist.id)
+            text: qsTr("Save to ListenBrainz")
+            icon.name: "share-2"
+            onTriggered: root.appWindow.saveToListenBrainz(root.customPlaylist)
         }
     }
 

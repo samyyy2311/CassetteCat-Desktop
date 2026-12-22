@@ -9,6 +9,7 @@ ColumnLayout {
     property var recordExport: ({})
     property bool logsVisible: false
     property string recentLogs: ""
+    property var appWindow
 
     signal exportBackupRequested()
     signal importBackupRequested()
@@ -72,6 +73,58 @@ ColumnLayout {
                     font.pixelSize: 12
                     font.weight: Font.DemiBold
                 }
+            }
+        }
+
+        SettingDivider {}
+
+        SettingChoiceGroup {
+            iconName: "clock"
+            title: qsTr("Auto Backup")
+            subtitle: {
+                const app = root.appWindow
+                if (!app || app.autoBackupMode === "off") return qsTr("Save a backup on a schedule, replacing the last one")
+                if (app.autoBackupProblem) return app.autoBackupProblem
+                return app.autoBackupLastAt > 0
+                    ? qsTr("Last backup: %1").arg(new Date(app.autoBackupLastAt).toLocaleString(Qt.locale(), Locale.ShortFormat))
+                    : qsTr("No backup yet")
+            }
+            options: [
+                { value: "off", label: qsTr("Off") },
+                { value: "daily", label: qsTr("Daily") },
+                { value: "weekly", label: qsTr("Weekly") },
+                { value: "monthly", label: qsTr("Monthly") },
+                { value: "custom", label: qsTr("Custom") }
+            ]
+            selectedValue: root.appWindow ? root.appWindow.autoBackupMode : "off"
+            onOptionSelected: val => root.appWindow.autoBackupMode = String(val)
+        }
+
+        SettingDivider { visible: root.appWindow && root.appWindow.autoBackupMode === "custom" }
+
+        SettingChoiceGroup {
+            visible: root.appWindow && root.appWindow.autoBackupMode === "custom"
+            iconName: "refresh-cw"
+            title: qsTr("Back Up Every")
+            options: [2, 3, 5, 10, 14, 21].map(days => ({ value: String(days), label: qsTr("%n day(s)", "", days) }))
+            selectedValue: root.appWindow ? String(root.appWindow.autoBackupDays) : "3"
+            onOptionSelected: val => root.appWindow.autoBackupDays = Number(val)
+        }
+
+        SettingDivider { visible: root.appWindow && root.appWindow.autoBackupMode !== "off" }
+
+        SettingRow {
+            visible: root.appWindow && root.appWindow.autoBackupMode !== "off"
+            iconName: "folder"
+            title: qsTr("Save To")
+            subtitle: root.appWindow && root.appWindow.autoBackupFolder
+                      ? library.localPath(root.appWindow.autoBackupFolder)
+                      : qsTr("For Google Drive, OneDrive or Dropbox, pick a folder that app syncs.")
+
+            SettingButton {
+                text: qsTr("Choose")
+                iconName: "folder"
+                onClicked: root.appWindow.chooseAutoBackupFolder()
             }
         }
 

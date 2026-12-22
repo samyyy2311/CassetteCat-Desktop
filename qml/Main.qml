@@ -461,6 +461,12 @@ ApplicationWindow {
     property bool svcPhoneRemote: false
     // Server unlikes no server list has shown taken yet, by normalised path.
     property var unsentServerUnlikes: ({})
+    // Auto Backup belongs to this computer, so backups don't carry it and restoring one leaves it as it is.
+    property string autoBackupMode: "off"
+    property int autoBackupDays: 3
+    property string autoBackupFolder: ""
+    property real autoBackupLastAt: 0
+    property string autoBackupProblem: ""
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -1047,6 +1053,10 @@ ApplicationWindow {
         phoneRemote.likedServerKeys = appSettings.value("services/phoneRemoteServerLikes", ({})) || ({})
         // Cached server songs count even when no server answers, which leaves remoteTracksChanged unsent.
         phoneRemote.serverTracks = streaming.remoteTracks
+        autoBackupMode = appSettings.value("backup/autoMode", "off")
+        autoBackupDays = Number(appSettings.value("backup/autoDays", 3))
+        autoBackupFolder = appSettings.value("backup/autoFolder", "")
+        autoBackupLastAt = Number(appSettings.value("backup/autoLastAt", 0))
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
         // Saved now, as a new install counts as used once its remote was on.
         appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
@@ -2138,6 +2148,56 @@ ApplicationWindow {
         return kept.concat(missing)
     }
     onSvcPhoneRemoteChanged: saveSetting("services/phoneRemote", svcPhoneRemote)
+    onAutoBackupModeChanged: {
+        saveSetting("backup/autoMode", autoBackupMode)
+        autoBackupTimer.soon()
+    }
+    onAutoBackupDaysChanged: {
+        saveSetting("backup/autoDays", autoBackupDays)
+        autoBackupTimer.soon()
+    }
+    onAutoBackupFolderChanged: {
+        saveSetting("backup/autoFolder", autoBackupFolder)
+        autoBackupTimer.soon()
+    }
+    // Checked hourly, so it runs from the tray too; the first check after launch waits for the library to load.
+    Timer {
+        id: autoBackupTimer
+        interval: 120000
+        repeat: true
+        running: settingsInitialized && autoBackupMode !== "off"
+        onTriggered: {
+            interval = 3600000
+            window.runAutoBackupIfDue()
+        }
+        function soon() {
+            if (!settingsInitialized || autoBackupMode === "off") return
+            interval = 5000
+            restart()
+        }
+    }
+    function chooseAutoBackupFolder() {
+        autoBackupFolderDialog.open()
+    }
+    function runAutoBackupIfDue() {
+        if (!Backup.autoBackupDue(autoBackupMode, autoBackupDays, autoBackupLastAt, Date.now())) return
+        if (!autoBackupFolder) {
+            autoBackupProblem = qsTr("Choose a folder to save automatic backups to.")
+            return
+        }
+        const data = backupData()
+        if (autoBackupLastAt > 0 && !Backup.hasLibraryState(data)) return
+        const problem = appSettings.saveAutoBackup(autoBackupFolder, JSON.stringify(data, null, 2))
+        if (problem === "") {
+            autoBackupLastAt = Date.now()
+            saveSetting("backup/autoLastAt", autoBackupLastAt)
+            autoBackupProblem = ""
+        } else {
+            autoBackupProblem = problem === "missing"
+                ? qsTr("The backup folder can't be found. If it's on a drive, connect it. CassetteCat tries again in an hour.")
+                : qsTr("The last automatic backup couldn't be saved. CassetteCat tries again in an hour.")
+        }
+    }
     onScrobbleListenBrainzEnabledChanged: saveSetting("scrobble/listenbrainz_enabled", scrobbleListenBrainzEnabled)
     onScrobbleLibreFmEnabledChanged: saveSetting("scrobble/librefm_enabled", scrobbleLibreFmEnabled)
     onScrobbleLastFmEnabledChanged: saveSetting("scrobble/lastfm_enabled", scrobbleLastFmEnabled)
@@ -3815,6 +3875,12 @@ ApplicationWindow {
     }
 
     FolderDialog {
+        id: autoBackupFolderDialog
+        title: qsTr("Choose where to save backups")
+        onAccepted: window.autoBackupFolder = selectedFolder.toString()
+    }
+
+    FolderDialog {
         id: excludeFolderDialog
         title: qsTr("Select Folder to Exclude")
         onAccepted: {
@@ -3825,6 +3891,76 @@ ApplicationWindow {
         }
     }
 
+    // What a backup holds: settings and library state, never passwords, sign-ins or server tokens.
+    function backupData() {
+        return {
+            version: 2,
+            timestamp: new Date().toISOString(),
+            accentName: window.accentName,
+            customAccentColor: window.customAccentColor,
+            albumArtRadius: window.albumArtRadius,
+            nowPlayingBackdrop: window.nowPlayingBackdrop,
+            nowPlayingVisualizer: window.nowPlayingVisualizer,
+            downloadRules: window.downloadRules,
+            matchPhoneLook: window.matchPhoneLook,
+            seekBarStyle: window.seekBarStyle,
+            floatingPlayerBar: window.floatingPlayerBar,
+            playerBarGlass: window.playerBarGlass,
+            playerBarBlur: window.playerBarBlur,
+            appTheme: window.appTheme,
+            systemDarkTheme: window.systemDarkTheme,
+            showRemainingTime: window.showRemainingTime,
+            trackDensity: window.trackDensity,
+            showFormatBadges: window.showFormatBadges,
+            ignoreShortClips: window.ignoreShortClips,
+            shortClipSeconds: window.shortClipSeconds,
+            defaultLaunchPage: window.defaultLaunchPage,
+            sidebarOrder: window.sidebarOrder,
+            sidebarHidden: window.sidebarHidden,
+            excludedFolders: window.excludedFolders,
+            resumeQueueOnLaunch: window.resumeQueueOnLaunch,
+            globalShortcutsEnabled: window.globalShortcutsEnabled,
+            globalShortcutBindings: window.globalShortcutBindings,
+            inAppShortcutBindings: window.inAppShortcutBindings,
+            miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop,
+            autoplayEnabled: window.autoplayEnabled,
+            crossfadeSeconds: window.crossfadeSeconds,
+            sleepFadeOut: window.sleepFadeOut,
+            volumeLimitEnabled: window.volumeLimitEnabled,
+            maxVolumePercent: window.maxVolumePercent,
+            replayGainMode: window.replayGainMode,
+            equalizer: player.equalizer,
+            closeToTray: window.closeToTray,
+            startMinimizedToTray: window.startMinimizedToTray,
+            nowPlayingNotifications: window.nowPlayingNotifications,
+            lyricsFontSize: window.lyricsFontSize,
+            appFont: window.appFont,
+            lyricsFont: window.lyricsFont,
+            libraryLyricsEnabled: window.libraryLyricsEnabled,
+            lyricsFontWeight: window.lyricsFontWeight,
+            lyricsAlignment: window.lyricsAlignment,
+            lyricsActiveStyle: window.lyricsActiveStyle,
+            preferLocalLyrics: window.preferLocalLyrics,
+            offlineBlackout: window.offlineBlackout,
+            svcLrclib: window.svcLrclib,
+            svcRadio: window.svcRadio,
+            svcDeezer: window.svcDeezer,
+            svcItunes: window.svcItunes,
+            svcAudiodb: window.svcAudiodb,
+            svcWiki: window.svcWiki,
+            svcArchive: window.svcArchive,
+            svcDiscord: window.svcDiscord,
+            favoriteTracks: window.favoriteTracks,
+            playlists: window.playlists,
+            playCounts: window.playCounts,
+            seenAt: window.seenAt,
+            radioFavorites: window.radioFavoriteStations,
+            radioCustomStations: window.radioCustomStations,
+            homeSections: window.homeSections,
+            playerBarButtons: window.playerBarButtons
+        }
+    }
+
     FileDialog {
         id: exportBackupDialog
         title: qsTr("Export CassetteCat Backup")
@@ -3832,72 +3968,7 @@ ApplicationWindow {
         nameFilters: [qsTr("JSON files (*.json)"), qsTr("All files (*.*)")]
         defaultSuffix: "json"
         onAccepted: {
-            const backupData = {
-                version: 2,
-                timestamp: new Date().toISOString(),
-                accentName: window.accentName,
-                customAccentColor: window.customAccentColor,
-                albumArtRadius: window.albumArtRadius,
-                nowPlayingBackdrop: window.nowPlayingBackdrop,
-                nowPlayingVisualizer: window.nowPlayingVisualizer,
-                downloadRules: window.downloadRules,
-                matchPhoneLook: window.matchPhoneLook,
-                seekBarStyle: window.seekBarStyle,
-                floatingPlayerBar: window.floatingPlayerBar,
-                playerBarGlass: window.playerBarGlass,
-                playerBarBlur: window.playerBarBlur,
-                appTheme: window.appTheme,
-                systemDarkTheme: window.systemDarkTheme,
-                showRemainingTime: window.showRemainingTime,
-                trackDensity: window.trackDensity,
-                showFormatBadges: window.showFormatBadges,
-                ignoreShortClips: window.ignoreShortClips,
-                shortClipSeconds: window.shortClipSeconds,
-                defaultLaunchPage: window.defaultLaunchPage,
-                sidebarOrder: window.sidebarOrder,
-                sidebarHidden: window.sidebarHidden,
-                excludedFolders: window.excludedFolders,
-                resumeQueueOnLaunch: window.resumeQueueOnLaunch,
-                globalShortcutsEnabled: window.globalShortcutsEnabled,
-                globalShortcutBindings: window.globalShortcutBindings,
-                inAppShortcutBindings: window.inAppShortcutBindings,
-                miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop,
-                autoplayEnabled: window.autoplayEnabled,
-                crossfadeSeconds: window.crossfadeSeconds,
-                sleepFadeOut: window.sleepFadeOut,
-                volumeLimitEnabled: window.volumeLimitEnabled,
-                maxVolumePercent: window.maxVolumePercent,
-                replayGainMode: window.replayGainMode,
-                equalizer: player.equalizer,
-                closeToTray: window.closeToTray,
-                startMinimizedToTray: window.startMinimizedToTray,
-                nowPlayingNotifications: window.nowPlayingNotifications,
-                lyricsFontSize: window.lyricsFontSize,
-                appFont: window.appFont,
-                lyricsFont: window.lyricsFont,
-                libraryLyricsEnabled: window.libraryLyricsEnabled,
-                lyricsFontWeight: window.lyricsFontWeight,
-                lyricsAlignment: window.lyricsAlignment,
-                lyricsActiveStyle: window.lyricsActiveStyle,
-                preferLocalLyrics: window.preferLocalLyrics,
-                offlineBlackout: window.offlineBlackout,
-                svcLrclib: window.svcLrclib,
-                svcRadio: window.svcRadio,
-                svcDeezer: window.svcDeezer,
-                svcItunes: window.svcItunes,
-                svcAudiodb: window.svcAudiodb,
-                svcWiki: window.svcWiki,
-                svcArchive: window.svcArchive,
-                svcDiscord: window.svcDiscord,
-                favoriteTracks: window.favoriteTracks,
-                playlists: window.playlists,
-                playCounts: window.playCounts,
-                seenAt: window.seenAt,
-                radioFavorites: window.radioFavoriteStations,
-                radioCustomStations: window.radioCustomStations,
-                homeSections: window.homeSections,
-                playerBarButtons: window.playerBarButtons
-            }
+            const backupData = window.backupData()
             const jsonText = JSON.stringify(backupData, null, 2)
             if (appSettings.exportTextFile(selectedFile, jsonText)) {
                 setBackupStatus(qsTr("Backup exported successfully"))

@@ -16,6 +16,7 @@
 #include <QProcess>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTextStream>
 #include <QMutexLocker>
 
@@ -263,6 +264,49 @@ bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
     return output.open(QIODevice::WriteOnly) && image.save(&output, "PNG") && output.commit();
 }
 
+namespace {
+const QString kAutoBackupName = QStringLiteral("CassetteCat backup.json");
+const QString kOlderBackupName = QStringLiteral("CassetteCat backup (older).json");
+
+QString writeAutoBackup(const QString &folder, const QByteArray &data) {
+    const QDir dir(folder);
+    if (folder.isEmpty() || !dir.exists())
+        return QStringLiteral("missing");
+    const QString latest = dir.filePath(kAutoBackupName);
+    const QString older = dir.filePath(kOlderBackupName);
+    const QString part = latest + QStringLiteral(".part");
+    // Written beside it and read back first, so a full disk or a crash never replaces a good copy with a short one.
+    QFile::remove(part);
+    QFile output(part);
+    const bool written = output.open(QIODevice::WriteOnly) && output.write(data) == data.size() && output.flush();
+    output.close();
+    QFile writtenBack(part);
+    if (!written || !writtenBack.open(QIODevice::ReadOnly) || writtenBack.readAll() != data) {
+        writtenBack.close();
+        QFile::remove(part);
+        return QStringLiteral("failed");
+    }
+    writtenBack.close();
+    if (QFile::exists(latest)) {
+        QFile::remove(older);
+        if (!QFile::rename(latest, older)) {
+            QFile::remove(part);
+            return QStringLiteral("failed");
+        }
+    }
+    if (!QFile::rename(part, latest)) {
+        QFile::rename(older, latest);
+        QFile::remove(part);
+        return QStringLiteral("failed");
+    }
+    return {};
+}
+} // namespace
+
+QString SettingsController::saveAutoBackup(const QUrl &folder, const QString &text) {
+    return writeAutoBackup(folder.toLocalFile(), text.toUtf8());
+}
+
 QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const {
     const QString path = url.toLocalFile();
     if (path.isEmpty())
@@ -377,7 +421,29 @@ bool SettingsController::selfCheck() {
     const bool keepsUnread = readNothing && !saveDataFile(unread, QStringLiteral("{}"), unread);
     QFile::remove(dataFilePath(unread));
     s_unreadData.remove(unread);
-    return keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN && readsBool;
+
+    QTemporaryDir backups;
+    const QDir dir(backups.path());
+    const auto contents = [&](const QString &name) {
+        QFile file(dir.filePath(name));
+        return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("absent");
+    };
+    const bool savesFirst = writeAutoBackup(dir.path(), "one").isEmpty() && contents(kAutoBackupName) == "one" &&
+                            contents(kOlderBackupName) == "absent";
+    const bool keepsOlder = writeAutoBackup(dir.path(), "two").isEmpty() &&
+                            writeAutoBackup(dir.path(), "three").isEmpty() && contents(kAutoBackupName) == "three" &&
+                            contents(kOlderBackupName) == "two";
+    const bool reportsMissing = writeAutoBackup(dir.filePath(QStringLiteral("unplugged")), "four") == u"missing";
+    // A folder in the temporary file's place stands in for a write that fails, such as on a full disk.
+    dir.mkdir(kAutoBackupName + QStringLiteral(".part"));
+    const bool keepsGoodCopy = writeAutoBackup(dir.path(), "five") == u"failed" &&
+                               contents(kAutoBackupName) == "three" && contents(kOlderBackupName) == "two";
+    const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy;
+    if (!backsUp)
+        qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
+                   << keepsGoodCopy;
+    return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
+           readsBool;
 }
 
 QVariantList SettingsController::languages() const {

@@ -122,3 +122,26 @@ function combined(mine, theirs, pick) {
     Object.keys(theirs).forEach(key => result[key] = result[key] === undefined ? theirs[key] : pick(result[key], theirs[key]))
     return result
 }
+
+// Days between automatic backups, 0 when they're off. Monthly is every 30 days.
+function autoBackupDays(mode, customDays) {
+    switch (mode) {
+    case "daily": return 1
+    case "weekly": return 7
+    case "monthly": return 30
+    case "custom": return Math.max(1, Math.round(Number(customDays)) || 1)
+    default: return 0
+    }
+}
+
+// A last backup dated after now means the clock went back, so it's taken as due.
+function autoBackupDue(mode, customDays, lastAt, now) {
+    const days = autoBackupDays(mode, customDays)
+    return days > 0 && (!(lastAt > 0) || lastAt > now || now - lastAt >= days * 86400000)
+}
+
+// Likes, playlists or plays, so a library that hasn't loaded or was cleared doesn't replace a good backup.
+function hasLibraryState(data) {
+    const filled = value => !!value && Object.keys(value).length > 0
+    return filled(data.favoriteTracks) || filled(data.playlists) || filled(data.playCounts)
+}

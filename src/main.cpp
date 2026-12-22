@@ -711,6 +711,12 @@ int main(int argc, char *argv[]) {
             smtc.refreshCover();
     });
     MprisController mpris(&player, &app);
+    mpris.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });
+    QObject::connect(&streaming, &StreamingController::remoteArtChanged, &mpris, &MprisController::refreshCover);
+    QObject::connect(&streaming, &StreamingController::remoteLibraryLoadingChanged, &mpris, [&] {
+        if (!streaming.remoteLibraryLoading())
+            mpris.refreshCover();
+    });
     DiscordPresence discord(&player, &app);
     RemoteControlServer phoneRemote(&player, &library, &app);
     phoneRemote.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });

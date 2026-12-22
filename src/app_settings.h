@@ -38,6 +38,7 @@ class SettingsController final : public QObject {
     /// Replaces the automatic backup in \p folder, keeping the one before as an older copy.
     /// Empty when saved, "missing" when the folder isn't there, else "failed".
     Q_INVOKABLE QString saveAutoBackup(const QUrl &folder, const QString &text);
+    Q_INVOKABLE bool hasAutoBackup(const QUrl &folder) const;
     Q_INVOKABLE bool saveImage(const QUrl &url, const QImage &image);
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE bool copyImageToClipboard(const QImage &image);

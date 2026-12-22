@@ -49,6 +49,26 @@ TestCase {
         verify(Backup.hasLibraryState({ playlists: [{ name: "Road" }] }))
     }
 
+    function test_radio_stations_count_as_a_library() {
+        verify(Backup.hasLibraryState({ radioFavorites: [{ streamUrl: "http://radio" }] }))
+        verify(Backup.hasLibraryState({ radioCustomStations: [{ streamUrl: "http://radio" }] }))
+    }
+
+    function test_an_empty_library_only_fills_an_empty_folder() {
+        const empty = { favoriteTracks: {} }
+        verify(Backup.skipsEmptyBackup(empty, 0, true), "a reinstall doesn't replace the backup already there")
+        verify(Backup.skipsEmptyBackup(empty, 5, false))
+        verify(!Backup.skipsEmptyBackup(empty, 0, false), "a new user's first backup goes ahead")
+        verify(!Backup.skipsEmptyBackup({ playlists: [{ name: "Road" }] }, 5, true))
+    }
+
+    function test_station_sign_ins_stay_out_of_backups() {
+        const stations = [{ name: "Mine", streamUrl: "https://me:secret@radio.example/live?x=a@b", homepage: "http://radio.example" }]
+        compare(Backup.withoutSignIn(stations), [{ name: "Mine", streamUrl: "https://radio.example/live?x=a@b", homepage: "http://radio.example" }])
+        compare(stations[0].streamUrl, "https://me:secret@radio.example/live?x=a@b", "the station itself keeps its address")
+        compare(Backup.withoutSignIn(undefined), [])
+    }
+
     function test_combines_play_counts() {
         compare(Backup.combined({ a: 5, b: 1 }, { b: 3, c: 2, a: 4 }, Math.max), { a: 5, b: 3, c: 2 })
     }

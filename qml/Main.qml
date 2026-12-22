@@ -1059,6 +1059,7 @@ ApplicationWindow {
         autoBackupDays = Number(appSettings.value("backup/autoDays", 3))
         autoBackupFolder = appSettings.value("backup/autoFolder", "")
         autoBackupLastAt = Number(appSettings.value("backup/autoLastAt", 0))
+        autoBackupFolderNew = appSettings.value("backup/autoFolderNew", false)
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
         // Saved now, as a new install counts as used once its remote was on.
         appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
@@ -2158,6 +2159,8 @@ ApplicationWindow {
         saveSetting("backup/autoDays", autoBackupDays)
         autoBackupTimer.soon()
     }
+    // Kept until a backup is saved there, through a restart or a failed write.
+    onAutoBackupFolderNewChanged: saveSetting("backup/autoFolderNew", autoBackupFolderNew)
     onAutoBackupFolderChanged: {
         saveSetting("backup/autoFolder", autoBackupFolder)
         autoBackupTimer.soon()
@@ -2188,7 +2191,7 @@ ApplicationWindow {
             return
         }
         const data = backupData()
-        if (autoBackupLastAt > 0 && !Backup.hasLibraryState(data)) return
+        if (Backup.skipsEmptyBackup(data, autoBackupLastAt, appSettings.hasAutoBackup(autoBackupFolder))) return
         const problem = appSettings.saveAutoBackup(autoBackupFolder, JSON.stringify(data, null, 2))
         if (problem === "") {
             autoBackupLastAt = Date.now()
@@ -3881,7 +3884,7 @@ ApplicationWindow {
         id: autoBackupFolderDialog
         title: qsTr("Choose where to save backups")
         onAccepted: {
-            window.autoBackupFolderNew = selectedFolder.toString() !== window.autoBackupFolder
+            window.autoBackupFolderNew = window.autoBackupFolderNew || selectedFolder.toString() !== window.autoBackupFolder
             window.autoBackupFolder = selectedFolder.toString()
         }
     }
@@ -3960,8 +3963,8 @@ ApplicationWindow {
             playlists: window.playlists,
             playCounts: window.playCounts,
             seenAt: window.seenAt,
-            radioFavorites: window.radioFavoriteStations,
-            radioCustomStations: window.radioCustomStations,
+            radioFavorites: Backup.withoutSignIn(window.radioFavoriteStations),
+            radioCustomStations: Backup.withoutSignIn(window.radioCustomStations),
             homeSections: window.homeSections,
             playerBarButtons: window.playerBarButtons
         }

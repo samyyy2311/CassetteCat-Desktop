@@ -140,8 +140,27 @@ function autoBackupDue(mode, customDays, lastAt, now) {
     return days > 0 && (!(lastAt > 0) || lastAt > now || now - lastAt >= days * 24 * 60 * 60 * 1000)
 }
 
-// Likes, playlists or plays, so a library that hasn't loaded or was cleared doesn't replace a good backup.
+// Likes, playlists, plays or radio stations, so a library that hasn't loaded or was cleared doesn't replace a good
+// backup.
 function hasLibraryState(data) {
     const filled = value => !!value && Object.keys(value).length > 0
     return filled(data.favoriteTracks) || filled(data.playlists) || filled(data.playCounts)
+        || filled(data.radioFavorites) || filled(data.radioCustomStations)
+}
+
+// An empty library is saved only where there's nothing to replace: no earlier backup here, nor one made before, as a
+// reinstall forgets when that was.
+function skipsEmptyBackup(data, lastAt, backupThere) {
+    return !hasLibraryState(data) && (lastAt > 0 || backupThere)
+}
+
+// A station address can carry a sign-in, which stays out of backups.
+function withoutSignIn(stations) {
+    return (stations || []).map(station => {
+        const copy = Object.assign({}, station)
+        Object.keys(copy).forEach(key => {
+            if (typeof copy[key] === "string") copy[key] = copy[key].replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#@]*@/i, "$1")
+        })
+        return copy
+    })
 }

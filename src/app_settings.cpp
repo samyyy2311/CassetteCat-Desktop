@@ -296,17 +296,25 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
         return QStringLiteral("failed");
     }
     writtenBack.close();
-    if (QFile::exists(latest)) {
-        QFile::remove(older);
-        if (!QFile::rename(latest, older)) {
-            QFile::remove(part);
-            return QStringLiteral("failed");
-        }
-    }
-    if (!QFile::rename(part, latest)) {
-        QFile::rename(older, latest);
+    // The last copy steps aside, and becomes the older one only once the new one is in place.
+    const QString aside = older + QStringLiteral(".next");
+    if (QFile::exists(aside) && !QFile::exists(latest))
+        QFile::rename(aside, latest);
+    QFile::remove(aside);
+    const bool hadLatest = QFile::exists(latest);
+    if (hadLatest && !QFile::rename(latest, aside)) {
         QFile::remove(part);
         return QStringLiteral("failed");
+    }
+    if (!QFile::rename(part, latest)) {
+        if (hadLatest)
+            QFile::rename(aside, latest);
+        QFile::remove(part);
+        return QStringLiteral("failed");
+    }
+    if (hadLatest) {
+        QFile::remove(older);
+        QFile::rename(aside, older);
     }
     return {};
 }
@@ -314,6 +322,11 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
 
 QString SettingsController::saveAutoBackup(const QUrl &folder, const QString &text) {
     return writeAutoBackup(folder.toLocalFile(), text.toUtf8());
+}
+
+bool SettingsController::hasAutoBackup(const QUrl &folder) const {
+    const QString path = folder.toLocalFile();
+    return !path.isEmpty() && QFile::exists(QDir(path).filePath(kAutoBackupName));
 }
 
 QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const {
@@ -447,13 +460,20 @@ bool SettingsController::selfCheck() {
     dir.mkdir(kAutoBackupName + QStringLiteral(".part"));
     const bool keepsGoodCopy = writeAutoBackup(dir.path(), "five") == u"failed" &&
                                contents(kAutoBackupName) == "three" && contents(kOlderBackupName) == "two";
+    // The last copy can't step aside, so both copies stay as they were.
+    QDir(dir.filePath(kAutoBackupName + QStringLiteral(".part"))).removeRecursively();
+    dir.mkdir(kOlderBackupName + QStringLiteral(".next"));
+    const bool keepsBothOnFailedSwap = writeAutoBackup(dir.path(), "six") == u"failed" &&
+                                       contents(kAutoBackupName) == "three" && contents(kOlderBackupName) == "two";
+    QDir(dir.filePath(kOlderBackupName + QStringLiteral(".next"))).removeRecursively();
     const bool namesComputer =
         autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
         autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
-    const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && namesComputer;
+    const bool backsUp =
+        savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap && namesComputer;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
-                   << keepsGoodCopy << namesComputer;
+                   << keepsGoodCopy << keepsBothOnFailedSwap << namesComputer;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

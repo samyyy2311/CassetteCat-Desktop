@@ -89,6 +89,17 @@ TestCase {
                                           () => false, false).like.length, 0, "an old like doesn't come back")
     }
 
+    function test_a_song_liked_here_again_never_has_its_old_unlike_resent() {
+        // A failed unlike, then a backup restore puts the favourite back without a like going through.
+        const unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
+        const listed = [{ filePath: "jellyfin:home/item1", isFavorite: true }]
+        for (const fetched of [true, false]) {
+            const read = LikesSync.readServerLikes(listed, unsent, sameKey, () => true, fetched)
+            compare(read.resend.length, 0, "not sent again")
+            compare(read.taken, ["jellyfin:home/item1"], "forgotten")
+        }
+    }
+
     function test_signing_in_or_out_drops_that_servers_kept_unlikes() {
         let unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
         unsent = LikesSync.withServerUnlike(unsent, "subsonic:home/7", true)

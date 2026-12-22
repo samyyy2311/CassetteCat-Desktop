@@ -573,6 +573,7 @@ ApplicationWindow {
             if (!settingsInitialized) return
             const read = LikesSync.readServerLikes(streaming.remoteTracks, unsentServerUnlikes,
                                                    normalizedPlaylistPath, isFavorite, false)
+            forgetServerUnlikes(read.taken)
             if (read.like.length === 0) return
             const favs = Object.assign({}, favoriteTracks)
             read.like.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
@@ -583,10 +584,7 @@ ApplicationWindow {
             if (!settingsInitialized) return
             const read = LikesSync.readServerLikes(tracks, unsentServerUnlikes, normalizedPlaylistPath, isFavorite, true)
             read.resend.forEach(track => streaming.setServerFavorite(track.filePath, false))
-            if (read.taken.length === 0) return
-            let unsent = unsentServerUnlikes
-            read.taken.forEach(key => unsent = LikesSync.withServerUnlike(unsent, key, false))
-            saveUnsentServerUnlikes(unsent)
+            forgetServerUnlikes(read.taken)
         }
         function onServerAccountChanged(protocol) {
             saveUnsentServerUnlikes(LikesSync.withoutProvider(unsentServerUnlikes, protocol))
@@ -2722,6 +2720,12 @@ ApplicationWindow {
     function saveUnsentServerUnlikes(unsent) {
         unsentServerUnlikes = unsent
         appSettings.setValue("stream/unsentUnlikes", JSON.stringify(unsent))
+    }
+    function forgetServerUnlikes(keys) {
+        if (keys.length === 0) return
+        let unsent = unsentServerUnlikes
+        keys.forEach(key => unsent = LikesSync.withServerUnlike(unsent, key, false))
+        saveUnsentServerUnlikes(unsent)
     }
 
     function isFavorite(filePath) {

@@ -30,7 +30,8 @@ function withServerUnlike(unsent, key, unliked) {
     return result
 }
 
-// What a server list means here: likes to take, kept unlikes to send again, and kept unlikes the server has taken.
+// What a server list means here: likes to take, kept unlikes to send again, and kept unlikes that are
+// settled, because the server took them or the song is liked here again.
 // Only a list just fetched from the server answers for an unlike; one rebuilt from the cache or downloads carries
 // likes from before it.
 function readServerLikes(tracks, unsent, keyOf, isLiked, fetched) {
@@ -39,6 +40,9 @@ function readServerLikes(tracks, unsent, keyOf, isLiked, fetched) {
         const key = keyOf(track.filePath)
         if (!unsent[key]) {
             if (track.isFavorite && !isLiked(track.filePath)) result.like.push(track)
+        } else if (isLiked(track.filePath)) {
+            // Liked here again without passing through a like, as a restored backup does, so the unlike is void.
+            result.taken.push(key)
         } else if (fetched) {
             if (track.isFavorite) result.resend.push(track)
             else result.taken.push(key)

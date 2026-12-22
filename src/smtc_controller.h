@@ -5,6 +5,8 @@
 #include <QString>
 #include <QVariantMap>
 
+#include <functional>
+
 class PlayerController;
 
 class SmtcController final : public QObject {
@@ -18,6 +20,10 @@ class SmtcController final : public QObject {
     void updateTrack(const QString &title, const QString &artist, const QString &album, const QString &artworkPath);
     void updatePlaybackStatus(bool isPlaying);
     void updateTimeline(qint64 positionMs, qint64 durationMs);
+    /// A saved cover for a song with none of its own, such as a server song; empty while it downloads.
+    void setCoverLookup(std::function<QString(const QString &filePath)> lookup);
+    /// Shows a cover that arrived after the song started.
+    void refreshCover();
 
   signals:
     void playRequested();
@@ -36,6 +42,8 @@ class SmtcController final : public QObject {
     class Private;
     Private *d = nullptr;
     PlayerController *m_player = nullptr;
+    std::function<QString(const QString &)> m_coverLookup;
+    bool m_coverMissing = false;
     qint64 m_timelinePosition = 0;
     QElapsedTimer m_timelineAge;
 };

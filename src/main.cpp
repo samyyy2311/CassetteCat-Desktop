@@ -703,6 +703,8 @@ int main(int argc, char *argv[]) {
         appSettings.sync();
     });
     SmtcController smtc(&player, &app);
+    smtc.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });
+    QObject::connect(&streaming, &StreamingController::remoteArtChanged, &smtc, &SmtcController::refreshCover);
     MprisController mpris(&player, &app);
     DiscordPresence discord(&player, &app);
     RemoteControlServer phoneRemote(&player, &library, &app);

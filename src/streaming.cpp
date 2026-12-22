@@ -503,6 +503,17 @@ void StreamingController::approveCertificate(const QString &fingerprint) {
     m_approvedCertDigest = QString(fingerprint).remove(':').toLower();
 }
 
+bool StreamingController::checkGoneServerSongs() {
+    const QTemporaryDir dir;
+    StreamingController streaming(dir.filePath("s.ini"));
+    const bool unknown = !streaming.serverSongGone(QStringLiteral("jellyfin:home/item2"));
+    streaming.rememberCompleteList(QStringLiteral("jellyfin"),
+                                   {QVariantMap{{"filePath", QStringLiteral("jellyfin:Home/Item1")}}});
+    return unknown && streaming.serverSongGone(QStringLiteral("jellyfin:home/item2")) &&
+           !streaming.serverSongGone(QStringLiteral("jellyfin:home/item1")) &&
+           !streaming.serverSongGone(QStringLiteral("subsonic:item2"));
+}
+
 bool StreamingController::checkFetchedListAge() {
     const QTemporaryDir dir;
     StreamingController streaming(dir.filePath("s.ini"));
@@ -730,8 +741,22 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     emit downloadsChanged();
 }
 
+void StreamingController::rememberCompleteList(const QString &protocol, const QVariantList &tracks) {
+    QSet<QString> paths;
+    for (const QVariant &track : tracks)
+        paths.insert(track.toMap().value("filePath").toString().toLower());
+    m_completeServerPaths.insert(protocol, paths);
+}
+
+bool StreamingController::serverSongGone(const QString &filePath) const {
+    const QString protocol = filePath.section(u':', 0, 0).toLower();
+    const auto list = m_completeServerPaths.constFind(protocol);
+    return list != m_completeServerPaths.cend() && !list->contains(filePath.toLower());
+}
+
 void StreamingController::disconnectServer(const QString &protocol) {
     m_approvedCertDigest.clear();
+    m_completeServerPaths.remove(protocol);
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (protocol == "subsonic") {
@@ -1345,6 +1370,7 @@ bool runSelfChecks(bool includeVaultProbe) {
 
     check(StreamingController::checkCertificateApproval(), "certificate-approval");
     check(StreamingController::checkFetchedListAge(), "list-from-before-a-like-isnt-fetched");
+    check(StreamingController::checkGoneServerSongs(), "server-song-gone-only-after-a-complete-list");
     check(nextArtRetryMs({{"a", 0}, {"b", 30000}, {"c", 50000}}, 61000) == 29000 &&
               nextArtRetryMs({{"a", 0}}, 61000) == 0,
           "art-retry-waits-for-a-later-failed-cover");

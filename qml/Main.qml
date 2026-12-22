@@ -2691,7 +2691,8 @@ ApplicationWindow {
         // Matched like the heart, so a different path case still counts.
         const liked = found.filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
-        services.syncLikes(liked, libraryTracks, LikesSync.allServerFavoritesFound(favoritePaths, found))
+        services.syncLikes(liked, libraryTracks, LikesSync.allServerFavoritesFound(favoritePaths, found,
+                                                                               path => streaming.serverSongGone(path)))
     }
 
     function songsForPaths(paths) {

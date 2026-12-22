@@ -1,10 +1,11 @@
 .pragma library
 
 // A server favourite that can't be matched to a song, even by its remembered title and artist, might be any song,
-// so until every one is found the sync only sends loves.
-function allServerFavoritesFound(favoritePaths, foundTracks) {
+// so until every one is found the sync only sends loves. One missing from its server's complete list is gone instead.
+function allServerFavoritesFound(favoritePaths, foundTracks, isGone) {
     return !favoritePaths.some((path, index) => !foundTracks[index]
-        && (path.toLowerCase().startsWith("subsonic:") || path.toLowerCase().startsWith("jellyfin:")))
+        && (path.toLowerCase().startsWith("subsonic:") || path.toLowerCase().startsWith("jellyfin:"))
+        && !(isGone && isGone(path)))
 }
 
 // A server song out of reach has no track, so the title and artist remembered for it stand in, if any.

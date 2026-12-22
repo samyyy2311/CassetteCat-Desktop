@@ -15,6 +15,13 @@ TestCase {
         compare(LikesSync.allServerFavoritesFound(["jellyfin:home/item1"], [serverCopy]), true)
     }
 
+    function test_a_song_deleted_from_its_server_doesnt_stop_unloves() {
+        // Missing from the server's complete list, with nothing remembered about it.
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/gone"], [undefined], path => path === "jellyfin:home/gone"), true)
+        // A song that exists but isn't matched yet, as after restoring a backup, still holds unloves back.
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/item1"], [undefined], path => path === "jellyfin:home/gone"), false)
+    }
+
     function test_a_missing_local_file_doesnt_stop_unloves() {
         compare(LikesSync.allServerFavoritesFound(["c:/music/gone.mp3"], [undefined]), true)
     }

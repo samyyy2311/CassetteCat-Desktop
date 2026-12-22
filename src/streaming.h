@@ -51,6 +51,7 @@ class StreamingController final : public QObject {
     explicit StreamingController(const QString &settingsPath, QObject *parent = nullptr);
     static bool checkCertificateApproval();
     static bool checkFetchedListAge();
+    static bool checkGoneServerSongs();
 
     QVariantList remoteTracks() const {
         return m_remoteTracks;
@@ -117,6 +118,8 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
+    // Missing from its server's last complete list this run. Unknown while that server hasn't loaded in full.
+    Q_INVOKABLE bool serverSongGone(const QString &filePath) const;
     Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
     /// Servers that can't tell send nothing.
     Q_INVOKABLE void fetchSoundsAlike(const QString &filePath);
@@ -194,6 +197,7 @@ class StreamingController final : public QObject {
     void updateStatusTexts();
     void setRemoteTracks(const QVariantList &tracks);
     void replaceProviderTracks(const QString &prefix, const QVariantList &tracks);
+    void rememberCompleteList(const QString &protocol, const QVariantList &tracks);
     void removeProviderTracks(const QString &prefix);
     void setStatus(const QString &protocol, bool connected, const QString &status);
     void setRemoteLibraryLoading(bool loading);
@@ -251,6 +255,8 @@ class StreamingController final : public QObject {
     quint64 m_favoriteChanges = 0;
     quint64 m_subsonicFavoriteMark = 0;
     quint64 m_jellyfinFavoriteMark = 0;
+    // Lowercased, as liked paths are.
+    QHash<QString, QSet<QString>> m_completeServerPaths;
     bool m_subsonicRefreshActive = false;
     bool m_jellyfinRefreshActive = false;
     bool m_refreshing = false;

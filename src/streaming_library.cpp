@@ -205,6 +205,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
             emit serverFailed("subsonic", message);
         } else {
             replaceProviderTracks("subsonic:", *out);
+            rememberCompleteList(QStringLiteral("subsonic"), *out);
             if (m_favoriteChanges == m_subsonicFavoriteMark)
                 emit serverTracksFetched(*out);
             setStatus("subsonic", true, QString());
@@ -529,6 +530,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
 
         if (items.size() < kJellyfinPageSize || repeated) {
             replaceProviderTracks("jellyfin:", *out);
+            rememberCompleteList(QStringLiteral("jellyfin"), *out);
             if (m_favoriteChanges == m_jellyfinFavoriteMark)
                 emit serverTracksFetched(*out);
             setStatus("jellyfin", true, QString());

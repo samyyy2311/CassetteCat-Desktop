@@ -118,6 +118,11 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         settings.sync();
         // The address in use belonged to the previous server.
         m_activeBase.remove("subsonic");
+        // So did its song list, and a refresh still loading it.
+        m_completeServerPaths.remove("subsonic");
+        ++m_subsonicRefreshToken;
+        if (m_subsonicRefreshActive)
+            finishRefreshStage("subsonic");
         checkServerAddresses();
         setStatus("subsonic", true, QString());
         updateStatusTexts();
@@ -341,6 +346,11 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     saveAwayUrl("jellyfin", settings);
     settings.sync();
     m_activeBase.remove("jellyfin");
+    // The previous account's song list, and a refresh still loading it, can't say what this one has.
+    m_completeServerPaths.remove("jellyfin");
+    ++m_jellyfinRefreshToken;
+    if (m_jellyfinRefreshActive)
+        finishRefreshStage("jellyfin");
     checkServerAddresses();
     m_jellyfinQuickConnecting = false;
     m_jellyfinQuickConnectCode.clear();

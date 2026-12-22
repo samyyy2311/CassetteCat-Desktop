@@ -700,6 +700,9 @@ void StreamingController::cancelPendingRequests() {
 void StreamingController::setBlackoutEnabled(bool enabled) {
     if (!enabled) {
         downloadNext();
+        // Blackout dropped the server songs and where their covers come from.
+        if (subsonicConnected() || jellyfinConnected())
+            refreshLibrary();
         return;
     }
     // Stopped rather than failed, so it refetches after Blackout.
@@ -932,6 +935,32 @@ void StreamingController::fetchSubsonicLyrics(const QString &filePath, const QSt
     });
 }
 
+namespace {
+// How long until the next failed cover may be asked for again, or 0 when none is pausing.
+qint64 nextArtRetryMs(const QHash<QString, qint64> &failedAt, qint64 now) {
+    qint64 next = 0;
+    for (const qint64 failed : failedAt)
+        if (const qint64 wait = failed + 60000 - now; wait > 0)
+            next = next ? qMin(next, wait) : wait;
+    return next;
+}
+} // namespace
+
+// Covers only re-ask on rebinding, so they're prompted once a pause ends. One timer serves them all, so it starts
+// again for any cover that failed later and is still pausing.
+void StreamingController::scheduleArtRetry(qint64 delayMs) {
+    if (m_remoteArtRetryScheduled)
+        return;
+    m_remoteArtRetryScheduled = true;
+    QTimer::singleShot(delayMs, this, [this] {
+        m_remoteArtRetryScheduled = false;
+        ++m_remoteArtRevision;
+        emit remoteArtChanged();
+        if (const qint64 next = nextArtRetryMs(m_remoteArtFailedAt, QDateTime::currentMSecsSinceEpoch()))
+            scheduleArtRetry(next + 1000);
+    });
+}
+
 QString StreamingController::remoteArtwork(const QString &filePath) {
     if (blackoutEnabled())
         return {};
@@ -966,15 +995,7 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
         if (reply->error() != QNetworkReply::NoError) {
             // Network errors are often temporary, so not cached as no artwork.
             m_remoteArtFailedAt.insert(filePath, QDateTime::currentMSecsSinceEpoch());
-            if (!m_remoteArtRetryScheduled) {
-                // Covers only re-ask on rebinding, so prompt once the pause ends.
-                m_remoteArtRetryScheduled = true;
-                QTimer::singleShot(61000, this, [this] {
-                    m_remoteArtRetryScheduled = false;
-                    ++m_remoteArtRevision;
-                    emit remoteArtChanged();
-                });
-            }
+            scheduleArtRetry(61000);
             return;
         }
         QString local;
@@ -1311,6 +1332,9 @@ bool runSelfChecks(bool includeVaultProbe) {
     }
 
     check(StreamingController::checkCertificateApproval(), "certificate-approval");
+    check(nextArtRetryMs({{"a", 0}, {"b", 30000}, {"c", 50000}}, 61000) == 29000 &&
+              nextArtRetryMs({{"a", 0}}, 61000) == 0,
+          "art-retry-waits-for-a-later-failed-cover");
     check(runDownloadSelfChecks(), "downloads");
     return g_failures == 0;
 }

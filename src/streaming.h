@@ -238,6 +238,7 @@ class StreamingController final : public QObject {
     QSet<QString> m_remoteArtPending;
     QHash<QString, qint64> m_remoteArtFailedAt;
     bool m_remoteArtRetryScheduled = false;
+    void scheduleArtRetry(qint64 delayMs);
     int m_remoteArtDownloads = 0;
     QList<QPointer<QNetworkReply>> m_pendingReplies;
     int m_subConnectToken = 0;

@@ -9,6 +9,7 @@ import "QueueOrder.js" as QueueOrder
 import "Backup.js" as Backup
 import "ImportedPlaylists.js" as ImportedPlaylists
 import "LibraryTidy.js" as LibraryTidy
+import "LikesSync.js" as LikesSync
 import "RecordPeriods.js" as RecordPeriods
 
 ApplicationWindow {
@@ -2666,10 +2667,12 @@ ApplicationWindow {
 
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
+        const favoritePaths = Object.keys(favoriteTracks)
+        const found = tracksForPaths(favoritePaths)
         // Matched like the heart, so a different path case still counts.
-        const liked = tracksForPaths(Object.keys(favoriteTracks)).filter(track => !!track)
+        const liked = found.filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
-        services.syncLikes(liked, libraryTracks)
+        services.syncLikes(liked, LikesSync.tracksToUnloveFrom(favoritePaths, found, libraryTracks))
     }
 
     function setFavorites(filePaths, favorite) {

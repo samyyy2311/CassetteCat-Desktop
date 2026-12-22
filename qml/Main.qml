@@ -815,6 +815,10 @@ ApplicationWindow {
             radioFailed = failed
             radioStations = stations
         }
+        function onListenBrainzPlaylistSaved(message) {
+            clearStatus()
+            playlistStatus = message
+        }
         function onListenBrainzValidationFinished(valid, userName, error) {
             if (valid) {
                 window.scrobbleListenBrainzUser = userName
@@ -1536,6 +1540,13 @@ ApplicationWindow {
 
     function requestPlaylistImport() {
         playlistImportDialog.open()
+    }
+
+    function saveToListenBrainz(playlist) {
+        const tracks = playlistTracks(playlist)
+        // The same order as Export M3U.
+        services.saveToListenBrainz(playlist.id, playlist.name, tracks)
+        playlistStatus = qsTr("Saving to ListenBrainz…")
     }
 
     function requestPlaylistExport(playlist) {

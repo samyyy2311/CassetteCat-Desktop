@@ -145,6 +145,54 @@ QString loadScrobbleSecret(CredentialVault &vault, const QString &key, const QSt
     SettingsController::setGlobalValue(legacySetting, QVariant());
     return secret;
 }
+
+// ListenBrainz's limits: 50 songs a lookup, 250 characters of title, artist and album a song, 100 songs an add.
+constexpr int kPlaylistLookupSize = 50;
+constexpr int kPlaylistLookupChars = 250;
+constexpr int kPlaylistAddSize = 100;
+constexpr auto kRecordingUri = "https://musicbrainz.org/recording/";
+
+// Songs from \p from that can be looked up, at most a lookup's worth. A song without a title and artist, or too
+// long even without its album, is left out and counts as not found; \p next is where the next lookup starts.
+QJsonObject playlistLookupBody(const QVariantList &songs, int from, QList<int> &sent, int &next) {
+    QJsonArray recordings;
+    sent.clear();
+    next = from;
+    for (; next < songs.size() && recordings.size() < kPlaylistLookupSize; ++next) {
+        auto [artist, title, album] = scrobbleFields(songs[next].toMap());
+        if (artist.isEmpty() || title.isEmpty() || artist.size() + title.size() > kPlaylistLookupChars)
+            continue;
+        QJsonObject recording{{"recording_name", title}, {"artist_name", artist}};
+        if (!album.isEmpty() && artist.size() + title.size() + album.size() <= kPlaylistLookupChars)
+            recording.insert("release_name", album);
+        recordings.append(recording);
+        sent.append(next);
+    }
+    return {{"recordings", recordings}};
+}
+
+// A song not found comes back without a recording.
+void readPlaylistLookup(const QJsonArray &answer, const QList<int> &sent, QStringList &recordings) {
+    for (const QJsonValue &value : answer) {
+        const QJsonObject match = value.toObject();
+        const int index = match.value("index").toInt(-1);
+        if (index >= 0 && index < sent.size())
+            recordings[sent[index]] = match.value("recording_mbid").toString();
+    }
+}
+
+QJsonObject playlistTracksBody(const QStringList &found, int from, const QString &title) {
+    QJsonArray tracks;
+    for (int i = from; i < qMin(found.size(), from + kPlaylistAddSize); ++i)
+        tracks.append(QJsonObject{{"identifier", QJsonArray{QString::fromLatin1(kRecordingUri) + found[i]}}});
+    QJsonObject playlist{{"track", tracks}};
+    if (!title.isEmpty()) {
+        playlist.insert("title", title);
+        playlist.insert("extension",
+                        QJsonObject{{"https://musicbrainz.org/doc/jspf#playlist", QJsonObject{{"public", false}}}});
+    }
+    return {{"playlist", playlist}};
+}
 } // namespace
 
 void ServicesController::initScrobbleCredentials() {
@@ -917,6 +965,59 @@ bool ServicesController::checkLoves() {
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
 
+    // Saving a playlist: 120 songs, the second without an artist, the third and fourth near the character limit.
+    QVariantList songs;
+    for (int i = 0; i < 120; ++i)
+        songs.append(QVariantMap{{"title", QString("Song %1").arg(i)}, {"artist", "Bo"}, {"album", "Far"}});
+    songs[1] = QVariantMap{{"title", "No artist"}};
+    songs[2] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", "Far Away"}};
+    songs[3] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", QString(20, 'b')}};
+    QList<int> sent;
+    int next = 0;
+    QJsonArray lookup = playlistLookupBody(songs, 0, sent, next).value("recordings").toArray();
+    check.expect(lookup.size() == 50 && sent.first() == 0 && sent[1] == 2 && next == 51 &&
+                     lookup[0].toObject().value("recording_name") == "Song 0" &&
+                     lookup[0].toObject().value("release_name") == "Far",
+                 "looks up a playlist 50 songs at a time, in order, skipping songs without an artist");
+    check.expect(lookup[1].toObject().value("release_name") == "Far Away" &&
+                     !lookup[2].toObject().contains("release_name"),
+                 "drops the album from a lookup that would pass 250 characters");
+    QStringList recordings(songs.size(), QString());
+    readPlaylistLookup(QJsonArray{QJsonObject{{"index", 0}, {"recording_mbid", "r0"}},
+                                  QJsonObject{{"index", 1}, {"artist_name_arg", "Bo"}},
+                                  QJsonObject{{"index", 2}, {"recording_mbid", "r3"}}},
+                       sent, recordings);
+    check.expect(recordings[0] == "r0" && recordings[2].isEmpty() && recordings[3] == "r3",
+                 "matches lookups by index and leaves a song not found out");
+    const QStringList found(150, QStringLiteral("id"));
+    const QJsonObject create = playlistTracksBody(found, 0, "Mix").value("playlist").toObject();
+    const QJsonObject add = playlistTracksBody(found, 100, {}).value("playlist").toObject();
+    check.expect(create.value("track").toArray().size() == 100 && add.value("track").toArray().size() == 50 &&
+                     create.value("track").toArray()[0].toObject().value("identifier") ==
+                         QJsonArray{"https://musicbrainz.org/recording/id"} &&
+                     create.value("title") == "Mix" && !add.contains("title") &&
+                     create.value("extension")
+                             .toObject()
+                             .value("https://musicbrainz.org/doc/jspf#playlist")
+                             .toObject()
+                             .value("public") == false,
+                 "makes the playlist private and adds songs 100 at a time");
+
+    // Signed out meanwhile, so nothing is sent.
+    services.initScrobbleCredentials();
+    services.m_listenBrainzToken.clear();
+    QStringList said;
+    connect(&services, &ServicesController::listenBrainzPlaylistSaved, &services,
+            [&said](const QString &message) { said.append(message); });
+    services.m_playlistSaves.append({"mix", "Mix", songs, QStringList(songs.size(), "id"), 120, "made", 100, 0, "t"});
+    services.runPlaylistSave();
+    check.expect(said.size() == 1 && said[0].contains("at least 100 of 120 song") && services.m_playlistSaves.isEmpty(),
+                 "says how far a playlist got when saving stops partway");
+    services.saveToListenBrainz("mix", "Mix", songs);
+    check.expect(said.size() == 2 && said[1] == "Couldn't reach ListenBrainz, so nothing was saved." &&
+                     services.listenBrainzSaving().isEmpty(),
+                 "saves nothing to ListenBrainz without a sign-in");
+
     const int first = services.listenBrainzDelay();
     const int second = services.listenBrainzDelay();
     check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
@@ -1151,4 +1252,160 @@ void ServicesController::saveScrobbles() const {
                 saveScrobbles();
             });
     }
+}
+
+void ServicesController::saveToListenBrainz(const QString &playlistId, const QString &name,
+                                            const QVariantList &tracks) {
+    initScrobbleCredentials();
+    for (const PlaylistSave &save : std::as_const(m_playlistSaves))
+        if (save.id == playlistId)
+            return;
+    PlaylistSave save{playlistId, name};
+    // Radio stations aren't songs, so they don't count.
+    for (const QVariant &track : tracks)
+        if (track.toMap().value("format").toString().toUpper() != "STREAM")
+            save.songs.append(track);
+    save.recordings = QStringList(save.songs.size(), QString());
+    save.token = m_listenBrainzToken;
+    m_playlistSaves.append(save);
+    emit listenBrainzSavingChanged();
+    if (m_playlistSaves.size() == 1)
+        runPlaylistSave();
+}
+
+QStringList ServicesController::listenBrainzSaving() const {
+    QStringList ids;
+    for (const PlaylistSave &save : m_playlistSaves)
+        ids.append(save.id);
+    return ids;
+}
+
+// Turned off, taken offline or signed out since it started.
+bool ServicesController::playlistSaveOpen() const {
+    const QString &token = m_playlistSaves.first().token;
+    return onlineEnabled() && !token.isEmpty() && token == m_listenBrainzToken &&
+           SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool();
+}
+
+void ServicesController::runPlaylistSave() {
+    if (m_playlistSaves.isEmpty())
+        return;
+    PlaylistSave &save = m_playlistSaves.first();
+    QStringList found;
+    for (const QString &recording : std::as_const(save.recordings))
+        if (!recording.isEmpty())
+            found.append(recording);
+    const QString partway = tr("Saving stopped partway. The playlist on ListenBrainz has at least %1 of %n song(s).",
+                               "", int(save.songs.size()))
+                                .arg(save.added);
+    if (!playlistSaveOpen()) {
+        finishPlaylistSave(save.mbid.isEmpty() ? tr("Couldn't reach ListenBrainz, so nothing was saved.") : partway);
+        return;
+    }
+    const QString signIn =
+        tr("ListenBrainz didn't accept your sign-in, so nothing was saved. Connect again in Settings, Scrobbling.");
+
+    if (save.looked < save.songs.size()) {
+        QList<int> sent;
+        int next = 0;
+        const QJsonObject body = playlistLookupBody(save.songs, save.looked, sent, next);
+        if (sent.isEmpty()) {
+            save.looked = next;
+            runPlaylistSave();
+            return;
+        }
+        postPlaylistSave(QStringLiteral("/metadata/lookup/"), body,
+                         [this, sent, next, signIn](int status, const QJsonDocument &answer) {
+                             PlaylistSave &save = m_playlistSaves.first();
+                             if (status == 401)
+                                 return finishPlaylistSave(signIn);
+                             if (status != 200 || !answer.isArray())
+                                 return finishPlaylistSave(tr("Couldn't reach ListenBrainz, so nothing was saved."));
+                             readPlaylistLookup(answer.array(), sent, save.recordings);
+                             save.looked = next;
+                             runPlaylistSave();
+                         });
+        return;
+    }
+
+    if (found.isEmpty()) {
+        finishPlaylistSave(tr("ListenBrainz doesn't know any of these songs, so nothing was saved."));
+        return;
+    }
+
+    if (save.mbid.isEmpty()) {
+        postPlaylistSave(
+            QStringLiteral("/playlist/create"), playlistTracksBody(found, 0, save.name),
+            [this, found, signIn](int status, const QJsonDocument &answer) {
+                PlaylistSave &save = m_playlistSaves.first();
+                const QString mbid = answer.object().value("playlist_mbid").toString();
+                if (status == 0)
+                    return finishPlaylistSave(
+                        tr("ListenBrainz didn't answer. Check there for the playlist before you try again."));
+                if (status == 401)
+                    return finishPlaylistSave(signIn);
+                if (status != 200 || mbid.isEmpty())
+                    return finishPlaylistSave(tr("ListenBrainz couldn't save this playlist. Try again later."));
+                save.mbid = mbid;
+                save.added = qMin(int(found.size()), kPlaylistAddSize);
+                runPlaylistSave();
+            });
+        return;
+    }
+
+    if (save.added < found.size()) {
+        postPlaylistSave(QStringLiteral("/playlist/%1/item/add").arg(save.mbid),
+                         playlistTracksBody(found, save.added, {}),
+                         [this, found, partway](int status, const QJsonDocument &) {
+                             PlaylistSave &save = m_playlistSaves.first();
+                             if (status != 200)
+                                 return finishPlaylistSave(partway);
+                             save.added = qMin(int(found.size()), save.added + kPlaylistAddSize);
+                             runPlaylistSave();
+                         });
+        return;
+    }
+
+    finishPlaylistSave(tr("Saved %1 of %n song(s) to ListenBrainz", "", int(save.songs.size())).arg(found.size()));
+}
+
+// One request a second; asked to slow down, it waits as long as ListenBrainz says and tries again. A status of 0
+// means no answer.
+void ServicesController::postPlaylistSave(const QString &path, const QJsonObject &body,
+                                          const std::function<void(int, const QJsonDocument &)> &done) {
+    QTimer::singleShot(listenBrainzDelay(), this, [this, path, body, done] {
+        if (m_playlistSaves.isEmpty())
+            return;
+        if (!playlistSaveOpen())
+            return runPlaylistSave();
+        QNetworkRequest request = listenBrainzRequest(path, m_playlistSaves.first().token);
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json; charset=utf-8");
+        QNetworkReply *reply = trackReply(m_net->post(request, QJsonDocument(body).toJson(QJsonDocument::Compact)));
+        connect(reply, &QNetworkReply::finished, this, [this, reply, path, body, done] {
+            reply->deleteLater();
+            if (m_playlistSaves.isEmpty())
+                return;
+            const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            PlaylistSave &save = m_playlistSaves.first();
+            if (status == 429 && save.retries < 5) {
+                ++save.retries;
+                const int wait = qBound(1, reply->rawHeader("X-RateLimit-Reset-In").toInt(), 60) * 1000;
+                m_nextListenBrainzAt = qMax(m_nextListenBrainzAt, QDateTime::currentMSecsSinceEpoch() + wait);
+                postPlaylistSave(path, body, done);
+                return;
+            }
+            save.retries = 0;
+            if (status != 200)
+                qWarning().noquote() << "[SCROBBLE] ListenBrainz playlist request failed" << status
+                                     << reply->errorString();
+            done(status, QJsonDocument::fromJson(reply->readAll()));
+        });
+    });
+}
+
+void ServicesController::finishPlaylistSave(const QString &message) {
+    m_playlistSaves.removeFirst();
+    emit listenBrainzSavingChanged();
+    emit listenBrainzPlaylistSaved(message);
+    runPlaylistSave();
 }

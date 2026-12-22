@@ -2651,18 +2651,13 @@ ApplicationWindow {
 
     function toggleFavorite(filePath) {
         if (!filePath) return
-        const norm = normalizedPlaylistPath(filePath)
+        if (isFavorite(filePath)) return setFavorites([filePath], false)
         const favs = Object.assign({}, favoriteTracks)
-        if (favs[norm] || favs[filePath]) {
-            delete favs[norm]
-            delete favs[filePath]
-        } else {
-            favs[norm] = true
-        }
+        favs[normalizedPlaylistPath(filePath)] = true
         favoriteTracks = favs
-        syncServerFavorite(filePath, !!favs[norm])
+        syncServerFavorite(filePath, true)
         const track = tracksForPaths([filePath])[0]
-        if (track) services.loveTrack(track, !!favs[norm])
+        if (track) services.loveTrack(track, true)
     }
 
     function loveAllFavorites() {
@@ -2676,6 +2671,9 @@ ApplicationWindow {
     }
 
     function setFavorites(filePaths, favorite) {
+        if (!favorite)
+            filePaths = LikesSync.withOtherLikedCopies(filePaths, tracksForPaths(filePaths), playbackTracks(),
+                                                       track => library.matchKey(track), isFavorite)
         const favs = Object.assign({}, favoriteTracks)
         for (const filePath of filePaths) {
             delete favs[filePath]

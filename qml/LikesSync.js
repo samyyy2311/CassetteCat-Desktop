@@ -7,3 +7,16 @@ function tracksToUnloveFrom(favoritePaths, foundTracks, libraryTracks) {
         !foundTracks[index] && /^(subsonic|jellyfin):/i.test(path))
     return missingServerSong ? [] : libraryTracks
 }
+
+// Unliking a song unlikes its other liked copies, such as the same song on a server, as the phone and the scrobbling
+// accounts know it by title and artist. Songs without both are left as they are. A server that hasn't loaded isn't in
+// tracks, so its copy is left alone.
+function withOtherLikedCopies(paths, songs, tracks, keyOf, isLiked) {
+    const keys = new Set(songs.filter(song => !!song && song.title && song.artist).map(keyOf))
+    const result = paths.slice()
+    for (const track of tracks) {
+        if (keys.has(keyOf(track)) && isLiked(track.filePath) && !result.includes(track.filePath))
+            result.push(track.filePath)
+    }
+    return result
+}

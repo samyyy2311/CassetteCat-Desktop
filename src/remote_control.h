@@ -88,6 +88,8 @@ class RemoteControlServer final : public QObject {
     Q_INVOKABLE bool usedBefore() const;
     /// Liked server songs that aren't loaded and share a title and artist with \p tracks, to unlike with them.
     Q_INVOKABLE QStringList hiddenLikedCopies(const QVariantList &tracks) const;
+    /// A liked server song as last seen, with its title and artist as the server spells them.
+    Q_INVOKABLE QVariantMap likedServerSong(const QString &path) const;
     /// From the password store, else from the settings file as older versions kept them.
     Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
     /// False when there's no password store to hold the codes, so the settings file has to.

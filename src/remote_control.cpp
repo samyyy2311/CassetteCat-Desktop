@@ -1251,7 +1251,8 @@ void RemoteControlServer::rememberLikedServerKeys(bool forgetUnliked) {
         const QString path = likePath(track.value("filePath").toString());
         if (favorites.contains(path) && !track.value("title").toString().isEmpty() &&
             !track.value("artist").toString().isEmpty())
-            keys.insert(path, LibraryController::matchKey(track));
+            keys.insert(path, track.value("title").toString().trimmed() + QChar(0x1f) +
+                                  track.value("artist").toString().trimmed());
     }
     if (keys != m_likedServerKeys) {
         m_likedServerKeys = keys;
@@ -1265,9 +1266,17 @@ QStringList RemoteControlServer::hiddenLikedPaths(const QSet<QString> &keys) con
         loaded.insert(likePath(value.toMap().value("filePath").toString()));
     QStringList paths;
     for (const QString &path : m_favoritePaths)
-        if (!loaded.contains(likePath(path)) && keys.contains(m_likedServerKeys.value(likePath(path)).toString()))
+        if (!loaded.contains(likePath(path)) &&
+            keys.contains(m_likedServerKeys.value(likePath(path)).toString().toLower()))
             paths.append(path);
     return paths;
+}
+
+QVariantMap RemoteControlServer::likedServerSong(const QString &path) const {
+    const QString song = m_likedServerKeys.value(likePath(path)).toString();
+    if (song.isEmpty())
+        return {};
+    return {{"filePath", path}, {"title", song.section(QChar(0x1f), 0, 0)}, {"artist", song.section(QChar(0x1f), 1)}};
 }
 
 QStringList RemoteControlServer::hiddenLikedCopies(const QVariantList &tracks) const {
@@ -1300,7 +1309,7 @@ RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
     // Hidden by Offline Blackout, still loading, or gone from its server: liked as last seen, so neither it nor its
     // other copies read as unliked. One never seen can't be matched.
     for (const QString &path : std::as_const(favorites)) {
-        const QString key = m_likedServerKeys.value(likePath(path)).toString();
+        const QString key = m_likedServerKeys.value(likePath(path)).toString().toLower();
         if (!key.isEmpty()) {
             libraryKeys.insert(key);
             likedKeys.insert(key);
@@ -2241,6 +2250,9 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "BO"}}}) ==
                      QStringList{serverSong.toLower()},
                  "finds a hidden liked server copy to unlike with the song");
+    const QVariantMap hiddenSong = remote.likedServerSong(serverSong.toLower());
+    check.expect(hiddenSong.value("title") == "Far" && hiddenSong.value("artist") == "Bo",
+                 "keeps a hidden server song's title and artist as the server spells them, to unlove it");
 
     // A restart with the server out of reach: the saved keys load before favourites.
     const QVariantMap savedKeys = remote.property("likedServerKeys").toMap();

@@ -2700,6 +2700,8 @@ ApplicationWindow {
             filePaths = filePaths.concat(phoneRemote.hiddenLikedCopies(tracksForPaths(filePaths))
                                          .filter(path => !filePaths.includes(path)))
         }
+        // Read first, as unliking a server song that isn't loaded forgets its title and artist.
+        const tracks = tracksForPaths(filePaths).map((track, index) => track || phoneRemote.likedServerSong(filePaths[index]))
         const favs = Object.assign({}, favoriteTracks)
         for (const filePath of filePaths) {
             delete favs[filePath]
@@ -2708,7 +2710,7 @@ ApplicationWindow {
         }
         favoriteTracks = favs
         filePaths.forEach(filePath => syncServerFavorite(filePath, favorite))
-        tracksForPaths(filePaths).forEach(track => { if (track) services.loveTrack(track, favorite) })
+        tracks.forEach(track => { if (track && track.filePath) services.loveTrack(track, favorite) })
     }
 
     function syncServerFavorite(filePath, favorite) {

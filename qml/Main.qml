@@ -1025,6 +1025,8 @@ ApplicationWindow {
         phoneRemote.loadCodes(appSettings.value("services/phoneRemoteCode", ""), appSettings.value("services/phoneRemotePhones", "[]"))
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        // Cached server songs count even when no server answers, which leaves remoteTracksChanged unsent.
+        phoneRemote.serverTracks = streaming.remoteTracks
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
         // Saved now, as a new install counts as used once its remote was on.
         appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)

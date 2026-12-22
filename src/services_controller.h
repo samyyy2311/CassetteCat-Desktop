@@ -243,6 +243,7 @@ class ServicesController : public QObject {
     QSet<QString> m_lovesPaused;
     qint64 m_nextListenBrainzAt = 0;
     bool lovesHeld(const QString &service) const;
+    bool listenBrainzOpen(const QString &token) const;
     void holdLoves(const QString &service);
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();

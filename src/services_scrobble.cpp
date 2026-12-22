@@ -9,6 +9,8 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDebug>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -568,7 +570,7 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
     QTimer::singleShot(
         listenBrainzDelay(), this, [this, lookup, love, song, generation, record, token = m_listenBrainzToken] {
             const QString key = loveKey(love.artist, love.title);
-            if (lovesHeld(QStringLiteral("listenbrainz"))) {
+            if (!listenBrainzOpen(token)) {
                 m_unloving.remove(unloveId(record, key));
                 return;
             }
@@ -597,7 +599,7 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                         if (current && onlineEnabled() &&
                             SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
                             QTimer::singleShot(listenBrainzDelay(), this, [this, mbid, loved, key, record, token] {
-                                if (lovesHeld(QStringLiteral("listenbrainz")))
+                                if (!listenBrainzOpen(token))
                                     m_unloving.remove(unloveId(record, key));
                                 else
                                     sendListenBrainzFeedback(mbid, loved, key, record, token);
@@ -646,7 +648,16 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
     const bool listenBrainz = service == u"listenbrainz";
     if (listenBrainz && !waited) {
         QTimer::singleShot(listenBrainzDelay(), this,
-                           [this, service, sync, position] { readAccountLoves(service, sync, position, true); });
+                           [this, service, sync, position, record = lovedKey(service), token = m_listenBrainzToken] {
+                               if (listenBrainzOpen(token) && record == lovedKey(service))
+                                   return readAccountLoves(service, sync, position, true);
+                               // Falls back to the app's record, as a failed read does.
+                               if (sync != m_likesSyncId || !m_likesSync)
+                                   return;
+                               m_likesSync->onAccounts.remove(record);
+                               if (--m_likesSync->waiting == 0)
+                                   finishLikesSync();
+                           });
         return;
     }
     QUrl url;
@@ -765,6 +776,12 @@ void ServicesController::finishLikesSync() {
     }
 }
 
+// Checked again when a delayed request is due: it may have been turned off, taken offline or signed out meanwhile.
+bool ServicesController::listenBrainzOpen(const QString &token) const {
+    return !lovesHeld(QStringLiteral("listenbrainz")) && onlineEnabled() && token == m_listenBrainzToken &&
+           SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool();
+}
+
 bool ServicesController::lovesHeld(const QString &service) const {
     return m_lovesPaused.contains(service);
 }
@@ -810,6 +827,21 @@ bool ServicesController::checkLoves() {
     check.expect(!services.lovesHeld(QStringLiteral("librefm")), "holds only the service that stopped answering");
     check.expect(likeServices({"lastfm", "librefm", "listenbrainz"}) == QStringList{"librefm", "listenbrainz"},
                  "never sends likes to Last.fm");
+    services.m_listenBrainzToken = QStringLiteral("now");
+    check.expect(!services.listenBrainzOpen(QStringLiteral("before")),
+                 "drops a delayed request for a replaced sign-in");
+
+    // ListenBrainz is off in the check's settings, so the delayed read is skipped and the sync still finishes.
+    ServicesController skipped;
+    skipped.m_likesSync = LikesSync{};
+    skipped.m_likesSync->waiting = 1;
+    skipped.readAccountLoves(QStringLiteral("listenbrainz"), skipped.m_likesSyncId, 0);
+    QElapsedTimer waited;
+    waited.start();
+    while (skipped.m_likesSync && waited.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+    check.expect(!skipped.m_likesSync, "finishes a likes sync when a delayed account read is skipped");
+
     const int first = services.listenBrainzDelay();
     const int second = services.listenBrainzDelay();
     check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");

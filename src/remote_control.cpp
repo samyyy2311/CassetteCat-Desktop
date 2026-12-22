@@ -1236,13 +1236,20 @@ RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
         if (!track.toMap().isEmpty())
             likedKeys.insert(LibraryController::matchKey(track.toMap()));
     // As QML's isFavorite() matches a server path: as stored, or as normalizedPlaylistPath() keys it.
-    const QSet<QString> favorites(m_favoritePaths.cbegin(), m_favoritePaths.cend());
+    QSet<QString> favorites(m_favoritePaths.cbegin(), m_favoritePaths.cend());
     for (const QVariant &value : m_serverTracks) {
         const QString path = value.toMap().value("filePath").toString();
-        if (!path.isEmpty() &&
-            (favorites.contains(path) || favorites.contains(path.trimmed().replace(u'\\', u'/').toLower())))
+        const QString normalized = path.trimmed().replace(u'\\', u'/').toLower();
+        if (!path.isEmpty() && (favorites.remove(path) | favorites.remove(normalized)))
             likedKeys.insert(LibraryController::matchKey(value.toMap()));
     }
+    // A liked server song that hasn't loaded, or is hidden by Offline Blackout, has no title to match, so its other
+    // copies would read as unliked. Until it's back, only liked songs are listed, and the phone leaves the rest alone.
+    const bool serverSongMissing = std::any_of(favorites.cbegin(), favorites.cend(), [](const QString &path) {
+        return path.startsWith(u"subsonic:", Qt::CaseInsensitive) || path.startsWith(u"jellyfin:", Qt::CaseInsensitive);
+    });
+    if (serverSongMissing)
+        libraryKeys = likedKeys;
     const QJsonObject likes{{"library", QJsonArray::fromStringList(libraryKeys.values())},
                             {"liked", QJsonArray::fromStringList(likedKeys.values())},
                             {"revision", m_likesRevision}};
@@ -2155,6 +2162,14 @@ bool RemoteControlServer::checkLibraryData() {
     const QJsonObject phoneLike{{"like", QJsonArray{otherKey}}, {"unlike", QJsonArray{}}};
     remote.respond("POST", "/api/likes", auth, QJsonDocument(phoneLike).toJson(QJsonDocument::Compact), lan);
     check.expect(likedPaths == QStringList{"jellyfin:Home/Item2"}, "takes the phone's likes for server songs");
+    // Offline Blackout, or a server still loading, hides the liked server song.
+    remote.setProperty("serverTracks", QVariantList{QVariantMap{
+                                           {"title", "Near"}, {"artist", "Bo"}, {"filePath", "jellyfin:Home/Item2"}}});
+    const QJsonObject hiddenLikes = jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body);
+    const QJsonArray hiddenLibrary = hiddenLikes.value("library").toArray();
+    check.expect(std::all_of(hiddenLibrary.cbegin(), hiddenLibrary.cend(),
+                             [&](const QJsonValue &key) { return hiddenLikes.value("liked").toArray().contains(key); }),
+                 "lists only liked songs while a liked server song is hidden, so nothing reads as unliked");
 
     check.expect(remote.respond("POST", "/api/listens", auth, R"({"listens":"x"})", lan).status == 400,
                  "rejects malformed listens");

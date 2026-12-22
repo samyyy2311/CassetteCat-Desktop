@@ -284,6 +284,15 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
     const QString latest = dir.filePath(kAutoBackupName);
     const QString older = dir.filePath(kOlderBackupName);
     const QString part = latest + QStringLiteral(".part");
+    // The last copy steps aside, and becomes the older one only once the new one is in place. One an earlier save left
+    // aside goes where it was headed before anything here can remove it; the older copy it replaces is the one before.
+    const QString aside = older + QStringLiteral(".next");
+    if (QFileInfo(aside).isFile()) {
+        if (!QFile::exists(latest))
+            QFile::rename(aside, latest);
+        else if (QFile::remove(older) || !QFile::exists(older))
+            QFile::rename(aside, older);
+    }
     // Written beside it and read back first, so a full disk or a crash never replaces a good copy with a short one.
     QFile::remove(part);
     QFile output(part);
@@ -296,11 +305,7 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
         return QStringLiteral("failed");
     }
     writtenBack.close();
-    // The last copy steps aside, and becomes the older one only once the new one is in place.
-    const QString aside = older + QStringLiteral(".next");
-    if (QFile::exists(aside) && !QFile::exists(latest))
-        QFile::rename(aside, latest);
-    QFile::remove(aside);
+    // A copy still aside makes this fail, so it's never removed.
     const bool hadLatest = QFile::exists(latest);
     if (hadLatest && !QFile::rename(latest, aside)) {
         QFile::remove(part);
@@ -466,14 +471,26 @@ bool SettingsController::selfCheck() {
     const bool keepsBothOnFailedSwap = writeAutoBackup(dir.path(), "six") == u"failed" &&
                                        contents(kAutoBackupName) == "three" && contents(kOlderBackupName) == "two";
     QDir(dir.filePath(kOlderBackupName + QStringLiteral(".next"))).removeRecursively();
+    // The new copy is in place but the last one can't become the older one: it stays aside until the next save.
+    QFile::remove(dir.filePath(kOlderBackupName));
+    dir.mkdir(kOlderBackupName);
+    const bool savesWithOlderBlocked = writeAutoBackup(dir.path(), "seven").isEmpty() &&
+                                       contents(kAutoBackupName) == "seven" &&
+                                       contents(kOlderBackupName + QStringLiteral(".next")) == "three";
+    QDir(dir.filePath(kOlderBackupName)).removeRecursively();
+    dir.mkdir(kAutoBackupName + QStringLiteral(".part"));
+    const bool keepsAsideCopy = savesWithOlderBlocked && writeAutoBackup(dir.path(), "eight") == u"failed" &&
+                                contents(kAutoBackupName) == "seven" && contents(kOlderBackupName) == "three" &&
+                                contents(kOlderBackupName + QStringLiteral(".next")) == "absent";
+    QDir(dir.filePath(kAutoBackupName + QStringLiteral(".part"))).removeRecursively();
     const bool namesComputer =
         autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
         autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
-    const bool backsUp =
-        savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap && namesComputer;
+    const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap &&
+                         keepsAsideCopy && namesComputer;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
-                   << keepsGoodCopy << keepsBothOnFailedSwap << namesComputer;
+                   << keepsGoodCopy << keepsBothOnFailedSwap << keepsAsideCopy << namesComputer;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

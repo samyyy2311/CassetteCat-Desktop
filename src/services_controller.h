@@ -245,6 +245,8 @@ class ServicesController : public QObject {
     bool lovesHeld(const QString &service) const;
     bool listenBrainzOpen(const QString &token) const;
     void holdLoves(const QString &service);
+    static void keepUnlove(const QString &record, const QString &artist, const QString &title);
+    static void dropKeptUnlove(const QString &record, const QString &song);
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();
     static bool checkLoves();

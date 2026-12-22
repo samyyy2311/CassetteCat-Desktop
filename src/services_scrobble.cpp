@@ -91,6 +91,11 @@ QString loveKey(const QString &artist, const QString &title) {
     return artist.toLower() + QChar(0x1f) + title.toLower();
 }
 
+// Unlikes an account hasn't taken yet, as artist and title spelled as sent, until it takes them.
+QString keptUnlovesKey(const QString &record) {
+    return QString(record).replace(QStringLiteral("scrobble/loved_"), QStringLiteral("scrobble/unloves_"));
+}
+
 QString unloveId(const QString &record, const QString &song) {
     return record + QChar(0x1e) + song;
 }
@@ -195,6 +200,7 @@ void ServicesController::disconnectListenBrainz() {
     SettingsController::setGlobalValue("scrobble_secure/listenbrainz_token", QVariant());
     // The next sign-in may be someone else.
     SettingsController::setGlobalValue(lovedKey(QStringLiteral("listenbrainz")), QVariant());
+    SettingsController::setGlobalValue(keptUnlovesKey(lovedKey(QStringLiteral("listenbrainz"))), QVariant());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_enabled", false);
     setListenBrainzProblem({});
@@ -297,6 +303,7 @@ void ServicesController::disconnectScrobbleAccount(const QString &service) {
     if (service == kLibreFm.id)
         SettingsController::setGlobalValue("scrobble_secure/librefm_session_key", QVariant());
     SettingsController::setGlobalValue(lovedKey(service), QVariant());
+    SettingsController::setGlobalValue(keptUnlovesKey(lovedKey(service)), QVariant());
     SettingsController::setGlobalValue("scrobble/" + service + "_user", QString());
     SettingsController::setGlobalValue("scrobble/" + service + "_enabled", false);
 }
@@ -454,9 +461,17 @@ void ServicesController::scrobbleNowPlaying(const QVariantMap &track) {
 void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
     initScrobbleCredentials();
     // A choice made during the read is newer, so the sync leaves it.
-    if (m_likesSync) {
-        const auto [artist, title, album] = scrobbleFields(track);
+    const auto [artist, title, album] = scrobbleFields(track);
+    if (m_likesSync)
         m_likesSync->changed.insert(loveKey(artist, title));
+    // Kept until the account takes it, so one made offline, held back or lost on the way goes at the next sync.
+    if (!artist.isEmpty() && !title.isEmpty()) {
+        for (const QString &service : likeServices(lovingServices())) {
+            if (loved)
+                dropKeptUnlove(lovedKey(service), loveKey(artist, title));
+            else
+                keepUnlove(lovedKey(service), artist, title);
+        }
     }
     loveTrackOn(track, loved, {});
 }
@@ -588,8 +603,12 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                         if (reply->error() != QNetworkReply::NoError)
                             qWarning().noquote()
                                 << "[SCROBBLE] ListenBrainz lookup for a love failed" << reply->errorString();
-                        else if (mbid.isEmpty())
+                        else if (mbid.isEmpty()) {
                             qInfo() << "[SCROBBLE] ListenBrainz has no recording for a loved song, so it isn't sent";
+                            // Nothing there to unlove.
+                            if (!loved)
+                                dropKeptUnlove(record, key);
+                        }
                         const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
                                              token == m_listenBrainzToken &&
                                              m_loveGenerations.value(song) == generation;
@@ -756,6 +775,19 @@ void ServicesController::finishLikesSync() {
     QStringList records;
     for (const QString &service : likeServices(lovingServices()))
         records.append(lovedKey(service));
+    // Merged per song, as queueing a song replaces what's queued for it.
+    QHash<QString, Love> unloves;
+    for (const QString &record : std::as_const(records)) {
+        for (const QString &kept : SettingsController::globalValue(keptUnlovesKey(record)).toStringList()) {
+            const QString artist = kept.section(QChar(0x1f), 0, 0);
+            const QString title = kept.section(QChar(0x1f), 1);
+            const QString key = loveKey(artist, title);
+            if (liked.contains(key) || sync.changed.contains(key) || m_unloving.contains(unloveId(record, key)))
+                continue;
+            Love &love = unloves[key];
+            love = {artist, title, false, love.to + QStringList{record}};
+        }
+    }
     QHash<QString, QSet<QString>> loved;
     for (const QString &record : std::as_const(records)) {
         const QStringList songs = lovedSongs(record);
@@ -766,14 +798,33 @@ void ServicesController::finishLikesSync() {
         const QString key = loveKey(artist, title);
         if (artist.isEmpty() || title.isEmpty() || liked.contains(key) || sync.changed.contains(key))
             continue;
-        QStringList to;
         for (const QString &record : records) {
-            if (loved.value(record).contains(key) && !m_unloving.contains(unloveId(record, key)))
-                to.append(record);
+            if (loved.value(record).contains(key) && !m_unloving.contains(unloveId(record, key))) {
+                Love &love = unloves[key];
+                if (love.to.isEmpty())
+                    love = {artist, title, false, {}};
+                if (!love.to.contains(record))
+                    love.to.append(record);
+            }
         }
-        if (!to.isEmpty())
-            queueLove({artist, title, false, to});
     }
+    for (const Love &love : std::as_const(unloves))
+        queueLove(love);
+}
+
+void ServicesController::keepUnlove(const QString &record, const QString &artist, const QString &title) {
+    QStringList kept = SettingsController::globalValue(keptUnlovesKey(record)).toStringList();
+    const QString song = artist + QChar(0x1f) + title;
+    if (!kept.contains(song))
+        SettingsController::setGlobalValue(keptUnlovesKey(record), kept << song);
+}
+
+void ServicesController::dropKeptUnlove(const QString &record, const QString &song) {
+    QStringList kept = SettingsController::globalValue(keptUnlovesKey(record)).toStringList();
+    if (kept.removeIf([&](const QString &entry) {
+            return loveKey(entry.section(QChar(0x1f), 0, 0), entry.section(QChar(0x1f), 1)) == song;
+        }))
+        SettingsController::setGlobalValue(keptUnlovesKey(record), kept);
 }
 
 // Checked again when a delayed request is due: it may have been turned off, taken offline or signed out meanwhile.
@@ -847,6 +898,25 @@ bool ServicesController::checkLoves() {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     check.expect(!skipped.m_likesSync, "finishes a likes sync when a delayed account read is skipped");
 
+    // Signed in to Libre.fm in the check's profile, with sending stopped so nothing leaves the computer.
+    ServicesController kept;
+    kept.m_scrobbleSessionKeys.insert(QStringLiteral("librefm"), QStringLiteral("k"));
+    SettingsController::setGlobalValue("scrobble/librefm_user", "me");
+    SettingsController::setGlobalValue("scrobble/librefm_enabled", true);
+    kept.m_lovesRunning = true;
+    kept.keepUnlove(libreFm, "Bo", "Far Away");
+    kept.keepUnlove(libreFm, "Bo", "Far Away");
+    kept.m_likesSync = LikesSync{};
+    kept.finishLikesSync();
+    check.expect(kept.m_loves.size() == 1 && kept.m_loves[0].artist == "Bo" && kept.m_loves[0].title == "Far Away" &&
+                     !kept.m_loves[0].loved && kept.m_loves[0].to == QStringList{libreFm},
+                 "sends a held-back unlove at the next sync, spelled as it was");
+    kept.recordLove(libreFm, loveKey("Bo", "Far Away"), false);
+    check.expect(SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty(),
+                 "forgets a held-back unlove once the account takes it");
+    SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
+    SettingsController::setGlobalValue("scrobble/librefm_user", QString());
+
     const int first = services.listenBrainzDelay();
     const int second = services.listenBrainzDelay();
     check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
@@ -862,6 +932,8 @@ bool ServicesController::hasLove(const QString &record, const QString &song) con
 }
 
 void ServicesController::recordLove(const QString &record, const QString &song, bool loved) {
+    if (!loved)
+        dropKeptUnlove(record, song);
     QStringList songs = lovedSongs(record);
     if (loved == songs.contains(song))
         return;

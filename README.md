@@ -100,8 +100,6 @@ flatpak install --user https://cassettecat.caffeinelabs.in/linux/cassettecat.fla
 
 Your software centre and `flatpak update` bring new versions.
 
-**Arch Linux:** install `cassettecat-bin` from the AUR, for example with `yay -S cassettecat-bin`.
-
 **AppImage:** run [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) on the file to update it to the latest release.
 
 The apt and Flatpak repositories are signed with the key fingerprinted `87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E`.
@@ -288,6 +286,15 @@ CassetteCat is free, with no ads and no tracking. If it's useful to you, you can
 <p align="center">
   Thanks to <a href="https://coderabbit.ai">CodeRabbit</a> for free code reviews on open-source projects like this one, and to <a href="https://www.codacy.com">Codacy</a>, <a href="https://www.codefactor.io">CodeFactor</a> and <a href="https://www.mintlify.com">Mintlify</a> for their free plans for open source.
 </p>
+
+---
+
+## Code signing policy
+
+Windows downloads from GitHub aren't signed yet. I am applying to SignPath Foundation for free code signing.
+
+- Committers, reviewers and approvers: [samyyy2311](https://github.com/samyyy2311)
+- Privacy policy: <https://cassettecat.caffeinelabs.in/privacy>
 
 ---
 

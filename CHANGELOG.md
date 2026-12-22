@@ -4,6 +4,12 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.2.1] - 2026-12-19
+
+### Linux
+
+* The .deb and .rpm packages install CassetteCat to /opt/cassettecat. Version 1.2.0 put its own copy of Qt in /usr, which could stop other Qt programs, such as the login screen, from starting. Updating to 1.2.1 removes those files.
+
 ## [1.2.0] - 2026-12-12
 
 ### Look and feel

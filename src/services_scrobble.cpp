@@ -827,9 +827,14 @@ bool ServicesController::checkLoves() {
     check.expect(!services.lovesHeld(QStringLiteral("librefm")), "holds only the service that stopped answering");
     check.expect(likeServices({"lastfm", "librefm", "listenbrainz"}) == QStringList{"librefm", "listenbrainz"},
                  "never sends likes to Last.fm");
+    // Check output goes to a test profile, so ListenBrainz can be turned on here.
+    services.m_lovesPaused.clear();
     services.m_listenBrainzToken = QStringLiteral("now");
+    SettingsController::setGlobalValue("scrobble/listenbrainz_enabled", true);
+    check.expect(services.listenBrainzOpen(QStringLiteral("now")), "sends a delayed request for the same sign-in");
     check.expect(!services.listenBrainzOpen(QStringLiteral("before")),
                  "drops a delayed request for a replaced sign-in");
+    SettingsController::setGlobalValue("scrobble/listenbrainz_enabled", false);
 
     // ListenBrainz is off in the check's settings, so the delayed read is skipped and the sync still finishes.
     ServicesController skipped;

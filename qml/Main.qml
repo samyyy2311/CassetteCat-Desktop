@@ -512,6 +512,10 @@ ApplicationWindow {
             customAccentColor = look.customColor
             saveSetting("phone/lookChangedAt", look.changedAt)
         }
+        // Saved straight away, as favourites loading at launch can change it before settings finish.
+        function onLikedServerKeysChanged() {
+            appSettings.setValue("services/phoneRemoteServerLikes", phoneRemote.likedServerKeys)
+        }
     }
 
     Binding {
@@ -1025,6 +1029,8 @@ ApplicationWindow {
         phoneRemote.loadCodes(appSettings.value("services/phoneRemoteCode", ""), appSettings.value("services/phoneRemotePhones", "[]"))
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        // Before favourites load, which forget the songs no longer liked.
+        phoneRemote.likedServerKeys = appSettings.value("services/phoneRemoteServerLikes", ({})) || ({})
         // Cached server songs count even when no server answers, which leaves remoteTracksChanged unsent.
         phoneRemote.serverTracks = streaming.remoteTracks
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
@@ -2673,9 +2679,13 @@ ApplicationWindow {
     }
 
     function setFavorites(filePaths, favorite) {
-        if (!favorite)
+        if (!favorite) {
             filePaths = LikesSync.withOtherLikedCopies(filePaths, tracksForPaths(filePaths), playbackTracks(),
                                                        track => library.matchKey(track), isFavorite)
+            // Liked copies on a server that's out of reach go too, so the unlike reaches the phone.
+            filePaths = filePaths.concat(phoneRemote.hiddenLikedCopies(tracksForPaths(filePaths))
+                                         .filter(path => !filePaths.includes(path)))
+        }
         const favs = Object.assign({}, favoriteTracks)
         for (const filePath of filePaths) {
             delete favs[filePath]

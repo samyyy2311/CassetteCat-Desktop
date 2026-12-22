@@ -467,6 +467,8 @@ ApplicationWindow {
     property string autoBackupFolder: ""
     property real autoBackupLastAt: 0
     property string autoBackupProblem: ""
+    // A newly chosen folder gets a backup soon, rather than when the next one is due.
+    property bool autoBackupFolderNew: false
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -2180,7 +2182,7 @@ ApplicationWindow {
         autoBackupFolderDialog.open()
     }
     function runAutoBackupIfDue() {
-        if (!Backup.autoBackupDue(autoBackupMode, autoBackupDays, autoBackupLastAt, Date.now())) return
+        if (!autoBackupFolderNew && !Backup.autoBackupDue(autoBackupMode, autoBackupDays, autoBackupLastAt, Date.now())) return
         if (!autoBackupFolder) {
             autoBackupProblem = qsTr("Choose a folder to save automatic backups to.")
             return
@@ -2192,6 +2194,7 @@ ApplicationWindow {
             autoBackupLastAt = Date.now()
             saveSetting("backup/autoLastAt", autoBackupLastAt)
             autoBackupProblem = ""
+            autoBackupFolderNew = false
         } else {
             autoBackupProblem = problem === "missing"
                 ? qsTr("The backup folder can't be found. If it's on a drive, connect it. CassetteCat tries again in an hour.")
@@ -3877,7 +3880,10 @@ ApplicationWindow {
     FolderDialog {
         id: autoBackupFolderDialog
         title: qsTr("Choose where to save backups")
-        onAccepted: window.autoBackupFolder = selectedFolder.toString()
+        onAccepted: {
+            window.autoBackupFolderNew = selectedFolder.toString() !== window.autoBackupFolder
+            window.autoBackupFolder = selectedFolder.toString()
+        }
     }
 
     FolderDialog {

@@ -137,7 +137,7 @@ function autoBackupDays(mode, customDays) {
 // A last backup dated after now means the clock went back, so it's taken as due.
 function autoBackupDue(mode, customDays, lastAt, now) {
     const days = autoBackupDays(mode, customDays)
-    return days > 0 && (!(lastAt > 0) || lastAt > now || now - lastAt >= days * 86400000)
+    return days > 0 && (!(lastAt > 0) || lastAt > now || now - lastAt >= days * 24 * 60 * 60 * 1000)
 }
 
 // Likes, playlists or plays, so a library that hasn't loaded or was cleared doesn't replace a good backup.

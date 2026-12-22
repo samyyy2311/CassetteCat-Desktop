@@ -97,6 +97,8 @@ class RemoteControlServer final : public QObject {
     Q_INVOKABLE QStringList hiddenLikedCopies(const QVariantList &tracks) const;
     /// A liked server song as last seen, with its title and artist as the server spells them.
     Q_INVOKABLE QVariantMap likedServerSong(const QString &path) const;
+    /// Called when server covers arrive, so queued songs sent without one get it.
+    void coversArrived();
     /// From the password store, else from the settings file as older versions kept them.
     Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
     /// False when there's no password store to hold the codes, so the settings file has to.
@@ -257,6 +259,8 @@ class RemoteControlServer final : public QObject {
     bool m_enabled = false;
     int m_repeatMode = 0;
     int m_queueRevision = 0;
+    int m_queueCoverRevision = 0;
+    QSet<QString> m_blankQueueCovers;
     QVariantList m_upNext;
     // [{index, filePath, guest}].
     QVariantList m_partyWaiting;

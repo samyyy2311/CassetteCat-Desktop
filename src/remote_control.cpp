@@ -1051,13 +1051,17 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
     if (path == "/api/queue") {
         emit upNextNeeded();
         QJsonArray tracks;
+        m_blankQueueCovers.clear();
         for (const QVariant &item : m_upNext) {
             const QVariantMap track = item.toMap();
+            const QString key = artworkKeyFor(track);
+            if (key.isEmpty())
+                m_blankQueueCovers.insert(track.value("filePath").toString());
             tracks.append(QJsonObject{{"index", track.value("index").toInt()},
                                       {"title", track.value("title").toString()},
                                       {"artist", track.value("artist").toString()},
                                       {"durationMs", track.value("durationMs").toLongLong()},
-                                      {"artworkKey", artworkKeyFor(track)}});
+                                      {"artworkKey", key}});
         }
         return {200, QJsonDocument(QJsonObject{{"tracks", tracks}}).toJson(QJsonDocument::Compact)};
     }
@@ -1102,6 +1106,19 @@ QString RemoteControlServer::coverFile(const QVariantMap &track) const {
     if (!picked.isEmpty() || !m_coverLookup || !(filePath.startsWith("jellyfin:") || filePath.startsWith("subsonic:")))
         return picked;
     return QUrl(m_coverLookup(filePath)).toLocalFile();
+}
+
+// The phone asks for the queue again only when its revision changes, so a row sent without its cover is asked for
+// once that cover arrives.
+void RemoteControlServer::coversArrived() {
+    for (const QVariant &item : std::as_const(m_upNext)) {
+        const QVariantMap track = item.toMap();
+        if (m_blankQueueCovers.contains(track.value("filePath").toString()) && !artworkKeyFor(track).isEmpty()) {
+            m_blankQueueCovers.clear();
+            ++m_queueCoverRevision;
+            return;
+        }
+    }
 }
 
 // A server song has no key until its cover is here, so the phone asks again once it is.
@@ -1609,7 +1626,8 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"volumePercent", int(std::lround(m_player->volume() * 100))},
         {"shuffleEnabled", m_player->shuffleEnabled()},
         {"repeatMode", m_repeatMode},
-        {"queueRevision", m_queueRevision},
+        // Both only go up, so the sum changes whenever either does.
+        {"queueRevision", m_queueRevision + m_queueCoverRevision},
         {"artworkKey", artworkKeyFor(track)},
         {"deviceName", computerName()},
         {"handoffRequested", inControl && std::exchange(m_handoffToPhone, false)},
@@ -1696,12 +1714,25 @@ bool RemoteControlServer::checkRequests() {
     remote.setCoverLookup([](const QString &) { return QString(); });
     check.expect(remote.artworkKeyFor(serverTrack).isEmpty(),
                  "gives a server song no artwork key until the computer has its cover");
+    const QVariantList queueBefore = remote.m_upNext;
+    remote.m_upNext = {serverTrack};
+    remote.respond("GET", "/api/queue", auth, {}, lan);
+    const auto queueRevision = [&] {
+        return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan).body).value("queueRevision").toInt();
+    };
+    const int revisionBefore = queueRevision();
     QTemporaryDir covers;
     const QString coverPath = covers.filePath("cover.jpg");
     QFile(coverPath).open(QIODevice::WriteOnly);
     remote.setCoverLookup([&](const QString &) { return QUrl::fromLocalFile(coverPath).toString(); });
     check.expect(!remote.artworkKeyFor(serverTrack).isEmpty() && remote.coverFile(serverTrack) == coverPath,
                  "serves a server song's cover once the computer has it");
+    remote.coversArrived();
+    const int revisionAfter = queueRevision();
+    remote.coversArrived();
+    check.expect(revisionAfter == revisionBefore + 1 && queueRevision() == revisionAfter,
+                 "asks the phone for the queue again once, when a queued song's cover arrives");
+    remote.m_upNext = queueBefore;
     remote.setCoverLookup({});
     check.expect(remote.respond("POST", "/api/queue/move", auth, R"({"from":5,"to":3})", lan).status == 200,
                  "accepts a queue move");

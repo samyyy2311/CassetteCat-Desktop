@@ -48,4 +48,33 @@ TestCase {
         // The server's songs aren't in the list yet, so its copy keeps its like.
         compare(LikesSync.withOtherLikedCopies([local.filePath], [local], [local], keyOf, () => true), [local.filePath])
     }
+
+    function sameKey(path) { return path.toLowerCase() }
+
+    function test_a_server_list_older_than_an_unlike_doesnt_bring_the_like_back() {
+        const unsent = LikesSync.withServerUnlike({}, "jellyfin:home/item1", true)
+        const stale = [{ filePath: "jellyfin:home/item1", isFavorite: true }]
+        const read = LikesSync.readServerLikes(stale, unsent, sameKey, () => false)
+        compare(read.like.length, 0, "not liked again")
+        compare(read.resend.map(track => track.filePath), ["jellyfin:home/item1"], "the unlike is sent again")
+    }
+
+    function test_an_unlike_kept_through_a_restart_or_a_failed_request_is_sent_when_the_server_answers() {
+        // Saved as text, as the app keeps it between launches.
+        const unsent = JSON.parse(JSON.stringify(LikesSync.withServerUnlike({}, "subsonic:home/7", true)))
+        const listed = [{ filePath: "subsonic:home/7", isFavorite: true }]
+        compare(LikesSync.readServerLikes(listed, unsent, sameKey, () => false).resend.length, 1)
+        const taken = LikesSync.readServerLikes([{ filePath: "subsonic:home/7", isFavorite: false }], unsent, sameKey,
+                                                () => false)
+        compare(taken.taken, ["subsonic:home/7"], "forgotten once the server shows it taken")
+    }
+
+    function test_liking_again_drops_the_kept_unlike_and_a_server_like_comes_through() {
+        const unsent = LikesSync.withServerUnlike(LikesSync.withServerUnlike({}, "jellyfin:home/item1", true),
+                                                  "jellyfin:home/item1", false)
+        compare(Object.keys(unsent).length, 0)
+        const liked = [{ filePath: "jellyfin:home/item2", isFavorite: true }]
+        compare(LikesSync.readServerLikes(liked, unsent, sameKey, () => false).like.length, 1,
+                "a like made on the server is taken")
+    }
 }

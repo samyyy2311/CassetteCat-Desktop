@@ -20,3 +20,28 @@ function withOtherLikedCopies(paths, songs, tracks, keyOf, isLiked) {
     }
     return result
 }
+
+// A server unlike is kept until a server list shows it taken, as a list requested before it, or a request that failed
+// or waited out Offline Blackout, still carries the old like. Liking the song again drops it.
+function withServerUnlike(unsent, key, unliked) {
+    const result = Object.assign({}, unsent)
+    if (unliked) result[key] = true
+    else delete result[key]
+    return result
+}
+
+// What a server list means here: likes to take, kept unlikes to send again, and kept unlikes the server has taken.
+function readServerLikes(tracks, unsent, keyOf, isLiked) {
+    const result = { like: [], resend: [], taken: [] }
+    for (const track of tracks) {
+        const key = keyOf(track.filePath)
+        if (!unsent[key]) {
+            if (track.isFavorite && !isLiked(track.filePath)) result.like.push(track)
+        } else if (track.isFavorite) {
+            result.resend.push(track)
+        } else {
+            result.taken.push(key)
+        }
+    }
+    return result
+}

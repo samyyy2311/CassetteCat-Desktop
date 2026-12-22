@@ -459,6 +459,8 @@ ApplicationWindow {
         .map(id => ({ id: id, shown: true }))
     property var playerBarButtons: defaultPlayerBarButtons
     property bool svcPhoneRemote: false
+    // Server unlikes no server list has shown taken yet, by normalised path.
+    property var unsentServerUnlikes: ({})
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -569,12 +571,19 @@ ApplicationWindow {
             downloadSync.restart()
             phoneRemote.serverTracks = streaming.remoteTracks
             if (!settingsInitialized) return
-            const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
-            if (liked.length === 0) return
+            const read = LikesSync.readServerLikes(streaming.remoteTracks, unsentServerUnlikes,
+                                                   normalizedPlaylistPath, isFavorite)
+            read.resend.forEach(track => streaming.setServerFavorite(track.filePath, false))
+            if (read.taken.length) {
+                let unsent = unsentServerUnlikes
+                read.taken.forEach(key => unsent = LikesSync.withServerUnlike(unsent, key, false))
+                saveUnsentServerUnlikes(unsent)
+            }
+            if (read.like.length === 0) return
             const favs = Object.assign({}, favoriteTracks)
-            liked.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
+            read.like.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
             favoriteTracks = favs
-            liked.forEach(track => services.loveTrack(track, true))
+            read.like.forEach(track => services.loveTrack(track, true))
         }
         function onServerFavoriteFailed(filePath) {
             if (offlineBlackout) return
@@ -1029,6 +1038,7 @@ ApplicationWindow {
         phoneRemote.loadCodes(appSettings.value("services/phoneRemoteCode", ""), appSettings.value("services/phoneRemotePhones", "[]"))
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        try { unsentServerUnlikes = JSON.parse(appSettings.value("stream/unsentUnlikes", "{}")) || ({}) } catch (e) { unsentServerUnlikes = ({}) }
         // Before favourites load, which forget the songs no longer liked.
         phoneRemote.likedServerKeys = appSettings.value("services/phoneRemoteServerLikes", ({})) || ({})
         // Cached server songs count even when no server answers, which leaves remoteTracksChanged unsent.
@@ -2698,7 +2708,14 @@ ApplicationWindow {
     }
 
     function syncServerFavorite(filePath, favorite) {
-        if (filePath.startsWith("subsonic:") || filePath.startsWith("jellyfin:")) streaming.setServerFavorite(filePath, favorite)
+        if (!filePath.startsWith("subsonic:") && !filePath.startsWith("jellyfin:")) return
+        saveUnsentServerUnlikes(LikesSync.withServerUnlike(unsentServerUnlikes, normalizedPlaylistPath(filePath), !favorite))
+        streaming.setServerFavorite(filePath, favorite)
+    }
+
+    function saveUnsentServerUnlikes(unsent) {
+        unsentServerUnlikes = unsent
+        appSettings.setValue("stream/unsentUnlikes", JSON.stringify(unsent))
     }
 
     function isFavorite(filePath) {

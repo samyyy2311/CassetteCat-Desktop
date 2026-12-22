@@ -1057,7 +1057,7 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
                                       {"title", track.value("title").toString()},
                                       {"artist", track.value("artist").toString()},
                                       {"durationMs", track.value("durationMs").toLongLong()},
-                                      {"artworkKey", artworkKey(track)}});
+                                      {"artworkKey", artworkKeyFor(track)}});
         }
         return {200, QJsonDocument(QJsonObject{{"tracks", tracks}}).toJson(QJsonDocument::Compact)};
     }
@@ -1095,6 +1095,23 @@ RemoteControlServer::Response RemoteControlServer::answerBackup(const QByteArray
     return {200, {}};
 }
 
+// A server song's cover is the computer's copy, fetched on the first ask.
+QString RemoteControlServer::coverFile(const QVariantMap &track) const {
+    const QString picked = artworkPath(track);
+    const QString filePath = track.value("filePath").toString();
+    if (!picked.isEmpty() || !m_coverLookup || !(filePath.startsWith("jellyfin:") || filePath.startsWith("subsonic:")))
+        return picked;
+    return QUrl(m_coverLookup(filePath)).toLocalFile();
+}
+
+// A server song has no key until its cover is here, so the phone asks again once it is.
+QString RemoteControlServer::artworkKeyFor(const QVariantMap &track) const {
+    const QString filePath = track.value("filePath").toString();
+    if ((filePath.startsWith("jellyfin:") || filePath.startsWith("subsonic:")) && coverFile(track).isEmpty())
+        return {};
+    return artworkKey(track);
+}
+
 RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray &path, const QUrlQuery &query) {
     if (path == "/api/stream") {
         const QString file = libraryTrack(query.queryItemValue("id")).value("filePath").toString();
@@ -1106,15 +1123,15 @@ RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray 
     }
     QString imagePath;
     if (query.hasQueryItem("id")) {
-        imagePath = artworkPath(libraryTrack(query.queryItemValue("id")));
+        imagePath = coverFile(libraryTrack(query.queryItemValue("id")));
     } else {
         const QString key = query.queryItemValue("key");
         QVariantList tracks = m_upNext;
         tracks.prepend(m_player->currentTrack());
         const auto track = std::find_if(tracks.cbegin(), tracks.cend(),
-                                        [&](const QVariant &item) { return artworkKey(item.toMap()) == key; });
+                                        [&](const QVariant &item) { return artworkKeyFor(item.toMap()) == key; });
         if (track != tracks.cend())
-            imagePath = artworkPath(track->toMap());
+            imagePath = coverFile(track->toMap());
     }
     QFile file(imagePath);
     if (!file.open(QIODevice::ReadOnly))
@@ -1593,7 +1610,7 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"shuffleEnabled", m_player->shuffleEnabled()},
         {"repeatMode", m_repeatMode},
         {"queueRevision", m_queueRevision},
-        {"artworkKey", artworkKey(track)},
+        {"artworkKey", artworkKeyFor(track)},
         {"deviceName", computerName()},
         {"handoffRequested", inControl && std::exchange(m_handoffToPhone, false)},
         {"disconnectRequested", takeDisconnectRequest(deviceName)},
@@ -1675,6 +1692,17 @@ bool RemoteControlServer::checkRequests() {
     check.expect(queued.value("title") == "Next", "names queued songs");
     check.expect(!queued.contains("filePath"), "keeps file paths off the phone");
     check.expect(!queued.value("artworkKey").toString().isEmpty(), "gives queued songs an artwork key");
+    const QVariantMap serverTrack{{"filePath", "jellyfin:Home/Item9"}};
+    remote.setCoverLookup([](const QString &) { return QString(); });
+    check.expect(remote.artworkKeyFor(serverTrack).isEmpty(),
+                 "gives a server song no artwork key until the computer has its cover");
+    QTemporaryDir covers;
+    const QString coverPath = covers.filePath("cover.jpg");
+    QFile(coverPath).open(QIODevice::WriteOnly);
+    remote.setCoverLookup([&](const QString &) { return QUrl::fromLocalFile(coverPath).toString(); });
+    check.expect(!remote.artworkKeyFor(serverTrack).isEmpty() && remote.coverFile(serverTrack) == coverPath,
+                 "serves a server song's cover once the computer has it");
+    remote.setCoverLookup({});
     check.expect(remote.respond("POST", "/api/queue/move", auth, R"({"from":5,"to":3})", lan).status == 200,
                  "accepts a queue move");
     check.expect(moved == QPair<int, int>{5, 3}, "moves a queued song");

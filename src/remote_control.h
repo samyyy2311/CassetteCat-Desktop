@@ -1,5 +1,7 @@
 #pragma once
 
+#include <functional>
+
 #include <QByteArray>
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
@@ -82,6 +84,10 @@ class RemoteControlServer final : public QObject {
     void setEnabled(bool enabled);
     QString code() const;
     void setCode(const QString &code);
+    /// Finds the computer's copy of a server song's cover, starting its download when there's none yet.
+    void setCoverLookup(std::function<QString(const QString &filePath)> lookup) {
+        m_coverLookup = std::move(lookup);
+    }
     QString codeWithCheck() const;
     QVariantList pairedPhones() const;
     void setPairedPhones(const QVariantList &phones);
@@ -231,6 +237,9 @@ class RemoteControlServer final : public QObject {
     void rememberLikedServerKeys(bool forgetUnliked);
     QStringList hiddenLikedPaths(const QSet<QString> &keys) const;
     QVariantList m_playlists;
+    std::function<QString(const QString &)> m_coverLookup;
+    QString coverFile(const QVariantMap &track) const;
+    QString artworkKeyFor(const QVariantMap &track) const;
     // Starts somewhere new each launch, as phones resync only when it differs from the one they last synced.
     int m_likesRevision = QRandomGenerator::global()->bounded(1, 1 << 30);
     mutable QHash<QString, QVariantMap> m_tracksById;

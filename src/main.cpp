@@ -713,6 +713,7 @@ int main(int argc, char *argv[]) {
     MprisController mpris(&player, &app);
     DiscordPresence discord(&player, &app);
     RemoteControlServer phoneRemote(&player, &library, &app);
+    phoneRemote.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });
     SpeakerController speakers(&streaming, &app);
     player.setSpeakers(&speakers);
     // Otherwise the speaker keeps playing a song this computer no longer serves.

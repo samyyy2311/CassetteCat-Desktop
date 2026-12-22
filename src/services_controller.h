@@ -230,7 +230,7 @@ class ServicesController : public QObject {
     };
     std::optional<LikesSync> m_likesSync;
     quint64 m_likesSyncId = 0;
-    void readAccountLoves(const QString &service, quint64 sync, int position);
+    void readAccountLoves(const QString &service, quint64 sync, int position, bool waited = false);
     void finishLikesSync();
     QStringList signedInServices() const;
     QStringList lovingServices() const;
@@ -239,6 +239,14 @@ class ServicesController : public QObject {
     // The love stays recorded until taken, so failures retry; relooking still sends the love.
     QSet<QString> m_unloving;
     bool m_lovesRunning = false;
+    // Services that stopped answering or asked to slow down, until the next likes sync.
+    QSet<QString> m_lovesPaused;
+    qint64 m_nextListenBrainzAt = 0;
+    bool lovesHeld(const QString &service) const;
+    void holdLoves(const QString &service);
+    static QStringList likeServices(QStringList services);
+    int listenBrainzDelay();
+    static bool checkLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);

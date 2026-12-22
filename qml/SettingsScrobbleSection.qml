@@ -126,7 +126,7 @@ ColumnLayout {
                    : "Last.fm"
             subtitle: services.scrobbleSignInNeeded.includes("lastfm") ? qsTr("Log in again to send what you've played since")
                       : root.lastFmConnected
-                      ? qsTr("Scrobbles what you play to your Last.fm profile")
+                      ? qsTr("Scrobbles what you play to your Last.fm profile. Likes aren't sent to Last.fm. It only accepts plays from this app now.")
                       : qsTr("Log in with your Last.fm username and password")
 
             RowLayout {
@@ -159,7 +159,7 @@ ColumnLayout {
     }
 
     SettingCard {
-        visible: root.listenBrainzConnected || root.libreFmConnected || root.lastFmConnected
+        visible: root.listenBrainzConnected || root.libreFmConnected
 
         SettingRow {
             iconName: "heart"

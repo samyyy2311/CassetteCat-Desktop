@@ -3,6 +3,7 @@
 #include "app_paths.h"
 #include "app_settings.h"
 #include "credential_vault.h"
+#include "self_check.h"
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
@@ -102,10 +103,23 @@ ScrobbleFields scrobbleFields(const QVariantMap &track) {
 }
 
 QNetworkRequest scrobbleRequest(const ScrobbleNetwork &network) {
-    QNetworkRequest request(QUrl(QString(network.apiUrl)));
+    QNetworkRequest request = services::detail::request(QUrl(QString(network.apiUrl)));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/x-www-form-urlencoded");
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
     return request;
+}
+
+// ListenBrainz may block requests that don't name the app.
+QNetworkRequest listenBrainzRequest(const QString &path, const QString &token) {
+    QNetworkRequest request = services::detail::request(QUrl(QString::fromLatin1(kListenBrainzBaseUrl) + path));
+    if (!token.isEmpty())
+        request.setRawHeader("Authorization", "Token " + token.toUtf8());
+    return request;
+}
+
+// No answer at all, or asked to slow down.
+bool listenBrainzBusy(const QNetworkReply *reply) {
+    const QVariant status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
+    return !status.isValid() || status.toInt() == 429;
 }
 
 QString loadScrobbleSecret(CredentialVault &vault, const QString &key, const QString &legacySetting) {
@@ -225,10 +239,8 @@ QNetworkReply *ServicesController::submitToListenBrainz(const char *listenType, 
         listen.insert("listened_at", listenedAt);
     const QJsonObject root{{"listen_type", listenType}, {"payload", QJsonArray{listen}}};
 
-    QNetworkRequest request(QUrl(QString::fromLatin1(kListenBrainzBaseUrl) + "/submit-listens"));
+    QNetworkRequest request = listenBrainzRequest(QStringLiteral("/submit-listens"), m_listenBrainzToken);
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json; charset=utf-8");
-    request.setRawHeader("Authorization", "Token " + m_listenBrainzToken.toUtf8());
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
     auto *reply = trackReply(m_net->post(request, QJsonDocument(root).toJson(QJsonDocument::Compact)));
     connect(reply, &QNetworkReply::finished, this, [this, reply, listenType, token = m_listenBrainzToken] {
         reply->deleteLater();
@@ -315,9 +327,7 @@ void ServicesController::validateListenBrainzToken(const QString &token) {
         return;
     }
 
-    QNetworkRequest request(QUrl(QString::fromLatin1(kListenBrainzBaseUrl) + "/validate-token"));
-    request.setRawHeader("Authorization", "Token " + trimmed.toUtf8());
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    QNetworkRequest request = listenBrainzRequest(QStringLiteral("/validate-token"), trimmed);
     QNetworkReply *reply = trackReply(m_net->get(request));
     // The transfer timeout only catches silence.
     QTimer::singleShot(services::detail::requestTimeoutMs, reply, [reply] {
@@ -460,7 +470,10 @@ void ServicesController::loveTrackOn(const QVariantMap &track, bool loved, const
     m_loves.removeIf([&](const Love &queued) { return queued.artist == artist && queued.title == title; });
     const QString song = loveKey(artist, title);
     QStringList to;
-    for (const QString &service : lovingServices()) {
+    for (const QString &service : likeServices(lovingServices())) {
+        // Not recorded, so the next sync sends it.
+        if (lovesHeld(service))
+            continue;
         const QString record = lovedKey(service);
         const auto known = onAccounts.constFind(record);
         const bool has = known != onAccounts.cend() ? known->contains(song) : hasLove(record, song);
@@ -492,15 +505,18 @@ void ServicesController::sendNextLove() {
         return;
     }
     m_lovesRunning = true;
-    sendLove(m_loves.takeFirst());
+    const Love love = m_loves.takeFirst();
+    sendLove(love);
     emit lovesChanged();
-    QTimer::singleShot(1000, this, &ServicesController::sendNextLove);
+    // A ListenBrainz love takes two requests, and it asks for one a second.
+    const bool toListenBrainz = love.to.contains(lovedKey(QStringLiteral("listenbrainz")));
+    QTimer::singleShot(toListenBrainz ? 2000 : 1000, this, &ServicesController::sendNextLove);
 }
 
 void ServicesController::sendLove(const Love &love) {
     initScrobbleCredentials();
     sendLoveToScrobblers(love);
-    if (!love.to.contains(lovedKey(QStringLiteral("listenbrainz"))) ||
+    if (!love.to.contains(lovedKey(QStringLiteral("listenbrainz"))) || lovesHeld(QStringLiteral("listenbrainz")) ||
         !SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool() ||
         m_listenBrainzToken.isEmpty())
         return;
@@ -512,7 +528,7 @@ void ServicesController::sendLoveToScrobblers(const Love &love) {
     for (auto it = m_scrobbleSessionKeys.cbegin(); it != m_scrobbleSessionKeys.cend(); ++it) {
         const ScrobbleNetwork *network = scrobbleNetwork(it.key());
         const QString record = lovedKey(it.key());
-        if (!network || it.value().isEmpty() || !love.to.contains(record) ||
+        if (!network || it.value().isEmpty() || !love.to.contains(record) || lovesHeld(it.key()) ||
             !SettingsController::globalValue("scrobble/" + it.key() + "_enabled", false).toBool())
             continue;
         if (!love.loved)
@@ -542,44 +558,60 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
     const QString record = lovedKey(QStringLiteral("listenbrainz"));
     if (!love.loved)
         m_unloving.insert(unloveId(record, loveKey(love.artist, love.title)));
-    QUrl lookupUrl(QString::fromLatin1(kListenBrainzBaseUrl) + "/metadata/lookup/");
+    QNetworkRequest lookup = listenBrainzRequest(QStringLiteral("/metadata/lookup/"), m_listenBrainzToken);
+    QUrl lookupUrl = lookup.url();
     lookupUrl.setQuery(QUrlQuery{{"artist_name", love.artist}, {"recording_name", love.title}});
-    QNetworkRequest lookup(lookupUrl);
-    lookup.setRawHeader("Authorization", "Token " + m_listenBrainzToken.toUtf8());
-    lookup.setTransferTimeout(services::detail::requestTimeoutMs);
+    lookup.setUrl(lookupUrl);
     // Lookups can finish out of order.
     const QString song = love.artist + u'\x1f' + love.title;
     const quint64 generation = ++m_loveGenerations[song];
-    auto *reply = trackReply(m_net->get(lookup));
-    connect(reply, &QNetworkReply::finished, this,
-            [this, reply, loved = love.loved, song, key = loveKey(love.artist, love.title), generation, record,
-             token = m_listenBrainzToken] {
-                reply->deleteLater();
-                const QString mbid =
-                    QJsonDocument::fromJson(reply->readAll()).object().value("recording_mbid").toString();
-                if (reply->error() != QNetworkReply::NoError)
-                    qWarning().noquote() << "[SCROBBLE] ListenBrainz lookup for a love failed" << reply->errorString();
-                else if (mbid.isEmpty())
-                    qInfo() << "[SCROBBLE] ListenBrainz has no recording for a loved song, so it isn't sent";
-                const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
-                                     token == m_listenBrainzToken && m_loveGenerations.value(song) == generation;
-                if (current)
-                    m_loveGenerations.remove(song);
-                // Disabled or taken offline during the lookup.
-                if (current && onlineEnabled() &&
-                    SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
-                    sendListenBrainzFeedback(mbid, loved, key, record, token);
-                else if (!loved)
-                    m_unloving.remove(unloveId(record, key));
-            });
+    QTimer::singleShot(
+        listenBrainzDelay(), this, [this, lookup, love, song, generation, record, token = m_listenBrainzToken] {
+            const QString key = loveKey(love.artist, love.title);
+            if (lovesHeld(QStringLiteral("listenbrainz"))) {
+                m_unloving.remove(unloveId(record, key));
+                return;
+            }
+            auto *reply = trackReply(m_net->get(lookup));
+            connect(reply, &QNetworkReply::finished, this,
+                    [this, reply, loved = love.loved, song, key, generation, record, token] {
+                        reply->deleteLater();
+                        if (listenBrainzBusy(reply)) {
+                            m_unloving.remove(unloveId(record, key));
+                            holdLoves(QStringLiteral("listenbrainz"));
+                            return;
+                        }
+                        const QString mbid =
+                            QJsonDocument::fromJson(reply->readAll()).object().value("recording_mbid").toString();
+                        if (reply->error() != QNetworkReply::NoError)
+                            qWarning().noquote()
+                                << "[SCROBBLE] ListenBrainz lookup for a love failed" << reply->errorString();
+                        else if (mbid.isEmpty())
+                            qInfo() << "[SCROBBLE] ListenBrainz has no recording for a loved song, so it isn't sent";
+                        const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
+                                             token == m_listenBrainzToken &&
+                                             m_loveGenerations.value(song) == generation;
+                        if (current)
+                            m_loveGenerations.remove(song);
+                        // Disabled or taken offline during the lookup.
+                        if (current && onlineEnabled() &&
+                            SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
+                            QTimer::singleShot(listenBrainzDelay(), this, [this, mbid, loved, key, record, token] {
+                                if (lovesHeld(QStringLiteral("listenbrainz")))
+                                    m_unloving.remove(unloveId(record, key));
+                                else
+                                    sendListenBrainzFeedback(mbid, loved, key, record, token);
+                            });
+                        else if (!loved)
+                            m_unloving.remove(unloveId(record, key));
+                    });
+        });
 }
 
 void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool loved, const QString &key,
                                                   const QString &record, const QString &token) {
-    QNetworkRequest feedback(QUrl(QString::fromLatin1(kListenBrainzBaseUrl) + "/feedback/recording-feedback"));
+    QNetworkRequest feedback = listenBrainzRequest(QStringLiteral("/feedback/recording-feedback"), token);
     feedback.setHeader(QNetworkRequest::ContentTypeHeader, "application/json; charset=utf-8");
-    feedback.setRawHeader("Authorization", "Token " + token.toUtf8());
-    feedback.setTransferTimeout(services::detail::requestTimeoutMs);
     const QJsonObject body{{"recording_mbid", mbid}, {"score", loved ? 1 : 0}};
     QNetworkReply *sent = trackReply(m_net->post(feedback, QJsonDocument(body).toJson(QJsonDocument::Compact)));
     connect(sent, &QNetworkReply::finished, this, [this, sent, key, loved, record] {
@@ -587,6 +619,8 @@ void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool love
         m_unloving.remove(unloveId(record, key));
         if (sent->error() == QNetworkReply::NoError)
             recordLove(record, key, loved);
+        else if (listenBrainzBusy(sent))
+            holdLoves(QStringLiteral("listenbrainz"));
         else
             qWarning().noquote() << "[SCROBBLE] ListenBrainz didn't take a" << (loved ? "love" : "unlove")
                                  << sent->errorString();
@@ -596,9 +630,10 @@ void ServicesController::sendListenBrainzFeedback(const QString &mbid, bool love
 // Each account's list first, so loves from elsewhere aren't resent.
 void ServicesController::syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks) {
     initScrobbleCredentials();
+    m_lovesPaused.clear();
     m_likesSync = LikesSync{likedTracks, libraryTracks};
     const quint64 sync = ++m_likesSyncId;
-    const QStringList services = onlineEnabled() ? lovingServices() : QStringList();
+    const QStringList services = onlineEnabled() ? likeServices(lovingServices()) : QStringList();
     m_likesSync->waiting = int(services.size());
     for (const QString &service : services)
         readAccountLoves(service, sync, 0);
@@ -606,9 +641,14 @@ void ServicesController::syncLikes(const QVariantList &likedTracks, const QVaria
         finishLikesSync();
 }
 
-void ServicesController::readAccountLoves(const QString &service, quint64 sync, int position) {
+void ServicesController::readAccountLoves(const QString &service, quint64 sync, int position, bool waited) {
     const QString user = SettingsController::globalValue("scrobble/" + service + "_user").toString();
     const bool listenBrainz = service == u"listenbrainz";
+    if (listenBrainz && !waited) {
+        QTimer::singleShot(listenBrainzDelay(), this,
+                           [this, service, sync, position] { readAccountLoves(service, sync, position, true); });
+        return;
+    }
     QUrl url;
     if (listenBrainz) {
         url = QUrl(QString::fromLatin1(kListenBrainzBaseUrl) + "/feedback/user/" +
@@ -627,8 +667,7 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
                                {"page", QString::number(position + 1)},
                                {"format", "json"}});
     }
-    QNetworkRequest request(url);
-    request.setTransferTimeout(services::detail::requestTimeoutMs);
+    QNetworkRequest request = services::detail::request(url);
     QNetworkReply *reply = trackReply(m_net->get(request));
     // Keyed by account record, so a list read before another sign-in isn't used for it.
     connect(reply, &QNetworkReply::finished, this,
@@ -637,6 +676,8 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
                 if (sync != m_likesSyncId || !m_likesSync)
                     return;
                 const QJsonObject body = QJsonDocument::fromJson(reply->readAll()).object();
+                if (listenBrainz && listenBrainzBusy(reply))
+                    holdLoves(service);
                 const std::optional<LovedPage> page =
                     reply->error() != QNetworkReply::NoError || record != lovedKey(service) ? std::nullopt
                     : listenBrainz                                                          ? feedbackPage(body)
@@ -702,7 +743,7 @@ void ServicesController::finishLikesSync() {
     }
     // Only from accounts the app sent it to, so website loves stay.
     QStringList records;
-    for (const QString &service : lovingServices())
+    for (const QString &service : likeServices(lovingServices()))
         records.append(lovedKey(service));
     QHash<QString, QSet<QString>> loved;
     for (const QString &record : std::as_const(records)) {
@@ -722,6 +763,57 @@ void ServicesController::finishLikesSync() {
         if (!to.isEmpty())
             queueLove({artist, title, false, to});
     }
+}
+
+bool ServicesController::lovesHeld(const QString &service) const {
+    return m_lovesPaused.contains(service);
+}
+
+// Waiting loves leave that service out, unrecorded, so the next sync sends them; other services carry on.
+void ServicesController::holdLoves(const QString &service) {
+    if (lovesHeld(service))
+        return;
+    m_lovesPaused.insert(service);
+    qWarning().noquote() << "[SCROBBLE]" << service << "isn't answering, so loves to it wait for the next sync";
+    const QString prefix = "scrobble/loved_" + service + "/";
+    for (Love &love : m_loves)
+        love.to.removeIf([&](const QString &record) { return record.startsWith(prefix); });
+    m_loves.removeIf([](const Love &love) { return love.to.isEmpty(); });
+    emit lovesChanged();
+}
+
+// ListenBrainz asks for at most one request a second; this books the next free second.
+int ServicesController::listenBrainzDelay() {
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    const qint64 at = qMax(now, m_nextListenBrainzAt);
+    m_nextListenBrainzAt = at + 1000;
+    return int(at - now);
+}
+
+bool ServicesController::checkLoves() {
+    SelfCheck check("Loves");
+    const QNetworkRequest request = listenBrainzRequest(QStringLiteral("/metadata/lookup/"), QStringLiteral("t"));
+    check.expect(request.header(QNetworkRequest::UserAgentHeader).toString().startsWith("CassetteCat/"),
+                 "names the app to ListenBrainz");
+    check.expect(request.rawHeader("Authorization") == "Token t", "signs ListenBrainz requests");
+    check.expect(
+        scrobbleRequest(kLibreFm).header(QNetworkRequest::UserAgentHeader).toString().startsWith("CassetteCat/"),
+        "names the app to scrobbling services");
+
+    ServicesController services;
+    const QString listenBrainz = "scrobble/loved_listenbrainz/me";
+    const QString libreFm = "scrobble/loved_librefm/me";
+    services.m_loves = {{"A", "One", true, {listenBrainz, libreFm}}, {"B", "Two", true, {listenBrainz}}};
+    services.holdLoves(QStringLiteral("listenbrainz"));
+    check.expect(services.m_loves.size() == 1 && services.m_loves[0].to == QStringList{libreFm},
+                 "holds loves to ListenBrainz when it stops answering, and keeps the others");
+    check.expect(!services.lovesHeld(QStringLiteral("librefm")), "holds only the service that stopped answering");
+    check.expect(likeServices({"lastfm", "librefm", "listenbrainz"}) == QStringList{"librefm", "listenbrainz"},
+                 "never sends likes to Last.fm");
+    const int first = services.listenBrainzDelay();
+    const int second = services.listenBrainzDelay();
+    check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
+    return check.passed();
 }
 
 QStringList ServicesController::lovedSongs(const QString &record) {
@@ -751,6 +843,12 @@ QStringList ServicesController::signedInServices() const {
     }
     if (!m_listenBrainzToken.isEmpty())
         services.append(QStringLiteral("listenbrainz"));
+    return services;
+}
+
+// Last.fm only takes plays from this app's key now, so likes go to the others and its recorded loves never unlove.
+QStringList ServicesController::likeServices(QStringList services) {
+    services.removeAll(QStringLiteral("lastfm"));
     return services;
 }
 

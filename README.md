@@ -5,15 +5,16 @@
 <h1 align="center">CassetteCat</h1>
 
 <p align="center">
-  <strong>A desktop music player for the music you own: your own files, your Subsonic or Jellyfin server, and internet radio.</strong>
+  <strong>A desktop music player for the music you own.</strong>
 </p>
 
 <p align="center">
-  Android app: <a href="https://github.com/samyyy2311/CassetteCat">CassetteCat for Android</a>, which pairs with this one so your phone becomes a remote
+  Your own files, your Subsonic or Jellyfin server, and internet radio, on Windows and Linux.<br />
+  Free and open source, with no account, no ads and no tracking. Pair it with <a href="https://github.com/samyyy2311/CassetteCat">CassetteCat for Android</a> and your phone becomes a remote.
 </p>
 
 <p align="center">
-  Website: <a href="https://cassettecat.caffeinelabs.in/desktop">cassettecat.caffeinelabs.in</a> · User guide: <a href="https://cassettecat.caffeinelabs.in/docs">cassettecat.caffeinelabs.in/docs</a> · Community: <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
+  <a href="https://cassettecat.caffeinelabs.in/desktop">Website</a> · <a href="https://cassettecat.caffeinelabs.in/docs">User guide</a> · <a href="https://discord.gg/5Ejyj72uUk">Discord</a>
 </p>
 
 <p align="center">
@@ -26,6 +27,7 @@
   <a href="https://winstall.app/apps/CassetteCat.CassetteCat"><img src="https://img.shields.io/badge/winget-cassettecat-2A2A2A?style=flat-square&labelColor=2A2A2A&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0naHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmcnIHZpZXdCb3g9JzAgMCAyNCAyNCc+PHBhdGggZmlsbD0nd2hpdGUnIGQ9J00zIDNoOC41djguNUgzek0xMi41IDNIMjF2OC41aC04LjV6TTMgMTIuNWg4LjVWMjFIM3pNMTIuNSAxMi41SDIxVjIxaC04LjV6Jy8+PC9zdmc+" alt="winget" /></a>
   <br />
   <a href="https://alternativeto.net/software/cassettecat/about/"><img src="https://img.shields.io/badge/AlternativeTo-2A2A2A?style=flat-square&logo=alternativeto&logoColor=white" alt="AlternativeTo" /></a>
+  <a href="https://sourceforge.net/projects/cassettecat-desktop/"><img src="https://img.shields.io/badge/SourceForge-2A2A2A?style=flat-square&logo=sourceforge&logoColor=FF6600" alt="SourceForge" /></a>
   <a href="https://coderabbit.ai"><img src="https://img.shields.io/coderabbit/prs/github/samyyy2311/CassetteCat-Desktop?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=CodeRabbit&logo=coderabbit&logoColor=FF570A" alt="CodeRabbit pull request reviews" /></a>
   <a href="https://app.codacy.com/gh/samyyy2311/CassetteCat-Desktop/dashboard"><img src="https://img.shields.io/codacy/grade/775f07dda4494cb98d88f1c91cd179f0?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=Codacy&logo=codacy&logoColor=white" alt="Codacy code quality" /></a>
   <a href="https://www.codefactor.io/repository/github/samyyy2311/cassettecat-desktop"><img src="https://img.shields.io/codefactor/grade/github/samyyy2311/CassetteCat-Desktop?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=CodeFactor&logo=codefactor&logoColor=F44A6A" alt="CodeFactor grade" /></a>
@@ -44,32 +46,36 @@
   <a href="https://apps.microsoft.com/detail/9NXNRR95X3K0"><img src="https://get.microsoft.com/images/en-us%20dark.svg" alt="Get it from the Microsoft Store" height="52" /></a>
 </p>
 
-On Windows 10 and 11, the Microsoft Store version updates itself. You can also install it with winget:
+| System | Easiest way | Other downloads |
+| :--- | :--- | :--- |
+| **Windows 10 and 11** | [Microsoft Store](https://apps.microsoft.com/detail/9NXNRR95X3K0), updates itself | [winget or Scoop](#windows), or the installer (`setup.exe`) and portable `.zip` from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) |
+| **Linux** (x86_64 and ARM64) | [One command](#linux), updates with your system | `.deb`, `.rpm`, `.AppImage`, `.flatpak` and portable `.tar.gz` from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) |
+| **Android** | [CassetteCat for Android](https://github.com/samyyy2311/CassetteCat) | |
+
+Every release lists `SHA256SUMS.txt` for checking your download.
+
+> [!IMPORTANT]
+> There's no macOS version yet. It's in development, and releases will include it once it's ready to use.
+
+### Windows
+
+With winget:
 
 ```powershell
 winget install cassettecat
 ```
 
-and update it with `winget upgrade cassettecat`. With [Scoop](https://scoop.sh):
+With [Scoop](https://scoop.sh):
 
 ```powershell
 scoop bucket add caffeinelabs https://github.com/samyyy2311/scoop-bucket
 scoop install cassettecat
 ```
 
-Everything else is on the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) page:
+The installer can also add "Open with" entries for your audio files. For the portable version, unzip it and run `CassetteCat\bin\CassetteCat.exe`.
 
-| System | Download | Notes |
-| :--- | :--- | :--- |
-| Windows | `setup.exe` | Installer, with optional "Open with" entries for audio files |
-| Windows | `.zip` | Portable. Run `CassetteCat\bin\CassetteCat.exe` |
-| Linux | `.AppImage` | Runs on most distributions. Make it executable and run it |
-| Linux | `.flatpak` | `flatpak install --user <file>` |
-| Linux | `.deb` | Debian, Ubuntu, Linux Mint, Pop!_OS |
-| Linux | `.rpm` | Fedora, openSUSE, RHEL |
-| Linux | `.tar.gz` | Portable. Run `CassetteCat/bin/CassetteCat` |
-
-Linux packages come for x86_64 and ARM64; pick the one for your machine. Every release lists `SHA256SUMS.txt` for checking your download.
+> [!NOTE]
+> Windows may warn you the first time you open a download from GitHub, because it isn't code-signed yet: choose **More info**, then **Run anyway**. The Microsoft Store version doesn't show this warning.
 
 ### Linux
 
@@ -79,7 +85,8 @@ These keep CassetteCat up to date with your system's other updates. The quickest
 curl -fsSL https://cassettecat.caffeinelabs.in/install.sh | sh
 ```
 
-Or set it up yourself:
+<details>
+<summary>Set it up yourself with apt, Flatpak or AppImage</summary>
 
 **Debian, Ubuntu and others that use apt:**
 
@@ -104,7 +111,17 @@ Your software centre and `flatpak update` bring new versions.
 
 The apt and Flatpak repositories are signed with the key fingerprinted `87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E`.
 
-A macOS app is in development. It isn't ready to use yet, so releases don't include it for now.
+</details>
+
+---
+
+## Get started
+
+1. Open CassetteCat and choose your music folders. Your songs are sorted by song, album, artist, genre and folder.
+2. Have a server? Sign in to Subsonic or Jellyfin, and its music sits alongside your own files.
+3. To use your phone as a remote, install the [Android app](https://github.com/samyyy2311/CassetteCat), connect both to the same Wi-Fi and click **Allow** on the computer.
+
+The [user guide](https://cassettecat.caffeinelabs.in/docs) covers every feature.
 
 ---
 
@@ -181,9 +198,12 @@ Pair with the Android app over your home Wi-Fi by clicking **Allow** when the ph
 - your phone can browse this computer's music and play it here or stream it;
 - likes and playlists stay in sync, both apps keep one Listening Record, and the phone keeps a daily backup here.
 
-The connection stays on your network and is encrypted. See [Phone and computer](https://cassettecat.caffeinelabs.in/docs/phone-and-computer) in the user guide.
+> [!NOTE]
+> The phone and computer need to be on the same Wi-Fi. The connection stays on your network and is encrypted. See [Phone and computer](https://cassettecat.caffeinelabs.in/docs/phone-and-computer) in the user guide.
 
-### Private by default
+---
+
+## Private by default
 
 No account, no telemetry, no analytics. Your library, history and settings stay on your computer, and passwords are kept in the system's credential store. **Offline Blackout Mode** turns off every internet request with one switch. The details are in [PRIVACY_POLICY.md](PRIVACY_POLICY.md).
 

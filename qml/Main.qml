@@ -2685,11 +2685,16 @@ ApplicationWindow {
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
         const favoritePaths = Object.keys(favoriteTracks)
-        const found = tracksForPaths(favoritePaths)
+        // A server song that isn't loaded, or is gone from its server, still counts as liked by its remembered
+        // title and artist.
+        const found = tracksForPaths(favoritePaths).map((track, index) => {
+            const remembered = track ? null : phoneRemote.likedServerSong(favoritePaths[index])
+            return track || (remembered.title ? remembered : null)
+        })
         // Matched like the heart, so a different path case still counts.
         const liked = found.filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
-        services.syncLikes(liked, LikesSync.tracksToUnloveFrom(favoritePaths, found, libraryTracks))
+        services.syncLikes(liked, libraryTracks, LikesSync.allServerFavoritesFound(favoritePaths, found))
     }
 
     function setFavorites(filePaths, favorite) {

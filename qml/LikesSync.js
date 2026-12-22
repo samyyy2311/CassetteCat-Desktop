@@ -1,11 +1,10 @@
 .pragma library
 
-// A favourite whose server hasn't loaded can't be matched to a song, so the sync would see its local copy as
-// unliked and take the love back. Until every favourite is found, the sync only sends loves.
-function tracksToUnloveFrom(favoritePaths, foundTracks, libraryTracks) {
-    const missingServerSong = favoritePaths.some((path, index) => !foundTracks[index]
+// A server favourite that can't be matched to a song, even by its remembered title and artist, might be any song,
+// so until every one is found the sync only sends loves.
+function allServerFavoritesFound(favoritePaths, foundTracks) {
+    return !favoritePaths.some((path, index) => !foundTracks[index]
         && (path.toLowerCase().startsWith("subsonic:") || path.toLowerCase().startsWith("jellyfin:")))
-    return missingServerSong ? [] : libraryTracks
 }
 
 // Unliking a song unlikes its other liked copies, such as the same song on a server, as the phone and the scrobbling

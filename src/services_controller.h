@@ -78,7 +78,8 @@ class ServicesController : public QObject {
     /// Sent one a second to stay under rate limits.
     Q_INVOKABLE void loveTrack(const QVariantMap &track, bool loved);
     // Songs outside the library are left alone.
-    Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks);
+    Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks,
+                               bool allFound = true);
     int lovesLeft() const {
         return int(m_loves.size());
     }
@@ -207,7 +208,7 @@ class ServicesController : public QObject {
         QStringList to;
     };
     static QStringList lovedSongs(const QString &record);
-    static void recordLove(const QString &record, const QString &song, bool loved);
+    static void recordLove(const QString &record, const QString &song, bool loved, bool latest = true);
     // Not counting one an unlove is about to take back.
     bool hasLove(const QString &record, const QString &song) const;
     void queueLove(const Love &love);
@@ -227,6 +228,7 @@ class ServicesController : public QObject {
         // Changed during the read, so they keep the newer choice.
         QSet<QString> changed;
         int waiting = 0;
+        bool allFound = true;
     };
     std::optional<LikesSync> m_likesSync;
     quint64 m_likesSyncId = 0;
@@ -236,6 +238,8 @@ class ServicesController : public QObject {
     QStringList lovingServices() const;
     QList<Love> m_loves;
     QHash<QString, quint64> m_loveGenerations;
+    // Counts like and unlike taps per song, so an answer to an older unlike keeps a newer one.
+    QHash<QString, quint64> m_loveChoices;
     // The love stays recorded until taken, so failures retry; relooking still sends the love.
     QSet<QString> m_unloving;
     bool m_lovesRunning = false;
@@ -254,8 +258,8 @@ class ServicesController : public QObject {
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);
     void sendLoveToListenBrainz(const Love &love);
-    void sendListenBrainzFeedback(const QString &mbid, bool loved, const QString &key, const QString &record,
-                                  const QString &token);
+    void sendListenBrainzFeedback(const QString &mbid, bool loved, const QString &key, quint64 choice,
+                                  const QString &record, const QString &token);
     int m_libraryLyricsFailures = 0;
     int m_libraryLyricsFound = 0;
     int m_libraryLyricsTotal = 0;

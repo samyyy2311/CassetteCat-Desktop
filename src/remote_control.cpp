@@ -1721,6 +1721,15 @@ bool RemoteControlServer::checkRequests() {
         return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan).body).value("queueRevision").toInt();
     };
     const int revisionBefore = queueRevision();
+    // The first call fetches the covers, so the queue isn't asked for again until one is here.
+    int lookups = 0;
+    remote.setCoverLookup([&](const QString &) {
+        ++lookups;
+        return QString();
+    });
+    remote.coversArrived();
+    check.expect(lookups > 0 && queueRevision() == revisionBefore,
+                 "asks for a blank queued cover without asking the phone for the queue again");
     QTemporaryDir covers;
     const QString coverPath = covers.filePath("cover.jpg");
     QFile(coverPath).open(QIODevice::WriteOnly);

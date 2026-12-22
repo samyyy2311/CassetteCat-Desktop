@@ -154,13 +154,41 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
     return !hasLibraryState(data) && (lastAt > 0 || backupThere)
 }
 
-// A station address can carry a sign-in, which stays out of backups.
+// A station address can carry a sign-in, which stays out of backups. The sign-in runs to the last "@" before the path,
+// as a password can hold one too.
+function addressWithoutSignIn(text) {
+    return typeof text === "string" ? text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1") : text
+}
+
 function withoutSignIn(stations) {
     return (stations || []).map(station => {
         const copy = Object.assign({}, station)
-        Object.keys(copy).forEach(key => {
-            if (typeof copy[key] === "string") copy[key] = copy[key].replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#@]*@/i, "$1")
-        })
+        Object.keys(copy).forEach(key => copy[key] = addressWithoutSignIn(copy[key]))
         return copy
+    })
+}
+
+// Plays and likes are kept by path, which for a station is its address. Two that end up the same are combined.
+function keysWithoutSignIn(map, pick) {
+    const result = {}
+    Object.keys(map || {}).forEach(key => {
+        const clean = addressWithoutSignIn(key)
+        result[clean] = result[clean] === undefined ? map[key] : pick(result[clean], map[key])
+    })
+    return result
+}
+
+function playlistsWithoutSignIn(playlists) {
+    return (playlists || []).map(playlist => Array.isArray(playlist.trackPaths)
+        ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.map(addressWithoutSignIn) })
+        : playlist)
+}
+
+// A restored station that's one here without its sign-in keeps the address here, so it still plays.
+function keepingSignIns(restored, here) {
+    return (restored || []).map(station => {
+        const mine = (here || []).find(local => local && station
+            && addressWithoutSignIn(local.streamUrl) === addressWithoutSignIn(station.streamUrl))
+        return mine ? Object.assign({}, station, { streamUrl: mine.streamUrl }) : station
     })
 }

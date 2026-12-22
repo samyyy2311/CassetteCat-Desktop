@@ -67,6 +67,23 @@ TestCase {
         compare(Backup.withoutSignIn(stations), [{ name: "Mine", streamUrl: "https://radio.example/live?x=a@b", homepage: "http://radio.example" }])
         compare(stations[0].streamUrl, "https://me:secret@radio.example/live?x=a@b", "the station itself keeps its address")
         compare(Backup.withoutSignIn(undefined), [])
+        compare(Backup.addressWithoutSignIn("https://me:p@ss@radio.example/live"), "https://radio.example/live",
+                "a password holding an @ goes too")
+    }
+
+    function test_station_plays_and_likes_lose_their_sign_ins() {
+        compare(Backup.keysWithoutSignIn({ "http://me:pw@radio.example/a": 5, "http://radio.example/a": 3, "c:/a.mp3": 1 }, Math.max),
+                { "http://radio.example/a": 5, "c:/a.mp3": 1 })
+        compare(Backup.playlistsWithoutSignIn([{ id: "a", trackPaths: ["http://me:pw@radio.example/a", "c:/a.mp3"] },
+                                               { id: "b", rules: ["RECENTLY_ADDED"] }]),
+                [{ id: "a", trackPaths: ["http://radio.example/a", "c:/a.mp3"] }, { id: "b", rules: ["RECENTLY_ADDED"] }])
+    }
+
+    function test_restoring_keeps_the_sign_in_of_a_station_here() {
+        const here = [{ name: "Mine", streamUrl: "http://me:pw@radio.example/a" }]
+        compare(Backup.keepingSignIns([{ name: "Mine (backup)", streamUrl: "http://radio.example/a" },
+                                       { name: "New", streamUrl: "http://other.example" }], here),
+                [{ name: "Mine (backup)", streamUrl: "http://me:pw@radio.example/a" }, { name: "New", streamUrl: "http://other.example" }])
     }
 
     function test_combines_play_counts() {

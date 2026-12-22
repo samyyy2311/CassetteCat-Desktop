@@ -2526,12 +2526,12 @@ ApplicationWindow {
         }
         if (data.equalizer) player.setEqualizer(data.equalizer)
         if (data.radioFavorites) {
-            radioFavoriteStations = data.radioFavorites
-            appSettings.setValue("radio/favorites", JSON.stringify(data.radioFavorites))
+            radioFavoriteStations = Backup.keepingSignIns(data.radioFavorites, radioFavoriteStations)
+            appSettings.setValue("radio/favorites", JSON.stringify(radioFavoriteStations))
         }
         if (data.radioCustomStations) {
-            radioCustomStations = data.radioCustomStations
-            appSettings.setValue("radio/customStations", JSON.stringify(data.radioCustomStations))
+            radioCustomStations = Backup.keepingSignIns(data.radioCustomStations, radioCustomStations)
+            appSettings.setValue("radio/customStations", JSON.stringify(radioCustomStations))
         }
         if (data.homeSections) homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
         if (data.playerBarButtons)
@@ -3959,10 +3959,10 @@ ApplicationWindow {
             svcWiki: window.svcWiki,
             svcArchive: window.svcArchive,
             svcDiscord: window.svcDiscord,
-            favoriteTracks: window.favoriteTracks,
-            playlists: window.playlists,
-            playCounts: window.playCounts,
-            seenAt: window.seenAt,
+            favoriteTracks: Backup.keysWithoutSignIn(window.favoriteTracks, (a, b) => a || b),
+            playlists: Backup.playlistsWithoutSignIn(window.playlists),
+            playCounts: Backup.keysWithoutSignIn(window.playCounts, Math.max),
+            seenAt: Backup.keysWithoutSignIn(window.seenAt, Math.min),
             radioFavorites: Backup.withoutSignIn(window.radioFavoriteStations),
             radioCustomStations: Backup.withoutSignIn(window.radioCustomStations),
             homeSections: window.homeSections,

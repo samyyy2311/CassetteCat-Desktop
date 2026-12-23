@@ -848,15 +848,16 @@ bool ServicesController::listenBrainzOpen(const QString &token) const {
 }
 
 bool ServicesController::lovesHeld(const QString &service) const {
-    return m_lovesPaused.contains(service);
+    return m_lovesPaused.value(service) > QDateTime::currentMSecsSinceEpoch();
 }
 
 // Waiting loves leave that service out, unrecorded, so the next sync sends them; other services carry on.
 void ServicesController::holdLoves(const QString &service) {
     if (lovesHeld(service))
         return;
-    m_lovesPaused.insert(service);
-    qWarning().noquote() << "[SCROBBLE]" << service << "isn't answering, so loves to it wait for the next sync";
+    m_lovesPaused.insert(service, QDateTime::currentMSecsSinceEpoch() + 15 * 60 * 1000);
+    qWarning().noquote() << "[SCROBBLE]" << service
+                         << "isn't answering, so loves to it wait 15 minutes or for the next sync";
     const QString prefix = "scrobble/loved_" + service + "/";
     for (Love &love : m_loves)
         love.to.removeIf([&](const QString &record) { return record.startsWith(prefix); });

@@ -253,8 +253,8 @@ class ServicesController : public QObject {
     QHash<QString, int> m_unloveMisses;
     bool unloveGivenUp(const QString &record, const QString &song) const;
     bool m_lovesRunning = false;
-    // Services that stopped answering or asked to slow down, until the next likes sync.
-    QSet<QString> m_lovesPaused;
+    // Services that stopped answering or asked to slow down, held until the next likes sync or for 15 minutes.
+    QHash<QString, qint64> m_lovesPaused;
     qint64 m_nextListenBrainzAt = 0;
     bool lovesHeld(const QString &service) const;
     bool listenBrainzOpen(const QString &token) const;

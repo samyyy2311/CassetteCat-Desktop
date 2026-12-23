@@ -1059,6 +1059,9 @@ QString StreamingController::remoteArtwork(const QString &filePath) {
             // Network errors are often temporary, so not cached as no artwork.
             m_remoteArtFailedAt.insert(filePath, QDateTime::currentMSecsSinceEpoch());
             scheduleArtRetry(61000);
+            // The slot is free for covers waiting on it. This one keeps its pause, and the phone's queue is only
+            // asked for again once a cover is really here.
+            emit remoteArtChanged();
             return;
         }
         QString local;

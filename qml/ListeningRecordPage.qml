@@ -146,6 +146,11 @@ Item {
     }
 
     // Only totals and the top five artist names leave this computer.
+    function goBack() {
+        if (milestonesView) milestonesView = null
+        else historyOpen = false
+    }
+
     function yearFile() {
         return JSON.stringify({
             kind: "cassettecat-year",
@@ -2243,12 +2248,10 @@ Item {
         anchors.fill: parent
         visible: root.historyOpen
         color: surfaceDeep
-        focus: visible
         onVisibleChanged: {
             if (!visible) historyRows.clear()
             count = visible ? 200 : 0
         }
-        Keys.onEscapePressed: root.historyOpen = false
         // New listens go on top and older pages at the end, so the list keeps its place.
         onListensChanged: {
             for (let added = listens.findIndex(listen => listen.at === newestAt); added > 0 && historyRows.count > 0; --added)

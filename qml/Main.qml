@@ -2677,6 +2677,7 @@ ApplicationWindow {
     function goBack() {
         if (nowPlayingOpen) nowPlayingOpen = false
         else if (catalogDetailOpen) closeCatalogDetail()
+        else if (page === "stats" && listeningRecordPageLoader.item) listeningRecordPageLoader.item.goBack()
     }
 
     Shortcut {

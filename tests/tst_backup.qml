@@ -69,6 +69,11 @@ TestCase {
         compare(Backup.withoutSignIn(undefined), [])
         compare(Backup.addressWithoutSignIn("https://me:p@ss@radio.example/live"), "https://radio.example/live",
                 "a password holding an @ goes too")
+        compare(Backup.addressWithoutSignIn("https://radio.example/live?sid=1&Token=x&api_key=y&PASSWORD=z#top"),
+                "https://radio.example/live?sid=1#top", "sign-ins in the query go, and the rest stays")
+        compare(Backup.addressWithoutSignIn("https://radio.example/live?token=x"), "https://radio.example/live")
+        compare(Backup.keysWithoutSignIn({ "http://radio.example/a?token=1": 2, "http://radio.example/a?token=2": 4 }, Math.max),
+                { "http://radio.example/a": 4 }, "keys cleaned the same way are combined")
     }
 
     function test_station_plays_and_likes_lose_their_sign_ins() {
@@ -84,6 +89,19 @@ TestCase {
         compare(Backup.keepingSignIns([{ name: "Mine (backup)", streamUrl: "http://radio.example/a" },
                                        { name: "New", streamUrl: "http://other.example" }], here),
                 [{ name: "Mine (backup)", streamUrl: "http://me:pw@radio.example/a" }, { name: "New", streamUrl: "http://other.example" }])
+    }
+
+    function test_restoring_picks_the_right_sign_in_among_several() {
+        const here = [{ id: "a", streamUrl: "http://radio.example/live?token=one" },
+                      { id: "b", streamUrl: "http://radio.example/live?token=two" }]
+        compare(Backup.keepingSignIns([{ id: "b", streamUrl: "http://radio.example/live" }], here),
+                [{ id: "b", streamUrl: "http://radio.example/live?token=two" }], "the same station by id")
+        compare(Backup.keepingSignIns([{ id: "c", streamUrl: "http://radio.example/live" }], here),
+                [{ id: "c", streamUrl: "http://radio.example/live" }], "left as it is when it can't tell which")
+        // Favourites and custom stations are passed together, so either can hold the sign-in.
+        const both = [{ id: "f", streamUrl: "http://other.example/a" }, { id: "c", streamUrl: "http://me:pw@radio.example/b" }]
+        compare(Backup.keepingSignIns([{ id: "f2", streamUrl: "http://radio.example/b" }], both),
+                [{ id: "f2", streamUrl: "http://me:pw@radio.example/b" }], "the only one, from either list")
     }
 
     function test_combines_play_counts() {

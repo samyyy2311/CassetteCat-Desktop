@@ -154,10 +154,20 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
     return !hasLibraryState(data) && (lastAt > 0 || backupThere)
 }
 
-// A station address can carry a sign-in, which stays out of backups. The sign-in runs to the last "@" before the path,
-// as a password can hold one too.
+// A station address can carry a sign-in, which stays out of backups: before the host, running to the last "@" as a
+// password can hold one too, or in the query under a name that means one. Other query parts stay, as some stations
+// need theirs to play.
 function addressWithoutSignIn(text) {
-    return typeof text === "string" ? text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1") : text
+    if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
+    const signIn = /^(.*token|.*key|pass|passwd|password|pwd|user|username|login|auth.*|sig|signature|secret)$/i
+    const name = part => {
+        const raw = part.split("=")[0]
+        try { return decodeURIComponent(raw) } catch (error) { return raw }
+    }
+    return text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1").replace(/\?([^#]*)/, (whole, query) => {
+        const kept = query.split("&").filter(part => !signIn.test(name(part)))
+        return kept.length ? "?" + kept.join("&") : ""
+    })
 }
 
 function withoutSignIn(stations) {
@@ -184,11 +194,15 @@ function playlistsWithoutSignIn(playlists) {
         : playlist)
 }
 
-// A restored station that's one here without its sign-in keeps the address here, so it still plays.
+// A restored station that's one here without its sign-in keeps the address here, so it still plays: the one with the
+// same id, else the only one. With several and no id to tell them apart, it's left as it is.
 function keepingSignIns(restored, here) {
     return (restored || []).map(station => {
-        const mine = (here || []).find(local => local && station
+        if (!station) return station
+        const mine = (here || []).filter(local => local
             && addressWithoutSignIn(local.streamUrl) === addressWithoutSignIn(station.streamUrl))
-        return mine ? Object.assign({}, station, { streamUrl: mine.streamUrl }) : station
+        const match = mine.find(local => station.id !== undefined && local.id === station.id)
+            || (new Set(mine.map(local => local.streamUrl)).size === 1 ? mine[0] : null)
+        return match ? Object.assign({}, station, { streamUrl: match.streamUrl }) : station
     })
 }

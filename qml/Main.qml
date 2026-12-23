@@ -2525,12 +2525,14 @@ ApplicationWindow {
             appSettings.setValue("ui/inAppShortcuts", JSON.stringify(inAppShortcutBindings))
         }
         if (data.equalizer) player.setEqualizer(data.equalizer)
+        // Either list may hold the station's sign-in.
+        const stationsHere = (radioFavoriteStations || []).concat(radioCustomStations || [])
         if (data.radioFavorites) {
-            radioFavoriteStations = Backup.keepingSignIns(data.radioFavorites, radioFavoriteStations)
+            radioFavoriteStations = Backup.keepingSignIns(data.radioFavorites, stationsHere)
             appSettings.setValue("radio/favorites", JSON.stringify(radioFavoriteStations))
         }
         if (data.radioCustomStations) {
-            radioCustomStations = Backup.keepingSignIns(data.radioCustomStations, radioCustomStations)
+            radioCustomStations = Backup.keepingSignIns(data.radioCustomStations, stationsHere)
             appSettings.setValue("radio/customStations", JSON.stringify(radioCustomStations))
         }
         if (data.homeSections) homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)

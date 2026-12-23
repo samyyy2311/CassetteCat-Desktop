@@ -264,6 +264,7 @@ class ServicesController : public QObject {
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();
     static bool checkLoves();
+    static bool checkKeptLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);

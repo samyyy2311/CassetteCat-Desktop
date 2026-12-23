@@ -912,6 +912,16 @@ bool ServicesController::checkLoves() {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     check.expect(!skipped.m_likesSync, "finishes a likes sync when a delayed account read is skipped");
 
+    const int first = services.listenBrainzDelay();
+    const int second = services.listenBrainzDelay();
+    check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
+    return check.passed();
+}
+
+bool ServicesController::checkKeptLoves() {
+    SelfCheck check("Kept loves");
+    const QString listenBrainz = "scrobble/loved_listenbrainz/me";
+    const QString libreFm = "scrobble/loved_librefm/me";
     // Signed in to Libre.fm in the check's profile, with sending stopped so nothing leaves the computer.
     ServicesController kept;
     kept.m_scrobbleSessionKeys.insert(QStringLiteral("librefm"), QStringLiteral("k"));
@@ -1001,10 +1011,6 @@ bool ServicesController::checkLoves() {
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
-
-    const int first = services.listenBrainzDelay();
-    const int second = services.listenBrainzDelay();
-    check.expect(first == 0 && second >= 990 && second <= 1000, "spaces ListenBrainz requests a second apart");
     return check.passed();
 }
 

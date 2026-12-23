@@ -45,6 +45,9 @@ class PlayerController final : public QObject {
     Q_PROPERTY(QVariantMap equalizer READ equalizer NOTIFY equalizerChanged)
     /// A first-used output starts from the current settings.
     Q_PROPERTY(bool equalizerPerOutput READ equalizerPerOutput WRITE setEqualizerPerOutput NOTIFY equalizerChanged)
+    /// The user's own simple presets, each {name, bands, preamp}.
+    Q_PROPERTY(
+        QVariantList equalizerPresets READ equalizerPresets WRITE setEqualizerPresets NOTIFY equalizerPresetsChanged)
     Q_PROPERTY(int crossfadeMs MEMBER m_crossfadeMs)
 
   public:
@@ -90,6 +93,8 @@ class PlayerController final : public QObject {
     }
     bool equalizerPerOutput() const;
     void setEqualizerPerOutput(bool enabled);
+    QVariantList equalizerPresets() const;
+    void setEqualizerPresets(const QVariantList &presets);
 
     Q_INVOKABLE QString getLyrics(const QString &filePath) const;
     Q_INVOKABLE void setCurrentLyrics(const QString &lyrics);
@@ -145,6 +150,7 @@ class PlayerController final : public QObject {
     void errorChanged();
     void replayGainModeChanged();
     void equalizerChanged();
+    void equalizerPresetsChanged();
     void trackEnded();
     /// So the queue moves past it without Repeat Track.
     void trackUnplayable();

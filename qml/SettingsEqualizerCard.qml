@@ -17,6 +17,8 @@ SettingCard {
         { name: "Vocal", label: qsTr("Vocal"), bands: [-2, -2, -1, 0, 2, 3, 3, 2, 0, -1] },
         { name: "Loudness", label: qsTr("Loudness"), bands: [4, 3, 1, 0, -1, -1, 0, 1, 3, 4] }
     ]
+    readonly property var ownPresets: player.equalizerPresets
+    readonly property bool ownPresetChosen: ownPresets.some(p => p.name === eq.preset)
     readonly property bool advanced: eq.mode === "advanced"
     readonly property var advancedFilters: eq.advanced ? eq.advanced.filters : []
     readonly property real advancedPreamp: eq.advanced ? eq.advanced.preamp : 0
@@ -46,6 +48,33 @@ SettingCard {
     // Lowers the preamp by the largest boost, or loud songs clip.
     function applyCurve(name, bands) {
         apply({ enabled: true, preset: name, bands: bands, preamp: -Math.max(0, Math.max(...bands)) })
+    }
+
+    // Names ignore case, as the preset menu does.
+    function sameName(a, b) {
+        return a.toLowerCase() === b.toLowerCase()
+    }
+
+    function isBuiltInName(name) {
+        return ["Custom", qsTr("Custom")]
+            .concat(presets.map(p => p.name), presets.map(p => p.label), headphoneOptions.map(o => o.label))
+            .some(taken => sameName(taken, name))
+    }
+
+    function savePreset(name) {
+        player.equalizerPresets = ownPresets.filter(p => !sameName(p.name, name))
+            .concat([{ name: name, bands: eq.bands, preamp: eq.preamp }])
+        apply({ preset: name })
+    }
+
+    function renamePreset(from, to) {
+        player.equalizerPresets = ownPresets.map(p => p.name === from ? Object.assign({}, p, { name: to }) : p)
+        apply({ preset: to })
+    }
+
+    function deletePreset(name) {
+        player.equalizerPresets = ownPresets.filter(p => p.name !== name)
+        apply({ preset: "Custom" })
     }
 
     function setAdvanced(changes) {
@@ -282,12 +311,45 @@ SettingCard {
         subtitle: qsTr("Starting points you can adjust band by band")
         forceMenu: true
         options: root.presets.map(p => ({ value: p.name, label: p.label }))
-            .concat(root.presets.some(p => p.name === root.eq.preset) ? [] : [{ value: root.eq.preset, label: root.eq.preset }])
+            .concat(root.ownPresets.map(p => ({ value: p.name, label: p.name })))
+            .concat(root.ownPresetChosen || root.presets.some(p => p.name === root.eq.preset)
+                ? [] : [{ value: root.eq.preset, label: root.presetLabel(root.eq.preset) }])
         selectedValue: root.eq.preset
         onOptionSelected: value => {
             const preset = root.presets.find(p => p.name === value)
+            const own = root.ownPresets.find(p => p.name === value)
             if (preset)
                 root.applyCurve(preset.name, preset.bands)
+            else if (own)
+                root.apply({ enabled: true, preset: own.name, bands: own.bands, preamp: own.preamp })
+        }
+    }
+
+    SettingDivider { visible: !root.advanced }
+
+    SettingRow {
+        visible: !root.advanced
+        iconName: "plus"
+        title: qsTr("Your Presets")
+        subtitle: qsTr("Save the sliders as they are now and pick them again from Preset")
+
+        SettingButton {
+            visible: root.ownPresetChosen
+            text: qsTr("Delete")
+            destructive: true
+            onClicked: deletePresetConfirm.open()
+        }
+
+        SettingButton {
+            visible: root.ownPresetChosen
+            text: qsTr("Rename")
+            onClicked: presetNameDialog.ask(root.eq.preset)
+        }
+
+        SettingButton {
+            text: qsTr("Save")
+            accessibleName: qsTr("Save preset")
+            onClicked: presetNameDialog.ask("")
         }
     }
 
@@ -675,6 +737,83 @@ SettingCard {
             root.finishEdit()
             root.setAdvanced({ preamp: 0, filters: [] })
         }
+    }
+
+    AppDialog {
+        id: presetNameDialog
+        maxWidth: 400
+        // Empty while saving a new preset.
+        property string renaming: ""
+        readonly property string name: presetNameInput.text.trim()
+        readonly property bool builtIn: root.isBuiltInName(name)
+        readonly property bool taken: root.ownPresets.some(p => p.name !== renaming && root.sameName(p.name, name))
+        readonly property bool canSave: name !== "" && !builtIn && !(renaming !== "" && taken)
+
+        function ask(preset) {
+            renaming = preset
+            presetNameInput.text = root.ownPresetChosen ? root.eq.preset : ""
+            open()
+        }
+
+        function save() {
+            if (!canSave) return
+            if (renaming !== "") root.renamePreset(renaming, name)
+            else root.savePreset(name)
+            close()
+        }
+
+        onOpened: presetNameInput.forceActiveFocus()
+
+        contentItem: ColumnLayout {
+            spacing: 14
+
+            DialogHeader {
+                iconName: "audio-lines"
+                title: presetNameDialog.renaming !== "" ? qsTr("Rename Preset") : qsTr("Save Preset")
+                subtitle: presetNameDialog.canSave && presetNameDialog.taken ? qsTr("Replaces the preset with this name")
+                    : presetNameDialog.builtIn || presetNameDialog.taken ? qsTr("That name is already used")
+                    : qsTr("Give it a name you'll recognize")
+            }
+
+            RefineTextInput {
+                id: presetNameInput
+                Layout.fillWidth: true
+                placeholder: qsTr("Preset name")
+                onEdited: text => { if (text.length > 40) presetNameInput.text = text.slice(0, 40) }
+                onSubmitted: presetNameDialog.save()
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: 8
+                spacing: 12
+
+                Item { Layout.fillWidth: true }
+
+                SettingButton {
+                    text: qsTr("Cancel")
+                    onClicked: presetNameDialog.close()
+                }
+
+                SettingButton {
+                    text: presetNameDialog.renaming !== "" ? qsTr("Rename")
+                        : presetNameDialog.taken ? qsTr("Replace") : qsTr("Save")
+                    primary: true
+                    enabled: presetNameDialog.canSave
+                    onClicked: presetNameDialog.save()
+                }
+            }
+        }
+    }
+
+    ConfirmPopup {
+        id: deletePresetConfirm
+        iconName: "audio-lines"
+        title: qsTr("Delete “%1”?").arg(root.eq.preset)
+        message: qsTr("The sound stays as it is now.")
+        confirmText: qsTr("Delete")
+        destructive: true
+        onConfirmed: root.deletePreset(root.eq.preset)
     }
 
     FileDialog {

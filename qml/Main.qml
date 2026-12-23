@@ -2565,6 +2565,7 @@ ApplicationWindow {
             appSettings.setValue("ui/inAppShortcuts", JSON.stringify(inAppShortcutBindings))
         }
         if (data.equalizer) player.setEqualizer(data.equalizer)
+        if (data.equalizerPresets) player.equalizerPresets = data.equalizerPresets
         if (favoriteStations) {
             radioFavoriteStations = favoriteStations
             appSettings.setValue("radio/favorites", JSON.stringify(radioFavoriteStations))
@@ -4099,6 +4100,7 @@ ApplicationWindow {
             maxVolumePercent: window.maxVolumePercent,
             replayGainMode: window.replayGainMode,
             equalizer: player.equalizer,
+            equalizerPresets: player.equalizerPresets,
             closeToTray: window.closeToTray,
             startMinimizedToTray: window.startMinimizedToTray,
             nowPlayingNotifications: window.nowPlayingNotifications,

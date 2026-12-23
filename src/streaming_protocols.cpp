@@ -237,6 +237,20 @@ QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, 
     return track;
 }
 
+// For a list cut short: the server's known songs it didn't reach are kept.
+QVariantList tracksKeepingKnown(const QVariantList &loaded, const QVariantList &known, const QString &prefix) {
+    QSet<QString> paths;
+    for (const QVariant &entry : loaded)
+        paths.insert(entry.toMap().value("filePath").toString());
+    QVariantList tracks = loaded;
+    for (const QVariant &entry : known) {
+        const QString path = entry.toMap().value("filePath").toString();
+        if (path.startsWith(prefix) && !paths.contains(path))
+            tracks.append(entry);
+    }
+    return tracks;
+}
+
 QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
                                        const QStringList &albums) {
     QSet<QString> paths;

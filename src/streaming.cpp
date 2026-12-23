@@ -507,11 +507,13 @@ bool StreamingController::checkGoneServerSongs() {
     const QTemporaryDir dir;
     StreamingController streaming(dir.filePath("s.ini"));
     const bool unknown = !streaming.serverSongGone(QStringLiteral("jellyfin:home/item2"));
-    streaming.rememberCompleteList(QStringLiteral("jellyfin"),
-                                   {QVariantMap{{"filePath", QStringLiteral("jellyfin:Home/Item1")}}});
-    return unknown && streaming.serverSongGone(QStringLiteral("jellyfin:home/item2")) &&
-           !streaming.serverSongGone(QStringLiteral("jellyfin:home/item1")) &&
-           !streaming.serverSongGone(QStringLiteral("subsonic:item2"));
+    const QVariantList list{QVariantMap{{"filePath", QStringLiteral("jellyfin:Home/Item1")}}};
+    streaming.rememberCompleteList(QStringLiteral("jellyfin"), list, true);
+    const bool complete = streaming.serverSongGone(QStringLiteral("jellyfin:home/item2")) &&
+                          !streaming.serverSongGone(QStringLiteral("jellyfin:home/item1")) &&
+                          !streaming.serverSongGone(QStringLiteral("subsonic:item2"));
+    streaming.rememberCompleteList(QStringLiteral("jellyfin"), list, false);
+    return unknown && complete && !streaming.serverSongGone(QStringLiteral("jellyfin:home/item2"));
 }
 
 bool StreamingController::checkFetchedListAge() {
@@ -744,7 +746,12 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     emit downloadsChanged();
 }
 
-void StreamingController::rememberCompleteList(const QString &protocol, const QVariantList &tracks) {
+// An incomplete list forgets the last complete one too, as songs added since would look gone.
+void StreamingController::rememberCompleteList(const QString &protocol, const QVariantList &tracks, bool complete) {
+    if (!complete) {
+        m_completeServerPaths.remove(protocol);
+        return;
+    }
     QSet<QString> paths;
     for (const QVariant &track : tracks)
         paths.insert(track.toMap().value("filePath").toString().toLower());
@@ -1209,6 +1216,11 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
               refreshed.contains(song("subsonic:4", QString())),
           "partial-refresh-keeps-failed-albums-only");
+    const QVariantList cutShort =
+        tracksKeepingKnown({song("jellyfin:1", "a")},
+                           {song("jellyfin:1", "a"), song("jellyfin:2", "b"), song("subsonic:3", "c")}, "jellyfin:");
+    check(cutShort == QVariantList{song("jellyfin:1", "a"), song("jellyfin:2", "b")},
+          "cut-short-list-keeps-known-songs");
     const QString home = "http://192.168.1.5:8096";
     check(isSavedJellyfin("a", "a", home, "") && !isSavedJellyfin("a", "b", home, home), "jellyfin-address-same-id");
     check(isSavedJellyfin("", "a", home, home) && isSavedJellyfin("", "a", "https://m.example.com", home),

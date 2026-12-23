@@ -37,6 +37,7 @@ QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, 
 /// Albums that failed keep their \p known songs.
 QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
                                        const QStringList &albums);
+QVariantList tracksKeepingKnown(const QVariantList &loaded, const QVariantList &known, const QString &prefix);
 QString jellyfinAuthHeader(const QString &deviceId, const QString &accessToken);
 QVariantMap jellyfinTrackMap(const QJsonObject &item);
 

@@ -201,20 +201,21 @@ void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &b
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
-        if (*failed) {
+        if (!listComplete)
+            replaceProviderTracks("subsonic:", tracksKeepingKnown(*out, m_remoteTracks, QStringLiteral("subsonic:")));
+        else if (*failed)
             // Albums that failed keep their known songs.
             replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
-            if (fetchedListCurrent(QStringLiteral("subsonic")))
-                emit serverTracksFetched(*out);
+        else
+            replaceProviderTracks("subsonic:", *out);
+        rememberCompleteList(QStringLiteral("subsonic"), *out, listComplete && !*failed);
+        if (fetchedListCurrent(QStringLiteral("subsonic")))
+            emit serverTracksFetched(*out);
+        if (*failed) {
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
         } else {
-            replaceProviderTracks("subsonic:", *out);
-            if (listComplete)
-                rememberCompleteList(QStringLiteral("subsonic"), *out);
-            if (fetchedListCurrent(QStringLiteral("subsonic")))
-                emit serverTracksFetched(*out);
             setStatus("subsonic", true, QString());
         }
         finishRefreshStage("subsonic");
@@ -541,9 +542,9 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         }
 
         if (items.size() < kJellyfinPageSize || repeated) {
-            replaceProviderTracks("jellyfin:", *out);
-            if (!repeated)
-                rememberCompleteList(QStringLiteral("jellyfin"), *out);
+            replaceProviderTracks(
+                "jellyfin:", repeated ? tracksKeepingKnown(*out, m_remoteTracks, QStringLiteral("jellyfin:")) : *out);
+            rememberCompleteList(QStringLiteral("jellyfin"), *out, !repeated);
             if (fetchedListCurrent(QStringLiteral("jellyfin")))
                 emit serverTracksFetched(*out);
             setStatus("jellyfin", true, QString());

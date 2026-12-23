@@ -197,7 +197,7 @@ class StreamingController final : public QObject {
     void updateStatusTexts();
     void setRemoteTracks(const QVariantList &tracks);
     void replaceProviderTracks(const QString &prefix, const QVariantList &tracks);
-    void rememberCompleteList(const QString &protocol, const QVariantList &tracks);
+    void rememberCompleteList(const QString &protocol, const QVariantList &tracks, bool complete);
     void removeProviderTracks(const QString &prefix);
     void setStatus(const QString &protocol, bool connected, const QString &status);
     void setRemoteLibraryLoading(bool loading);

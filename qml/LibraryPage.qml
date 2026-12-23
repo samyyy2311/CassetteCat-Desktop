@@ -150,18 +150,20 @@ Item {
             }
 
             Row {
+                // The smallest window has no room for them.
+                readonly property bool showIcons: root.width >= 680
                 spacing: 8
                 visible: root.appWindow.libraryTab === "playlists"
 
                 SettingButton {
                     text: qsTr("New Playlist")
-                    iconName: "plus"
+                    iconName: parent.showIcons ? "plus" : ""
                     onClicked: createPlaylistDialog.open()
                 }
 
                 SettingButton {
                     text: qsTr("Save Queue")
-                    iconName: "list"
+                    iconName: parent.showIcons ? "list" : ""
                     onClicked: {
                         const defaultName = qsTr("Queue %1").arg(new Date().toLocaleDateString(Qt.locale(), "MMM d"))
                         root.appWindow.saveQueueAsPlaylist(defaultName)
@@ -170,7 +172,7 @@ Item {
 
                 SettingButton {
                     text: qsTr("Import M3U")
-                    iconName: "folder"
+                    iconName: parent.showIcons ? "folder" : ""
                     onClicked: root.appWindow.requestPlaylistImport()
                 }
             }

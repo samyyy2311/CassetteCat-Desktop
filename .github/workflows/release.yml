@@ -259,8 +259,6 @@ jobs:
           retention-days: 7
 
   build-macos:
-    # Paused while the macOS app is broken; restore it here and in verify-release to ship it again.
-    if: false
     needs: validate-tag
     runs-on: macos-15
     permissions:
@@ -299,7 +297,7 @@ jobs:
       - name: Package macOS disk image
         run: |
           cmake --install build/release --component runtime --prefix dist
-          # Unsigned: an ad-hoc signature lets it run on Apple silicon, and people open it once with right-click > Open.
+          # Not notarized: an ad-hoc signature lets it run on Apple silicon, once people allow it in Privacy & Security.
           codesign --force --deep --sign - dist/CassetteCat.app
           lipo dist/CassetteCat.app/Contents/MacOS/CassetteCat -verify_arch arm64 x86_64
           dist/CassetteCat.app/Contents/MacOS/CassetteCat --self-check
@@ -314,7 +312,7 @@ jobs:
           retention-days: 7
 
   verify-release:
-    needs: [validate-tag, build-windows, build-linux]
+    needs: [validate-tag, build-windows, build-linux, build-macos]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -334,6 +332,7 @@ jobs:
           expected=(
             "CassetteCat-${TAG}-windows-x64.zip"
             "CassetteCat-${TAG}-windows-x64-setup.exe"
+            "CassetteCat-${TAG}-macos-universal.dmg"
           )
           for arch in x86_64 aarch64; do
             deb_arch=$([[ $arch == x86_64 ]] && echo amd64 || echo arm64)

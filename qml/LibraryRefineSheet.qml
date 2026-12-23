@@ -6,6 +6,7 @@ BottomSheet {
     id: root
     property string activeTab: "songs"
     property string currentFilter: "ALL"
+    property bool serverSongs: false
     property string currentSongSort: "title"
     property string currentArtistSort: "name"
     property string currentAlbumSort: "album"
@@ -124,6 +125,8 @@ BottomSheet {
                         model: [
                             { id: "ALL", label: qsTr("All songs"), icon: "music" },
                             { id: "FAVORITES", label: qsTr("Favorites"), icon: "heart" },
+                            ...(root.serverSongs ? [{ id: "DOWNLOADED", label: qsTr("Downloaded"), icon: "download" }] : []),
+                            { id: "RECENTLY_ADDED", label: qsTr("Recently added"), icon: "clock" },
                             { id: "FLAC", label: qsTr("FLAC / Lossless"), icon: "audio-lines" },
                             { id: "MP3", label: "MP3", icon: "music" },
                             { id: "AAC", label: qsTr("AAC / M4A"), icon: "music" }
@@ -290,7 +293,10 @@ BottomSheet {
                             if (root.activeTab === "albums") return [
                                 { id: "album", label: qsTr("Album Title"), icon: "disc", isNumeric: false },
                                 { id: "artist", label: qsTr("Artist"), icon: "mic", isNumeric: false },
-                                { id: "count", label: qsTr("Song Count"), icon: "list", isNumeric: true }
+                                { id: "count", label: qsTr("Song Count"), icon: "list", isNumeric: true },
+                                { id: "year", label: qsTr("Year"), icon: "calendar-days", isNumeric: true },
+                                { id: "duration", label: qsTr("Duration"), icon: "clock", isNumeric: true },
+                                { id: "added", label: qsTr("Date Added"), icon: "plus", isNumeric: true }
                             ]
                             if (root.activeTab === "genres") return [
                                 { id: "name", label: qsTr("Genre Name"), icon: "disc", isNumeric: false },

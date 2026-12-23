@@ -65,7 +65,7 @@ Item {
             artistSortAscending = (metric === "count") ? false : true
         } else if (activeTab === "albums") {
             albumSortMetric = metric
-            albumSortAscending = (metric === "count") ? false : true
+            albumSortAscending = metric === "album" || metric === "artist"
         } else if (activeTab === "genres") {
             genreSortMetric = metric
             genreSortAscending = (metric === "count") ? false : true
@@ -143,9 +143,17 @@ Item {
     onViewModeChanged: saveState("viewMode", viewMode)
     onFormatFilterChanged: saveState("formatFilter", formatFilter)
 
+    readonly property var downloadedPaths: {
+        const paths = {}
+        if (formatFilter === "DOWNLOADED" && streamingController.downloadedCount > 0)
+            streamingController.downloadedTracks().forEach(track => paths[track.filePath] = true)
+        return paths
+    }
+
     function matchesFormatFilter(track) {
         if (!track) return false
-        if (formatFilter === "ALL" || !formatFilter) return true
+        if (formatFilter === "ALL" || formatFilter === "RECENTLY_ADDED" || !formatFilter) return true
+        if (formatFilter === "DOWNLOADED") return downloadedPaths[track.filePath] === true
         if (formatFilter === "FAVORITES") return appWindow.isFavorite(track.filePath)
         const fmt = String(track.format || "").toUpperCase()
         if (formatFilter === "FLAC") return fmt === "FLAC" || fmt === "WAV" || fmt === "ALAC" || fmt === "LOSSLESS"
@@ -169,9 +177,12 @@ Item {
     }
 
     function addToGroup(result, name, track, query) {
-        if (!result[name]) result[name] = { name: name, count: 0, track: track, artist: track.artist || "", matches: query.length === 0 }
+        if (!result[name]) result[name] = { name: name, count: 0, track: track, artist: track.artist || "", year: 0, duration: 0, added: 0, matches: query.length === 0 }
         const group = result[name]
         group.count++
+        group.year = Math.max(group.year, track.year || 0)
+        group.duration += track.durationSeconds || 0
+        group.added = Math.max(group.added, track.dateAdded || 0)
         if (!group.matches && (name.toLowerCase().includes(query) || (track.artist || "").toLowerCase().includes(query)
                 || (track.title || "").toLowerCase().includes(query)))
             group.matches = true
@@ -218,6 +229,7 @@ Item {
             const na = (a.name || "").toLowerCase()
             const nb = (b.name || "").toLowerCase()
             const cmp = na.localeCompare(nb)
+            if (["year", "duration", "added"].includes(metric)) return appWindow.compareAlbums(a, b, metric, asc) || cmp
             return asc ? cmp : -cmp
         })
         return list
@@ -454,6 +466,7 @@ Item {
                     list.push(t)
                 }
                 list.sort((a, b) => {
+                    if (root.formatFilter === "RECENTLY_ADDED") return (b.dateAdded || 0) - (a.dateAdded || 0)
                     if (m === "duration") {
                         const da = a.durationSeconds || 0
                         const db = b.durationSeconds || 0
@@ -527,16 +540,6 @@ Item {
                     onClicked: appWindow.playTrack(modelData)
                     onFavoriteClicked: appWindow.toggleFavorite(modelData.filePath)
                 }
-
-                EmptyState {
-                    anchors.fill: parent
-                    visible: !streamingController.remoteLibraryLoading && trackList.count === 0
-                    catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
-                    title: root.searchQuery.length > 0 ? qsTr("No Results") : qsTr("No Tracks Yet")
-                    subtitle: root.searchQuery.length > 0 ? qsTr("No tracks match your search") : qsTr("Refresh to pull your %1 library").arg(root.serviceName)
-                    actionLabel: root.searchQuery.length > 0 ? qsTr("Clear Search") : qsTr("Refresh Now")
-                    onActionClicked: root.searchQuery.length > 0 ? (searchInput.text = "") : streamingController.refreshLibrary()
-                }
             }
 
             LoadingBar {
@@ -545,13 +548,21 @@ Item {
             }
 
             EmptyState {
+                readonly property bool narrowed: root.searchQuery.length > 0 || root.formatFilter !== "ALL"
                 anchors.fill: parent
-                visible: !streamingController.remoteLibraryLoading && trackGrid.visible && trackGrid.count === 0
+                visible: !streamingController.remoteLibraryLoading && trackContent.visibleCount === 0
                 catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
-                title: root.searchQuery.length > 0 ? qsTr("No Results") : qsTr("No Tracks Yet")
-                subtitle: root.searchQuery.length > 0 ? qsTr("No tracks match your search") : qsTr("Refresh to pull your %1 library").arg(root.serviceName)
-                actionLabel: root.searchQuery.length > 0 ? qsTr("Clear Search") : qsTr("Refresh Now")
-                onActionClicked: root.searchQuery.length > 0 ? (searchInput.text = "") : streamingController.refreshLibrary()
+                title: narrowed ? qsTr("No Songs Found") : qsTr("No Tracks Yet")
+                subtitle: narrowed ? qsTr("Try resetting format filters or changing search keywords") : qsTr("Refresh to pull your %1 library").arg(root.serviceName)
+                actionLabel: narrowed ? qsTr("Reset Filters") : qsTr("Refresh Now")
+                onActionClicked: {
+                    if (!narrowed) {
+                        streamingController.refreshLibrary()
+                        return
+                    }
+                    root.formatFilter = "ALL"
+                    root.searchInput.text = ""
+                }
             }
         }
     }
@@ -586,6 +597,7 @@ Item {
         isOpen: root.filterOpen
         activeTab: root.activeTab
         currentFilter: root.formatFilter
+        serverSongs: true
         currentSongSort: root.songSortMetric
         currentArtistSort: root.artistSortMetric
         currentAlbumSort: root.albumSortMetric

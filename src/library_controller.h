@@ -124,6 +124,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void setLibraryFilter(const QString &query, const QString &filter, const QVariantMap &favorites,
                                       const QString &sortMetric, bool ascending, const QVariantList &excludedFolders,
                                       int shortClipSeconds);
+    /// When each path was first seen, for the "newest" sort and each album's "added".
+    Q_INVOKABLE void setAddedDates(const QVariantMap &seenAt);
     /// {track, line}, best first; empty until indexed.
     Q_INVOKABLE QVariantList lyricMatches(const QString &query);
     Q_INVOKABLE void loadLyrics();
@@ -201,6 +203,7 @@ class LibraryController final : public QAbstractListModel {
     void filterVisibleRows();
     void loadLibraryCache();
     void saveLibraryCache();
+    double addedDate(const QVariantMap &track) const;
     bool isAvailable(const QVariantMap &track) const;
     bool matchesVisibleFilter(const QVariantMap &track) const;
     bool matchesQuery(const QVariantMap &track, const QString &query, const QString &folded);
@@ -241,6 +244,7 @@ class LibraryController final : public QAbstractListModel {
     QString m_sortMetric;
     QStringList m_excludedFolders;
     QSet<QString> m_favorites;
+    QVariantMap m_addedDates;
     bool m_strictFormat = false;
     bool m_favoritesOnly = false;
     bool m_sortAscending = true;

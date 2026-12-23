@@ -114,6 +114,7 @@ class StreamingController final : public QObject {
     Q_INVOKABLE bool isSameServer(const QString &protocol, const QString &typed, const QUrl &url) const;
     Q_INVOKABLE void disconnectServer(const QString &protocol);
     Q_INVOKABLE void refreshLibrary();
+    Q_INVOKABLE QVariantList downloadedTracks() const;
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
@@ -173,7 +174,6 @@ class StreamingController final : public QObject {
     QUrl serverSource(const QString &source, const QString &remoteId, int kbps) const;
     QString downloadsDir() const;
     QString downloadedFile(const QString &filePath) const;
-    QVariantList downloadedTracks() const;
     QHash<QString, QString> downloadedFiles() const;
     void removeProviderDownloads(const QString &prefix);
     void saveStaleDownloads();

@@ -532,6 +532,9 @@ Item {
                     }
                     list.sort((a, b) => {
                         let res;
+                        if (["year", "duration", "added"].includes(sortM))
+                            return root.appWindow.compareAlbums(a, b, sortM, asc)
+                                || (sortM === "added" ? root.appWindow.compareAlbums(a, b, "modified", asc) : 0) || a.rank - b.rank;
                         if (sortM === "artist") {
                             res = a.artistRank - b.artistRank;
                         } else if (sortM === "count") {

@@ -37,7 +37,6 @@ Rectangle {
         return list
     }
     readonly property bool uniformFormat: tracks.every(track => track.format === tracks[0].format)
-    readonly property bool filterable: featuredDetail
     readonly property bool photoHeader: artistDetail && artistPhotoReady && artistImageUrl !== ""
     property bool artistPhotoReady: false
     readonly property color heroScrim: photoHeader ? "#000000" : surfaceDeep
@@ -45,11 +44,19 @@ Rectangle {
     property bool bioExpanded: false
     property string trackFilter: ""
     property string trackSort: "album"
+    readonly property var sortOptions: [
+        { value: "album", label: albumDetail ? qsTr("Album Order") : qsTr("Default Order") },
+        { value: "title", label: qsTr("Title") },
+        ...(featuredDetail ? [] : [{ value: "artist", label: qsTr("Artist") }, { value: "albumTitle", label: qsTr("Album") }]),
+        { value: "length", label: qsTr("Length") }
+    ]
     readonly property var shownTracks: {
         const needle = trackFilter.trim().toLowerCase()
         const found = needle ? tracks.filter(track => [track.title, track.artist].some(text => (text || "").toLowerCase().includes(needle)))
                              : tracks.slice()
         if (trackSort === "title") found.sort((a, b) => root.appWindow.compareSortKey(a.title || "", b.title || ""))
+        else if (trackSort === "artist") found.sort((a, b) => root.appWindow.compareSortKey(a.artist, b.artist) || root.appWindow.compareSortKey(a.title, b.title))
+        else if (trackSort === "albumTitle") found.sort((a, b) => root.appWindow.compareSortKey(a.album, b.album) || root.appWindow.compareSortKey(a.title, b.title))
         else if (trackSort === "length") found.sort((a, b) => (a.durationSeconds || 0) - (b.durationSeconds || 0))
         return found
     }
@@ -137,7 +144,7 @@ Rectangle {
         id: scrollView
         anchors.fill: parent
         bottomMargin: root.appWindow.pageBottomInset
-        tracks: root.filterable ? root.shownTracks : root.tracks
+        tracks: root.shownTracks
         albumTracks: root.tracks
         appWindow: root.appWindow
         albumArtist: root.albumDetail ? (root.heroTrack.artist || "") : ""
@@ -449,15 +456,14 @@ Rectangle {
             }
 
             RowLayout {
-                visible: root.filterable
                 width: scrollView.width
                 spacing: 8
 
                 Label {
                     Layout.leftMargin: 36
                     Layout.topMargin: 12
-                    visible: root.artistDetail
-                    text: qsTr("All Songs")
+                    visible: !root.albumDetail
+                    text: root.artistDetail ? qsTr("All Songs") : qsTr("Tracklist (%1)").arg(root.tracks.length)
                     color: root.appWindow.textStrong
                     font.family: root.appWindow.displayFont
                     font.pixelSize: 21
@@ -479,26 +485,11 @@ Rectangle {
 
                 SettingButton {
                     Layout.rightMargin: 52
-                    text: root.trackSort === "title" ? qsTr("Title") : root.trackSort === "length" ? qsTr("Length")
-                        : root.albumDetail ? qsTr("Album Order") : qsTr("Default Order")
+                    text: (root.sortOptions.find(option => option.value === root.trackSort) || root.sortOptions[0]).label
                     iconName: "arrow-up-down"
                     accessibleName: qsTr("Sort songs, now by %1").arg(text)
                     onClicked: sortMenu.popup()
                 }
-            }
-
-            Label {
-                visible: !root.featuredDetail
-                topPadding: 16
-                leftPadding: 36
-                rightPadding: 36
-                bottomPadding: 12
-                text: qsTr("Tracklist (%1)").arg(root.tracks.length)
-                color: root.appWindow.textStrong
-                font.family: root.appWindow.displayFont
-                font.pixelSize: 19
-                font.weight: Font.Bold
-                font.letterSpacing: -0.3
             }
         }
     }
@@ -534,8 +525,7 @@ Rectangle {
         background: MenuSurface {}
 
         Repeater {
-            model: [{ value: "album", label: root.albumDetail ? qsTr("Album Order") : qsTr("Default Order") },
-                    { value: "title", label: qsTr("Title") }, { value: "length", label: qsTr("Length") }]
+            model: root.sortOptions
 
             AppMenuItem {
                 required property var modelData

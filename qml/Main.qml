@@ -751,7 +751,8 @@ ApplicationWindow {
         if (page === "search") {
             library.setSearchFilter(searchQuery, activeFormatFilter, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         } else {
-            library.setLibraryFilter(libSearchQuery, songFilterMode, favoriteTracks, songSortMetric,
+            library.setLibraryFilter(libSearchQuery, songFilterMode, favoriteTracks,
+                                     songFilterMode === "RECENTLY_ADDED" ? "newest" : songSortMetric,
                                      songSortAscending, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         }
     }
@@ -2366,6 +2367,8 @@ ApplicationWindow {
     }
     onSeenAtChanged: {
         if (settingsInitialized) appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
+        library.setAddedDates(seenAt)
+        if (albumSortMetric === "added") refreshVisibleLibraryGroups()
         Qt.callLater(refreshHomeActivity)
     }
     onExcludedFoldersChanged: {
@@ -3342,6 +3345,12 @@ ApplicationWindow {
     // The controller classifies letters in every script, which QML regex can't.
     function compareSortKey(a, b) {
         return library.compareNames(String(a || ""), String(b || ""))
+    }
+
+    // Albums missing the value go last both ways.
+    function compareAlbums(a, b, field, ascending) {
+        if (!a[field] || !b[field]) return (a[field] ? 0 : 1) - (b[field] ? 0 : 1)
+        return ascending ? a[field] - b[field] : b[field] - a[field]
     }
 
     function refreshHomeGroups(groups) {
@@ -6927,7 +6936,7 @@ ApplicationWindow {
                 artistSortAscending = (sId === "count") ? false : true
             } else if (libraryTab === "albums") {
                 albumSortMetric = sId
-                albumSortAscending = (sId === "count") ? false : true
+                albumSortAscending = sId === "album" || sId === "artist"
             } else if (libraryTab === "genres") {
                 genreSortMetric = sId
                 genreSortAscending = (sId === "count") ? false : true

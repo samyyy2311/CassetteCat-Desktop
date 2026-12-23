@@ -6,18 +6,14 @@ Rectangle {
     property real value: 0
     property int padTo: 2
     property bool large: false
-    // Lit in the accent once reached.
     property bool lit: false
-    // Counts up when this changes; small ones in lists just show their value.
     property int entry: -1
     property real shown: 0
     readonly property real displayed: entry >= 0 ? shown : value
-    // For the loading counter that winds by itself.
     property string digitsOverride: ""
 
     readonly property string digits: {
         if (digitsOverride) return digitsOverride
-        // Sized for the larger end, so windows don't change while counting.
         const length = Math.max(padTo, String(Math.floor(Math.max(0, value, displayed))).length)
         return String(Math.floor(Math.max(0, displayed))).padStart(length, "0")
     }
@@ -37,7 +33,6 @@ Rectangle {
     onValueChanged: if (entry >= 0) countFrom(shown)
     Component.onCompleted: if (entry >= 0) countFrom(0)
 
-    // Settles slowly, like a tape counter stopping.
     NumberAnimation {
         id: counting
         target: root

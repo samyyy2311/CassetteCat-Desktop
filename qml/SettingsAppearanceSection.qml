@@ -56,7 +56,6 @@ ColumnLayout {
     signal homeSectionsSelected(var value)
     signal playerBarButtonsSelected(var value)
 
-    // [{ id, shown }].
     component ChoiceList: SettingCard {
         id: choiceList
         required property var choices
@@ -364,7 +363,6 @@ ColumnLayout {
         }
     }
 
-    // Setup doesn't arrange Home or the player bar.
     SectionLabel {
         visible: root.homeSections.length > 0
         text: qsTr("Home")

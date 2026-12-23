@@ -45,14 +45,12 @@ class PlayerController final : public QObject {
     Q_PROPERTY(QVariantMap equalizer READ equalizer NOTIFY equalizerChanged)
     /// A first-used output starts from the current settings.
     Q_PROPERTY(bool equalizerPerOutput READ equalizerPerOutput WRITE setEqualizerPerOutput NOTIFY equalizerChanged)
-    /// 0 turns crossfade off.
     Q_PROPERTY(int crossfadeMs MEMBER m_crossfadeMs)
 
   public:
     explicit PlayerController(QObject *parent = nullptr, StreamingController *streaming = nullptr);
     ~PlayerController() override;
     static bool selfCheck();
-    // 1 with no limit.
     static float volumeLimit();
 
     QVariantMap currentTrack() const;
@@ -106,7 +104,6 @@ class PlayerController final : public QObject {
     Q_INVOKABLE static QString equalizerText(const QVariantMap &advanced);
     /// Preamp included, at \p points spaced in octaves from 20 Hz to 20 kHz.
     Q_INVOKABLE static QVariantList equalizerCurve(const QVariantMap &advanced, int points);
-    /// Before the preamp.
     Q_INVOKABLE static double equalizerPeakDb(const QVariantMap &advanced);
     Q_INVOKABLE void setAudioDevice(const QString &id);
     Q_INVOKABLE void restoreTrack(const QVariantMap &track, qint64 positionMs = 0);
@@ -168,7 +165,6 @@ class PlayerController final : public QObject {
     void applyEffectiveVolume();
     void applyAudioDevice();
     float effectiveVolume() const;
-    /// Only the current player's signals are acted on.
     void connectPlayer(QMediaPlayer *player);
     void onPlaybackStateChanged(QMediaPlayer::PlaybackState state);
     void followPlaybackState(bool playing, bool naturalEnd);
@@ -196,7 +192,6 @@ class PlayerController final : public QObject {
     StreamingController *m_streaming = nullptr;
     QVariantMap m_currentTrack;
     quint64 m_tracksLoaded = 0;
-    // Forgotten after a minute of playback.
     int m_resumes = 0;
     QDeadlineTimer m_lastResume;
     // So a queue where nothing plays isn't looped forever.
@@ -229,7 +224,6 @@ class PlayerController final : public QObject {
     QString m_waveformPath;
     QVariantList m_waveform;
     QAudioDecoder *m_waveformDecoder = nullptr;
-    // End time and mean square per buffer.
     QList<std::pair<qint64, float>> m_waveformLoudness;
     QCache<QString, QVariantList> m_waveforms{48};
     SpeakerController *m_speakers = nullptr;
@@ -243,7 +237,6 @@ class PreviewPlayer final : public QObject {
     Q_PROPERTY(float volume READ volume WRITE setVolume NOTIFY volumeChanged)
 
   public:
-    // Same output as the main player.
     PreviewPlayer(const PlayerController *player, StreamingController *streaming, QObject *parent = nullptr);
 
     QString path() const {

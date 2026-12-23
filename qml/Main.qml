@@ -50,7 +50,6 @@ ApplicationWindow {
     }
     readonly property color recordRedHover: accentName === "custom" ? Qt.lighter(Qt.color(customAccentColor), 1.15) : accentPreset.hover
     property string appTheme: "black"
-    // The last of Midnight or Dark picked.
     property string systemDarkTheme: "black"
     readonly property string shownTheme: appTheme !== "system" ? appTheme
         : Qt.styleHints.colorScheme === Qt.ColorScheme.Light ? "light" : systemDarkTheme
@@ -65,7 +64,6 @@ ApplicationWindow {
                      silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
                      line: "#FFFFFF", capTop: "#1C1C1C", capBottom: "#000000", capBorder: "#393939", capBorderHover: "#6E6E6E",
                      menuTop: "#161616", menuBottom: "#080808" },
-            // Charcoal, so it reads apart from Midnight.
             dark: { base: "#101010", sidebar: "#141414", dock: "#161616", card: "#1A1A1A", cardHover: "#222222",
                     elevated: "#242424", input: "#1C1C1C", tag: "#222222", selected: "#262626",
                     silver: "#C4C4C0", silverDim: "#918E88", text: "#F5F0EC", textStrong: "#FFFFFF", textSecondary: "#A8A49E",
@@ -92,7 +90,6 @@ ApplicationWindow {
     readonly property color silver: themeColors.silver
     readonly property color silverDim: themeColors.silverDim
     readonly property color textPrimary: themeColors.text
-    // The servers' own brand colours.
     readonly property color jellyfinColor: "#00A4DC"
     readonly property color subsonicColor: "#FF8500"
     readonly property color textStrong: themeColors.textStrong
@@ -124,9 +121,7 @@ ApplicationWindow {
     property int coversLoading: 0
     property bool appQuitting: false
     property string page: "home"
-    // While due, with an hour of listening and not dismissed.
     property var homeRewind: null
-    // "year-month", so a stale result is dropped.
     property string rewindAsked: ""
 
     // The app can be open across days, so this reruns on window return and at midnight.
@@ -168,7 +163,6 @@ ApplicationWindow {
             const dismissed = appSettings.value("rewind/homeDismissed", "") === key
             window.homeRewind = !dismissed && recap.plays > 0 && recap.listenedMs >= 60 * 60000 ? recap : null
         }
-        // Phone listens can make a Rewind due.
         function onListensChanged() {
             downloadSync.restart()
             refreshOnThisDay()
@@ -315,7 +309,6 @@ ApplicationWindow {
     onPlayerVisuallyPlayingChanged: updatePhoneOwnership()
     onPhonePlaybackChanged: updatePhoneOwnership()
 
-    // Shortcuts, media keys and auto-advance always act on this computer.
     function shownPrevious() {
         if (phoneInDock) phoneRemote.sendToPhone("previous")
         else playPrevious()
@@ -435,7 +428,6 @@ ApplicationWindow {
     // Detail pages run behind the title bar, which stays clear until scrolled.
     readonly property real catalogTopInset: catalogDetailLoader.item ? customTitleBar.height : 0
     readonly property bool titleBarClear: catalogDetailOpen && catalogTopInset > 0 && !catalogDetailLoader.item.headingScrolledAway
-    // Artist photos stay dark in every theme.
     readonly property color titleBarIcon: titleBarClear && catalogDetailLoader.item.photoHeader ? "#C4C4C0" : silverDim
     readonly property real pageBottomInset: floatingPlayerBar ? miniPlayerDock.height + 2 * miniPlayerDock.floatMargin : 0
     property bool showRemainingTime: true
@@ -770,7 +762,6 @@ ApplicationWindow {
             entries.push({ type: "header", title: qsTr("NOW PLAYING"), current: true })
             entries.push({ type: "current", track: player.currentTrack, title: player.currentTrack.title, fileName: player.currentTrack.fileName, filePath: player.currentTrack.filePath, artist: player.currentTrack.artist, album: player.currentTrack.album, duration: player.currentTrack.duration })
         }
-        // With nothing playing, Play shuffles the library.
         const idle = !playbackQueue.length && !(player.currentTrack && player.currentTrack.filePath)
         const queue = idle ? [] : activePlaybackQueue()
         const currentIndex = currentQueueIndex(queue)
@@ -1229,7 +1220,6 @@ ApplicationWindow {
             "player/lastTrack": player.currentTrack.filePath,
             "player/lastPosition": Math.max(0, player.position)
         }
-        // Kept between a long track's first and last minute.
         const path = player.currentTrack.filePath
         const midway = player.position > 60000 && player.position < player.duration - 60000
         if (player.duration > longTrackMs && (midway || resumePositions[path] !== undefined)) {
@@ -1316,7 +1306,6 @@ ApplicationWindow {
         return []
     }
 
-    // Matches Android's smart playlists: every rule must hold, capped at 100 songs.
     function smartPlaylistTracks(rules) {
         const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000
         const decade = start => track => track.year >= start && track.year < start + 10
@@ -1421,7 +1410,6 @@ ApplicationWindow {
         page = "settings"
     }
 
-    // Kept up to date while Undo is possible.
     property var deletedPlaylist: null
     function deletePlaylist(id) {
         const index = playlists.findIndex(playlist => playlist.id === id)
@@ -1436,7 +1424,6 @@ ApplicationWindow {
         })
     }
 
-    // keptBy is {removed path: kept path}.
     function keepCopiesRecord(keptBy) {
         const paths = Object.keys(keptBy)
         if (paths.length === 0) return
@@ -1569,7 +1556,6 @@ ApplicationWindow {
     }
 
     function saveToListenBrainz(playlist) {
-        // The same order as Export M3U.
         const tracks = playlistTracks(playlist)
         // Set first, as a save that ends at once says why.
         playlistStatus = qsTr("Saving to ListenBrainz…")
@@ -2069,7 +2055,6 @@ ApplicationWindow {
         streaming.removeDownloads()
     }
 
-    // Changes come in bursts.
     Timer {
         id: downloadSync
         interval: 5000
@@ -2115,7 +2100,6 @@ ApplicationWindow {
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
-    // So limits from Settings or a restore apply at once.
     onVolumeLimitEnabledChanged: {
         saveSetting("player/volumeLimitEnabled", volumeLimitEnabled)
         applyVolumeLimit()
@@ -2161,7 +2145,6 @@ ApplicationWindow {
         appSettings.setValue("services/phoneRemotePhones", stored ? "[]" : JSON.stringify(phoneRemote.pairedPhones))
     }
 
-    // Unknown ids are dropped and new ones appended.
     function savedChoices(saved, defaults) {
         let list = []
         try {
@@ -2190,7 +2173,6 @@ ApplicationWindow {
         saveSetting("backup/autoFolder", autoBackupFolder)
         autoBackupTimer.soon()
     }
-    // Checked hourly, so it runs from the tray too; the first check after launch waits for the library to load.
     Timer {
         id: autoBackupTimer
         interval: 120000
@@ -2604,7 +2586,6 @@ ApplicationWindow {
         miniPlayerWindow.visible = true
         player.setWindowAlwaysOnTop(miniPlayerWindow, miniPlayerAlwaysOnTop)
         miniPlayerWindow.requestActivate()
-        // Minimizing from the tray would put it back on the taskbar.
         if (window.visible) window.showMinimized()
     }
 
@@ -3220,7 +3201,6 @@ ApplicationWindow {
         heavyRotation = fresh(heavyRotation)
         recentlyPlayed = fresh(recentlyPlayed)
         forgottenFavs = fresh(forgottenFavs)
-        // Songs added since can now show.
         refreshOnThisDay()
         if (spotlightTrack) spotlightTrack = fresh([spotlightTrack])[0] || null
     }
@@ -3427,7 +3407,6 @@ ApplicationWindow {
     }
 
     property var queueElsewhere: null
-    // Each offer is made once.
     property var answeredServerQueues: ({})
     // A restored queue isn't saved until played, so it can't replace another device's.
     property bool playedSinceLaunch: false
@@ -3796,7 +3775,6 @@ ApplicationWindow {
             if (sleepTimerMode !== "track" && repeatMode !== 2) playNext()
         }
         function onTrackEnded() {
-            // A finished long track starts over next time.
             const path = player.currentTrack.filePath
             if (resumePositions[path] !== undefined) {
                 const positions = Object.assign({}, resumePositions)
@@ -3930,7 +3908,6 @@ ApplicationWindow {
         title: qsTr("Choose where to save backups")
         onAccepted: {
             const changed = selectedFolder.toString() !== window.autoBackupFolder
-            // The last folder's problem doesn't apply to another one.
             if (changed) window.autoBackupProblem = ""
             window.autoBackupFolderNew = window.autoBackupFolderNew || changed
             window.autoBackupFolder = selectedFolder.toString()
@@ -4320,7 +4297,6 @@ ApplicationWindow {
         player.setVolume(Math.max(0.0, Math.min(1.0, val)))
     }
 
-    // The limit is read when the volume applies.
     function applyVolumeLimit() {
         player.setVolume(player.volume)
     }
@@ -5395,7 +5371,6 @@ ApplicationWindow {
             id: miniPlayerDock
             readonly property real floatMargin: 12
             readonly property real sideGap: Math.max(floatMargin, (parent.width - sidebarPanel.width - 1040) / 2)
-            // Above detail pages, below Now Playing.
             z: 400
             anchors.left: parent.left
             anchors.right: parent.right
@@ -5749,7 +5724,6 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignHCenter
-                    // The seeker has room below its line.
                     Layout.topMargin: floatingPlayerBar ? 4 : 0
                     spacing: floatingPlayerBar ? 0 : 2
 
@@ -6902,7 +6876,6 @@ ApplicationWindow {
         iconName: "list-music"
         confirmText: qsTr("Import playlists")
         cancelText: qsTr("Skip")
-        // None of the songs are in the library.
         confirmEnabled: count > 0
         onConfirmed: {
             window.playlists = ImportedPlaylists.withImported(window.playlists, playlists,
@@ -6936,7 +6909,6 @@ ApplicationWindow {
         return Number(appSettings.value("ui/discordInviteShown", offered === true || offered === "true" ? discordInviteTimes - 1 : 0))
     }
 
-    // An app started in the tray can quit without showing.
     function offerDiscordInvite() {
         if (!discordInviteDue || !window.active || updatePrompt.visible)
             return
@@ -6955,7 +6927,6 @@ ApplicationWindow {
         imageSource: "qrc:/qt/qml/CassetteCat/qml/icons/discord.svg"
         confirmText: qsTr("Join the server")
         cancelText: qsTr("Later")
-        // So a stray click doesn't lose it.
         closePolicy: Popup.CloseOnEscape
         onConfirmed: {
             Qt.openUrlExternally("https://discord.gg/5Ejyj72uUk")

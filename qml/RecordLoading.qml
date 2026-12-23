@@ -11,7 +11,6 @@ ColumnLayout {
     Accessible.role: Accessible.ProgressBar
     Accessible.name: qsTr("Winding through your record")
 
-    // Like an odometer: each digit ten times slower than the next.
     NumberAnimation on wound {
         running: root.visible
         from: 0
@@ -51,7 +50,6 @@ ColumnLayout {
             Column {
                 id: meter
                 required property int index
-                // Two waves, so meters don't move in lockstep.
                 readonly property int litSegments: Math.floor(root.segments * (0.48 + 0.3 * Math.sin(root.phase + index * 0.55)
                                                                                + 0.12 * Math.sin(2 * root.phase - index * 0.9)))
                 width: (meters.width - meters.spacing * 11) / 12

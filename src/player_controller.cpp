@@ -94,7 +94,6 @@ PlayerController::PlayerController(QObject *parent, StreamingController *streami
     connectPlayer(m_player);
     connectPlayer(m_fadingPlayer);
     m_equalizer = SettingsController::globalValue("player/equalizer").toMap();
-    // The output's saved curve wins.
     if (equalizerPerOutput())
         useOutputEqualizer();
     else
@@ -394,7 +393,6 @@ void PlayerController::setWaveform(const QVariantList &waveform) {
     emit waveformChanged();
 }
 
-// Server songs would have to be downloaded.
 void PlayerController::loadWaveform() {
     const QString path = m_waveformEnabled ? m_currentTrack.value("filePath").toString() : QString();
     if (path == m_waveformPath)
@@ -758,7 +756,6 @@ void PlayerController::setEqualizer(const QVariantMap &settings) {
     QVariantList saved;
     for (int i = 0; i < AudioPipeline::kBandCount; ++i) {
         const float gain = requested.size() == AudioPipeline::kBandCount ? clampDb(requested[i]) : 0.0f;
-        // An octave wide.
         bandFilters.push_back({FilterType::Peak, double(AudioPipeline::kBandHz[i]), gain, 1.41});
         saved.append(gain);
     }
@@ -796,7 +793,6 @@ void PlayerController::setEqualizerPerOutput(bool enabled) {
     if (enabled == equalizerPerOutput())
         return;
     SettingsController::setGlobalValue("player/equalizerPerOutput", enabled);
-    // Restores this output's curve rather than overwriting it.
     useOutputEqualizer();
     emit equalizerChanged();
 }
@@ -1194,7 +1190,6 @@ void PlayerController::followSpeakerChoice() {
             m_pipeline->setPaused(true);
             m_casting = true;
         }
-        // Each speaker starts at this app's volume.
         m_speakers->setVolume(m_baseVolume * volumeLimit());
         if (!m_currentTrack.isEmpty())
             castTrack(m_currentTrack, positionMs, playing);
@@ -1223,7 +1218,6 @@ bool PlayerController::castTrack(const QVariantMap &track, qint64 startMs, bool 
     if (!m_speakers->load(m_currentTrack, source, startMs, play)) {
         // Skipped, as the queue moves on when a song ends; a speaker given up on already handed playback back.
         if (m_casting) {
-            // The speaker still has the last song.
             m_speakers->pause();
             QTimer::singleShot(0, this, [this] {
                 if (m_casting)

@@ -16,7 +16,6 @@ Rectangle {
     readonly property bool artistDetail: mode === "artist"
     readonly property bool albumDetail: mode === "album"
     readonly property bool featuredDetail: artistDetail || albumDetail
-    // A playlist the user made, which can be exported or saved elsewhere; smart playlists can't.
     readonly property var customPlaylist: mode === "playlist"
         ? (appWindow.playlists || []).find(p => p.id === appWindow.catalogDetailKey && !Array.isArray(p.rules)) || null
         : null
@@ -39,7 +38,6 @@ Rectangle {
     }
     readonly property bool uniformFormat: tracks.every(track => track.format === tracks[0].format)
     readonly property bool filterable: featuredDetail
-    // A photo header is always dark with light text.
     readonly property bool photoHeader: artistDetail && artistPhotoReady && artistImageUrl !== ""
     property bool artistPhotoReady: false
     readonly property color heroScrim: photoHeader ? "#000000" : surfaceDeep
@@ -200,7 +198,6 @@ Rectangle {
                     }
                 }
 
-                // Framed near the top to keep the face in view.
                 Image {
                     id: artistPhoto
                     visible: root.photoHeader
@@ -217,7 +214,6 @@ Rectangle {
                 Rectangle {
                     anchors.fill: parent
                     gradient: Gradient {
-                        // Darker at the top so the title bar's buttons read.
                         GradientStop { position: 0.0; color: Qt.alpha(root.heroScrim, root.artistDetail ? 0.5 : 0.38) }
                         GradientStop { position: 0.25; color: Qt.alpha(root.heroScrim, root.artistDetail ? 0.1 : 0.52) }
                         GradientStop { position: 0.75; color: Qt.alpha(root.heroScrim, 0.82) }
@@ -291,7 +287,6 @@ Rectangle {
 
                         OverlineLabel {
                             text: root.artistDetail ? qsTr("Artist") : (root.albumDetail ? qsTr("Album") : root.mode)
-                            // The photo is always darkened, so the light-page accent wouldn't read.
                             color: root.photoHeader ? "#C4C4C0" : accentText
                         }
 
@@ -482,7 +477,6 @@ Rectangle {
                     onCleared: root.trackFilter = ""
                 }
 
-                // Aligned with the song lengths inside each row's padding.
                 SettingButton {
                     Layout.rightMargin: 52
                     text: root.trackSort === "title" ? qsTr("Title") : root.trackSort === "length" ? qsTr("Length")
@@ -554,7 +548,6 @@ Rectangle {
 
     Menu {
         id: albumMenu
-        // Only songs can be favorites, so the heart covers all songs.
         readonly property bool allFavorite: root.tracks.length > 0 && root.tracks.every(track => root.appWindow.isFavorite(track.filePath))
         implicitWidth: 210
         padding: 6

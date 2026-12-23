@@ -7,13 +7,11 @@ Rectangle {
     id: root
     property string period: ""
     property var milestones: []
-    // Months show only what they reached.
     property var totals: null
 
     readonly property var shelf: Milestones.artistShelf(milestones)
     readonly property var best: Milestones.best(milestones)
 
-    // So its counter counts up again.
     property int entry: 0
     onVisibleChanged: if (visible) entry++
 

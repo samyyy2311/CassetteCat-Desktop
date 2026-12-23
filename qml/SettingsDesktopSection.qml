@@ -114,7 +114,6 @@ ColumnLayout {
     SettingCard {
         SettingChoiceGroup {
             id: languageChoice
-            // Grows with every translation.
             forceMenu: true
             property string language: appSettings.value("ui/language", "")
             iconName: "languages"

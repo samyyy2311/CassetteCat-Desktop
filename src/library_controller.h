@@ -72,7 +72,6 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE QStringList availablePaths() const;
     /// Symbols and numbers first, then any script, ignoring leading articles.
     Q_INVOKABLE int compareNames(const QString &left, const QString &right) const;
-    /// "#" for numbers, symbols and other scripts.
     Q_INVOKABLE static QString indexLetter(const QString &name);
     Q_INVOKABLE QVariantMap letterRows() const;
     Q_INVOKABLE static QStringList artistNames(const QString &artist);
@@ -83,11 +82,8 @@ class LibraryController final : public QAbstractListModel {
     QJsonObject listensForPhone(qint64 since) const;
     /// Off the main thread; only the latest request counts. With \p to after \p from (ms), the recap covers that range.
     Q_INVOKABLE void loadListeningRecord(int year, int month, qint64 from = 0, qint64 to = 0);
-    /// Off the main thread.
     Q_INVOKABLE void loadRewindOffer(int year, int month);
-    /// {track, at}, newest first.
     Q_INVOKABLE QVariantList recentListens(int count) const;
-    /// However many local plays came since.
     Q_INVOKABLE QStringList recentServerPaths(int count) const;
     Q_INVOKABLE QVariantList onThisDay(qint64 now) const;
     /// Off the main thread; added is -1 when saving failed. Playlists are {name, trackPaths} of library songs.
@@ -101,7 +97,6 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void updateTracksMetadata(const QStringList &filePaths, const QVariantMap &changes,
                                           const QJSValue &done);
     Q_INVOKABLE void updateEachTrackMetadata(const QVariantList &tracks, const QJSValue &done);
-    /// Returns the files that were moved.
     Q_INVOKABLE QStringList moveToTrash(const QStringList &filePaths);
     Q_INVOKABLE bool hasEmbeddedArtwork(const QString &filePath) const;
     Q_INVOKABLE void countMissingArtwork(const QStringList &filePaths);
@@ -113,7 +108,6 @@ class LibraryController final : public QAbstractListModel {
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},
                                            const QVariantMap &soundsAlike = {}) const;
     Q_INVOKABLE QVariantMap catalogGroups() const;
-    /// Empty for a song not in the library.
     Q_INVOKABLE QString albumKey(const QVariantMap &track) const;
     Q_INVOKABLE QVariantList albumTracks(const QString &key) const;
     /// Copies likes, plays and playlists aside the first time moved songs are followed; false if that failed.
@@ -218,7 +212,6 @@ class LibraryController final : public QAbstractListModel {
     mutable QHash<QString, QString> m_albumKeys;
     mutable QHash<QString, QStringList> m_songTitlesByArtist;
     int m_lyricsRevision = 0;
-    // In the chosen order, so search only filters.
     QVector<int> m_sortedRows;
     QVector<int> m_visibleRows;
     QString m_query;
@@ -231,7 +224,6 @@ class LibraryController final : public QAbstractListModel {
     bool m_strictFormat = false;
     bool m_favoritesOnly = false;
     bool m_sortAscending = true;
-    // Songs shorter than this are left out; 0 keeps them all.
     int m_shortClipSeconds = 0;
     // Off, the library changes only when asked to scan or when folders are added.
     bool m_autoScan = true;
@@ -243,7 +235,6 @@ class LibraryController final : public QAbstractListModel {
     QProcess m_scanProcess;
     QStringList m_pendingScanPaths;
     QHash<QString, QVariantList> m_scannedTracks;
-    // By path, as the scan may have read them before.
     QHash<QString, QVariant> m_changedDuringScan;
     int m_folderWatchRequest = 0;
     QString m_activeScanPath;
@@ -251,14 +242,12 @@ class LibraryController final : public QAbstractListModel {
     // Stops a scan that stalled, as on a vanished network drive.
     QTimer m_scanStalled;
     QThreadPool m_fileChanges;
-    // The file being read, and ones that crashed a scan.
     QString m_fileBeingScanned;
     QStringList m_crashingFiles;
     quint64 m_scanGeneration = 0;
     quint64 m_activeScanGeneration = 0;
     bool m_loadingRecord = false;
     std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
-    // So an older offer finishing last can't replace it.
     int m_rewindOfferRequest = 0;
     int m_missingArtworkCount = 0;
     bool m_importingHistory = false;

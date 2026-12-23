@@ -15,7 +15,6 @@ function playsText(plays) {
     return qsTr("%n play(s)", "", plays)
 }
 
-// "9 PM" or "21:00" by locale.
 function hourText(hour) {
     const twelveHour = /a/i.test(Qt.locale().timeFormat(QtQml.Locale.ShortFormat))
     return new Date(2000, 0, 1, hour).toLocaleTimeString(Qt.locale(), twelveHour ? "h AP" : "HH:mm")
@@ -66,7 +65,6 @@ function spoken(card) {
     const body = card.body || {}
     const number = counter => (counter.headline || count(counter.value || 0)) + " " + counter.unit
     const titles = section => [section.title].concat(Array.from(section.rows || []).slice(0, 3).map(row => row.title))
-    // Lists rank by plays or minutes, so figures say which.
     const ranked = section => [section.title].concat(Array.from(section.rows || []).slice(0, 3)
         .map(row => row.value ? row.title + " " + row.value : row.title))
     const shows = {
@@ -84,7 +82,6 @@ function songKey(track) {
     return ((track.title || track.fileName || "") + "\u001f" + (track.artist || "")).toLowerCase()
 }
 
-// -1 with none.
 function peakIndex(values) {
     let peak = -1
     values.forEach((value, index) => { if (value > 0 && (peak < 0 || value > values[peak])) peak = index })
@@ -180,7 +177,6 @@ function sinceLine(minutes, start, now) {
                         : qsTr("About %n minute(s) a day since %1", "", perDay).arg(since)
 }
 
-// Picked days go by periodName, as on the phone.
 function rewindTitle(recap, periodName) {
     const year = String(recap.year).slice(2)
     return recap.to ? periodName
@@ -188,7 +184,6 @@ function rewindTitle(recap, periodName) {
          : qsTr("Rewind · %1 ’%2").arg(monthName(recap.month, QtQml.Locale.ShortFormat)).arg(year)
 }
 
-// periodName is as "April 2026".
 function rewind(recap, periodName) {
     const period = recap.to ? { days: periodName } : { year: recap.year, month: recap.month }
     return {
@@ -209,7 +204,6 @@ function overview(cardLabel, record, period) {
     const genres = Array.from(record.topGenres || []).filter(genre => genre.name.toLowerCase() !== "unknown")
     const totalMs = Math.max(1, record.listenedMs || 0)
     const minutes = Math.floor((record.listenedMs || 0) / 60000)
-    // A few seconds reads as under a minute rather than none.
     const minutesCounter = caption => record.listenedMs > 0 && minutes < 1
         ? { headline: qsTr("Under a minute"), unit: qsTr("of music"), caption: caption }
         : { value: minutes, unit: qsTr("minutes of music"), caption: caption }
@@ -231,7 +225,6 @@ function overview(cardLabel, record, period) {
     const peakHour = peakIndex(hourly)
     const peak = peakHour >= 0 ? hourText(peakHour) : ""
 
-    // A different top song on each card; only songs with a file here can play.
     const playable = track => !!track.filePath
     const topPlayable = (songs.find(row => playable(row.track)) || { track: null }).track
     const used = new Set(topPlayable ? [songKey(topPlayable)] : [])
@@ -247,7 +240,6 @@ function overview(cardLabel, record, period) {
         return found || topPlayable
     }
 
-    // A year or month is named.
     const span = !period || period.days || period.allTime ? ""
                : period.month >= 0 ? monthName(period.month, QtQml.Locale.LongFormat) : String(period.year)
     const cards = []
@@ -332,7 +324,6 @@ function overview(cardLabel, record, period) {
         : { label: qsTr("Artists you played"), value: count(record.artistCount || artists.length), detail: "", art: null,
             faces: artists.filter(row => row.plays > 0).slice(0, 4).map(artistArt) })
     if (genres.length > 0) {
-        // Other than the record's top song, which has its own card.
         const genreSong = songs.find(row => (row.track.genre || "").toLowerCase() === genres[0].name.toLowerCase()
                                             && row !== topSong)
         facts.push({
@@ -357,7 +348,6 @@ function overview(cardLabel, record, period) {
             art: [],
             body: {
                 kind: "meters",
-                // With no busiest month, the minutes lead.
                 counter: busiest >= 0
                     ? { value: Math.floor(months[busiest] / 60000), unit: qsTr("your busiest month of %1").arg(monthsYear),
                         caption: qsTr("%1 of music in it").arg(minutesText(months[busiest])), headline: monthLong }
@@ -375,7 +365,6 @@ function overview(cardLabel, record, period) {
         art: [],
         body: {
             kind: "meters",
-            // With no single listens to place, days listened lead.
             counter: peak ? { value: 0, unit: qsTr("is when you listen most"), caption: "", headline: peak }
                           : { value: record.daysListened || 0, unit: qsTr("days with music"), caption: "" },
             values: hourly,
@@ -458,7 +447,6 @@ function months(cardLabel, record) {
     const title = qsTr("Top Songs by Month")
     return {
         label: cardLabel,
-        // Twelve rows need the whole card.
         art: [],
         body: {
             kind: "rows",

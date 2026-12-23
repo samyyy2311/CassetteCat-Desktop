@@ -64,7 +64,6 @@ class RemoteControlServer final : public QObject {
     Q_PROPERTY(bool lookSyncEnabled MEMBER m_lookSyncEnabled)
     Q_PROPERTY(QString pairingRequest READ pairingRequest NOTIFY pairingRequestChanged)
     Q_PROPERTY(bool pairingRequestIsGuest READ pairingRequestIsGuest NOTIFY pairingRequestChanged)
-    /// Such as "179 574"; empty for guests and old phones.
     Q_PROPERTY(QString pairingNumber READ pairingNumber NOTIFY pairingRequestChanged)
     Q_PROPERTY(QString pairingAddress MEMBER m_pairingAddress NOTIFY pairingRequestChanged)
     /// After several attempts ended before showing a number.
@@ -91,7 +90,6 @@ class RemoteControlServer final : public QObject {
     QString codeWithCheck() const;
     QVariantList pairedPhones() const;
     void setPairedPhones(const QVariantList &phones);
-    /// The code counts too, as a phone that typed it isn't listed.
     Q_INVOKABLE bool usedBefore() const;
     /// Liked server songs that aren't loaded and share a title and artist with \p tracks, to unlike with them.
     Q_INVOKABLE QStringList hiddenLikedCopies(const QVariantList &tracks) const;
@@ -112,14 +110,12 @@ class RemoteControlServer final : public QObject {
     QString controllerName() const;
     Q_INVOKABLE void regenerateCode();
     Q_INVOKABLE void continueOnPhone();
-    /// Stays paired; picked up on its next poll or check-in.
     Q_INVOKABLE void disconnectPhone(const QString &name);
     Q_INVOKABLE void requestSync();
     QVariantMap phonePlayback() const;
     Q_INVOKABLE void sendToPhone(const QString &command);
     Q_INVOKABLE void playNextOnPhone(const QString &title, const QString &artist);
     QString pairingRequest() const;
-    /// An allowed phone gets the code on its next check.
     Q_INVOKABLE void answerPairing(bool allow);
     bool pairingRequestIsGuest() const;
     QString pairingNumber() const;
@@ -167,7 +163,6 @@ class RemoteControlServer final : public QObject {
     void likesChangeRequested(const QStringList &likePaths, const QStringList &unlikePaths);
     void playlistReceived(const QString &name, const QStringList &trackPaths, int sentCount);
     void partyChanged();
-    /// queueIndex -1 means next.
     void partySongRequested(const QVariantMap &track, int queueIndex, const QString &guest);
 
   private:
@@ -250,7 +245,6 @@ class RemoteControlServer final : public QObject {
     QSslServer m_server;
     QUdpSocket m_discovery;
     QString m_code;
-    // Of the certificate phones are shown.
     QByteArray m_fingerprint;
     QVariantList m_pairedPhones;
     // Saving then would overwrite phones the store holds but couldn't give.
@@ -277,7 +271,6 @@ class RemoteControlServer final : public QObject {
     bool lockedOut(const QHostAddress &peer, bool pairing = false) const;
     void noteFailedCode(const QHostAddress &peer);
     QString m_controllerName;
-    // A controlling phone polls every couple of seconds.
     QTimer m_controllerTimeout;
     bool m_handoffToPhone = false;
     // Long enough for a paused phone's slowest check-in, so a later reconnect isn't refused.
@@ -286,7 +279,6 @@ class RemoteControlServer final : public QObject {
     QVariantMap m_phonePlayback;
     QStringList m_phoneCommands;
     QJsonArray m_phonePlayNext;
-    // A playing phone checks in every couple of seconds.
     QTimer m_phoneTimeout;
     QTimer m_addressCheck;
     enum class PairingAnswer { Waiting, Allowed, Denied };

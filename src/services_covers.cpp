@@ -124,7 +124,6 @@ QVariantList archiveCovers(const QJsonArray &releases, QSet<QString> &seen) {
     return covers;
 }
 
-// The Settings switch for the cover's service.
 QString coverService(const QUrl &url) {
     const QString host = url.host();
     if (host.endsWith("coverartarchive.org"))

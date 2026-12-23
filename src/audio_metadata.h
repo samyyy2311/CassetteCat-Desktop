@@ -77,14 +77,12 @@ struct TrackInfo {
     }
 };
 
-// For large views; lists use 512 px.
 constexpr int kFullArtworkSize = 1536;
 
 QString formatDuration(int totalSeconds);
 QString saveArtwork(const QString &filePath, const QByteArray &image, bool png, int maxDimension = 512);
 QString saveFolderArtwork(const QString &filePath, int maxDimension = 512);
 QString extractEmbeddedArtwork(const QString &filePath, int maxDimension = 512);
-/// 0 when there is none.
 qint64 lyricsFilesModified(const QFileInfo &song);
 QString extractEmbeddedLyrics(const QString &filePath);
 float extractReplayGain(const QString &filePath, bool albumMode = false);

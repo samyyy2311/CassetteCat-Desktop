@@ -7,7 +7,6 @@ AppListView {
     id: root
     required property var items
     required property var lines
-    // They differ while tapping to sync.
     required property int activeItemIndex
     required property int activeLineIndex
     required property real positionMs
@@ -254,7 +253,6 @@ AppListView {
                 width: lineText.width
                 height: lineText.height
                 visible: false
-                // Only read by the word layers above.
                 layer.enabled: entry.words.length > 0
 
                 Repeater {

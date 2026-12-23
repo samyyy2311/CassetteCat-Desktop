@@ -12,12 +12,9 @@ QtObject {
     property string applyProblem: ""
     property bool applying: false
     signal applied()
-    // A few in a row pause the check instead of skipping on.
     property int failuresInARow: 0
     readonly property bool paused: !running && checkedCount < songPaths.length
-    // { song, changes }
     property var details: []
-    // { releaseId, album, artist, songs }, one per release.
     property var covers: []
     property var skippedDetails: ({})
     property var skippedCovers: ({})
@@ -70,7 +67,6 @@ QtObject {
             begin(checkable)
             return
         }
-        // A running check or unreviewed results are kept.
         const listed = new Set(songPaths.slice(checkedCount))
         details.forEach(item => listed.add(item.song.filePath))
         covers.forEach(item => item.songs.forEach(song => listed.add(song.filePath)))
@@ -165,7 +161,6 @@ QtObject {
                                      item.songs[0].filePath)
         })
         pendingCovers = Object.assign({}, pendingCovers, pending)
-        // A cover that can't download stays listed.
         covers = covers.filter(item => !skippedCovers[item.releaseId])
         skippedCovers = ({})
         applying = true
@@ -197,13 +192,11 @@ QtObject {
     function markChecked(song) {
         checkedBefore[song.filePath] = true
         checkedCount += 1
-        // So a closed app loses at most a few seconds.
         if (checkedCount % 10 === 0) save()
     }
 
     property Connections lookups: Connections {
         target: services
-        // Only songs missing a cover get it; the album's others keep theirs.
         function onCoverApplied(album, artist, artworkPath, filePath) {
             const paths = root.pendingCovers[filePath]
             if (!paths) return
@@ -229,7 +222,6 @@ QtObject {
             if (problem === "busy") {
                 root.failuresInARow += 1
                 if (root.failuresInARow >= 3) {
-                    // Continue restarts from the first song refused in this run.
                     root.checkedCount -= root.failuresInARow - 1
                     root.running = false
                     root.problem = qsTr("MusicBrainz is busy right now. Continue in a few minutes, from where it stopped.")

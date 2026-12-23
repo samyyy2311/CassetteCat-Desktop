@@ -27,7 +27,6 @@ SettingCard {
         { value: "highShelf", label: qsTr("High Shelf") }
     ]
     property string fileMessage: ""
-    // Messages about the filters expire when they change.
     onAdvancedFiltersChanged: fileMessage = ""
     property int selectedFilter: 0
     readonly property int shownFilter: Math.max(0, Math.min(selectedFilter, advancedFilters.length - 1))
@@ -459,7 +458,6 @@ SettingCard {
                 capStyle: ShapePath.RoundCap
                 joinStyle: ShapePath.RoundJoin
 
-                // Without the preamp, so handles sit on the curve they shape.
                 PathPolyline {
                     path: root.curve.map((db, i) => Qt.point(i / Math.max(1, root.curve.length - 1) * curveView.width,
                                                              curveView.yFor(db - root.advancedPreamp)))

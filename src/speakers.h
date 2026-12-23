@@ -22,7 +22,6 @@ class StreamingController;
 /// The queue stays in the app; the player hands songs here and hears back position and end.
 class SpeakerController final : public QObject {
     Q_OBJECT
-    /// {id, name, kind}; kind is "DLNA" or "Chromecast".
     Q_PROPERTY(QVariantList speakers READ speakers NOTIFY speakersChanged)
     Q_PROPERTY(QString activeId READ activeId NOTIFY activeChanged)
     Q_PROPERTY(QString activeName READ activeName NOTIFY activeChanged)
@@ -47,7 +46,6 @@ class SpeakerController final : public QObject {
     }
 
     Q_INVOKABLE void search();
-    /// Empty returns to this computer.
     Q_INVOKABLE void choose(const QString &id);
     /// Waits briefly for a DLNA Stop before exit.
     void leaveBeforeQuit();
@@ -67,7 +65,6 @@ class SpeakerController final : public QObject {
     void positionChanged(qint64 positionMs, qint64 durationMs);
     void playingChanged(bool playing);
     void ended();
-    /// Skip rather than repeat.
     void songRefused();
     /// Playback returns here, paused, at \p positionMs.
     void lost(qint64 positionMs);
@@ -117,7 +114,6 @@ class SpeakerController final : public QObject {
     QString m_trackUrl;
     bool m_wantPlaying = false;
     bool m_seenPlaying = false;
-    // So Play skips rather than waits.
     bool m_loadRefused = false;
     // Since the last Play; m_seenPlaying covers the whole song.
     bool m_playConfirmed = false;

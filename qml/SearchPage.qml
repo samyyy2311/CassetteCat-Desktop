@@ -504,7 +504,6 @@ Item {
 
                         Label {
                             Layout.fillWidth: true
-                            // Aligns with SongRow's title (14 + 40 + 12).
                             Layout.leftMargin: 66
                             Layout.rightMargin: 16
                             text: "“" + modelData.line + "”"

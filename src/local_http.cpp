@@ -133,7 +133,6 @@ void streamFile(QTcpSocket *socket, const QString &path, const QByteArray &conte
     header += "Content-Type: " + contentType + "\r\nContent-Length: " + QByteArray::number(end - start + 1) +
               "\r\nAccept-Ranges: bytes\r\n" + extraHeaders + "Connection: close\r\n\r\n";
     socket->write(header);
-    // Chunked as the socket drains, so a song never sits in memory.
     auto remaining = std::make_shared<qint64>(end - start + 1);
     const auto pump = [socket, file, remaining] {
         while (*remaining > 0 && socket->bytesToWrite() < 256 * 1024) {

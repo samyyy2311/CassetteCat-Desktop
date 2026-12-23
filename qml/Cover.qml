@@ -196,7 +196,6 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
-            // The old size stays up until the new one is ready.
             retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true
@@ -230,7 +229,6 @@ Item {
             sourceSize: root.requestedSourceSize
             fillMode: root.fillMode
             asynchronous: true
-            // The old size stays up until the new one is ready.
             retainWhileLoading: true
             cache: root.cacheArtwork
             smooth: true

@@ -25,7 +25,6 @@ MenuItem {
 
         Label {
             anchors.verticalCenter: parent.verticalCenter
-            // Leaves room for the icon and checkmark.
             width: Math.min(implicitWidth, parent.width - (item.icon.name.length > 0 ? 24 : 0) - (item.checked ? 24 : 0))
             elide: Text.ElideRight
             text: item.text

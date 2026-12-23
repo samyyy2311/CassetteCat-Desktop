@@ -116,14 +116,12 @@ function read(text) {
     return Object.keys(result).length > 0 ? result : null
 }
 
-// pick, such as Math.max, settles keys present in both.
 function combined(mine, theirs, pick) {
     const result = Object.assign({}, mine)
     Object.keys(theirs).forEach(key => result[key] = result[key] === undefined ? theirs[key] : pick(result[key], theirs[key]))
     return result
 }
 
-// Days between automatic backups, 0 when they're off. Monthly is every 30 days.
 function autoBackupDays(mode, customDays) {
     switch (mode) {
     case "daily": return 1

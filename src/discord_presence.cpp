@@ -32,7 +32,6 @@ constexpr auto kClientId = "1553132340107149476";
 
 enum Opcode : quint32 { Handshake = 0, Frame = 1, Close = 2, Ping = 3, Pong = 4 };
 
-// 2 shows details, the song.
 constexpr int kShowDetails = 2;
 
 QString artworkKey(const QVariantMap &track) {
@@ -215,7 +214,6 @@ void DiscordPresence::connectToNextCandidate() {
     if (!m_enabled)
         return;
     if (m_candidate >= m_candidates.size()) {
-        // Discord isn't running; normal, so no log.
         m_retryTimer.start();
         return;
     }
@@ -333,7 +331,6 @@ void DiscordPresence::lookUpArtwork(const QVariantMap &track) {
             m_artworkLookup.clear();
         if (!m_enabled)
             return;
-        // Turned off meanwhile.
         if (!SettingsController::globalValue("services/itunes", true).toBool()) {
             sendActivity();
             return;

@@ -132,7 +132,6 @@ QNetworkRequest listenBrainzRequest(const QString &path, const QString &token) {
     return request;
 }
 
-// No answer at all, or asked to slow down.
 bool listenBrainzBusy(const QNetworkReply *reply) {
     const QVariant status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute);
     return !status.isValid() || status.toInt() == 429;
@@ -180,7 +179,6 @@ QJsonObject playlistLookupBody(const QVariantList &songs, int from, QList<int> &
     return {{"recordings", recordings}};
 }
 
-// A song not found comes back without a recording.
 void readPlaylistLookup(const QJsonArray &answer, const QList<int> &sent, QStringList &recordings) {
     for (const QJsonValue &value : answer) {
         const QJsonObject match = value.toObject();
@@ -739,7 +737,6 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
                            [this, service, sync, position, record = lovedKey(service), token = m_listenBrainzToken] {
                                if (listenBrainzOpen(token) && record == lovedKey(service))
                                    return readAccountLoves(service, sync, position, true);
-                               // Falls back to the app's record, as a failed read does.
                                if (sync != m_likesSyncId || !m_likesSync)
                                    return;
                                m_likesSync->onAccounts.remove(record);
@@ -782,7 +779,6 @@ void ServicesController::readAccountLoves(const QString &service, quint64 sync, 
                 reply->error() != QNetworkReply::NoError || record != lovedKey(service) ? std::nullopt
                 : listenBrainz                                                          ? feedbackPage(body)
                                                                                         : lovedTracksPage(body);
-            // Falls back to the app's record.
             if (!page) {
                 m_likesSync->onAccounts.remove(record);
             } else {
@@ -1462,7 +1458,6 @@ void ServicesController::saveToListenBrainz(const QString &playlistId, const QSt
         if (save.id == playlistId)
             return;
     PlaylistSave save{playlistId, name};
-    // Radio stations aren't songs, so they don't count.
     for (const QVariant &track : tracks)
         if (track.toMap().value("format").toString().toUpper() != "STREAM")
             save.songs.append(track);
@@ -1481,7 +1476,6 @@ QStringList ServicesController::listenBrainzSaving() const {
     return ids;
 }
 
-// Turned off, taken offline or signed out since it started.
 bool ServicesController::playlistSaveOpen() const {
     const QString &token = m_playlistSaves.first().token;
     return onlineEnabled() && !token.isEmpty() && token == m_listenBrainzToken &&

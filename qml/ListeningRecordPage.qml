@@ -8,15 +8,12 @@ import "RecordPeriods.js" as RecordPeriods
 
 Item {
     id: root
-    // Blank while loading, so it doesn't read as an empty record.
     readonly property string countText: !recordReady ? "" : qsTr("%n play(s)", "", root.totalPlays) + " • " + qsTr("%n track(s)", "", root.uniquePlayed)
 
     required property var appWindow
     property alias searchBox: recordSearchBar
     property var tracks: []
-    // Holds this computer's listens and the phone's.
     property var listenTotals: ({})
-    // Waits behind the loading bar until the log is read once.
     property bool recordReady: false
 
     property string currentTab: "overview"
@@ -25,9 +22,7 @@ Item {
     // Set once made, as a binding would load it again while built in the background.
     property int recapYear: 0
     property int recapMonth: -1
-    // {from, to} in ms: the start of the first day and of the day after the last.
     property var recapDays: null
-    // Months and picked days have no year extras.
     readonly property bool recapIsYear: recapMonth < 0 && !recapDays
     // Stays until the next pick is worked out, so nothing shifts.
     readonly property bool shownIsYear: recap.month === -1 && !recap.to
@@ -42,14 +37,11 @@ Item {
     property var friendYear: null
     property string friendMessage: ""
     readonly property bool recapHasPlays: (recap.plays || 0) > 0
-    // Needs an hour of listening, as on the phone; picked days don't play.
     readonly property bool recapPlayable: recapHasPlays && !recap.to && (recap.listenedMs || 0) >= 60 * 60000
-    // Until then its posters would mix two periods.
     readonly property bool recapLoaded: recap.year === recapYear && recap.month === recapMonth
         && recap.from === (recapDays ? recapDays.from : 0)
     readonly property string weekOfText: qsTr("Week of %1").arg(
         new Date(listenTotals.weekStart || 0).toLocaleDateString(Qt.locale(), "d MMM"))
-    // Bumped each time the record comes into view so counters and charts replay; scrolling doesn't.
     property int entry: 0
     property real growth: 1
     property real appear: 0
@@ -91,15 +83,12 @@ Item {
     Connections {
         target: Qt.application
         function onStateChanged() {
-            // Returning from the record's own dialogs isn't returning to the record.
             if (Qt.application.state === Qt.ApplicationActive && !posterDialog.opened && !importDialog.opened)
                 root.replay()
         }
     }
 
-    // Hours and minutes once clicked.
     property bool counterInMinutes: true
-    // {period, milestones, totals, cardLabel} while open.
     property var milestonesView: null
     property bool historyOpen: false
 
@@ -121,7 +110,6 @@ Item {
         recapYear = year
     }
 
-    // The year only when it isn't this one.
     function daysLabel(days) {
         const first = new Date(days.from)
         const last = new Date(days.to - 1)
@@ -134,7 +122,6 @@ Item {
         return ms < 60000 ? qsTr("< 1 min") : qsTr("%1 min").arg(Math.floor(ms / 60000).toLocaleString(Qt.locale(), "f", 0))
     }
 
-    // A date after a week.
     function agoText(at) {
         const minutes = Math.floor((Date.now() - at) / 60000)
         if (minutes < 1) return qsTr("Just now")
@@ -199,7 +186,6 @@ Item {
                 : ""
             if (root.friendMessage !== "") return
             root.friendYear = friend
-            // Comparisons are of whole years.
             root.showYear(friend.year)
         }
     }
@@ -216,7 +202,6 @@ Item {
             root.listenTotals = record.totals
             const years = root.toArray(record.years)
             root.recapYears = years
-            // Falls back to the latest year with listens.
             if (!root.recapDays && years.length > 0 && !years.includes(root.recapYear)) root.showYear(years[0])
             root.recap = record.recap
             root.recapSongs = root.toArray(root.recap.topSongs)
@@ -239,7 +224,6 @@ Item {
     onRecapDaysChanged: Qt.callLater(refreshRecord)
     property string searchQuery: ""
 
-    // Songs without a counted play rank by minutes only.
     readonly property var heardTracks: {
         const playCounts = listenTotals.playsByPath || {}
         const listened = listenTotals.msByPath || {}
@@ -701,7 +685,6 @@ Item {
             Layout.fillWidth: true
             track: listenRow.listen.track
             showAlbum: true
-            // A phone song not on this computer has no file to play or like.
             showHeart: !!listenRow.listen.track.filePath
             onFavoriteClicked: root.appWindow.toggleFavorite(listenRow.listen.track.filePath)
             onClicked: {
@@ -1147,7 +1130,6 @@ Item {
                 spacing: 8
                 Layout.alignment: Qt.AlignVCenter
 
-                // Named by what it plays, as on the phone.
                 SettingButton {
                     readonly property bool rewind: root.currentTab === "recap"
                     anchors.verticalCenter: parent.verticalCenter
@@ -1619,7 +1601,6 @@ Item {
                         }
                     }
 
-                    // Last and folded, as it's the raw log.
                     ColumnLayout {
                         id: recentSection
                         property bool open: false
@@ -1824,7 +1805,6 @@ Item {
                         Layout.fillWidth: true
                         spacing: 6
 
-                        // The choices follow a click at once; the record follows once worked out.
                         RowLayout {
                             id: yearStepper
                             readonly property var steps: RecordPeriods.yearSteps(root.recapYears, root.recapYear, !!root.recapDays)
@@ -1918,7 +1898,6 @@ Item {
                         subtitle: qsTr("Songs you play most of the way through are counted here, with the date you played them")
                     }
 
-                    // Picked days can cross years, so they have no year chart.
                     ListeningReadout {
                         visible: root.recapHasPlays
                         Layout.fillWidth: true
@@ -2193,7 +2172,6 @@ Item {
 
                     MilestonesSection {
                         milestones: root.toArray(root.recap.milestones)
-                        // A year has its own ladder, counted from zero.
                         totals: root.shownIsYear
                             ? ({ minutes: Math.floor((root.recap.listenedMs || 0) / 60000), plays: root.recap.plays || 0 })
                             : null
@@ -2230,7 +2208,6 @@ Item {
         onShareRequested: milestone => root.shareMilestone(root.milestonesView.cardLabel, milestone)
     }
 
-    // Read a page at a time as the list nears its end.
     Rectangle {
         id: historyPage
         property int count: 0

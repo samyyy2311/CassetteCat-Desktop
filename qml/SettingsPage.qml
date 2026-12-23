@@ -315,7 +315,7 @@ Item {
                     anchors.left: parent.left
                     anchors.topMargin: 4
                     anchors.bottomMargin: 8
-                    width: 184
+                    width: 204
                     contentHeight: navigationColumn.implicitHeight
                     clip: true
 

@@ -8,6 +8,7 @@ CardBase {
     property string artist: ""
     property string subtitle: ""
     property int count: 0
+    property bool isAlbum: true
     property var track: ({})
     property real cardWidth: 170
     property real cardHeight: 235
@@ -15,7 +16,7 @@ CardBase {
 
     accessibleName: root.name
     onRightClicked: {
-        if (typeof window !== "undefined" && window.openCoverSearch) {
+        if (root.isAlbum && typeof window !== "undefined" && window.openCoverSearch) {
             window.openCoverSearch(root.name, root.artist, root.track ? root.track.filePath : "")
         }
     }

@@ -149,6 +149,7 @@ ColumnLayout {
                       || (root.tagScan.running ? qsTr("You can leave this page. The check keeps going, about a song a second.")
                           : root.tagScan.hasResults ? qsTr("Turn off anything that looks wrong, then apply.")
                           : root.tagScan.songPaths.length === 0 ? qsTr("Every song in your library has been checked already.")
+                          : root.tagScan.checkedCount === 0 ? ""
                           : qsTr("MusicBrainz agrees with these songs, or has no confident match for them."))
 
             SettingButton {

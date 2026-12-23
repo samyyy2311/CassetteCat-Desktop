@@ -112,6 +112,7 @@ Item {
                 cardWidth: parent.width - 16
                 cardHeight: 235
                 name: modelData.name
+                isAlbum: false
                 artist: modelData.isSmart ? qsTr("Smart Playlist") : qsTr("Custom Playlist")
                 count: modelData.tracks.length
                 track: modelData.tracks.length ? modelData.tracks[0] : ({})
@@ -233,7 +234,7 @@ Item {
                     visible: !playlistRow.modelData.isSmart
                     boxSize: 30
                     iconSize: 14
-                    iconName: "external-link"
+                    iconName: "upload"
                     tint: root.appWindow.silverDim
                     tooltipText: qsTr("Export M3U")
                     onClicked: root.appWindow.requestPlaylistExport(playlistRow.modelData)

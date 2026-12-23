@@ -16,7 +16,7 @@ ToolTip {
 
     visible: isTargetHovered && text.length > 0
     delay: 350
-    timeout: 5000
+    timeout: 2500
 
     padding: 6
     topPadding: 5

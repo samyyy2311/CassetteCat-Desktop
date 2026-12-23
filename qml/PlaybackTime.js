@@ -10,6 +10,8 @@ function formatTime(ms) {
 }
 
 function formatRemaining(pos, dur) {
-    if (!dur || dur <= 0 || pos > dur) return "-0:00"
+    // Live radio has no length.
+    if (!dur || dur <= 0) return ""
+    if (pos > dur) return "-0:00"
     return "-" + formatTime(dur - pos)
 }

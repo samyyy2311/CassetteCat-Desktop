@@ -511,7 +511,7 @@ Rectangle {
 
         AppMenuItem {
             text: qsTr("Export M3U")
-            icon.name: "external-link"
+            icon.name: "upload"
             onTriggered: root.appWindow.requestPlaylistExport(root.customPlaylist)
         }
 

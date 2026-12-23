@@ -29,7 +29,7 @@ AppDialog {
             subtitle: root.offlineBlackout ? qsTr("Paused by Offline Blackout Mode")
                 : !root.enabledSetting ? qsTr("Off")
                 : root.controlled ? qsTr("Controlled from %1").arg(root.remote.controllerName)
-                : root.phoneName !== "" ? qsTr("%1 is playing").arg(root.phoneName)
+                : root.phoneName !== "" ? (root.remote.phonePlayback.isPlaying ? qsTr("%1 is playing") : qsTr("%1 is paused")).arg(root.phoneName)
                 : qsTr("Ready on %1").arg(root.remote.computerName)
 
             TransportButton {
@@ -67,7 +67,10 @@ AppDialog {
             visible: root.remoteOn && root.phoneName !== ""
             text: root.controlled
                   ? qsTr("Playback here follows your phone. Continue on the phone to move the music back to it.")
-                  : qsTr("%1 is playing on your phone. Play it here to move it to this computer.").arg(root.remote.phonePlayback.title || qsTr("Music"))
+                  : (root.remote.phonePlayback.isPlaying
+                     ? qsTr("%1 is playing on your phone. Play it here to move it to this computer.")
+                     : qsTr("%1 is paused on your phone. Play it here to move it to this computer."))
+                    .arg(root.remote.phonePlayback.title || qsTr("Music"))
         }
 
         ColumnLayout {

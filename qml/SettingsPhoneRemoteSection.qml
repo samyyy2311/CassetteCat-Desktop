@@ -45,7 +45,7 @@ ColumnLayout {
             visible: root.remoteOn
             iconName: "link"
             title: phoneRemote.controllerName !== "" ? qsTr("Controlled from %1").arg(phoneRemote.controllerName)
-                 : root.phoneName !== "" ? qsTr("%1 is playing").arg(root.phoneName)
+                 : root.phoneName !== "" ? (phoneRemote.phonePlayback.isPlaying ? qsTr("%1 is playing") : qsTr("%1 is paused")).arg(root.phoneName)
                  : phoneRemote.startFailed ? qsTr("Phone Remote Couldn't Start")
                  : phoneRemote.address !== "" ? qsTr("Pair a Phone") : qsTr("No Network Connection")
             subtitle: root.phoneName !== "" ? qsTr("Connected over Wi-Fi to %1").arg(phoneRemote.computerName)

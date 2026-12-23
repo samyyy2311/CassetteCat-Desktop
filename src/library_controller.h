@@ -131,7 +131,9 @@ class LibraryController final : public QAbstractListModel {
     void addLyrics(const QString &key, const QString &text);
     Q_INVOKABLE void setSearchFilter(const QString &query, const QString &format, const QVariantList &excludedFolders,
                                      int shortClipSeconds);
-    Q_INVOKABLE QVariantList parseM3u(const QString &filePath) const;
+    QVariantList parseM3u(const QString &filePath, int *entryCount = nullptr) const;
+    // Counts songs that aren't in the library too.
+    Q_INVOKABLE QVariantMap readPlaylist(const QString &filePath) const;
 
   signals:
     void changed();

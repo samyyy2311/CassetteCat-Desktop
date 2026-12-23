@@ -212,29 +212,47 @@ void StreamingController::saveAwayUrl(const QString &protocol, QSettings &settin
         settings.setValue("stream/" + protocol + "AwayUrl", away);
 }
 
+bool StreamingController::hasOtherAddress(const QString &filePath) const {
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    return isRemotePath(filePath) && !blackoutEnabled() &&
+           !settings.value("stream/" + filePath.section(':', 0, 0) + "AwayUrl").toString().isEmpty();
+}
+
 // Nothing answering keeps the current address. A Subsonic server has no ID to check, so a secure address is tried
 // before a plain one, which would otherwise get the sign-in on networks that aren't home.
 void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
+    checkServerAddress(QStringLiteral("subsonic"));
+    checkServerAddress(QStringLiteral("jellyfin"));
+}
+
+void StreamingController::tryOtherAddress(const QString &filePath) {
+    const QString protocol = filePath.section(':', 0, 0);
+    checkServerAddress(protocol, withoutTrailingSlashes(serverBase(protocol)));
+}
+
+// An address that just failed goes last, as it can still answer the check.
+void StreamingController::checkServerAddress(const QString &protocol, const QString &failed) {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString &protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
-        const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
-        const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
-        if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
-            ++m_addressChecks[protocol];
-            m_activeBase.remove(protocol);
-            continue;
-        }
-        QStringList candidates{home, away};
-        std::stable_sort(candidates.begin(), candidates.end(), [&protocol](const QString &a, const QString &b) {
-            const bool secureA = QUrl(a).scheme() == u"https";
-            if (protocol == u"subsonic" && secureA != (QUrl(b).scheme() == u"https"))
-                return secureA;
-            return isPrivateOrLocalHost(QUrl(a).host()) && !isPrivateOrLocalHost(QUrl(b).host());
-        });
-        probeServerAddress(protocol, candidates, ++m_addressChecks[protocol]);
+    const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
+    const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
+    if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
+        ++m_addressChecks[protocol];
+        m_activeBase.remove(protocol);
+        emit addressChecked(protocol, false);
+        return;
     }
+    QStringList candidates{home, away};
+    std::stable_sort(candidates.begin(), candidates.end(), [&](const QString &a, const QString &b) {
+        const bool secureA = QUrl(a).scheme() == u"https";
+        if (protocol == u"subsonic" && secureA != (QUrl(b).scheme() == u"https"))
+            return secureA;
+        if (a == failed || b == failed)
+            return b == failed;
+        return isPrivateOrLocalHost(QUrl(a).host()) && !isPrivateOrLocalHost(QUrl(b).host());
+    });
+    probeServerAddress(protocol, candidates, ++m_addressChecks[protocol]);
 }
 
 namespace {
@@ -247,8 +265,12 @@ bool isSavedJellyfin(const QString &known, const QString &id, const QString &bas
 } // namespace
 
 void StreamingController::probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check) {
-    if (blackoutEnabled() || candidates.isEmpty() || check != m_addressChecks.value(protocol))
+    if (check != m_addressChecks.value(protocol))
         return;
+    if (blackoutEnabled() || candidates.isEmpty()) {
+        emit addressChecked(protocol, false);
+        return;
+    }
     const QString base = candidates.first();
     // The body is checked because a home address elsewhere can be a router.
     QNetworkRequest request(QUrl(base + (protocol == u"jellyfin" ? "/System/Info/Public" : "/rest/ping.view")));
@@ -273,10 +295,9 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
             probeServerAddress(protocol, candidates.mid(1), check);
             return;
         }
-        if (m_activeBase.value(protocol) == base)
-            return;
         const bool switched = withoutTrailingSlashes(serverBase(protocol)) != base;
         m_activeBase.insert(protocol, base);
+        emit addressChecked(protocol, true);
         // Covers linked to the other address, so refetch the library.
         if (switched)
             refreshLibrary();
@@ -1022,6 +1043,10 @@ void StreamingController::scheduleArtRetry(qint64 delayMs) {
     });
 }
 
+bool StreamingController::isRemoteArtworkLoading(const QString &filePath) const {
+    return m_remoteArtPending.contains(filePath);
+}
+
 QString StreamingController::remoteArtwork(const QString &filePath) {
     if (blackoutEnabled())
         return {};
@@ -1317,23 +1342,27 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(!postHeader.contains("s3cret"), "jellyfin-no-password-in-header");
 
     const QByteArray itemsBody =
-        R"({"Items": [{"Id": "1", "Name": "Song", "AlbumArtist": "A", "Album": "B", "AlbumId": "al", "ProductionYear": 2020, "RunTimeTicks": 2100000000, "ImageTags": {"Primary": "p"}, "UserData": {"IsFavorite": true}, "Genres": ["Rock"], "Container": "mp3"}, {"Id": "2", "Name": "Bare"}]})";
+        R"({"Items": [{"Id": "1", "Name": "Song", "AlbumArtist": "A", "Album": "B", "AlbumId": "al", "ProductionYear": 2020, "RunTimeTicks": 2100000000, "ImageTags": {"Primary": "p"}, "UserData": {"IsFavorite": true}, "Genres": ["Rock"], "Container": "mp3", "IndexNumber": 4, "ParentIndexNumber": 2}, {"Id": "2", "Name": "Bare"}]})";
     const QJsonArray items = QJsonDocument::fromJson(itemsBody).object().value("Items").toArray();
     const QVariantMap full = jellyfinTrackMap(items.at(0).toObject());
     check(full.value("filePath").toString() == "jellyfin:1", "jellyfin-path");
     check(full.value("durationSeconds").toInt() == 210, "jellyfin-duration");
     check(full.value("format").toString() == "MP3", "jellyfin-format");
     check(full.value("isFavorite").toBool(), "jellyfin-favorite");
+    check(full.value("trackNumber").toInt() == 4 && full.value("discNumber").toInt() == 2, "jellyfin-track-order");
     check(full.value("remoteArtId").toString() == "1", "jellyfin-art-item");
     const QVariantMap bare = jellyfinTrackMap(items.at(1).toObject());
     check(bare.value("artist").toString() == "Unknown Artist", "jellyfin-defaults");
     check(bare.value("remoteArtId").toString().isEmpty(), "jellyfin-no-art");
 
     const QVariantMap subTrack = subsonicTrackMap(
-        QJsonDocument::fromJson(R"({"id": "s9", "title": "T", "duration": 200})").object(), "Alb", "cov");
+        QJsonDocument::fromJson(R"({"id": "s9", "title": "T", "duration": 200, "track": 4, "discNumber": 2})").object(),
+        "Alb", "cov");
     check(subTrack.value("filePath").toString() == "subsonic:s9", "subsonic-path");
     check(subTrack.value("durationSeconds").toInt() == 200, "subsonic-duration");
     check(!subTrack.value("isFavorite").toBool(), "subsonic-unstarred");
+    check(subTrack.value("trackNumber").toInt() == 4 && subTrack.value("discNumber").toInt() == 2,
+          "subsonic-track-order");
     check(subTrack.value("remoteArtId").toString() == "cov", "subsonic-album-art-fallback");
 
     {

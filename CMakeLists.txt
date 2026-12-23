@@ -257,6 +257,7 @@ qt_add_qml_module(CassetteCat
         qml/MiniPlayerControls.qml
     RESOURCES
         CHANGELOG.md
+        qml/icons/download.svg
         qml/icons/external-link.svg
         qml/icons/check.svg
         qml/icons/share-2.svg
@@ -307,6 +308,7 @@ qt_add_qml_module(CassetteCat
         qml/icons/shuffle.svg
         qml/icons/skip-back.svg
         qml/icons/skip-forward.svg
+        qml/icons/upload.svg
         qml/icons/volume-1.svg
         qml/icons/volume-2.svg
         qml/icons/volume-x.svg
@@ -371,8 +373,9 @@ qt_add_qml_module(CassetteCat
         assets/03-cream-cassette-hug.png
         assets/04-gray-dancing-headphones.png
         assets/06-calico-player.png
-        assets/vinyl_record.svg
-        assets/vinyl_tonearm.svg
+        assets/vinyl_label.png
+        assets/vinyl_record.png
+        assets/vinyl_tonearm.png
         fonts/space_grotesk_light.ttf
         fonts/space_grotesk_regular.ttf
         fonts/space_grotesk_medium.ttf
@@ -482,7 +485,7 @@ if(WIN32)
     if(NOT EXISTS "${cppWinrtIncludeDir}/winrt/base.h")
         message(FATAL_ERROR "C++/WinRT headers are required to build CassetteCat on Windows")
     endif()
-    set_source_files_properties(src/smtc_controller.cpp PROPERTIES
+    set_source_files_properties(src/smtc_controller.cpp src/tray_controller.cpp PROPERTIES
         INCLUDE_DIRECTORIES
         "${cppWinrtIncludeDir}"
     )

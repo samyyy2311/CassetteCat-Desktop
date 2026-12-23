@@ -123,6 +123,8 @@ class PlayerController final : public QObject {
   signals:
     void playbackRequested(const QVariantList &tracks, int startIndex);
     void currentTrackChanged();
+    /// Once per loaded song, after its file was checked for a cover.
+    void currentCoverChecked();
     void audioFormatChanged();
     void currentLyricsChanged();
     void isPlayingChanged();

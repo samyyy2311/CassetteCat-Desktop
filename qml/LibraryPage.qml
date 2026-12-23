@@ -150,18 +150,20 @@ Item {
             }
 
             Row {
+                // The smallest window has no room for them.
+                readonly property bool showIcons: root.width >= 680
                 spacing: 8
                 visible: root.appWindow.libraryTab === "playlists"
 
                 SettingButton {
                     text: qsTr("New Playlist")
-                    iconName: "plus"
+                    iconName: parent.showIcons ? "plus" : ""
                     onClicked: createPlaylistDialog.open()
                 }
 
                 SettingButton {
                     text: qsTr("Save Queue")
-                    iconName: "list"
+                    iconName: parent.showIcons ? "list" : ""
                     onClicked: {
                         const defaultName = qsTr("Queue %1").arg(new Date().toLocaleDateString(Qt.locale(), "MMM d"))
                         root.appWindow.saveQueueAsPlaylist(defaultName)
@@ -170,7 +172,7 @@ Item {
 
                 SettingButton {
                     text: qsTr("Import M3U")
-                    iconName: "folder"
+                    iconName: parent.showIcons ? "folder" : ""
                     onClicked: root.appWindow.requestPlaylistImport()
                 }
             }
@@ -423,10 +425,15 @@ Item {
                     anchors.fill: parent
                     visible: root.libraryModel.visibleTrackCount === 0
                     catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
-                    title: qsTr("No Songs Found")
-                    subtitle: qsTr("Try resetting format filters or changing search keywords")
-                    actionLabel: qsTr("Reset Filters")
+                    readonly property bool noMusic: root.libraryModel.trackCount === 0
+                    title: noMusic ? qsTr("No Music in Library") : qsTr("No Songs Found")
+                    subtitle: noMusic ? qsTr("Choose a music folder in Settings to start exploring") : qsTr("Try resetting format filters or changing search keywords")
+                    actionLabel: noMusic ? qsTr("Open Settings") : qsTr("Reset Filters")
                     onActionClicked: {
+                        if (noMusic) {
+                            root.appWindow.page = "settings";
+                            return;
+                        }
                         root.appWindow.songFilterMode = "ALL";
                         root.appWindow.libSearchQuery = "";
                         root.appWindow.songSortAscending = true;

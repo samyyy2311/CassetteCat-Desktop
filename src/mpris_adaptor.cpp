@@ -96,7 +96,7 @@ void MediaPlayer2PlayerAdaptor::setShuffle(bool shuffle) {
 QVariantMap MediaPlayer2PlayerAdaptor::metadata() const {
     const QVariantMap track = m_player ? m_player->currentTrack() : QVariantMap();
     const qint64 dur = m_player ? m_player->duration() : 0;
-    return MprisController::buildMetadata(track, dur);
+    return MprisController::buildMetadata(m_controller ? m_controller->withCover(track) : track, dur);
 }
 
 double MediaPlayer2PlayerAdaptor::volume() const {

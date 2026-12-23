@@ -108,6 +108,8 @@ class ServicesController : public QObject {
     void lyricsSearchResultsReady(const QVariantList &results);
     void libraryLyricsChanged();
     void lovesChanged();
+    /// A hold on a service that stopped answering ran out, so waiting likes can go.
+    void lovesHoldEnded();
     void lyricsSaved(const QString &key, const QString &text);
     void coverSearchResultsReady(const QVariantList &results);
     /// Empty without a confident match. \p problem is "off" when disabled or offline, "busy" when it kept refusing.
@@ -259,18 +261,20 @@ class ServicesController : public QObject {
     QHash<QString, int> m_unloveMisses;
     bool unloveGivenUp(const QString &record, const QString &song) const;
     bool m_lovesRunning = false;
-    // Services that stopped answering or asked to slow down, until the next likes sync.
-    QSet<QString> m_lovesPaused;
+    // Services that stopped answering or asked to slow down, held until the next likes sync or for 15 minutes.
+    QHash<QString, qint64> m_lovesPaused;
     qint64 m_nextListenBrainzAt = 0;
     bool lovesHeld(const QString &service) const;
     bool listenBrainzOpen(const QString &token) const;
     void holdLoves(const QString &service);
+    void endLovesHold(const QString &service, qint64 until);
     static void keepUnlove(const QString &record, const QString &artist, const QString &title);
     static void dropKeptUnlove(const QString &record, const QString &song);
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();
     static bool checkPlaylistSaves();
     static bool checkLoves();
+    static bool checkKeptLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);

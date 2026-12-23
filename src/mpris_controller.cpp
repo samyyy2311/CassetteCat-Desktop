@@ -47,7 +47,23 @@ void MprisController::setRepeatMode(int mode) {
     notifyLinuxMprisLoopStatusChanged(m_backend);
 }
 
+// Server songs carry no cover of their own.
+QVariantMap MprisController::withCover(QVariantMap track) const {
+    const QString filePath = track.value(QStringLiteral("filePath")).toString();
+    if (m_coverLookup && track.value(QStringLiteral("artworkUrl")).toString().isEmpty() &&
+        (filePath.startsWith(u"subsonic:") || filePath.startsWith(u"jellyfin:")))
+        track.insert(QStringLiteral("artworkUrl"), m_coverLookup(filePath));
+    return track;
+}
+
+void MprisController::refreshCover() {
+    if (m_player && withCover(m_player->currentTrack()).value(QStringLiteral("artworkUrl")).toString() != m_shownCover)
+        onTrackChanged();
+}
+
 void MprisController::onTrackChanged() {
+    if (m_player)
+        m_shownCover = withCover(m_player->currentTrack()).value(QStringLiteral("artworkUrl")).toString();
     followPosition();
     notifyLinuxMprisTrackChanged(m_backend);
 }
@@ -211,6 +227,12 @@ bool MprisController::selfCheck() {
                          "https://radio.example/live" &&
                      !buildMetadata({{"filePath", "subsonic:12"}}, 0).contains("xesam:url"),
                  "gives a station's address and no address for a server song");
+    MprisController covers(nullptr);
+    covers.setCoverLookup([](const QString &) { return QStringLiteral("file:///covers/server.jpg"); });
+    check.expect(buildMetadata(covers.withCover({{"filePath", "jellyfin:12"}}), 0).value("mpris:artUrl") ==
+                         "file:///covers/server.jpg" &&
+                     covers.withCover(sampleTrack).value("artworkUrl") == "https://example.com/cover.jpg",
+                 "gives a server song the computer's copy of its cover");
     const QVariantMap fullMeta = buildMetadata(sampleTrack, 120000);
     const QString expectedTrackId =
         QStringLiteral("/io/github/samyyy2311/CassetteCat/Track/") +

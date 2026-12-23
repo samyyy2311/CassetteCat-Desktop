@@ -62,6 +62,12 @@ TestCase {
         const namesake = { filePath: "c:/b/track 01.wav", title: "Track 01", artist: "" }
         compare(LikesSync.withOtherLikedCopies([untitled.filePath], [untitled], [untitled, namesake], keyOf, () => true),
                 [untitled.filePath])
+        // Untagged files get the placeholder artist, which says nothing about the song.
+        const placeholder = { filePath: "c:/a/intro.mp3", title: "intro", artist: "Unknown Artist" }
+        const sameName = { filePath: "c:/b/intro.mp3", title: "intro", artist: "unknown artist" }
+        compare(LikesSync.withOtherLikedCopies([placeholder.filePath], [placeholder], [placeholder, sameName], keyOf,
+                                               () => true),
+                [placeholder.filePath])
     }
 
     function test_a_server_that_hasnt_loaded_is_left_alone() {

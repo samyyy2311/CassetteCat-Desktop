@@ -73,7 +73,8 @@ Item {
             model: queueModel
             spacing: 4
             bottomMargin: 32
-            reuseItems: true
+            // A row recycled mid-slide can stay drawn over another.
+            reuseItems: moving
             ScrollBar.vertical: AutoHideScrollBar { anchors.rightMargin: 8 }
 
             move: Transition { NumberAnimation { property: "y"; duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }

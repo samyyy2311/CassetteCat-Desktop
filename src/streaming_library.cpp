@@ -241,7 +241,9 @@ void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &b
 
             --*activeRequests;
             const QJsonObject response = parseSubsonicBody(reply->readAll());
-            if (response.contains("_error") || reply->error() != QNetworkReply::NoError) {
+            // An answer without an album is retried like an error, as it can't say what the album holds.
+            if (response.contains("_error") || reply->error() != QNetworkReply::NoError ||
+                !response.value("album").isObject()) {
                 // Each album gets a second try after the rest.
                 if (ids->count(id) == 1)
                     ids->append(id);

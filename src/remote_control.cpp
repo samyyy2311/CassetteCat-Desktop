@@ -38,6 +38,11 @@
 #include <cmath>
 
 namespace {
+// A match key is title, then artist.
+bool realArtistKey(const QString &key) {
+    return !LibraryController::noRealArtist(key.section(QChar(0x1f), 1));
+}
+
 constexpr quint16 kPreferredPort = 47800;
 // Broadcast by the phone on kPreferredPort; the reply names this computer and its port.
 constexpr char kDiscoveryProbe[] = "CASSETTECAT_DISCOVER";
@@ -1051,13 +1056,17 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
     if (path == "/api/queue") {
         emit upNextNeeded();
         QJsonArray tracks;
+        m_blankQueueCovers.clear();
         for (const QVariant &item : m_upNext) {
             const QVariantMap track = item.toMap();
+            const QString key = artworkKeyFor(track);
+            if (key.isEmpty())
+                m_blankQueueCovers.insert(track.value("filePath").toString());
             tracks.append(QJsonObject{{"index", track.value("index").toInt()},
                                       {"title", track.value("title").toString()},
                                       {"artist", track.value("artist").toString()},
                                       {"durationMs", track.value("durationMs").toLongLong()},
-                                      {"artworkKey", artworkKey(track)}});
+                                      {"artworkKey", key}});
         }
         return {200, QJsonDocument(QJsonObject{{"tracks", tracks}}).toJson(QJsonDocument::Compact)};
     }
@@ -1095,6 +1104,36 @@ RemoteControlServer::Response RemoteControlServer::answerBackup(const QByteArray
     return {200, {}};
 }
 
+// A server song's cover is the computer's copy, fetched on the first ask.
+QString RemoteControlServer::coverFile(const QVariantMap &track) const {
+    const QString picked = artworkPath(track);
+    const QString filePath = track.value("filePath").toString();
+    if (!picked.isEmpty() || !m_coverLookup || !(filePath.startsWith("jellyfin:") || filePath.startsWith("subsonic:")))
+        return picked;
+    return QUrl(m_coverLookup(filePath)).toLocalFile();
+}
+
+// The phone asks for the queue again only when its revision changes, so a row sent without its cover is asked for
+// once that cover arrives.
+void RemoteControlServer::coversArrived() {
+    for (const QVariant &item : std::as_const(m_upNext)) {
+        const QVariantMap track = item.toMap();
+        if (m_blankQueueCovers.contains(track.value("filePath").toString()) && !artworkKeyFor(track).isEmpty()) {
+            m_blankQueueCovers.clear();
+            ++m_queueCoverRevision;
+            return;
+        }
+    }
+}
+
+// A server song has no key until its cover is here, so the phone asks again once it is.
+QString RemoteControlServer::artworkKeyFor(const QVariantMap &track) const {
+    const QString filePath = track.value("filePath").toString();
+    if ((filePath.startsWith("jellyfin:") || filePath.startsWith("subsonic:")) && coverFile(track).isEmpty())
+        return {};
+    return artworkKey(track);
+}
+
 RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray &path, const QUrlQuery &query) {
     if (path == "/api/stream") {
         const QString file = libraryTrack(query.queryItemValue("id")).value("filePath").toString();
@@ -1106,15 +1145,15 @@ RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray 
     }
     QString imagePath;
     if (query.hasQueryItem("id")) {
-        imagePath = artworkPath(libraryTrack(query.queryItemValue("id")));
+        imagePath = coverFile(libraryTrack(query.queryItemValue("id")));
     } else {
         const QString key = query.queryItemValue("key");
         QVariantList tracks = m_upNext;
         tracks.prepend(m_player->currentTrack());
         const auto track = std::find_if(tracks.cbegin(), tracks.cend(),
-                                        [&](const QVariant &item) { return artworkKey(item.toMap()) == key; });
+                                        [&](const QVariant &item) { return artworkKeyFor(item.toMap()) == key; });
         if (track != tracks.cend())
-            imagePath = artworkPath(track->toMap());
+            imagePath = coverFile(track->toMap());
     }
     QFile file(imagePath);
     if (!file.open(QIODevice::ReadOnly))
@@ -1283,7 +1322,8 @@ QStringList RemoteControlServer::hiddenLikedCopies(const QVariantList &tracks) c
     QSet<QString> keys;
     for (const QVariant &value : tracks) {
         const QVariantMap track = value.toMap();
-        if (!track.value("title").toString().isEmpty() && !track.value("artist").toString().isEmpty())
+        if (!track.value("title").toString().isEmpty() &&
+            !LibraryController::noRealArtist(track.value("artist").toString()))
             keys.insert(LibraryController::matchKey(track));
     }
     return hiddenLikedPaths(keys);
@@ -1315,6 +1355,9 @@ RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
             likedKeys.insert(key);
         }
     }
+    // Left out both ways, so the phone leaves their likes alone rather than share one across untagged namesakes.
+    libraryKeys.removeIf([](const QString &key) { return !realArtistKey(key); });
+    likedKeys.removeIf([](const QString &key) { return !realArtistKey(key); });
     const QJsonObject likes{{"library", QJsonArray::fromStringList(libraryKeys.values())},
                             {"liked", QJsonArray::fromStringList(likedKeys.values())},
                             {"revision", m_likesRevision}};
@@ -1485,7 +1528,8 @@ RemoteControlServer::Response RemoteControlServer::applyPhoneLikes(const QJsonOb
     const auto keys = [&](const char *name) {
         QSet<QString> set;
         for (const QJsonValue &key : request.value(name).toArray())
-            set.insert(key.toString());
+            if (realArtistKey(key.toString()))
+                set.insert(key.toString());
         return set;
     };
     const QSet<QString> like = keys("like");
@@ -1592,8 +1636,9 @@ QJsonObject RemoteControlServer::status(const QByteArray &deviceName) {
         {"volumePercent", int(std::lround(m_player->volume() * 100))},
         {"shuffleEnabled", m_player->shuffleEnabled()},
         {"repeatMode", m_repeatMode},
-        {"queueRevision", m_queueRevision},
-        {"artworkKey", artworkKey(track)},
+        // Both only go up, so the sum changes whenever either does.
+        {"queueRevision", m_queueRevision + m_queueCoverRevision},
+        {"artworkKey", artworkKeyFor(track)},
         {"deviceName", computerName()},
         {"handoffRequested", inControl && std::exchange(m_handoffToPhone, false)},
         {"disconnectRequested", takeDisconnectRequest(deviceName)},
@@ -1675,6 +1720,39 @@ bool RemoteControlServer::checkRequests() {
     check.expect(queued.value("title") == "Next", "names queued songs");
     check.expect(!queued.contains("filePath"), "keeps file paths off the phone");
     check.expect(!queued.value("artworkKey").toString().isEmpty(), "gives queued songs an artwork key");
+    const QVariantMap serverTrack{{"filePath", "jellyfin:Home/Item9"}};
+    remote.setCoverLookup([](const QString &) { return QString(); });
+    check.expect(remote.artworkKeyFor(serverTrack).isEmpty(),
+                 "gives a server song no artwork key until the computer has its cover");
+    const QVariantList queueBefore = remote.m_upNext;
+    remote.m_upNext = {serverTrack};
+    remote.respond("GET", "/api/queue", auth, {}, lan);
+    const auto queueRevision = [&] {
+        return jsonOf(remote.respond("GET", "/api/playback", auth, {}, lan).body).value("queueRevision").toInt();
+    };
+    const int revisionBefore = queueRevision();
+    // The first call fetches the covers, so the queue isn't asked for again until one is here.
+    int lookups = 0;
+    remote.setCoverLookup([&](const QString &) {
+        ++lookups;
+        return QString();
+    });
+    remote.coversArrived();
+    check.expect(lookups > 0 && queueRevision() == revisionBefore,
+                 "asks for a blank queued cover without asking the phone for the queue again");
+    QTemporaryDir covers;
+    const QString coverPath = covers.filePath("cover.jpg");
+    QFile(coverPath).open(QIODevice::WriteOnly);
+    remote.setCoverLookup([&](const QString &) { return QUrl::fromLocalFile(coverPath).toString(); });
+    check.expect(!remote.artworkKeyFor(serverTrack).isEmpty() && remote.coverFile(serverTrack) == coverPath,
+                 "serves a server song's cover once the computer has it");
+    remote.coversArrived();
+    const int revisionAfter = queueRevision();
+    remote.coversArrived();
+    check.expect(revisionAfter == revisionBefore + 1 && queueRevision() == revisionAfter,
+                 "asks the phone for the queue again once, when a queued song's cover arrives");
+    remote.m_upNext = queueBefore;
+    remote.setCoverLookup({});
     check.expect(remote.respond("POST", "/api/queue/move", auth, R"({"from":5,"to":3})", lan).status == 200,
                  "accepts a queue move");
     check.expect(moved == QPair<int, int>{5, 3}, "moves a queued song");
@@ -2255,6 +2333,8 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "BO"}}}) ==
                      QStringList{serverSong.toLower()},
                  "finds a hidden liked server copy to unlike with the song");
+    check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "Unknown Artist"}}}).isEmpty(),
+                 "doesn't take the placeholder artist as a match for a hidden liked copy");
     const QVariantMap hiddenSong = remote.likedServerSong(serverSong.toLower());
     check.expect(hiddenSong.value("title") == "Far" && hiddenSong.value("artist") == "Bo",
                  "keeps a hidden server song's title and artist as the server spells them, to unlove it");
@@ -2268,6 +2348,21 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(lists(likesNow(), "liked", serverKey), "keeps a hidden server song liked after a restart");
     remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3"});
     check.expect(remote.property("likedServerKeys").toMap().isEmpty(), "forgets a server song once it's unliked");
+    // Untagged namesakes share a key, so they stay out of the phone's likes both ways.
+    remote.setProperty(
+        "serverTracks",
+        QVariantList{QVariantMap{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "jellyfin:Home/A"}},
+                     QVariantMap{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "jellyfin:Home/B"}}});
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3", "jellyfin:home/a"});
+    const QString untaggedKey = LibraryController::matchKey({{"title", "Intro"}, {"artist", "Unknown artist"}});
+    check.expect(!lists(likesNow(), "library", untaggedKey) && !lists(likesNow(), "liked", untaggedKey),
+                 "leaves untagged songs out of the phone's likes");
+    unlikedPaths = {"unchanged"};
+    const QJsonObject untaggedUnlike{{"like", QJsonArray{}}, {"unlike", QJsonArray{untaggedKey}}};
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(untaggedUnlike).toJson(QJsonDocument::Compact), lan);
+    check.expect(unlikedPaths.isEmpty(), "doesn't unlike untagged namesakes from the phone");
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3"});
+    remote.setProperty("serverTracks", QVariantList{});
 
     check.expect(remote.respond("POST", "/api/listens", auth, R"({"listens":"x"})", lan).status == 400,
                  "rejects malformed listens");

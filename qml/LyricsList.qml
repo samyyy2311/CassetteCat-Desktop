@@ -254,7 +254,8 @@ AppListView {
                 width: lineText.width
                 height: lineText.height
                 visible: false
-                layer.enabled: true
+                // Only read by the word layers above.
+                layer.enabled: entry.words.length > 0
 
                 Repeater {
                     model: entry.words

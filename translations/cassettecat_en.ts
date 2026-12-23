@@ -2040,10 +2040,10 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <source>Imported %n track(s)</source>
+        <source>Imported %1 of %n track(s)</source>
         <translation>
-            <numerusform>Imported %n track</numerusform>
-            <numerusform>Imported %n tracks</numerusform>
+            <numerusform>Imported %1 of %n track</numerusform>
+            <numerusform>Imported %1 of %n tracks</numerusform>
         </translation>
     </message>
     <message numerus="yes">

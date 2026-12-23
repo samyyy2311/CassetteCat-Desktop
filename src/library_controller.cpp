@@ -790,6 +790,10 @@ QVariantList LibraryController::parseM3u(const QString &filePath) const {
     return tracks;
 }
 
+int LibraryController::playlistLength(const QString &filePath) const {
+    return int(parseM3uPlaylist(filePath).size());
+}
+
 bool LibraryController::checkPlaylistMatches() {
     SelfCheck check("Playlists from another device");
     QTemporaryDir folder;

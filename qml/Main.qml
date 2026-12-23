@@ -1608,7 +1608,7 @@ ApplicationWindow {
         const fileName = sourcePath.replace(/\\/g, "/").split("/").pop()
         const name = fileName.replace(/\.[^.]+$/, "") || qsTr("Imported playlist")
         createPlaylist(name, tracks)
-        playlistStatus = qsTr("Imported %n track(s)", "", tracks.length)
+        playlistStatus = qsTr("Imported %1 of %n track(s)", "", library.playlistLength(sourcePath)).arg(tracks.length)
     }
 
     function exportM3u(url) {

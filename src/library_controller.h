@@ -138,6 +138,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void setSearchFilter(const QString &query, const QString &format, const QVariantList &excludedFolders,
                                      int shortClipSeconds);
     Q_INVOKABLE QVariantList parseM3u(const QString &filePath) const;
+    // Counts songs that aren't in the library too.
+    Q_INVOKABLE int playlistLength(const QString &filePath) const;
 
   signals:
     void changed();

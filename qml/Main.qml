@@ -1037,8 +1037,7 @@ ApplicationWindow {
         }
         settingsSection = appSettings.value("ui/settingsSection", "library")
         try {
-            const exc = appSettings.value("library/excludedFolders", [])
-            excludedFolders = Array.isArray(exc) ? exc : []
+            excludedFolders = JSON.parse(appSettings.value("library/excludedFolders", "[]") || "[]")
         } catch (e) {
             excludedFolders = []
         }
@@ -2299,7 +2298,7 @@ ApplicationWindow {
         Qt.callLater(refreshHomeActivity)
     }
     onExcludedFoldersChanged: {
-        saveSetting("library/excludedFolders", excludedFolders)
+        saveSetting("library/excludedFolders", JSON.stringify(excludedFolders))
         updateVisibleLibrary()
     }
     onPlaybackQueueChanged: if (settingsInitialized) appSettings.setValue("player/queue", savedTrackPaths(playbackQueue))
@@ -2510,7 +2509,7 @@ ApplicationWindow {
             "player/repeatMode": repeatMode,
             "player/volume": fadeOutTimer.running ? fadeOutTimer.preFadeVolume : player.volume,
             "player/shuffleEnabled": player.shuffleEnabled,
-            "library/excludedFolders": Array.isArray(excludedFolders) ? excludedFolders : [],
+            "library/excludedFolders": JSON.stringify(excludedFolders),
             "library/favorites": JSON.stringify(favoriteTracks),
             "library/playlists": JSON.stringify(playlists)
         })

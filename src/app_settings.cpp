@@ -15,6 +15,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QJSEngine>
 #include <QProcess>
 #include <QRegularExpression>
 #include <QSaveFile>
@@ -32,6 +33,11 @@ namespace {
 
 QString dataFilePath(const QString &name) {
     return QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/" + name + ".json";
+}
+
+// Lists and objects inside a map from QML arrive as script values, which don't read back.
+QVariant plainValue(const QVariant &value) {
+    return value.metaType() == QMetaType::fromType<QJSValue>() ? value.value<QJSValue>().toVariant() : value;
 }
 
 // QSettings reads INI values back as text, "true" or "1".
@@ -233,7 +239,7 @@ void SettingsController::setValue(const QString &key, const QVariant &value) {
 void SettingsController::setValues(const QVariantMap &values) {
     QMutexLocker locker(&m_mutex);
     for (auto it = values.cbegin(); it != values.cend(); ++it) {
-        m_settings.setValue(it.key(), it.value());
+        m_settings.setValue(it.key(), plainValue(it.value()));
     }
 }
 
@@ -460,6 +466,9 @@ bool SettingsController::selfCheck() {
                               coerceSettingsValue(QStringLiteral("1765812345678"), 0).toLongLong() == 1765812345678;
     const bool rejectsNaN = coerceSettingsValue(std::nan(""), 1).toInt() == 0;
     const bool readsBool = coerceSettingsValue(QStringLiteral("true"), false).toBool();
+    QJSEngine engine;
+    const bool savesLists =
+        plainValue(QVariant::fromValue(engine.evaluate("['a']"))) == QVariant(QVariantList{QStringLiteral("a")});
     // A folder in the file's place stands in for an unreadable file.
     const QString unread = QStringLiteral("self-check-unread");
     QDir().mkpath(dataFilePath(unread));
@@ -565,7 +574,7 @@ bool SettingsController::selfCheck() {
                    << recoversOverOlder << keepsAccentedFolder << countsCopyAside << namesComputer
                    << refusesUnrestorable;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
-           readsBool;
+           readsBool && savesLists;
 }
 
 QVariantList SettingsController::languages() const {

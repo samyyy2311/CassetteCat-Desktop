@@ -231,6 +231,7 @@ SettingCard {
             MouseArea {
                 anchors.fill: parent
                 anchors.margins: -6
+                preventStealing: true
                 cursorShape: Qt.PointingHandCursor
                 function valueAt(y) {
                     const v = (track.height / 2 - (y - 6)) / (track.height / 2) * band.range

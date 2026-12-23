@@ -33,6 +33,8 @@
 #include <QThread>
 #include <QLocale>
 #include <QTranslator>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -284,6 +286,17 @@ bool checkFileToOpen() {
            fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
 }
 
+// Pages are drawn for a 1280 x 800 screen. Steps of an eighth keep text and thin lines sharp.
+double layoutScale(double screenWidth, double screenHeight) {
+    const double fit = std::min(screenWidth / 1280, screenHeight / 800);
+    return std::clamp(std::round(fit * 8) / 8, 0.875, 1.25);
+}
+
+bool checkLayoutScale() {
+    return layoutScale(1280, 800) == 1 && layoutScale(1366, 768) == 1 && layoutScale(1280, 720) == 0.875 &&
+           layoutScale(1024, 640) == 0.875 && layoutScale(1920, 1080) == 1.25 && layoutScale(3840, 2160) == 1.25;
+}
+
 // A QML error, such as a handler for a removed signal, stops startup.
 bool qmlSelfCheck() {
     QQmlEngine engine;
@@ -303,6 +316,7 @@ bool qmlSelfCheck() {
 bool runAllSelfChecks() {
     SelfCheck check("App");
     check.expect(checkFileToOpen(), "opens a file given by path or link");
+    check.expect(checkLayoutScale(), "layout scale");
     check.expect(scanSelfCheck(), "library scan");
     check.expect(SettingsController::selfCheck(), "settings");
     check.expect(LibraryController::selfCheck(), "library controller");
@@ -479,6 +493,13 @@ void prepareProcess() {
     // A flip-model swap chain waits on the compositor each resize, so edge drags stutter.
     if (!qEnvironmentVariableIsSet("QT_D3D_NO_FLIP"))
         qputenv("QT_D3D_NO_FLIP", "1");
+    // Multiplies the Windows display scale, so choosing a larger one still makes the app larger.
+    if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
+        const double windowsScale = double(GetDpiForSystem()) / USER_DEFAULT_SCREEN_DPI;
+        const double scale =
+            layoutScale(GetSystemMetrics(SM_CXSCREEN) / windowsScale, GetSystemMetrics(SM_CYSCREEN) / windowsScale);
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(scale));
+    }
 #endif
 
     QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();

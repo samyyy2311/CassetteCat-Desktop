@@ -953,8 +953,8 @@ ApplicationWindow {
     Component.onCompleted: {
         const savedW = appSettings.value("window/width", 1120)
         const savedH = appSettings.value("window/height", 720)
-        if (savedW > 400) window.width = savedW
-        if (savedH > 300) window.height = savedH
+        if (savedW > 400) window.width = Math.min(savedW, Screen.desktopAvailableWidth)
+        if (savedH > 300) window.height = Math.min(savedH, Screen.desktopAvailableHeight)
 
         if (wasMaximized)
             window.showMaximized()

@@ -3893,7 +3893,10 @@ ApplicationWindow {
         id: autoBackupFolderDialog
         title: qsTr("Choose where to save backups")
         onAccepted: {
-            window.autoBackupFolderNew = window.autoBackupFolderNew || selectedFolder.toString() !== window.autoBackupFolder
+            const changed = selectedFolder.toString() !== window.autoBackupFolder
+            // The last folder's problem doesn't apply to another one.
+            if (changed) window.autoBackupProblem = ""
+            window.autoBackupFolderNew = window.autoBackupFolderNew || changed
             window.autoBackupFolder = selectedFolder.toString()
         }
     }

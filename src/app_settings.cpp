@@ -301,11 +301,11 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
         else
             replaceFile(aside, older);
     }
-    // Written beside it and read back first, so a full disk or a crash never replaces a good copy with a short one.
+    // Written beside it, on the disk, and read back first, so a full disk or a crash never replaces a good copy with a
+    // short one.
     QFile::remove(part);
-    QFile output(part);
-    const bool written = output.open(QIODevice::WriteOnly) && output.write(data) == data.size() && output.flush();
-    output.close();
+    QSaveFile output(part);
+    const bool written = output.open(QIODevice::WriteOnly) && output.write(data) == data.size() && output.commit();
     QFile writtenBack(part);
     if (!written || !writtenBack.open(QIODevice::ReadOnly) || writtenBack.readAll() != data) {
         writtenBack.close();
@@ -331,13 +331,19 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
 }
 } // namespace
 
+// A good copy waiting aside counts too, as the next save puts it back.
+bool autoBackupThere(const QString &folder) {
+    const QDir dir(folder);
+    return !folder.isEmpty() && (QFile::exists(dir.filePath(kAutoBackupName)) ||
+                                 QFileInfo(dir.filePath(kOlderBackupName + QStringLiteral(".next"))).isFile());
+}
+
 QString SettingsController::saveAutoBackup(const QUrl &folder, const QString &text) {
     return writeAutoBackup(folder.toLocalFile(), text.toUtf8());
 }
 
 bool SettingsController::hasAutoBackup(const QUrl &folder) const {
-    const QString path = folder.toLocalFile();
-    return !path.isEmpty() && QFile::exists(QDir(path).filePath(kAutoBackupName));
+    return autoBackupThere(folder.toLocalFile());
 }
 
 QString SettingsController::readTextFile(const QUrl &url, qint64 maxBytes) const {
@@ -519,16 +525,21 @@ bool SettingsController::selfCheck() {
             return latestFile.open(QIODevice::ReadOnly) && latestFile.readAll() == "c" &&
                    olderFile.open(QIODevice::ReadOnly) && olderFile.readAll() == "b";
         }();
+    const QDir waiting(dir.filePath(QStringLiteral("waiting")));
+    const bool countsCopyAside = dir.mkdir(QStringLiteral("waiting")) && !autoBackupThere(waiting.path()) && [&] {
+        QFile aside(waiting.filePath(kOlderBackupName + QStringLiteral(".next")));
+        return aside.open(QIODevice::WriteOnly) && aside.write("a") == 1;
+    }() && autoBackupThere(waiting.path());
     const bool namesComputer =
         autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
         autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
     const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap &&
                          keepsAsideCopy && keepsOlderOnFailedRecovery && recoversOverOlder && keepsAccentedFolder &&
-                         namesComputer;
+                         countsCopyAside && namesComputer;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
                    << keepsGoodCopy << keepsBothOnFailedSwap << keepsAsideCopy << keepsOlderOnFailedRecovery
-                   << recoversOverOlder << keepsAccentedFolder << namesComputer;
+                   << recoversOverOlder << keepsAccentedFolder << countsCopyAside << namesComputer;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

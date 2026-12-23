@@ -720,6 +720,17 @@ bool LibraryController::checkSimilarTracks() {
     check.expect(std::none_of(close.cbegin(), close.cend(),
                               [](const QVariant &track) { return track.toMap().value("genre") == "Metal"; }),
                  "keeps to close matches in a library full of others");
+    for (int i = 0; i < 40; ++i)
+        mixLibrary.m_tracks.append(QVariantMap{{"filePath", QString("/m/ann%1.flac").arg(i)},
+                                               {"artist", "Ann"},
+                                               {"genre", "Jazz"},
+                                               {"durationSeconds", 180}});
+    mixLibrary.m_trackCount = int(mixLibrary.m_tracks.size());
+    const QVariantList varied = mixLibrary.similarTracks({seed}, {}, {}, 20, {}, seed);
+    check.expect(varied.size() == 20 &&
+                     std::count_if(varied.cbegin(), varied.cend(),
+                                   [](const QVariant &track) { return track.toMap().value("artist") == "Ann"; }) <= 6,
+                 "doesn't fill a mix with one artist");
     return check.passed();
 }
 
@@ -1326,6 +1337,7 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
                                              const QVariantMap &soundsAlike) {
     // Drawing from the whole library instead lets its many weak matches crowd out the good ones.
     constexpr qsizetype closest = 30;
+    constexpr int mostPerArtist = 6;
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1426,6 +1438,18 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
     });
     std::sort(matched, keyed.end(), higher);
     const qsizetype fromServer = matched - keyed.begin();
+    // Or an artist with many songs here would fill the whole mix.
+    QHash<QString, int> perArtist;
+    const auto crowded = std::remove_if(matched, keyed.end(), [&](const auto &candidate) {
+        const QSet<QString> names = artists(candidate.second);
+        if (std::any_of(names.cbegin(), names.cend(),
+                        [&](const QString &name) { return perArtist.value(name) >= mostPerArtist; }))
+            return true;
+        for (const QString &name : names)
+            ++perArtist[name];
+        return false;
+    });
+    keyed.erase(crowded, keyed.end());
     keyed.resize(qMin(keyed.size(), fromServer + qMax<qsizetype>(closest, limit)));
     // Weighted random draw, so each mix differs a little.
     for (auto &[weight, track] : keyed)

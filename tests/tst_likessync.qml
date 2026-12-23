@@ -5,20 +5,41 @@ import "../qml/LikesSync.js" as LikesSync
 TestCase {
     name: "LikesSync"
 
-    readonly property var localCopy: ({ filePath: "C:/Music/Far.mp3", title: "Far", artist: "Bo" })
-
     function test_a_favourite_on_an_unloaded_server_keeps_its_love() {
         // Liked only on the server copy, which hasn't loaded, so the local copy looks unliked.
-        compare(LikesSync.tracksToUnloveFrom(["jellyfin:home/item1"], [undefined], [localCopy]), [])
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/item1"], [undefined]), false)
     }
 
     function test_unloves_once_every_favourite_is_found() {
         const serverCopy = { filePath: "jellyfin:home/item1", title: "Far", artist: "Bo" }
-        compare(LikesSync.tracksToUnloveFrom(["jellyfin:home/item1"], [serverCopy], [localCopy]), [localCopy])
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/item1"], [serverCopy]), true)
+    }
+
+    function test_a_song_deleted_from_its_server_doesnt_stop_unloves() {
+        // Missing from the server's complete list, with nothing remembered about it.
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/gone"], [undefined], path => path === "jellyfin:home/gone"), true)
+        // A song that exists but isn't matched yet, as after restoring a backup, still holds unloves back.
+        compare(LikesSync.allServerFavoritesFound(["jellyfin:home/item1"], [undefined], path => path === "jellyfin:home/gone"), false)
     }
 
     function test_a_missing_local_file_doesnt_stop_unloves() {
-        compare(LikesSync.tracksToUnloveFrom(["c:/music/gone.mp3"], [undefined], [localCopy]), [localCopy])
+        compare(LikesSync.allServerFavoritesFound(["c:/music/gone.mp3"], [undefined]), true)
+    }
+
+    function test_a_server_song_out_of_reach_stands_in_by_its_remembered_title_and_artist() {
+        const local = { filePath: "c:/music/far.mp3", title: "Far", artist: "Bo" }
+        const remembered = path => path === "jellyfin:home/item1" ? { filePath: path, title: "Far", artist: "Bo" } : {}
+        const songs = LikesSync.withRemembered([undefined, local, undefined],
+                                               ["jellyfin:home/item1", "c:/music/far.mp3", "jellyfin:home/gone"],
+                                               remembered)
+        compare(songs[0].title, "Far")
+        compare(songs[1], local)
+        compare(songs[2], null)
+        // The local copy of a hidden server song is unliked with it.
+        const paths = LikesSync.withOtherLikedCopies(["jellyfin:home/item1"], [songs[0]], [local],
+                                                     track => (track.title + "|" + track.artist).toLowerCase(),
+                                                     () => true)
+        compare(paths, ["jellyfin:home/item1", "c:/music/far.mp3"])
     }
 
     function keyOf(track) { return (track.title + "|" + track.artist).toLowerCase() }

@@ -67,6 +67,8 @@ Name: "{autodesktop}\CassetteCat"; Filename: "{app}\bin\CassetteCat.exe"; Tasks:
 
 [Run]
 Filename: "{app}\bin\CassetteCat.exe"; Description: "{cm:LaunchProgram,CassetteCat}"; Flags: nowait postinstall skipifsilent
+; CassetteCat passes /RELAUNCH=1 when it restarts to update itself.
+Filename: "{app}\bin\CassetteCat.exe"; Flags: nowait skipifnotsilent; Check: OpensAfterUpdate
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "CassetteCat"; ValueData: """{app}\bin\CassetteCat.exe"""; Flags: uninsdeletevalue; Tasks: startAtSignIn
@@ -85,6 +87,11 @@ Root: HKCU; Subkey: "Software\Classes\.wav\OpenWithProgids"; ValueType: none; Va
 Root: HKCU; Subkey: "Software\Classes\.wma\OpenWithProgids"; ValueType: none; ValueName: "CassetteCat.Audio"; Flags: uninsdeletevalue; Tasks: associateAudio
 
 [Code]
+function OpensAfterUpdate(): Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
+
 procedure DeleteSavedPassword(Name: String);
 var
   ResultCode: Integer;

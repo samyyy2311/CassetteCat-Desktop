@@ -81,6 +81,7 @@ Item {
     property string updateStatusText: ""
     property bool updateChecking: false
     property bool updateAvailable: false
+    property bool updateReady: false
     property string updateUrl: ""
 
     property var appWindow
@@ -556,6 +557,7 @@ Item {
                                         updateStatusText: root.updateStatusText
                                         updateChecking: root.updateChecking
                                         updateAvailable: root.updateAvailable
+                                        updateReady: root.updateReady
                                         updateUrl: root.updateUrl
                                         onDefaultLaunchPageSelected: value => root.defaultLaunchPageSelected(value)
                                         onCloseToTraySelected: value => root.closeToTraySelected(value)

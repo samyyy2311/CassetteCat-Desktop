@@ -72,7 +72,7 @@ scoop bucket add caffeinelabs https://github.com/samyyy2311/scoop-bucket
 scoop install cassettecat
 ```
 
-The installer can also add "Open with" entries for your audio files. For the portable version, unzip it and run `CassetteCat\bin\CassetteCat.exe`.
+If you used the installer, CassetteCat downloads new versions itself and installs them when you close it. You can turn that off in **Settings > General & System > Update Automatically**. The installer can also add "Open with" entries for your audio files. For the portable version, unzip it and run `CassetteCat\bin\CassetteCat.exe`.
 
 > [!NOTE]
 > Windows may warn you the first time you open a download from GitHub, because it isn't code-signed yet: choose **More info**, then **Run anyway**. The Microsoft Store version doesn't show this warning.
@@ -279,7 +279,7 @@ CassetteCat is free, with no ads and no tracking. If it's useful to you, you can
 | [Last.fm](https://www.last.fm), [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm) | Scrobbling |
 | [Wikipedia](https://wikipedia.org) | Artist biographies (CC BY-SA 4.0) |
 | [Deezer](https://deezer.com) and [TheAudioDB](https://theaudiodb.com) | Artist images |
-| [GitHub](https://github.com) | Update checks |
+| [GitHub](https://github.com) | Update checks and downloads |
 
 ### Libraries & Design
 

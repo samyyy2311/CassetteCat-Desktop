@@ -898,14 +898,24 @@ ApplicationWindow {
             updateUrl = releaseUrl
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
-                    updatePrompt.version = latestVersion
-                    if (!discordInvite.visible)
-                        updatePrompt.open()
-                }
+                updateReady = false
+                updateDownloadFailed = false
+                if (services.canInstallUpdates() && (manual || appSettings.value("updates/automatic", true)))
+                    startUpdateDownload()
+                else if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion)
+                    showUpdatePrompt(latestVersion)
             } else {
                 updateStatusText = qsTr("CassetteCat is up to date (v%1)").arg(Qt.application.version)
             }
+        }
+        function onUpdateReady(version) {
+            updateReady = true
+            updateStatusText = qsTr("v%1 is ready. It installs when you close CassetteCat").arg(version)
+            showUpdatePrompt(version)
+        }
+        function onUpdateDownloadFailed() {
+            updateDownloadFailed = true
+            updateStatusText = qsTr("The update couldn't be downloaded. You can get it from the release page instead")
         }
         function onUpdateCheckFailed(error, manual) {
             updateChecking = false
@@ -917,6 +927,27 @@ ApplicationWindow {
     property bool updateChecking: false
     property bool updateAvailableState: false
     property string updateUrl: ""
+    property bool updateReady: false
+    property bool updateDownloadFailed: false
+
+    function showUpdatePrompt(version) {
+        updatePrompt.version = version
+        if (!discordInvite.visible)
+            updatePrompt.open()
+    }
+
+    function startUpdateDownload() {
+        updateStatusText = qsTr("Downloading the update...")
+        services.downloadUpdate()
+    }
+
+    // For computers where it stays open for days.
+    Timer {
+        interval: 60 * 60 * 1000
+        repeat: true
+        running: settingsInitialized
+        onTriggered: checkForUpdatesOnLaunch()
+    }
 
     function checkForUpdatesOnLaunch() {
         if (installedFromStore) return
@@ -932,7 +963,13 @@ ApplicationWindow {
     }
 
     function downloadUpdate() {
-        if (updateUrl) services.openExternalUrl(updateUrl)
+        if (updateReady) {
+            restartApp()
+        } else if (services.canInstallUpdates() && !updateDownloadFailed) {
+            startUpdateDownload()
+        } else if (updateUrl) {
+            services.openExternalUrl(updateUrl)
+        }
     }
 
     // Flickables don't follow focus, so scroll every enclosing one.
@@ -5341,6 +5378,7 @@ ApplicationWindow {
                                 updateStatusText: window.updateStatusText
                                 updateChecking: window.updateChecking
                                 updateAvailable: window.updateAvailableState
+                                updateReady: window.updateReady
                                 updateUrl: window.updateUrl
 
                                 onAddLibraryFolderRequested: folderDialog.open()
@@ -7038,9 +7076,11 @@ ApplicationWindow {
         property string version: ""
         title: qsTr("Update available")
         subtitle: "CassetteCat v" + version
-        message: qsTr("A new version is ready to download. Your library, playlists and settings stay as they are.")
-        iconName: "arrow-down"
-        confirmText: qsTr("Download")
+        message: window.updateReady
+            ? qsTr("It installs when you close CassetteCat, or now if you restart. Your library, playlists and settings stay as they are.")
+            : qsTr("A new version is ready to download. Your library, playlists and settings stay as they are.")
+        iconName: window.updateReady ? "refresh-cw" : "arrow-down"
+        confirmText: window.updateReady ? qsTr("Restart and Update") : qsTr("Download")
         cancelText: qsTr("Later")
         onConfirmed: downloadUpdate()
         onClosed: appSettings.setValue("updates/promptedVersion", version)

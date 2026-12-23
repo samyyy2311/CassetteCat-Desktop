@@ -16,6 +16,7 @@ ColumnLayout {
     property string updateStatusText: ""
     property bool updateChecking: false
     property bool updateAvailable: false
+    property bool updateReady: false
     property string updateUrl: ""
 
     signal defaultLaunchPageSelected(string value)
@@ -219,10 +220,27 @@ ColumnLayout {
 
             SettingButton {
                 visible: root.updateAvailable
-                text: qsTr("Download Update")
-                iconName: "external-link"
+                text: root.updateReady ? qsTr("Restart and Update") : qsTr("Download Update")
+                iconName: root.updateReady ? "refresh-cw" : services.canInstallUpdates() ? "arrow-down" : "external-link"
                 primary: true
                 onClicked: root.downloadUpdateRequested()
+            }
+        }
+
+        SettingDivider { visible: services.canInstallUpdates() }
+
+        SettingRow {
+            visible: services.canInstallUpdates()
+            iconName: "refresh-cw"
+            title: qsTr("Update Automatically")
+            subtitle: qsTr("Downloads new versions and installs them when you close CassetteCat")
+
+            SettingSwitch {
+                checked: appSettings.value("updates/automatic", true)
+                onToggled: val => {
+                    checked = val
+                    appSettings.setValue("updates/automatic", val)
+                }
             }
         }
     }

@@ -9,7 +9,9 @@
 
 #include <QBuffer>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 #include <QDesktopServices>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QImage>
@@ -18,13 +20,16 @@
 #include <QJsonObject>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSaveFile>
 #include <QSet>
 #include <QSettings>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <memory>
 
 QNetworkRequest services::detail::request(const QUrl &url) {
     QNetworkRequest request(url);
@@ -95,6 +100,20 @@ bool ServicesController::selfCheck() {
     check.expect(compareVersions("v1.10.0", "1.9.2") == 1 && compareVersions("1.3.0-beta.1", "1.3.0") == -1 &&
                      compareVersions("1.3.0", "v1.3.0") == 0,
                  "puts versions in order");
+    const auto update = [](const char *url, const QString &digest) {
+        return updateFrom({{"tag_name", "v2.0.0"},
+                           {"assets", QJsonArray{QJsonObject{{"name", "CassetteCat-v2.0.0.zip"}},
+                                                 QJsonObject{{"name", "CassetteCat-v2.0.0-windows-x64-setup.exe"},
+                                                             {"browser_download_url", url},
+                                                             {"digest", digest}}}}});
+    };
+    const QString digest = "sha256:" + QString(64, 'a');
+    const char *installer = "https://github.com/samyyy2311/CassetteCat-Desktop/releases/download/v2.0.0/setup.exe";
+    check.expect(update(installer, digest).url == QUrl(installer) && update(installer, digest).version == "2.0.0",
+                 "finds the installer in a release");
+    check.expect(update(installer, {}).url.isEmpty() && update("http://github.com/setup.exe", digest).url.isEmpty() &&
+                     update("https://example.com/setup.exe", digest).url.isEmpty(),
+                 "leaves an installer it can't check");
     class PendingReply final : public QNetworkReply {
       public:
         void abort() override {
@@ -399,6 +418,85 @@ QVariantList ServicesController::releaseNotesFrom(const QString &changelog, cons
     return sections;
 }
 
+static QString updatesFolder() {
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/updates");
+}
+
+bool ServicesController::canInstallUpdates() const {
+#ifdef Q_OS_WIN
+    return QFileInfo::exists(QCoreApplication::applicationDirPath() + QStringLiteral("/../unins000.exe"));
+#else
+    return false;
+#endif
+}
+
+ServicesController::Update ServicesController::updateFrom(const QJsonObject &release) {
+    for (const QJsonValue &asset : release.value("assets").toArray()) {
+        if (!asset["name"].toString().endsWith(QLatin1String("-windows-x64-setup.exe")))
+            continue;
+        const QUrl url(asset["browser_download_url"].toString());
+        const QString digest = asset["digest"].toString();
+        if (url.scheme() != QLatin1String("https") || url.host() != QLatin1String("github.com") ||
+            !digest.startsWith(QLatin1String("sha256:")))
+            return {};
+        QString version = release.value("tag_name").toString();
+        if (version.startsWith('v', Qt::CaseInsensitive))
+            version.remove(0, 1);
+        return {version, url, QByteArray::fromHex(digest.mid(7).toLatin1())};
+    }
+    return {};
+}
+
+void ServicesController::downloadUpdate() {
+    if (m_updateDownloading)
+        return;
+    if (m_update.url.isEmpty() || !canInstallUpdates()) {
+        emit updateDownloadFailed();
+        return;
+    }
+    const Update update = m_update;
+    const QString path = updatesFolder() + QStringLiteral("/CassetteCat-setup.exe");
+    const auto ready = [this, path, update] {
+        m_updateInstaller = path;
+        emit updateReady(update.version);
+    };
+    const auto hash = std::make_shared<QCryptographicHash>(QCryptographicHash::Sha256);
+    QFile downloaded(path);
+    if (downloaded.open(QIODevice::ReadOnly) && hash->addData(&downloaded) && hash->result() == update.sha256) {
+        ready();
+        return;
+    }
+    downloaded.close();
+    // It may hold an older version, so it can't install if this download fails.
+    m_updateInstaller.clear();
+    hash->reset();
+    QDir().mkpath(updatesFolder());
+    const auto file = std::make_shared<QSaveFile>(path);
+    if (!file->open(QIODevice::WriteOnly)) {
+        emit updateDownloadFailed();
+        return;
+    }
+    m_updateDownloading = true;
+    QNetworkReply *reply = trackReply(m_net->get(services::detail::request(update.url)));
+    const auto save = [reply, file, hash] {
+        const QByteArray data = reply->readAll();
+        hash->addData(data);
+        file->write(data);
+    };
+    connect(reply, &QNetworkReply::readyRead, this, save);
+    connect(reply, &QNetworkReply::finished, this, [this, reply, save, file, hash, update, ready] {
+        reply->deleteLater();
+        m_updateDownloading = false;
+        save();
+        if (reply->error() == QNetworkReply::NoError && hash->result() == update.sha256 && file->commit()) {
+            ready();
+            return;
+        }
+        qWarning() << "Could not download the update:" << reply->errorString() << file->errorString();
+        emit updateDownloadFailed();
+    });
+}
+
 void ServicesController::checkForUpdates(bool manual) {
     if (!onlineEnabled()) {
         if (manual) {
@@ -435,6 +533,9 @@ void ServicesController::checkForUpdates(bool manual) {
         }
 
         const bool updateAvailable = compareVersions(tag, QCoreApplication::applicationVersion()) > 0;
+        m_update = updateAvailable ? updateFrom(root) : Update();
+        if (!updateAvailable)
+            QDir(updatesFolder()).removeRecursively();
         emit updateCheckFinished(updateAvailable, tag, releaseUrl, body, manual);
     });
 }

@@ -685,10 +685,11 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 
 int main(int argc, char *argv[]) {
     // Destroyed last, so the new copy finds no running one to hand over to.
-    QString restartPath;
-    const auto restart = qScopeGuard([&restartPath] {
-        if (!restartPath.isEmpty())
-            QProcess::startDetached(restartPath, {});
+    QString nextProgram;
+    QStringList nextArguments;
+    const auto startNext = qScopeGuard([&] {
+        if (!nextProgram.isEmpty())
+            QProcess::startDetached(nextProgram, nextArguments);
     });
     qInstallMessageHandler(writeDebugLog);
     // It uses globals that are gone after quit.
@@ -870,14 +871,23 @@ int main(int argc, char *argv[]) {
     if (!openPath.isEmpty())
         openExternalPath(openPath);
 
+    // Windows would stop an update partway while it shuts down.
+    bool sessionEnding = false;
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, [&sessionEnding] { sessionEnding = true; });
+
     const int result = app.exec();
     qInfo() << "APP_EXEC_RETURNED:" << result;
 #ifdef _WIN32
     CloseHandle(instanceMutex);
 #endif
-    if (result == kRestartExitCode) {
-        restartPath = QCoreApplication::applicationFilePath();
-        return 0;
+    const bool restarting = result == kRestartExitCode;
+    if (!services.updateInstaller().isEmpty() && !sessionEnding) {
+        nextProgram = services.updateInstaller();
+        nextArguments = {restarting ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"};
+        if (restarting)
+            nextArguments.append("/RELAUNCH=1");
+    } else if (restarting) {
+        nextProgram = QCoreApplication::applicationFilePath();
     }
-    return result;
+    return restarting ? 0 : result;
 }

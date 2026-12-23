@@ -36,6 +36,7 @@
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -152,8 +153,16 @@ bool singleInstanceSelfCheck() {
     if (startInstanceServer(primary, name) != InstanceStartResult::Started)
         return false;
 
-    QLocalServer second;
-    const bool handedOff = startInstanceServer(second, name) == InstanceStartResult::HandedOff;
+    auto secondStart = InstanceStartResult::Unavailable;
+    const std::unique_ptr<QThread> secondCopy(QThread::create([&] {
+        QLocalServer second;
+        secondStart = startInstanceServer(second, name, QStringLiteral("song.flac"));
+    }));
+    secondCopy->start();
+    // On Windows a write only finishes once it's read.
+    const bool received = primary.waitForNewConnection(1000) && primary.nextPendingConnection()->waitForReadyRead(1000);
+    secondCopy->wait();
+    const bool handedOff = received && secondStart == InstanceStartResult::HandedOff;
 
     primary.close();
     QLocalServer::removeServer(name);

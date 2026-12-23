@@ -2507,14 +2507,21 @@ ApplicationWindow {
 
     // False when play counts or added dates couldn't be saved.
     function restoreBackup(data) {
+        // Either list may hold a station's sign-in.
+        const stationsHere = (radioFavoriteStations || []).concat(radioCustomStations || [])
+        const favoriteStations = data.radioFavorites ? Backup.keepingSignIns(data.radioFavorites, stationsHere) : null
+        const customStations = data.radioCustomStations ? Backup.keepingSignIns(data.radioCustomStations, stationsHere) : null
+        // Left out of backups, a station's sign-in comes back from the stations here and those restored.
+        const signedAddress = Backup.signedAddressOf(stationsHere.concat(favoriteStations || [], customStations || []))
         Object.keys(Backup.settings).filter(name => data[name] !== undefined).forEach(name => window[name] = data[name])
         if (data.nowPlayingVisualizer !== undefined) nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
         if (data.downloadRules) downloadRules = validDownloadRules(data.downloadRules)
         if (data.sidebarOrder) setSidebarPages(data.sidebarOrder, data.sidebarHidden || [])
         // Replaces same-id playlists; newer ones stay.
         if (data.playlists) {
-            const restoredIds = new Set(data.playlists.map(playlist => playlist.id))
-            playlists = data.playlists.concat(playlists.filter(playlist => !restoredIds.has(playlist.id)))
+            const restored = Backup.playlistPaths(data.playlists, signedAddress)
+            const restoredIds = new Set(restored.map(playlist => playlist.id))
+            playlists = restored.concat(playlists.filter(playlist => !restoredIds.has(playlist.id)))
         }
         if (data.globalShortcutsEnabled !== undefined) chooseGlobalShortcuts(data.globalShortcutsEnabled)
         if (data.globalShortcutBindings && globalShortcuts.supported) {
@@ -2528,22 +2535,25 @@ ApplicationWindow {
             appSettings.setValue("ui/inAppShortcuts", JSON.stringify(inAppShortcutBindings))
         }
         if (data.equalizer) player.setEqualizer(data.equalizer)
-        // Either list may hold the station's sign-in.
-        const stationsHere = (radioFavoriteStations || []).concat(radioCustomStations || [])
-        if (data.radioFavorites) {
-            radioFavoriteStations = Backup.keepingSignIns(data.radioFavorites, stationsHere)
+        if (favoriteStations) {
+            radioFavoriteStations = favoriteStations
             appSettings.setValue("radio/favorites", JSON.stringify(radioFavoriteStations))
         }
-        if (data.radioCustomStations) {
-            radioCustomStations = Backup.keepingSignIns(data.radioCustomStations, stationsHere)
+        if (customStations) {
+            radioCustomStations = customStations
             appSettings.setValue("radio/customStations", JSON.stringify(radioCustomStations))
         }
         if (data.homeSections) homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
         if (data.playerBarButtons)
             playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
-        if (data.favoriteTracks) favoriteTracks = Object.assign({}, favoriteTracks, data.favoriteTracks)
-        if (data.playCounts) playCounts = Backup.combined(playCounts, numberMap(data.playCounts), Math.max)
-        if (data.seenAt) seenAt = Backup.combined(seenAt, numberMap(data.seenAt), Math.min)
+        // Likes are kept as normalizedPlaylistPath() keys them, so a station's goes back the same way.
+        const signedLike = key => { const signed = signedAddress(key); return signed === key ? key : normalizedPlaylistPath(signed) }
+        if (data.favoriteTracks)
+            favoriteTracks = Object.assign({}, favoriteTracks, Backup.rekeyed(data.favoriteTracks, signedLike, (a, b) => a || b))
+        if (data.playCounts)
+            playCounts = Backup.combined(playCounts, Backup.rekeyed(numberMap(data.playCounts), signedAddress, Math.max), Math.max)
+        if (data.seenAt)
+            seenAt = Backup.combined(seenAt, Backup.rekeyed(numberMap(data.seenAt), signedAddress, Math.min), Math.min)
         reconcileLibraryMaps()
         appSettings.sync()
         const playsSaved = appSettings.saveData("play-counts", JSON.stringify(playCounts), "library/playCounts")

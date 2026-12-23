@@ -159,7 +159,7 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
 // need theirs to play.
 function addressWithoutSignIn(text) {
     if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
-    const signIn = /^(.*(token|key|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|pass|user|login|auth.*|sig|jwt)$/i
+    const signIn = /^(.*(token|key|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|pass|pw|passphrase|passcode|user|login|auth|authorization|auth[_-]?code|sig|jwt)$/i
     const name = part => {
         const raw = part.split("=")[0]
         try { return decodeURIComponent(raw) } catch (error) { return raw }
@@ -179,29 +179,51 @@ function withoutSignIn(stations) {
 }
 
 // Plays and likes are kept by path, which for a station is its address. Two that end up the same are combined.
-function keysWithoutSignIn(map, pick) {
+function rekeyed(map, keyOf, pick) {
     const result = {}
     Object.keys(map || {}).forEach(key => {
-        const clean = addressWithoutSignIn(key)
-        result[clean] = result[clean] === undefined ? map[key] : pick(result[clean], map[key])
+        const next = keyOf(key)
+        result[next] = result[next] === undefined ? map[key] : pick(result[next], map[key])
     })
     return result
 }
 
-function playlistsWithoutSignIn(playlists) {
+function keysWithoutSignIn(map, pick) {
+    return rekeyed(map, addressWithoutSignIn, pick)
+}
+
+function playlistPaths(playlists, pathOf) {
     return (playlists || []).map(playlist => Array.isArray(playlist.trackPaths)
-        ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.map(addressWithoutSignIn) })
+        ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.map(pathOf) })
         : playlist)
 }
 
+function playlistsWithoutSignIn(playlists) {
+    return playlistPaths(playlists, addressWithoutSignIn)
+}
+
+// Restored likes, plays, first-seen dates and playlist entries name a station by its cleaned address, which goes back
+// to the address of the one station here it stands for. With several that differ, it's left as it is. Matched without
+// case, as likes are kept lowercased.
+function signedAddressOf(stations) {
+    const byClean = {}
+    ;(stations || []).forEach(station => {
+        if (!station || typeof station.streamUrl !== "string") return
+        const clean = addressWithoutSignIn(station.streamUrl).toLowerCase()
+        byClean[clean] = byClean[clean] === undefined || byClean[clean] === station.streamUrl ? station.streamUrl : null
+    })
+    return path => typeof path === "string" && byClean[path.toLowerCase()] ? byClean[path.toLowerCase()] : path
+}
+
 // A restored station that's one here without its sign-in keeps the address here, so it still plays: the one with the
-// same id, else the only one. With several and no id to tell them apart, it's left as it is.
+// same id, else the only one. With several and no id to tell them apart, it's left as it is. Matched without case, as
+// the likes and plays that follow it are.
 function keepingSignIns(restored, here) {
+    const clean = address => String(addressWithoutSignIn(address)).toLowerCase()
     return (restored || []).map(station => {
         if (!station) return station
-        const mine = (here || []).filter(local => local
-            && addressWithoutSignIn(local.streamUrl) === addressWithoutSignIn(station.streamUrl))
-        const match = mine.find(local => station.id !== undefined && local.id === station.id)
+        const mine = (here || []).filter(local => local && clean(local.streamUrl) === clean(station.streamUrl))
+        const match = mine.find(local => station.id && local.id === station.id)
             || (new Set(mine.map(local => local.streamUrl)).size === 1 ? mine[0] : null)
         return match ? Object.assign({}, station, { streamUrl: match.streamUrl }) : station
     })

@@ -75,7 +75,9 @@ TestCase {
         for (const name of ["client_secret", "access_token", "api-key", "user_password", "X-Amz-Credential", "sessionId", "auth_code"])
             compare(Backup.addressWithoutSignIn("https://radio.example/live?" + name + "=x&bitrate=128"),
                     "https://radio.example/live?bitrate=128", name)
-        for (const query of ["sid=1", "mount=/live", "format=mp3", "station=keynote", "passage=2"])
+        for (const name of ["pw", "passphrase", "passcode", "authorization"])
+            compare(Backup.addressWithoutSignIn("https://radio.example/live?" + name + "=x"), "https://radio.example/live", name)
+        for (const query of ["sid=1", "mount=/live", "format=mp3", "station=keynote", "passage=2", "author=me"])
             compare(Backup.addressWithoutSignIn("https://radio.example/live?" + query), "https://radio.example/live?" + query)
         compare(Backup.keysWithoutSignIn({ "http://radio.example/a?token=1": 2, "http://radio.example/a?token=2": 4 }, Math.max),
                 { "http://radio.example/a": 4 }, "keys cleaned the same way are combined")
@@ -107,6 +109,22 @@ TestCase {
         const both = [{ id: "f", streamUrl: "http://other.example/a" }, { id: "c", streamUrl: "http://me:pw@radio.example/b" }]
         compare(Backup.keepingSignIns([{ id: "f2", streamUrl: "http://radio.example/b" }], both),
                 [{ id: "f2", streamUrl: "http://me:pw@radio.example/b" }], "the only one, from either list")
+        const noIds = [{ id: "", streamUrl: "http://radio.example/c?token=one" }, { id: "", streamUrl: "http://radio.example/c?token=two" }]
+        compare(Backup.keepingSignIns([{ id: "", streamUrl: "http://radio.example/c" }], noIds),
+                [{ id: "", streamUrl: "http://radio.example/c" }], "an empty id tells nothing apart")
+    }
+
+    function test_restored_likes_plays_and_playlists_follow_the_signed_address() {
+        const signed = Backup.signedAddressOf([{ streamUrl: "http://radio.example/a?Token=XY" },
+                                               { streamUrl: "http://radio.example/b?token=1" },
+                                               { streamUrl: "http://radio.example/b?token=2" }])
+        compare(Backup.rekeyed({ "http://radio.example/a": true, "c:/a.mp3": true }, signed, (a, b) => a || b),
+                { "http://radio.example/a?Token=XY": true, "c:/a.mp3": true }, "a like")
+        compare(Backup.rekeyed({ "http://radio.example/a": 2, "http://radio.example/a?Token=XY": 5 }, signed, Math.max),
+                { "http://radio.example/a?Token=XY": 5 }, "a play count, combined with one already there")
+        compare(Backup.playlistPaths([{ id: "p", trackPaths: ["http://radio.example/a", "http://radio.example/b"] }], signed),
+                [{ id: "p", trackPaths: ["http://radio.example/a?Token=XY", "http://radio.example/b"] }],
+                "a playlist entry, left as it is when several stations differ")
     }
 
     function test_combines_play_counts() {

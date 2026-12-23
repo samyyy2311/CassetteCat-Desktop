@@ -218,7 +218,14 @@ QByteArray reasonPhrase(int status) {
 RemoteControlServer::RemoteControlServer(PlayerController *player, LibraryController *library, QObject *parent)
     : QObject(parent), m_player(player), m_library(library) {
     m_backupsDir = phoneBackupsDir();
-    connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] { ++m_likesRevision; });
+    connect(this, &RemoteControlServer::favoritePathsChanged, this, [this] {
+        ++m_likesRevision;
+        rememberLikedServerKeys(true);
+    });
+    connect(this, &RemoteControlServer::serverTracksChanged, this, [this] {
+        ++m_likesRevision;
+        rememberLikedServerKeys(false);
+    });
     connect(m_library, &LibraryController::tracksChanged, this, [this] {
         ++m_likesRevision;
         m_tracksById.clear();
@@ -1220,15 +1227,94 @@ RemoteControlServer::Response RemoteControlServer::libraryPage(const QUrlQuery &
     return {200, QJsonDocument(QJsonObject{{"total", total}, {"tracks", page}}).toJson(QJsonDocument::Compact)};
 }
 
+QVariantList RemoteControlServer::likeableTracks() const {
+    return m_library->playbackTracks() + m_serverTracks;
+}
+
+// Favourites keep server paths as stored or as QML's normalizedPlaylistPath() keys them.
+static QString likePath(const QString &path) {
+    return path.trimmed().replace(u'\\', u'/').toLower();
+}
+
+// Kept while the song stays liked, so it still counts after a restart with its server out of reach. Forgotten only
+// when favourites change, as a server song list can arrive before they've loaded.
+void RemoteControlServer::rememberLikedServerKeys(bool forgetUnliked) {
+    QSet<QString> favorites;
+    for (const QString &path : std::as_const(m_favoritePaths))
+        favorites.insert(likePath(path));
+    QVariantMap keys;
+    for (auto it = m_likedServerKeys.cbegin(); it != m_likedServerKeys.cend(); ++it)
+        if (!forgetUnliked || favorites.contains(it.key()))
+            keys.insert(it.key(), it.value());
+    for (const QVariant &value : std::as_const(m_serverTracks)) {
+        const QVariantMap track = value.toMap();
+        const QString path = likePath(track.value("filePath").toString());
+        if (favorites.contains(path) && !track.value("title").toString().isEmpty() &&
+            !track.value("artist").toString().isEmpty())
+            keys.insert(path, track.value("title").toString().trimmed() + QChar(0x1f) +
+                                  track.value("artist").toString().trimmed());
+    }
+    if (keys != m_likedServerKeys) {
+        m_likedServerKeys = keys;
+        emit likedServerKeysChanged();
+    }
+}
+
+QStringList RemoteControlServer::hiddenLikedPaths(const QSet<QString> &keys) const {
+    QSet<QString> loaded;
+    for (const QVariant &value : m_serverTracks)
+        loaded.insert(likePath(value.toMap().value("filePath").toString()));
+    QStringList paths;
+    for (const QString &path : m_favoritePaths)
+        if (!loaded.contains(likePath(path)) &&
+            keys.contains(m_likedServerKeys.value(likePath(path)).toString().toLower()))
+            paths.append(path);
+    return paths;
+}
+
+QVariantMap RemoteControlServer::likedServerSong(const QString &path) const {
+    const QString song = m_likedServerKeys.value(likePath(path)).toString();
+    if (song.isEmpty())
+        return {};
+    return {{"filePath", path}, {"title", song.section(QChar(0x1f), 0, 0)}, {"artist", song.section(QChar(0x1f), 1)}};
+}
+
+QStringList RemoteControlServer::hiddenLikedCopies(const QVariantList &tracks) const {
+    QSet<QString> keys;
+    for (const QVariant &value : tracks) {
+        const QVariantMap track = value.toMap();
+        if (!track.value("title").toString().isEmpty() && !track.value("artist").toString().isEmpty())
+            keys.insert(LibraryController::matchKey(track));
+    }
+    return hiddenLikedPaths(keys);
+}
+
+// A song counts as liked when any copy of it is, so a liked server copy isn't unliked through a local one.
 RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
     QSet<QString> libraryKeys;
-    for (const QVariant &track : m_library->playbackTracks())
+    for (const QVariant &track : likeableTracks())
         libraryKeys.insert(LibraryController::matchKey(track.toMap()));
     QSet<QString> likedKeys;
     for (const QVariant &track :
          m_library->tracksForPaths(QVariantList(m_favoritePaths.cbegin(), m_favoritePaths.cend())))
         if (!track.toMap().isEmpty())
             likedKeys.insert(LibraryController::matchKey(track.toMap()));
+    // As QML's isFavorite() matches a server path: as stored, or as normalizedPlaylistPath() keys it.
+    QSet<QString> favorites(m_favoritePaths.cbegin(), m_favoritePaths.cend());
+    for (const QVariant &value : m_serverTracks) {
+        const QString path = value.toMap().value("filePath").toString();
+        if (!path.isEmpty() && (favorites.remove(path) | favorites.remove(likePath(path))))
+            likedKeys.insert(LibraryController::matchKey(value.toMap()));
+    }
+    // Hidden by Offline Blackout, still loading, or gone from its server: liked as last seen, so neither it nor its
+    // other copies read as unliked. One never seen can't be matched.
+    for (const QString &path : std::as_const(favorites)) {
+        const QString key = m_likedServerKeys.value(likePath(path)).toString().toLower();
+        if (!key.isEmpty()) {
+            libraryKeys.insert(key);
+            likedKeys.insert(key);
+        }
+    }
     const QJsonObject likes{{"library", QJsonArray::fromStringList(libraryKeys.values())},
                             {"liked", QJsonArray::fromStringList(likedKeys.values())},
                             {"revision", m_likesRevision}};
@@ -1406,7 +1492,7 @@ RemoteControlServer::Response RemoteControlServer::applyPhoneLikes(const QJsonOb
     const QSet<QString> unlike = keys("unlike");
     QStringList likePaths;
     QStringList unlikePaths;
-    for (const QVariant &value : m_library->playbackTracks()) {
+    for (const QVariant &value : likeableTracks()) {
         const QVariantMap track = value.toMap();
         const QString key = LibraryController::matchKey(track);
         if (like.contains(key))
@@ -1414,6 +1500,7 @@ RemoteControlServer::Response RemoteControlServer::applyPhoneLikes(const QJsonOb
         else if (unlike.contains(key))
             unlikePaths.append(track.value("filePath").toString());
     }
+    unlikePaths += hiddenLikedPaths(unlike);
     emit likesChangeRequested(likePaths, unlikePaths);
     return {200, {}};
 }
@@ -2121,6 +2208,66 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(unlikedPaths.isEmpty(), "ignores unlikes for songs outside the library");
     check.expect(remote.respond("POST", "/api/likes", auth, R"({"like":"a"})", lan).status == 400,
                  "rejects malformed likes");
+    // Two launches stand in for a restart.
+    const RemoteControlServer relaunched(&player, &library);
+    check.expect(jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body).value("revision").toInt() !=
+                     relaunched.m_likesRevision,
+                 "starts the likes revision somewhere new each launch, so a phone doesn't take it as already synced");
+
+    const QString serverSong = "jellyfin:Home/Item1";
+    const QString serverKey = LibraryController::matchKey({{"title", "Far"}, {"artist", "Bo"}});
+    const QString otherKey = LibraryController::matchKey({{"title", "Near"}, {"artist", "Bo"}});
+    remote.setProperty(
+        "serverTracks",
+        QVariantList{QVariantMap{{"title", "Far"}, {"artist", "Bo"}, {"filePath", serverSong}},
+                     QVariantMap{{"title", "Near"}, {"artist", "Bo"}, {"filePath", "jellyfin:Home/Item2"}}});
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3", serverSong.toLower()});
+    const QJsonObject serverLikes = jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body);
+    check.expect(serverLikes.value("liked").toArray().contains(serverKey), "sends liked server songs to the phone");
+    check.expect(serverLikes.value("library").toArray().contains(otherKey) &&
+                     !serverLikes.value("liked").toArray().contains(otherKey),
+                 "lists unliked server songs as not liked");
+    QStringList likedPaths;
+    connect(&remote, &RemoteControlServer::likesChangeRequested,
+            [&](const QStringList &like, const QStringList &) { likedPaths = like; });
+    const QJsonObject phoneLike{{"like", QJsonArray{otherKey}}, {"unlike", QJsonArray{}}};
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(phoneLike).toJson(QJsonDocument::Compact), lan);
+    check.expect(likedPaths == QStringList{"jellyfin:Home/Item2"}, "takes the phone's likes for server songs");
+    // Offline Blackout, or a server out of reach, hides the liked server song.
+    const QVariantList onlyNear{QVariantMap{{"title", "Near"}, {"artist", "Bo"}, {"filePath", "jellyfin:Home/Item2"}}};
+    remote.setProperty("serverTracks", onlyNear);
+    const auto likesNow = [&] { return jsonOf(remote.respond("GET", "/api/likes", auth, {}, lan).body); };
+    const auto lists = [](const QJsonObject &likes, const char *list, const QString &key) {
+        return likes.value(QLatin1String(list)).toArray().contains(key);
+    };
+    const QJsonObject hidden = likesNow();
+    check.expect(lists(hidden, "library", serverKey) && lists(hidden, "liked", serverKey),
+                 "keeps a hidden liked server song liked");
+    check.expect(lists(hidden, "library", otherKey) && !lists(hidden, "liked", otherKey),
+                 "still sends other unliked songs while a liked server song is hidden");
+    likedPaths.clear();
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(phoneLike).toJson(QJsonDocument::Compact), lan);
+    check.expect(likedPaths == QStringList{"jellyfin:Home/Item2"},
+                 "still takes the phone's new likes while a liked server song is hidden");
+    const QJsonObject phoneUnlike{{"like", QJsonArray{}}, {"unlike", QJsonArray{serverKey}}};
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(phoneUnlike).toJson(QJsonDocument::Compact), lan);
+    check.expect(unlikedPaths.contains(serverSong.toLower()), "takes the phone's unlike for a hidden server song");
+    check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "BO"}}}) ==
+                     QStringList{serverSong.toLower()},
+                 "finds a hidden liked server copy to unlike with the song");
+    const QVariantMap hiddenSong = remote.likedServerSong(serverSong.toLower());
+    check.expect(hiddenSong.value("title") == "Far" && hiddenSong.value("artist") == "Bo",
+                 "keeps a hidden server song's title and artist as the server spells them, to unlove it");
+
+    // A restart with the server out of reach: the saved keys load before favourites.
+    const QVariantMap savedKeys = remote.property("likedServerKeys").toMap();
+    remote.setProperty("favoritePaths", QStringList{});
+    remote.setProperty("serverTracks", QVariantList{});
+    remote.setProperty("likedServerKeys", savedKeys);
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3", serverSong.toLower()});
+    check.expect(lists(likesNow(), "liked", serverKey), "keeps a hidden server song liked after a restart");
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3"});
+    check.expect(remote.property("likedServerKeys").toMap().isEmpty(), "forgets a server song once it's unliked");
 
     check.expect(remote.respond("POST", "/api/listens", auth, R"({"listens":"x"})", lan).status == 400,
                  "rejects malformed listens");

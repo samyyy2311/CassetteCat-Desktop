@@ -50,6 +50,8 @@ class StreamingController final : public QObject {
   public:
     explicit StreamingController(const QString &settingsPath, QObject *parent = nullptr);
     static bool checkCertificateApproval();
+    static bool checkFetchedListAge();
+    static bool checkGoneServerSongs();
 
     QVariantList remoteTracks() const {
         return m_remoteTracks;
@@ -116,6 +118,8 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void setBlackoutEnabled(bool enabled);
     Q_INVOKABLE void setServerFavorite(const QString &filePath, bool favorite);
     Q_INVOKABLE QString remoteArtwork(const QString &filePath);
+    // Missing from its server's last complete list this run. Unknown while that server hasn't loaded in full.
+    Q_INVOKABLE bool serverSongGone(const QString &filePath) const;
     Q_INVOKABLE void fetchServerLyrics(const QString &filePath, const QString &remoteId);
     /// Servers that can't tell send nothing.
     Q_INVOKABLE void fetchSoundsAlike(const QString &filePath);
@@ -150,6 +154,10 @@ class StreamingController final : public QObject {
     void certificateApprovalNeeded(const QString &host, const QString &fingerprint, const QUrl &server);
     void jellyfinQuickConnectChanged();
     void serverFavoriteFailed(const QString &filePath);
+    /// Songs just fetched from that server, unlike lists rebuilt from the cache or downloads.
+    void serverTracksFetched(const QVariantList &tracks);
+    /// Signed in or out, perhaps to another server or account that reuses song ids.
+    void serverAccountChanged(const QString &protocol);
     void serverLyricsFetched(const QString &filePath, const QString &lyrics, const QString &provider);
     /// 0 to 1 per file path.
     void soundsAlikeFound(const QString &filePath, const QVariantMap &scores);
@@ -189,6 +197,7 @@ class StreamingController final : public QObject {
     void updateStatusTexts();
     void setRemoteTracks(const QVariantList &tracks);
     void replaceProviderTracks(const QString &prefix, const QVariantList &tracks);
+    void rememberCompleteList(const QString &protocol, const QVariantList &tracks, bool complete);
     void removeProviderTracks(const QString &prefix);
     void setStatus(const QString &protocol, bool connected, const QString &status);
     void setRemoteLibraryLoading(bool loading);
@@ -211,10 +220,10 @@ class StreamingController final : public QObject {
     void fetchSubsonicAlbumIds(const QString &base, const streaming::protocol::SubsonicAuth &auth, int offset,
                                std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
-    void fetchSubsonicAlbum(const QString &base, const streaming::protocol::SubsonicAuth &auth,
-                            std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
-                            std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
-                            std::shared_ptr<bool> failed, int tokenSnapshot);
+    void fetchSubsonicAlbum(bool listComplete, const QString &base, const streaming::protocol::SubsonicAuth &auth,
+                            std::shared_ptr<QStringList> ids, std::shared_ptr<QSet<QString>> loadedAlbums,
+                            std::shared_ptr<QVariantList> out, std::shared_ptr<int> nextIndex,
+                            std::shared_ptr<int> activeRequests, std::shared_ptr<bool> failed, int tokenSnapshot);
     void refreshJellyfin(const QString &base, const QString &userId, const QString &accessToken, int tokenSnapshot);
     void fetchJellyfinPage(const QString &base, const QString &userId, const QString &accessToken, int startIndex,
                            std::shared_ptr<QVariantList> out, int tokenSnapshot);
@@ -234,12 +243,24 @@ class StreamingController final : public QObject {
     QSet<QString> m_remoteArtPending;
     QHash<QString, qint64> m_remoteArtFailedAt;
     bool m_remoteArtRetryScheduled = false;
+    void scheduleArtRetry(qint64 delayMs);
     int m_remoteArtDownloads = 0;
     QList<QPointer<QNetworkReply>> m_pendingReplies;
     int m_subConnectToken = 0;
     int m_jellyConnectToken = 0;
     int m_subsonicRefreshToken = 0;
     int m_jellyfinRefreshToken = 0;
+    // Likes sent to each server so far, and how many there were when its refresh began. A list from before a like or
+    // unlike can't show whether the server took it, so it isn't given out as fetched.
+    quint64 m_subsonicFavoriteChanges = 0;
+    quint64 m_jellyfinFavoriteChanges = 0;
+    quint64 m_subsonicFavoriteMark = 0;
+    quint64 m_jellyfinFavoriteMark = 0;
+    bool m_subsonicFetchAgain = false;
+    bool m_jellyfinFetchAgain = false;
+    bool fetchedListCurrent(const QString &protocol);
+    // Lowercased, as liked paths are.
+    QHash<QString, QSet<QString>> m_completeServerPaths;
     bool m_subsonicRefreshActive = false;
     bool m_jellyfinRefreshActive = false;
     bool m_refreshing = false;

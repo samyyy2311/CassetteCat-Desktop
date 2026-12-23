@@ -187,7 +187,7 @@ Any year or month of your listening played back as a show of cards, each one rea
 - **Keyboard shortcuts** for playback, volume, seeking, search and the mini player, all changeable.
 - **Close to the system tray**, start minimized, and notifications when the song changes.
 - **Listening Record**: top songs, artists and albums by plays or minutes, your full history, and any year or month played back as a Rewind with cards to share. Export every listen as CSV, or your plays for ListenBrainz.
-- **Scrobbling** to Last.fm, [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm), and an optional Discord status. Liking a song loves it on those accounts, and Sync Likes in Settings > Scrobbling marks the songs you liked before too.
+- **Scrobbling** to Last.fm, [ListenBrainz](https://listenbrainz.org) and [Libre.fm](https://libre.fm), and an optional Discord status. Liking a song loves it on ListenBrainz and Libre.fm, and Sync Likes in Settings > Scrobbling marks the songs you liked before too. Likes aren't sent to Last.fm. It only accepts plays from this app now.
 
 ### With your phone
 

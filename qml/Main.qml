@@ -9,6 +9,7 @@ import "QueueOrder.js" as QueueOrder
 import "Backup.js" as Backup
 import "ImportedPlaylists.js" as ImportedPlaylists
 import "LibraryTidy.js" as LibraryTidy
+import "LikesSync.js" as LikesSync
 import "RecordPeriods.js" as RecordPeriods
 
 ApplicationWindow {
@@ -458,6 +459,8 @@ ApplicationWindow {
         .map(id => ({ id: id, shown: true }))
     property var playerBarButtons: defaultPlayerBarButtons
     property bool svcPhoneRemote: false
+    // Server unlikes no server list has shown taken yet, by normalised path.
+    property var unsentServerUnlikes: ({})
     property bool scrobbleListenBrainzEnabled: false
     property string scrobbleListenBrainzUser: ""
     property bool scrobbleListenBrainzConnected: false
@@ -511,6 +514,10 @@ ApplicationWindow {
             customAccentColor = look.customColor
             saveSetting("phone/lookChangedAt", look.changedAt)
         }
+        // Saved straight away, as favourites loading at launch can change it before settings finish.
+        function onLikedServerKeysChanged() {
+            appSettings.setValue("services/phoneRemoteServerLikes", phoneRemote.likedServerKeys)
+        }
     }
 
     Binding {
@@ -562,13 +569,25 @@ ApplicationWindow {
         // Unlikes only go the other way, so an older server copy never undoes a like here.
         function onRemoteTracksChanged() {
             downloadSync.restart()
+            phoneRemote.serverTracks = streaming.remoteTracks
             if (!settingsInitialized) return
-            const liked = streaming.remoteTracks.filter(track => track.isFavorite && !isFavorite(track.filePath))
-            if (liked.length === 0) return
+            const read = LikesSync.readServerLikes(streaming.remoteTracks, unsentServerUnlikes,
+                                                   normalizedPlaylistPath, isFavorite, false)
+            forgetServerUnlikes(read.taken)
+            if (read.like.length === 0) return
             const favs = Object.assign({}, favoriteTracks)
-            liked.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
+            read.like.forEach(track => favs[normalizedPlaylistPath(track.filePath)] = true)
             favoriteTracks = favs
-            liked.forEach(track => services.loveTrack(track, true))
+            read.like.forEach(track => services.loveTrack(track, true))
+        }
+        function onServerTracksFetched(tracks) {
+            if (!settingsInitialized) return
+            const read = LikesSync.readServerLikes(tracks, unsentServerUnlikes, normalizedPlaylistPath, isFavorite, true)
+            read.resend.forEach(track => streaming.setServerFavorite(track.filePath, false))
+            forgetServerUnlikes(read.taken)
+        }
+        function onServerAccountChanged(protocol) {
+            saveUnsentServerUnlikes(LikesSync.withoutProvider(unsentServerUnlikes, protocol))
         }
         function onServerFavoriteFailed(filePath) {
             if (offlineBlackout) return
@@ -803,6 +822,7 @@ ApplicationWindow {
                 window.scrobbleListenBrainzEnabled = true
                 appSettings.setValue("scrobble/listenbrainz_user", userName)
                 appSettings.setValue("scrobble/listenbrainz_enabled", true)
+                likesSync.restart()
             }
         }
         function onScrobbleAccountAuthFinished(service, success, userName, error) {
@@ -819,6 +839,7 @@ ApplicationWindow {
             }
             appSettings.setValue("scrobble/" + service + "_user", userName)
             appSettings.setValue("scrobble/" + service + "_enabled", true)
+            likesSync.restart()
         }
         function onCoverApplied(album, artist, artworkPath, filePath) {
             library.setAlbumArtwork(album, artist, artworkPath)
@@ -1021,6 +1042,11 @@ ApplicationWindow {
         phoneRemote.loadCodes(appSettings.value("services/phoneRemoteCode", ""), appSettings.value("services/phoneRemotePhones", "[]"))
         svcPhoneRemote = appSettings.value("services/phoneRemote", phoneRemote.usedBefore())
         phoneRemote.pairingNumberSeen = appSettings.value("services/phoneRemoteNumberSeen", false)
+        try { unsentServerUnlikes = JSON.parse(appSettings.value("stream/unsentUnlikes", "{}")) || ({}) } catch (e) { unsentServerUnlikes = ({}) }
+        // Before favourites load, which forget the songs no longer liked.
+        phoneRemote.likedServerKeys = appSettings.value("services/phoneRemoteServerLikes", ({})) || ({})
+        // Cached server songs count even when no server answers, which leaves remoteTracksChanged unsent.
+        phoneRemote.serverTracks = streaming.remoteTracks
         phoneRemote.allowsUnnumbered = appSettings.value("services/phoneRemoteUnnumbered", phoneRemote.usedBefore())
         // Saved now, as a new install counts as used once its remote was on.
         appSettings.setValue("services/phoneRemoteUnnumbered", phoneRemote.allowsUnnumbered)
@@ -1113,6 +1139,7 @@ ApplicationWindow {
         // Moves found while starting came before anything could follow them.
         library.announceMoves()
         services.sendScrobbles()
+        likesSync.restart()
         checkForUpdatesOnLaunch()
         reconcileLibraryMaps()
         refreshHomeRecommendations()
@@ -1912,6 +1939,7 @@ ApplicationWindow {
         streaming.setBlackoutEnabled(offlineBlackout)
         services.setBlackoutEnabled(offlineBlackout)
         if (!offlineBlackout) services.sendScrobbles()
+        if (!offlineBlackout && settingsInitialized) likesSync.restart()
         libraryLyricsTimer.restart()
         const path = player.currentTrack ? player.currentTrack.filePath || "" : ""
         if (offlineBlackout && (/^(subsonic|jellyfin):/.test(path) || /^https?:/i.test(path))) player.stop()
@@ -2008,6 +2036,13 @@ ApplicationWindow {
         id: downloadSync
         interval: 5000
         onTriggered: syncDownloads()
+    }
+    // Sends likes that never reached the scrobbling accounts, such as ones made offline or that failed. Waits for
+    // the library and servers to load after launch, and runs again after a sign-in or going back online.
+    Timer {
+        id: likesSync
+        interval: 60000
+        onTriggered: if (!offlineBlackout) loveAllFavorites()
     }
     onMatchPhoneLookChanged: saveSetting("phone/matchLook", matchPhoneLook)
     onSeekBarStyleChanged: saveSetting("player/seekBarStyle", seekBarStyle)
@@ -2638,29 +2673,42 @@ ApplicationWindow {
 
     function toggleFavorite(filePath) {
         if (!filePath) return
-        const norm = normalizedPlaylistPath(filePath)
+        if (isFavorite(filePath)) return setFavorites([filePath], false)
         const favs = Object.assign({}, favoriteTracks)
-        if (favs[norm] || favs[filePath]) {
-            delete favs[norm]
-            delete favs[filePath]
-        } else {
-            favs[norm] = true
-        }
+        favs[normalizedPlaylistPath(filePath)] = true
         favoriteTracks = favs
-        syncServerFavorite(filePath, !!favs[norm])
+        syncServerFavorite(filePath, true)
         const track = tracksForPaths([filePath])[0]
-        if (track) services.loveTrack(track, !!favs[norm])
+        if (track) services.loveTrack(track, true)
     }
 
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
+        const favoritePaths = Object.keys(favoriteTracks)
+        // A server song that isn't loaded, or is gone from its server, still counts as liked by its remembered
+        // title and artist.
+        const found = songsForPaths(favoritePaths)
         // Matched like the heart, so a different path case still counts.
-        const liked = tracksForPaths(Object.keys(favoriteTracks)).filter(track => !!track)
+        const liked = found.filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
-        services.syncLikes(liked, libraryTracks)
+        services.syncLikes(liked, libraryTracks, LikesSync.allServerFavoritesFound(favoritePaths, found,
+                                                                               path => streaming.serverSongGone(path)))
+    }
+
+    function songsForPaths(paths) {
+        return LikesSync.withRemembered(tracksForPaths(paths), paths, path => phoneRemote.likedServerSong(path))
     }
 
     function setFavorites(filePaths, favorite) {
+        if (!favorite) {
+            filePaths = LikesSync.withOtherLikedCopies(filePaths, songsForPaths(filePaths), playbackTracks(),
+                                                       track => library.matchKey(track), isFavorite)
+            // Liked copies on a server that's out of reach go too, so the unlike reaches the phone.
+            filePaths = filePaths.concat(phoneRemote.hiddenLikedCopies(songsForPaths(filePaths))
+                                         .filter(path => !filePaths.includes(path)))
+        }
+        // Read first, as unliking a server song that isn't loaded forgets its title and artist.
+        const tracks = songsForPaths(filePaths)
         const favs = Object.assign({}, favoriteTracks)
         for (const filePath of filePaths) {
             delete favs[filePath]
@@ -2669,11 +2717,24 @@ ApplicationWindow {
         }
         favoriteTracks = favs
         filePaths.forEach(filePath => syncServerFavorite(filePath, favorite))
-        tracksForPaths(filePaths).forEach(track => { if (track) services.loveTrack(track, favorite) })
+        tracks.forEach(track => { if (track && track.filePath) services.loveTrack(track, favorite) })
     }
 
     function syncServerFavorite(filePath, favorite) {
-        if (filePath.startsWith("subsonic:") || filePath.startsWith("jellyfin:")) streaming.setServerFavorite(filePath, favorite)
+        if (!filePath.startsWith("subsonic:") && !filePath.startsWith("jellyfin:")) return
+        saveUnsentServerUnlikes(LikesSync.withServerUnlike(unsentServerUnlikes, normalizedPlaylistPath(filePath), !favorite))
+        streaming.setServerFavorite(filePath, favorite)
+    }
+
+    function saveUnsentServerUnlikes(unsent) {
+        unsentServerUnlikes = unsent
+        appSettings.setValue("stream/unsentUnlikes", JSON.stringify(unsent))
+    }
+    function forgetServerUnlikes(keys) {
+        if (keys.length === 0) return
+        let unsent = unsentServerUnlikes
+        keys.forEach(key => unsent = LikesSync.withServerUnlike(unsent, key, false))
+        saveUnsentServerUnlikes(unsent)
     }
 
     function isFavorite(filePath) {

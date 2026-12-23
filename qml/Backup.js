@@ -122,3 +122,110 @@ function combined(mine, theirs, pick) {
     Object.keys(theirs).forEach(key => result[key] = result[key] === undefined ? theirs[key] : pick(result[key], theirs[key]))
     return result
 }
+
+// Days between automatic backups, 0 when they're off. Monthly is every 30 days.
+function autoBackupDays(mode, customDays) {
+    switch (mode) {
+    case "daily": return 1
+    case "weekly": return 7
+    case "monthly": return 30
+    case "custom": return Math.max(1, Math.round(Number(customDays)) || 1)
+    default: return 0
+    }
+}
+
+// A last backup dated after now means the clock went back, so it's taken as due.
+function autoBackupDue(mode, customDays, lastAt, now) {
+    const days = autoBackupDays(mode, customDays)
+    return days > 0 && (!(lastAt > 0) || lastAt > now || now - lastAt >= days * 24 * 60 * 60 * 1000)
+}
+
+// Likes, playlists, plays or radio stations, so a library that hasn't loaded or was cleared doesn't replace a good
+// backup.
+function hasLibraryState(data) {
+    const filled = value => !!value && Object.keys(value).length > 0
+    return filled(data.favoriteTracks) || filled(data.playlists) || filled(data.playCounts)
+        || filled(data.radioFavorites) || filled(data.radioCustomStations)
+}
+
+// An empty library is saved only where there's nothing to replace: no earlier backup here, nor one made before, as a
+// reinstall forgets when that was.
+function skipsEmptyBackup(data, lastAt, backupThere) {
+    return !hasLibraryState(data) && (lastAt > 0 || backupThere)
+}
+
+// A station address can carry a sign-in, which stays out of backups: before the host, running to the last "@" as a
+// password can hold one too, or in the query under a name that means one. Other query parts stay, as some stations
+// need theirs to play: a short sid is the stream's number, a longer one a session.
+function addressWithoutSignIn(text) {
+    if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
+    const signIn = /^(.*(token|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|(.*([_-]|api|access|auth|secret|private|session|stream|user))?key|pass|pw|passphrase|passcode|user|login|auth|authorization|auth[_-]?code|sig|jwt)$/i
+    const decoded = raw => {
+        try { return decodeURIComponent(raw) } catch (error) { return raw }
+    }
+    const name = part => decoded(part.split("=")[0])
+    const value = part => decoded(part.split("=").slice(1).join("="))
+    return text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1").replace(/\?([^#]*)/, (whole, query) => {
+        const kept = query.split("&").filter(part => !signIn.test(name(part)) && (!/^sid$/i.test(name(part)) || /^\d{1,3}$/.test(value(part))))
+        return kept.length ? "?" + kept.join("&") : ""
+    })
+}
+
+function withoutSignIn(stations) {
+    return (stations || []).map(station => {
+        const copy = Object.assign({}, station)
+        Object.keys(copy).forEach(key => copy[key] = addressWithoutSignIn(copy[key]))
+        return copy
+    })
+}
+
+// Plays and likes are kept by path, which for a station is its address. Two that end up the same are combined.
+function rekeyed(map, keyOf, pick) {
+    const result = {}
+    Object.keys(map || {}).forEach(key => {
+        const next = keyOf(key)
+        result[next] = result[next] === undefined ? map[key] : pick(result[next], map[key])
+    })
+    return result
+}
+
+function keysWithoutSignIn(map, pick) {
+    return rekeyed(map, addressWithoutSignIn, pick)
+}
+
+function playlistPaths(playlists, pathOf) {
+    return (playlists || []).map(playlist => Array.isArray(playlist.trackPaths)
+        ? Object.assign({}, playlist, { trackPaths: playlist.trackPaths.map(pathOf) })
+        : playlist)
+}
+
+function playlistsWithoutSignIn(playlists) {
+    return playlistPaths(playlists, addressWithoutSignIn)
+}
+
+// Restored likes, plays, first-seen dates and playlist entries name a station by its cleaned address, which goes back
+// to the address of the one station here it stands for. With several that differ, it's left as it is. \p keyOf gives an
+// address the form it's kept in.
+function signedAddressOf(stations, keyOf = address => address) {
+    const byClean = {}
+    ;(stations || []).forEach(station => {
+        if (!station || typeof station.streamUrl !== "string") return
+        const clean = keyOf(addressWithoutSignIn(station.streamUrl))
+        const signed = keyOf(station.streamUrl)
+        byClean[clean] = byClean[clean] === undefined || byClean[clean] === signed ? signed : null
+    })
+    return path => byClean[path] || path
+}
+
+// A restored station that's one here without its sign-in keeps the address here, so it still plays: the one with the
+// same id, else the only one. With several and no id to tell them apart, it's left as it is.
+function keepingSignIns(restored, here) {
+    return (restored || []).map(station => {
+        if (!station) return station
+        const mine = (here || []).filter(local => local
+            && addressWithoutSignIn(local.streamUrl) === addressWithoutSignIn(station.streamUrl))
+        const match = mine.find(local => station.id && local.id === station.id)
+            || (new Set(mine.map(local => local.streamUrl)).size === 1 ? mine[0] : null)
+        return match ? Object.assign({}, station, { streamUrl: match.streamUrl }) : station
+    })
+}

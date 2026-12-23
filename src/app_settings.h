@@ -15,6 +15,9 @@ class SettingsController final : public QObject {
     explicit SettingsController(QObject *parent = nullptr);
     ~SettingsController() override;
 
+    /// The largest backup the app reads, and so the largest it writes.
+    static constexpr qint64 kMaxBackupBytes = 64 * 1024 * 1024;
+
     static SettingsController *instance();
     static QVariant globalValue(const QString &key, const QVariant &defaultValue = QVariant());
     static void setGlobalValue(const QString &key, const QVariant &value);
@@ -34,7 +37,11 @@ class SettingsController final : public QObject {
 
     Q_INVOKABLE bool exportTextFile(const QUrl &url, const QString &text);
     /// Empty when over \p maxBytes or unreadable, so a large wrong file can't stall the app.
-    Q_INVOKABLE QString readTextFile(const QUrl &url, qint64 maxBytes = 64 * 1024 * 1024) const;
+    Q_INVOKABLE QString readTextFile(const QUrl &url, qint64 maxBytes = kMaxBackupBytes) const;
+    /// Replaces the automatic backup in \p folder, keeping the one before as an older copy.
+    /// Empty when saved, "missing" when the folder isn't there, else "failed".
+    Q_INVOKABLE QString saveAutoBackup(const QUrl &folder, const QString &text);
+    Q_INVOKABLE bool hasAutoBackup(const QUrl &folder) const;
     Q_INVOKABLE bool saveImage(const QUrl &url, const QImage &image);
     Q_INVOKABLE void copyToClipboard(const QString &text);
     Q_INVOKABLE bool copyImageToClipboard(const QImage &image);

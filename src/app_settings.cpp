@@ -7,6 +7,7 @@
 #include <optional>
 
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDesktopServices>
 #include <QDir>
@@ -268,15 +269,18 @@ bool SettingsController::saveImage(const QUrl &url, const QImage &image) {
 }
 
 namespace {
-// Named for the computer, so two computers saving to one synced folder keep a copy each.
-QString autoBackupName(QString computer, bool older) {
+// Named for the computer, so two computers saving to one synced folder keep a copy each. The short code tells apart two
+// with the same name.
+QString autoBackupName(QString computer, const QByteArray &id, bool older) {
     computer.remove(QRegularExpression(QStringLiteral(R"([<>:"/\\|?*\x00-\x1f])")));
     computer = computer.trimmed();
     return QStringLiteral("CassetteCat backup") + (computer.isEmpty() ? QString() : QStringLiteral(" - ") + computer) +
+           QStringLiteral(" ") +
+           QString::fromLatin1(QCryptographicHash::hash(id, QCryptographicHash::Sha256).toHex().left(6)) +
            (older ? QStringLiteral(" (older)") : QString()) + QStringLiteral(".json");
 }
-const QString kAutoBackupName = autoBackupName(QSysInfo::machineHostName(), false);
-const QString kOlderBackupName = autoBackupName(QSysInfo::machineHostName(), true);
+const QString kAutoBackupName = autoBackupName(QSysInfo::machineHostName(), QSysInfo::machineUniqueId(), false);
+const QString kOlderBackupName = autoBackupName(QSysInfo::machineHostName(), QSysInfo::machineUniqueId(), true);
 
 // Replaces the destination in one step, so a move that fails leaves both files as they were.
 bool replaceFile(const QString &from, const QString &to) {
@@ -289,6 +293,9 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
     const QDir dir(folder);
     if (folder.isEmpty() || !dir.exists())
         return QStringLiteral("missing");
+    // Too big to restore, so it mustn't replace one that can be.
+    if (data.size() > SettingsController::kMaxBackupBytes)
+        return QStringLiteral("failed");
     const QString latest = dir.filePath(kAutoBackupName);
     const QString older = dir.filePath(kOlderBackupName);
     const QString part = latest + QStringLiteral(".part");
@@ -521,6 +528,9 @@ bool SettingsController::selfCheck() {
     const bool recoversOverOlder = keepsOlderOnFailedRecovery && writeAutoBackup(dir.path(), "ten").isEmpty() &&
                                    contents(kAutoBackupName) == "ten" && contents(kOlderBackupName) == "seven" &&
                                    contents(kOlderBackupName + QStringLiteral(".next")) == "absent";
+    const bool refusesUnrestorable =
+        writeAutoBackup(dir.path(), QByteArray(SettingsController::kMaxBackupBytes + 1, 'a')) == u"failed" &&
+        contents(kAutoBackupName) == "ten" && contents(kOlderBackupName) == "seven";
     // Folder names outside plain English letters.
     const QDir accented(dir.filePath(QStringLiteral("Müsik ♫ 音楽")));
     const bool keepsAccentedFolder =
@@ -543,15 +553,17 @@ bool SettingsController::selfCheck() {
                                  }() &&
                                  autoBackupThere(dir.filePath(QStringLiteral("older")));
     const bool namesComputer =
-        autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
-        autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
+        autoBackupName(QStringLiteral("Desk/Top: 1"), "a", false) == u"CassetteCat backup - DeskTop 1 ca9781.json" &&
+        autoBackupName(QStringLiteral("Laptop"), "a", true) == u"CassetteCat backup - Laptop ca9781 (older).json" &&
+        autoBackupName(QStringLiteral("Laptop"), "a", false) != autoBackupName(QStringLiteral("Laptop"), "b", false);
     const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap &&
                          keepsAsideCopy && keepsOlderOnFailedRecovery && recoversOverOlder && keepsAccentedFolder &&
-                         countsCopyAside && namesComputer;
+                         countsCopyAside && namesComputer && refusesUnrestorable;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
                    << keepsGoodCopy << keepsBothOnFailedSwap << keepsAsideCopy << keepsOlderOnFailedRecovery
-                   << recoversOverOlder << keepsAccentedFolder << countsCopyAside << namesComputer;
+                   << recoversOverOlder << keepsAccentedFolder << countsCopyAside << namesComputer
+                   << refusesUnrestorable;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

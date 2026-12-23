@@ -77,9 +77,9 @@ TestCase {
                     "https://radio.example/live?bitrate=128", name)
         for (const name of ["pw", "passphrase", "passcode", "authorization"])
             compare(Backup.addressWithoutSignIn("https://radio.example/live?" + name + "=x"), "https://radio.example/live", name)
-        for (const query of ["sid=8f3kd02", "%73id=8f3kd02", "sid=12345"])
+        for (const query of ["sid=8f3kd02", "%73id=8f3kd02", "sid=12345", "sid=account=123", "sid"])
             compare(Backup.addressWithoutSignIn("https://radio.example/live?" + query), "https://radio.example/live", query)
-        for (const query of ["sid=1", "monkey=1", "mount=/live", "format=mp3", "station=keynote", "passage=2", "author=me"])
+        for (const query of ["sid=1", "sid=%31", "monkey=1", "mount=/live", "format=mp3", "station=keynote", "passage=2", "author=me"])
             compare(Backup.addressWithoutSignIn("https://radio.example/live?" + query), "https://radio.example/live?" + query)
         compare(Backup.keysWithoutSignIn({ "http://radio.example/a?token=1": 2, "http://radio.example/a?token=2": 4 }, Math.max),
                 { "http://radio.example/a": 4 }, "keys cleaned the same way are combined")

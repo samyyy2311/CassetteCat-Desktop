@@ -160,12 +160,13 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
 function addressWithoutSignIn(text) {
     if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
     const signIn = /^(.*(token|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|(.*([_-]|api|access|auth|secret|private|session|stream|user))?key|pass|pw|passphrase|passcode|user|login|auth|authorization|auth[_-]?code|sig|jwt)$/i
-    const name = part => {
-        const raw = part.split("=")[0]
+    const decoded = raw => {
         try { return decodeURIComponent(raw) } catch (error) { return raw }
     }
+    const name = part => decoded(part.split("=")[0])
+    const value = part => decoded(part.split("=").slice(1).join("="))
     return text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1").replace(/\?([^#]*)/, (whole, query) => {
-        const kept = query.split("&").filter(part => !signIn.test(name(part)) && (!/^sid$/i.test(name(part)) || /=\d{1,3}$/.test(part)))
+        const kept = query.split("&").filter(part => !signIn.test(name(part)) && (!/^sid$/i.test(name(part)) || /^\d{1,3}$/.test(value(part))))
         return kept.length ? "?" + kept.join("&") : ""
     })
 }

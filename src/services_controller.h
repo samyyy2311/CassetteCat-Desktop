@@ -208,7 +208,7 @@ class ServicesController : public QObject {
         QStringList to;
     };
     static QStringList lovedSongs(const QString &record);
-    void recordLove(const QString &record, const QString &song, bool loved, bool latest = true);
+    static void recordLove(const QString &record, const QString &song, bool loved);
     // Not counting one an unlove is about to take back.
     bool hasLove(const QString &record, const QString &song) const;
     void queueLove(const Love &love);
@@ -237,17 +237,21 @@ class ServicesController : public QObject {
     QStringList signedInServices() const;
     QStringList lovingServices() const;
     QList<Love> m_loves;
-    QHash<QString, quint64> m_loveGenerations;
-    // Counts like and unlike taps per song, so an answer to an older unlike keeps a newer one.
-    QHash<QString, quint64> m_loveChoices;
-    // Whether each song's latest tap was a like.
-    QHash<QString, bool> m_latestLoves;
-    bool loveStillWanted(const QString &song, quint64 choice, bool loved) const;
-    // Lookups that found no recording for an unlove of a song loved there before, this launch.
+    // One request per account and song at a time, keyed like unloveId, so answers can't cross. A newer tap waits for
+    // it.
+    struct LoveInFlight {
+        QString artist;
+        QString title;
+        bool loved;
+    };
+    QHash<QString, LoveInFlight> m_lovesInFlight;
+    // Each song's latest tap, sent next if the request in flight is taken and differs.
+    QHash<QString, bool> m_wantedLoves;
+    bool startLove(const QString &record, const Love &love);
+    void finishLove(const QString &record, const QString &song, bool taken);
+    // Lookups that found no recording for an unlove of a song loved there, this launch.
     QHash<QString, int> m_unloveMisses;
-    bool forgetsUnmatchedUnlove(const QString &record, const QString &song);
-    // The love stays recorded until taken, so failures retry; relooking still sends the love.
-    QSet<QString> m_unloving;
+    bool unloveGivenUp(const QString &record, const QString &song) const;
     bool m_lovesRunning = false;
     // Services that stopped answering or asked to slow down, until the next likes sync.
     QSet<QString> m_lovesPaused;
@@ -264,8 +268,8 @@ class ServicesController : public QObject {
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);
     void sendLoveToListenBrainz(const Love &love);
-    void sendListenBrainzFeedback(const QString &mbid, bool loved, const QString &key, quint64 choice,
-                                  const QString &record, const QString &token);
+    void sendListenBrainzFeedback(const QString &mbid, bool loved, const QString &key, const QString &record,
+                                  const QString &token);
     int m_libraryLyricsFailures = 0;
     int m_libraryLyricsFound = 0;
     int m_libraryLyricsTotal = 0;

@@ -1,10 +1,13 @@
 #pragma once
 
+#include <optional>
+
 #include <QByteArray>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
+#include <QSet>
 #include <QString>
 #include <QUrl>
 #include <QVariantMap>
@@ -35,8 +38,9 @@ QJsonArray jsonArrayTolerant(const QJsonObject &object, const char *key);
 QJsonObject parseSubsonicBody(const QByteArray &body);
 QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, const QString &albumCover);
 /// Albums that failed keep their \p known songs.
-QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known, const QStringList &albums,
-                                       bool listComplete = true);
+QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
+                                       const QSet<QString> &loadedAlbums,
+                                       const std::optional<QStringList> &listedAlbums);
 QVariantList tracksKeepingKnown(const QVariantList &loaded, const QVariantList &known, const QString &prefix);
 QString jellyfinAuthHeader(const QString &deviceId, const QString &accessToken);
 QVariantMap jellyfinTrackMap(const QJsonObject &item);

@@ -221,9 +221,9 @@ class StreamingController final : public QObject {
                                std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
     void fetchSubsonicAlbum(bool listComplete, const QString &base, const streaming::protocol::SubsonicAuth &auth,
-                            std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
-                            std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
-                            std::shared_ptr<bool> failed, int tokenSnapshot);
+                            std::shared_ptr<QStringList> ids, std::shared_ptr<QSet<QString>> loadedAlbums,
+                            std::shared_ptr<QVariantList> out, std::shared_ptr<int> nextIndex,
+                            std::shared_ptr<int> activeRequests, std::shared_ptr<bool> failed, int tokenSnapshot);
     void refreshJellyfin(const QString &base, const QString &userId, const QString &accessToken, int tokenSnapshot);
     void fetchJellyfinPage(const QString &base, const QString &userId, const QString &accessToken, int startIndex,
                            std::shared_ptr<QVariantList> out, int tokenSnapshot);

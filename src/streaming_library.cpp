@@ -189,8 +189,8 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
                 ids->append(id);
         }
         if (page.size() < kSubsonicPageSize || repeated) {
-            fetchSubsonicAlbum(!repeated, base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0),
-                               failed, tokenSnapshot);
+            fetchSubsonicAlbum(!repeated, base, auth, ids, std::make_shared<QSet<QString>>(), out,
+                               std::make_shared<int>(0), std::make_shared<int>(0), failed, tokenSnapshot);
         } else {
             fetchSubsonicAlbumIds(base, auth, offset + kSubsonicPageSize, ids, out, failed, tokenSnapshot);
         }
@@ -199,15 +199,19 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
 
 // A list cut short by a repeated page isn't complete, so missing songs aren't taken as gone.
 void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &base, const SubsonicAuth &auth,
-                                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
-                                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
-                                             std::shared_ptr<bool> failed, int tokenSnapshot) {
+                                             std::shared_ptr<QStringList> ids,
+                                             std::shared_ptr<QSet<QString>> loadedAlbums,
+                                             std::shared_ptr<QVariantList> out, std::shared_ptr<int> nextIndex,
+                                             std::shared_ptr<int> activeRequests, std::shared_ptr<bool> failed,
+                                             int tokenSnapshot) {
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
         if (!listComplete || *failed)
             // Albums that failed or weren't reached keep their known songs.
-            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids, listComplete));
+            replaceProviderTracks("subsonic:",
+                                  tracksAfterPartialRefresh(*out, m_remoteTracks, *loadedAlbums,
+                                                            listComplete ? std::optional(*ids) : std::nullopt));
         else
             replaceProviderTracks("subsonic:", *out);
         rememberCompleteList(QStringLiteral("subsonic"), *out, listComplete && !*failed);
@@ -244,6 +248,8 @@ void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &b
                 else
                     *failed = true;
             } else {
+                // Counted even with no songs, so an emptied album loses its old ones.
+                loadedAlbums->insert(id);
                 const QJsonObject album = response.value("album").toObject();
                 const QString name = album.value("name").toString();
                 const QString cover = album.value("coverArt").toString();
@@ -264,7 +270,8 @@ void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &b
                 }
             }
 
-            fetchSubsonicAlbum(listComplete, base, auth, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
+            fetchSubsonicAlbum(listComplete, base, auth, ids, loadedAlbums, out, nextIndex, activeRequests, failed,
+                               tokenSnapshot);
         });
     }
 }

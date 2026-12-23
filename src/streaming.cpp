@@ -1211,15 +1211,17 @@ bool runSelfChecks(bool includeVaultProbe) {
     const QVariantList refreshed = tracksAfterPartialRefresh(
         {song("subsonic:1", "loaded")},
         {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"), song("subsonic:2", "failed"),
-         song("subsonic:3", "deleted"), song("subsonic:4", QString()), song("jellyfin:5", "failed")},
-        {"loaded", "failed"});
+         song("subsonic:3", "deleted"), song("subsonic:4", QString()), song("jellyfin:5", "failed"),
+         song("subsonic:6", "emptied")},
+        {"loaded", "emptied"}, QStringList{"loaded", "failed", "emptied"});
     check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
               refreshed.contains(song("subsonic:4", QString())),
           "partial-refresh-keeps-failed-albums-only");
-    const QVariantList unreached = tracksAfterPartialRefresh(
-        {song("subsonic:1", "loaded")},
-        {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"), song("subsonic:2", "unreached")}, {"loaded"},
-        false);
+    const QVariantList unreached =
+        tracksAfterPartialRefresh({song("subsonic:1", "loaded")},
+                                  {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"),
+                                   song("subsonic:2", "unreached"), song("subsonic:6", "emptied")},
+                                  {"loaded", "emptied"}, std::nullopt);
     check(unreached == QVariantList{song("subsonic:1", "loaded"), song("subsonic:2", "unreached")},
           "cut-short-album-list-keeps-unreached-albums-only");
     const QVariantList cutShort =

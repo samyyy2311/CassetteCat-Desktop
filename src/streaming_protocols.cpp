@@ -251,16 +251,14 @@ QVariantList tracksKeepingKnown(const QVariantList &loaded, const QVariantList &
     return tracks;
 }
 
-// With the album list cut short, albums missing from it may just not have been reached.
-QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known, const QStringList &albums,
-                                       bool listComplete) {
+// A known song not fetched again stays, unless its album loaded or the full album list no longer has it. With the list
+// cut short there's no full list, as a missing album may just not have been reached.
+QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
+                                       const QSet<QString> &loadedAlbums,
+                                       const std::optional<QStringList> &listedAlbums) {
     QSet<QString> paths;
-    QSet<QString> loadedAlbums;
-    for (const QVariant &entry : loaded) {
-        const QVariantMap track = entry.toMap();
-        paths.insert(track.value("filePath").toString());
-        loadedAlbums.insert(track.value("remoteAlbumId").toString());
-    }
+    for (const QVariant &entry : loaded)
+        paths.insert(entry.toMap().value("filePath").toString());
     QVariantList tracks = loaded;
     for (const QVariant &entry : known) {
         const QVariantMap track = entry.toMap();
@@ -268,7 +266,7 @@ QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVarian
         // Old saved songs don't name their album.
         const QString album = track.value("remoteAlbumId").toString();
         if (path.startsWith("subsonic:") && !paths.contains(path) &&
-            (album.isEmpty() || (!loadedAlbums.contains(album) && (!listComplete || albums.contains(album)))))
+            (album.isEmpty() || (!loadedAlbums.contains(album) && (!listedAlbums || listedAlbums->contains(album)))))
             tracks.append(entry);
     }
     return tracks;

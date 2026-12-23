@@ -744,8 +744,9 @@ RequestHead parseRequestHead(const QByteArray &header) {
 qsizetype maxBodyBytes(const QByteArray &target) {
     if (target == "/api/backup")
         return kMaxBackupBytes;
-    static const QList<QByteArray> syncTargets{"/api/likes", "/api/playlists", "/api/listens"};
-    return syncTargets.contains(target) ? kMaxSyncBytes : kMaxBodyBytes;
+    static const QList<QByteArray> longLists{"/api/likes", "/api/playlists", "/api/listens", "/api/handoff",
+                                             "/api/queue/next"};
+    return longLists.contains(target) ? kMaxSyncBytes : kMaxBodyBytes;
 }
 
 QByteArray httpReply(int status, const QByteArray &contentType, QByteArray body) {
@@ -1672,7 +1673,7 @@ bool RemoteControlServer::selfCheck() {
     SelfCheck check("Remote control");
     check.expect(checkRequests(), "requests");
     check.expect(maxBodyBytes("/api/backup") == 64 * 1024 * 1024 && maxBodyBytes("/api/listens") == 16 * 1024 * 1024 &&
-                     maxBodyBytes("/api/play") == 64 * 1024,
+                     maxBodyBytes("/api/handoff") == 16 * 1024 * 1024 && maxBodyBytes("/api/play") == 64 * 1024,
                  "takes a phone backup of a long listening record");
     check.expect(checkPhone(), "phone");
     check.expect(deviceNamePrefix(QByteArray(63, 'a') + "\xc3\xa9") == QByteArray(63, 'a'),

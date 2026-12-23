@@ -156,16 +156,16 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
 
 // A station address can carry a sign-in, which stays out of backups: before the host, running to the last "@" as a
 // password can hold one too, or in the query under a name that means one. Other query parts stay, as some stations
-// need theirs to play.
+// need theirs to play: a short sid is the stream's number, a longer one a session.
 function addressWithoutSignIn(text) {
     if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
-    const signIn = /^(.*(token|key|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|pass|pw|passphrase|passcode|user|login|auth|authorization|auth[_-]?code|sig|jwt)$/i
+    const signIn = /^(.*(token|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|(.*([_-]|api|access|auth|secret|private|session|stream|user))?key|pass|pw|passphrase|passcode|user|login|auth|authorization|auth[_-]?code|sig|jwt)$/i
     const name = part => {
         const raw = part.split("=")[0]
         try { return decodeURIComponent(raw) } catch (error) { return raw }
     }
     return text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1").replace(/\?([^#]*)/, (whole, query) => {
-        const kept = query.split("&").filter(part => !signIn.test(name(part)))
+        const kept = query.split("&").filter(part => !signIn.test(name(part)) && !/^sid=(?!\d{1,3}$)/i.test(part))
         return kept.length ? "?" + kept.join("&") : ""
     })
 }

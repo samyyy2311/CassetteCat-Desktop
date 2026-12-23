@@ -3,6 +3,7 @@
 #include "app_paths.h"
 #include "app_settings.h"
 #include "credential_vault.h"
+#include "library_controller.h"
 #include "self_check.h"
 
 #include <QCoreApplication>
@@ -107,6 +108,14 @@ ScrobbleFields scrobbleFields(const QVariantMap &track) {
     if (title.isEmpty())
         title = track.value("fileName").toString().trimmed();
     return {track.value("artist").toString().trimmed(), title, track.value("album").toString().trimmed()};
+}
+
+// Loves go by artist and title, so a song with no real artist is left out, as untagged namesakes share one.
+ScrobbleFields loveFields(const QVariantMap &track) {
+    ScrobbleFields fields = scrobbleFields(track);
+    if (LibraryController::noRealArtist(fields.artist))
+        fields.artist.clear();
+    return fields;
 }
 
 QNetworkRequest scrobbleRequest(const ScrobbleNetwork &network) {
@@ -463,7 +472,7 @@ void ServicesController::scrobbleNowPlaying(const QVariantMap &track) {
 void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
     initScrobbleCredentials();
     // A choice made during the read is newer, so the sync leaves it.
-    const auto [artist, title, album] = scrobbleFields(track);
+    const auto [artist, title, album] = loveFields(track);
     if (m_likesSync)
         m_likesSync->changed.insert(loveKey(artist, title));
     // Kept until the account takes it, so one made offline, held back or lost on the way goes at the next sync.
@@ -480,7 +489,7 @@ void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
 
 // Skips accounts that have it: by their own list when read, else the app's record.
 void ServicesController::loveTrackOn(const QVariantMap &track, bool loved, const AccountLoves &onAccounts) {
-    const auto [artist, title, album] = scrobbleFields(track);
+    const auto [artist, title, album] = loveFields(track);
     if (artist.isEmpty() || title.isEmpty())
         return;
     // Taps and a sync's likes both say what's wanted now, even offline.
@@ -773,7 +782,7 @@ void ServicesController::finishLikesSync() {
     QSet<QString> liked;
     for (const QVariant &value : sync.liked) {
         const QVariantMap track = value.toMap();
-        const auto [artist, title, album] = scrobbleFields(track);
+        const auto [artist, title, album] = loveFields(track);
         liked.insert(loveKey(artist, title));
         if (!sync.changed.contains(loveKey(artist, title)))
             loveTrackOn(track, true, sync.onAccounts);
@@ -792,8 +801,8 @@ void ServicesController::finishLikesSync() {
             const QString artist = kept.section(QChar(0x1f), 0, 0);
             const QString title = kept.section(QChar(0x1f), 1);
             const QString key = loveKey(artist, title);
-            if (liked.contains(key) || sync.changed.contains(key) || m_lovesInFlight.contains(unloveId(record, key)) ||
-                unloveGivenUp(record, key))
+            if (LibraryController::noRealArtist(artist) || liked.contains(key) || sync.changed.contains(key) ||
+                m_lovesInFlight.contains(unloveId(record, key)) || unloveGivenUp(record, key))
                 continue;
             Love &love = unloves[key];
             love = {artist, title, false, love.to + QStringList{record}};
@@ -805,7 +814,7 @@ void ServicesController::finishLikesSync() {
         loved.insert(record, QSet<QString>(songs.cbegin(), songs.cend()));
     }
     for (const QVariant &value : sync.library) {
-        const auto [artist, title, album] = scrobbleFields(value.toMap());
+        const auto [artist, title, album] = loveFields(value.toMap());
         const QString key = loveKey(artist, title);
         if (artist.isEmpty() || title.isEmpty() || liked.contains(key) || sync.changed.contains(key))
             continue;
@@ -1012,6 +1021,18 @@ bool ServicesController::checkKeptLoves() {
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
+    kept.m_scrobbleCredentialsLoaded = true;
+    SettingsController::setGlobalValue(keptUnlovesKey(libreFm), QVariant());
+    const QVariantMap untagged{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "C:/a/Intro.mp3"}};
+    const QVariantMap namesake{{"title", "Intro"}, {"artist", "unknown artist"}, {"filePath", "C:/b/Intro.mp3"}};
+    kept.loveTrack(untagged, false);
+    kept.m_likesSync = LikesSync{};
+    kept.m_likesSync->liked = {namesake};
+    kept.m_likesSync->library = {untagged, namesake};
+    kept.finishLikesSync();
+    check.expect(kept.m_loves.isEmpty() &&
+                     SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty(),
+                 "leaves untagged namesakes out of loves, so unliking one queues no unlove");
     return check.passed();
 }
 

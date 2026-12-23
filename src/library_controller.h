@@ -52,6 +52,12 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void loadFolder(const QUrl &url);
     /// Title and artist, ignoring case, here and on the phone.
     Q_INVOKABLE static QString matchKey(const QVariantMap &track);
+    /// Untagged files get "Unknown Artist" (the phone writes "Unknown artist"), so namesakes in different folders
+    /// share a match key. Likes leave such songs out.
+    static bool noRealArtist(const QString &artist) {
+        const QString name = artist.trimmed();
+        return name.isEmpty() || name.compare(u"Unknown Artist", Qt::CaseInsensitive) == 0;
+    }
     Q_INVOKABLE void removeFolder(const QString &path);
     Q_INVOKABLE void scanNow();
     bool autoScan() const;

@@ -64,7 +64,7 @@ TestCase {
                 [untitled.filePath])
         // Untagged files get the placeholder artist, which says nothing about the song.
         const placeholder = { filePath: "c:/a/intro.mp3", title: "intro", artist: "Unknown Artist" }
-        const sameName = { filePath: "c:/b/intro.mp3", title: "intro", artist: "Unknown Artist" }
+        const sameName = { filePath: "c:/b/intro.mp3", title: "intro", artist: "unknown artist" }
         compare(LikesSync.withOtherLikedCopies([placeholder.filePath], [placeholder], [placeholder, sameName], keyOf,
                                                () => true),
                 [placeholder.filePath])

@@ -22,7 +22,8 @@ function withRemembered(tracks, paths, remembered) {
 // artist, as untagged files in different folders can share a name. A server that hasn't loaded isn't in tracks, so its
 // copy is left alone.
 function withOtherLikedCopies(paths, songs, tracks, keyOf, isLiked) {
-    const keys = new Set(songs.filter(song => !!song && song.title && song.artist && song.artist !== "Unknown Artist")
+    const keys = new Set(songs.filter(song => !!song && song.title && song.artist
+                                      && song.artist.trim().toLowerCase() !== "unknown artist")
                          .map(keyOf))
     const result = paths.slice()
     for (const track of tracks) {

@@ -38,6 +38,11 @@
 #include <cmath>
 
 namespace {
+// A match key is title, then artist.
+bool realArtistKey(const QString &key) {
+    return !LibraryController::noRealArtist(key.section(QChar(0x1f), 1));
+}
+
 constexpr quint16 kPreferredPort = 47800;
 // Broadcast by the phone on kPreferredPort; the reply names this computer and its port.
 constexpr char kDiscoveryProbe[] = "CASSETTECAT_DISCOVER";
@@ -1317,9 +1322,8 @@ QStringList RemoteControlServer::hiddenLikedCopies(const QVariantList &tracks) c
     QSet<QString> keys;
     for (const QVariant &value : tracks) {
         const QVariantMap track = value.toMap();
-        const QString artist = track.value("artist").toString();
-        // The placeholder for an untagged file says nothing about which song it is.
-        if (!track.value("title").toString().isEmpty() && !artist.isEmpty() && artist != u"Unknown Artist")
+        if (!track.value("title").toString().isEmpty() &&
+            !LibraryController::noRealArtist(track.value("artist").toString()))
             keys.insert(LibraryController::matchKey(track));
     }
     return hiddenLikedPaths(keys);
@@ -1351,6 +1355,9 @@ RemoteControlServer::Response RemoteControlServer::likesSnapshot() const {
             likedKeys.insert(key);
         }
     }
+    // Left out both ways, so the phone leaves their likes alone rather than share one across untagged namesakes.
+    libraryKeys.removeIf([](const QString &key) { return !realArtistKey(key); });
+    likedKeys.removeIf([](const QString &key) { return !realArtistKey(key); });
     const QJsonObject likes{{"library", QJsonArray::fromStringList(libraryKeys.values())},
                             {"liked", QJsonArray::fromStringList(likedKeys.values())},
                             {"revision", m_likesRevision}};
@@ -1521,7 +1528,8 @@ RemoteControlServer::Response RemoteControlServer::applyPhoneLikes(const QJsonOb
     const auto keys = [&](const char *name) {
         QSet<QString> set;
         for (const QJsonValue &key : request.value(name).toArray())
-            set.insert(key.toString());
+            if (realArtistKey(key.toString()))
+                set.insert(key.toString());
         return set;
     };
     const QSet<QString> like = keys("like");
@@ -2340,6 +2348,21 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(lists(likesNow(), "liked", serverKey), "keeps a hidden server song liked after a restart");
     remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3"});
     check.expect(remote.property("likedServerKeys").toMap().isEmpty(), "forgets a server song once it's unliked");
+    // Untagged namesakes share a key, so they stay out of the phone's likes both ways.
+    remote.setProperty(
+        "serverTracks",
+        QVariantList{QVariantMap{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "jellyfin:Home/A"}},
+                     QVariantMap{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "jellyfin:Home/B"}}});
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3", "jellyfin:home/a"});
+    const QString untaggedKey = LibraryController::matchKey({{"title", "Intro"}, {"artist", "Unknown artist"}});
+    check.expect(!lists(likesNow(), "library", untaggedKey) && !lists(likesNow(), "liked", untaggedKey),
+                 "leaves untagged songs out of the phone's likes");
+    unlikedPaths = {"unchanged"};
+    const QJsonObject untaggedUnlike{{"like", QJsonArray{}}, {"unlike", QJsonArray{untaggedKey}}};
+    remote.respond("POST", "/api/likes", auth, QJsonDocument(untaggedUnlike).toJson(QJsonDocument::Compact), lan);
+    check.expect(unlikedPaths.isEmpty(), "doesn't unlike untagged namesakes from the phone");
+    remote.setProperty("favoritePaths", QStringList{"C:/Music/One.mp3"});
+    remote.setProperty("serverTracks", QVariantList{});
 
     check.expect(remote.respond("POST", "/api/listens", auth, R"({"listens":"x"})", lan).status == 400,
                  "rejects malformed listens");

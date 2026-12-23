@@ -2512,7 +2512,8 @@ ApplicationWindow {
         const favoriteStations = data.radioFavorites ? Backup.keepingSignIns(data.radioFavorites, stationsHere) : null
         const customStations = data.radioCustomStations ? Backup.keepingSignIns(data.radioCustomStations, stationsHere) : null
         // Left out of backups, a station's sign-in comes back from the stations here and those restored.
-        const signedAddress = Backup.signedAddressOf(stationsHere.concat(favoriteStations || [], customStations || []))
+        const stations = stationsHere.concat(favoriteStations || [], customStations || [])
+        const signedAddress = Backup.signedAddressOf(stations)
         Object.keys(Backup.settings).filter(name => data[name] !== undefined).forEach(name => window[name] = data[name])
         if (data.nowPlayingVisualizer !== undefined) nowPlayingVisualizer = visualizerStyle(data.nowPlayingVisualizer)
         if (data.downloadRules) downloadRules = validDownloadRules(data.downloadRules)
@@ -2546,10 +2547,10 @@ ApplicationWindow {
         if (data.homeSections) homeSections = savedChoices(JSON.stringify(data.homeSections), defaultHomeSections)
         if (data.playerBarButtons)
             playerBarButtons = savedChoices(JSON.stringify(data.playerBarButtons), defaultPlayerBarButtons)
-        // Likes are kept as normalizedPlaylistPath() keys them, so a station's goes back the same way.
-        const signedLike = key => { const signed = signedAddress(key); return signed === key ? key : normalizedPlaylistPath(signed) }
-        if (data.favoriteTracks)
+        if (data.favoriteTracks) {
+            const signedLike = Backup.signedAddressOf(stations, normalizedPlaylistPath)
             favoriteTracks = Object.assign({}, favoriteTracks, Backup.rekeyed(data.favoriteTracks, signedLike, (a, b) => a || b))
+        }
         if (data.playCounts)
             playCounts = Backup.combined(playCounts, Backup.rekeyed(numberMap(data.playCounts), signedAddress, Math.max), Math.max)
         if (data.seenAt)

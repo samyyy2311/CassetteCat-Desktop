@@ -203,26 +203,26 @@ function playlistsWithoutSignIn(playlists) {
 }
 
 // Restored likes, plays, first-seen dates and playlist entries name a station by its cleaned address, which goes back
-// to the address of the one station here it stands for. With several that differ, it's left as it is. Matched without
-// case, as likes are kept lowercased.
-function signedAddressOf(stations) {
+// to the address of the one station here it stands for. With several that differ, it's left as it is. \p keyOf gives an
+// address the form it's kept in.
+function signedAddressOf(stations, keyOf = address => address) {
     const byClean = {}
     ;(stations || []).forEach(station => {
         if (!station || typeof station.streamUrl !== "string") return
-        const clean = addressWithoutSignIn(station.streamUrl).toLowerCase()
-        byClean[clean] = byClean[clean] === undefined || byClean[clean] === station.streamUrl ? station.streamUrl : null
+        const clean = keyOf(addressWithoutSignIn(station.streamUrl))
+        const signed = keyOf(station.streamUrl)
+        byClean[clean] = byClean[clean] === undefined || byClean[clean] === signed ? signed : null
     })
-    return path => typeof path === "string" && byClean[path.toLowerCase()] ? byClean[path.toLowerCase()] : path
+    return path => byClean[path] || path
 }
 
 // A restored station that's one here without its sign-in keeps the address here, so it still plays: the one with the
-// same id, else the only one. With several and no id to tell them apart, it's left as it is. Matched without case, as
-// the likes and plays that follow it are.
+// same id, else the only one. With several and no id to tell them apart, it's left as it is.
 function keepingSignIns(restored, here) {
-    const clean = address => String(addressWithoutSignIn(address)).toLowerCase()
     return (restored || []).map(station => {
         if (!station) return station
-        const mine = (here || []).filter(local => local && clean(local.streamUrl) === clean(station.streamUrl))
+        const mine = (here || []).filter(local => local
+            && addressWithoutSignIn(local.streamUrl) === addressWithoutSignIn(station.streamUrl))
         const match = mine.find(local => station.id && local.id === station.id)
             || (new Set(mine.map(local => local.streamUrl)).size === 1 ? mine[0] : null)
         return match ? Object.assign({}, station, { streamUrl: match.streamUrl }) : station

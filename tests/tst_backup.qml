@@ -112,14 +112,18 @@ TestCase {
         const noIds = [{ id: "", streamUrl: "http://radio.example/c?token=one" }, { id: "", streamUrl: "http://radio.example/c?token=two" }]
         compare(Backup.keepingSignIns([{ id: "", streamUrl: "http://radio.example/c" }], noIds),
                 [{ id: "", streamUrl: "http://radio.example/c" }], "an empty id tells nothing apart")
+        compare(Backup.keepingSignIns([{ id: "z", streamUrl: "http://radio.example/B" }], both),
+                [{ id: "z", streamUrl: "http://radio.example/B" }], "another station's address differs by case")
     }
 
     function test_restored_likes_plays_and_playlists_follow_the_signed_address() {
         const signed = Backup.signedAddressOf([{ streamUrl: "http://radio.example/a?Token=XY" },
                                                { streamUrl: "http://radio.example/b?token=1" },
                                                { streamUrl: "http://radio.example/b?token=2" }])
-        compare(Backup.rekeyed({ "http://radio.example/a": true, "c:/a.mp3": true }, signed, (a, b) => a || b),
-                { "http://radio.example/a?Token=XY": true, "c:/a.mp3": true }, "a like")
+        const signedLike = Backup.signedAddressOf([{ streamUrl: "http://radio.example/A?Token=XY" }], address => address.toLowerCase())
+        compare(Backup.rekeyed({ "http://radio.example/a": true, "c:/a.mp3": true }, signedLike, (a, b) => a || b),
+                { "http://radio.example/a?token=xy": true, "c:/a.mp3": true }, "a like, kept lowercased")
+        compare(signed("http://radio.example/A"), "http://radio.example/A", "another station's address differs by case")
         compare(Backup.rekeyed({ "http://radio.example/a": 2, "http://radio.example/a?Token=XY": 5 }, signed, Math.max),
                 { "http://radio.example/a?Token=XY": 5 }, "a play count, combined with one already there")
         compare(Backup.playlistPaths([{ id: "p", trackPaths: ["http://radio.example/a", "http://radio.example/b"] }], signed),

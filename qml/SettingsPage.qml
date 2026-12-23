@@ -660,6 +660,7 @@ Item {
                                 section: "data"
                                 sourceComponent: Component {
                                     SettingsBackupSection {
+                                        appWindow: root.appWindow
                                         backupStatus: root.backupStatus
                                         backupFailed: root.backupFailed
                                         recordExport: root.recordExport

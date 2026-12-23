@@ -16,6 +16,7 @@ ColumnLayout {
     property bool showRemainingTime: true
     property string appFont
     property var fontFamilies: []
+    property int openedInterfaceSize: -1
     property string trackDensity: "comfortable"
     property bool showFormatBadges: true
     property var homeSections: []
@@ -51,6 +52,7 @@ ColumnLayout {
     signal appThemeSelected(string value)
     signal showRemainingTimeSelected(bool value)
     signal appFontSelected(string value)
+    signal restartRequested()
     signal trackDensitySelected(string value)
     signal showFormatBadgesSelected(bool value)
     signal homeSectionsSelected(var value)
@@ -176,6 +178,33 @@ ColumnLayout {
             }
         }
 
+    }
+
+    SectionLabel { text: qsTr("Interface Size") }
+
+    SettingCard {
+        SettingChoiceGroup {
+            id: interfaceSize
+            property int percent: appSettings.value("ui/scale", 0)
+            iconName: "maximize-2"
+            title: qsTr("Interface Size")
+            subtitle: qsTr("How large text, covers and buttons are. Applies the next time you open CassetteCat")
+            options: [{ value: 0, label: qsTr("Automatic") }].concat(
+                [90, 100, 110, 125, 150].map(size => ({ value: size, label: size + "%" })))
+            selectedValue: percent
+            onOptionSelected: val => {
+                percent = val
+                appSettings.setValue("ui/scale", percent)
+            }
+
+            // Only Windows builds can start themselves again.
+            SettingButton {
+                visible: Qt.platform.os === "windows" && root.openedInterfaceSize >= 0 && interfaceSize.percent !== root.openedInterfaceSize
+                text: qsTr("Restart Now")
+                primary: true
+                onClicked: root.restartRequested()
+            }
+        }
     }
 
     SectionLabel { text: qsTr("Font") }

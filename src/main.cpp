@@ -20,9 +20,11 @@
 #include <QQmlComponent>
 #include <QDateTime>
 #include <QDir>
+#include <QProcess>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
+#include <QScopeGuard>
 #include <QSize>
 #include <QStandardPaths>
 #include <QStringList>
@@ -286,6 +288,9 @@ bool checkFileToOpen() {
            fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
 }
 
+// Main.qml's restartApp() exits with it.
+constexpr int kRestartExitCode = 64;
+
 // Pages are drawn for a 1280 x 800 screen. Steps of an eighth keep text and thin lines sharp.
 double layoutScale(double screenWidth, double screenHeight) {
     const double fit = std::min(screenWidth / 1280, screenHeight / 800);
@@ -487,19 +492,25 @@ static void loadLanguage(QTranslator &translator, const QString &code) {
 }
 
 namespace {
+// Multiplies the system's display scale, so choosing a larger one still makes the app larger.
+double interfaceScale() {
+    const double chosen = SettingsController::globalValue(QStringLiteral("ui/scale")).toDouble();
+    if (chosen >= 50 && chosen <= 200)
+        return chosen / 100;
+#ifdef Q_OS_WIN
+    const double windowsScale = double(GetDpiForSystem()) / USER_DEFAULT_SCREEN_DPI;
+    return layoutScale(GetSystemMetrics(SM_CXSCREEN) / windowsScale, GetSystemMetrics(SM_CYSCREEN) / windowsScale);
+#else
+    return 1;
+#endif
+}
+
 void prepareProcess() {
 #ifdef Q_OS_WIN
     SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
     // A flip-model swap chain waits on the compositor each resize, so edge drags stutter.
     if (!qEnvironmentVariableIsSet("QT_D3D_NO_FLIP"))
         qputenv("QT_D3D_NO_FLIP", "1");
-    // Multiplies the Windows display scale, so choosing a larger one still makes the app larger.
-    if (!qEnvironmentVariableIsSet("QT_SCALE_FACTOR")) {
-        const double windowsScale = double(GetDpiForSystem()) / USER_DEFAULT_SCREEN_DPI;
-        const double scale =
-            layoutScale(GetSystemMetrics(SM_CXSCREEN) / windowsScale, GetSystemMetrics(SM_CYSCREEN) / windowsScale);
-        qputenv("QT_SCALE_FACTOR", QByteArray::number(scale));
-    }
 #endif
 
     QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();
@@ -673,6 +684,12 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 } // namespace
 
 int main(int argc, char *argv[]) {
+    // Destroyed last, so the new copy finds no running one to hand over to.
+    QString restartPath;
+    const auto restart = qScopeGuard([&restartPath] {
+        if (!restartPath.isEmpty())
+            QProcess::startDetached(restartPath, {});
+    });
     qInstallMessageHandler(writeDebugLog);
     // It uses globals that are gone after quit.
     std::atexit([] { qInstallMessageHandler(nullptr); });
@@ -684,7 +701,13 @@ int main(int argc, char *argv[]) {
         return *result;
 
     prepareProcess();
+    const bool scaleGiven = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
+    if (!scaleGiven)
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(interfaceScale()));
     QApplication app(argc, argv);
+    // Programs opened from here would inherit it.
+    if (!scaleGiven)
+        qunsetenv("QT_SCALE_FACTOR");
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QCoreApplication::setApplicationVersion(QStringLiteral(CASSETTECAT_VERSION));
@@ -852,5 +875,9 @@ int main(int argc, char *argv[]) {
 #ifdef _WIN32
     CloseHandle(instanceMutex);
 #endif
+    if (result == kRestartExitCode) {
+        restartPath = QCoreApplication::applicationFilePath();
+        return 0;
+    }
     return result;
 }

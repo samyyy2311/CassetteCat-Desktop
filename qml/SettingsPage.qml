@@ -449,6 +449,8 @@ Item {
                                         showRemainingTime: root.showRemainingTime
                                         appFont: root.appWindow.appFont
                                         fontFamilies: root.appWindow.fontFamilies
+                                        openedInterfaceSize: root.appWindow.openedInterfaceSize
+                                        onRestartRequested: root.appWindow.restartApp()
                                         trackDensity: root.trackDensity
                                         showFormatBadges: root.showFormatBadges
                                         homeSections: root.appWindow.homeSections

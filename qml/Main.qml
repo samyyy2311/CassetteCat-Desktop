@@ -108,6 +108,9 @@ ApplicationWindow {
     readonly property color menuBottom: themeColors.menuBottom
 
     property string appFont: ""
+    property int exitCode: 0
+    // Read once; the size is set at startup.
+    readonly property int openedInterfaceSize: appSettings.value("ui/scale", 0)
     property string lyricsFont: ""
     property bool libraryLyricsEnabled: false
     property int lyricsFontWeight: Font.Bold
@@ -1814,7 +1817,12 @@ ApplicationWindow {
         appQuitting = true
         finishHistoryTracking()
         persistBeforeExit()
-        Qt.quit()
+        Qt.exit(exitCode)
+    }
+
+    function restartApp() {
+        exitCode = 64
+        quitApp()
     }
 
     function finishHistoryTracking() {

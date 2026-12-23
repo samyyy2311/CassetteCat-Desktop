@@ -6247,8 +6247,8 @@ ApplicationWindow {
                 visible: !lightTheme
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
-                    GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }
-                    GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.7 : 0.97) }
+                    GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.65 : 0.75) }
+                    GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.75 : 0.97) }
                 }
             }
         }

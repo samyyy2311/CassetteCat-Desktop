@@ -59,6 +59,15 @@ struct NotificationActivationCallback : IUnknown {
     virtual HRESULT STDMETHODCALLTYPE Activate(LPCWSTR appId, LPCWSTR arguments, const void *inputs, ULONG count) = 0;
 };
 
+void handleToastClick(TrayController *owner, const QString &action) {
+    if (action == QLatin1String("next"))
+        emit owner->nextRequested();
+    else if (action.startsWith(QLatin1String("like:")))
+        emit owner->likeRequested(action.mid(5));
+    else
+        emit owner->showRequested();
+}
+
 // Windows reports clicks in the notification center only through COM. Lives as long as the app, so it isn't counted.
 class ToastActivator final : public IClassFactory, public NotificationActivationCallback {
   public:
@@ -94,9 +103,9 @@ class ToastActivator final : public IClassFactory, public NotificationActivation
         return outer ? CLASS_E_NOAGGREGATION : QueryInterface(iid, object);
     }
     HRESULT STDMETHODCALLTYPE LockServer(BOOL) override { return S_OK; }
-    HRESULT STDMETHODCALLTYPE Activate(LPCWSTR, LPCWSTR, const void *, ULONG) override {
+    HRESULT STDMETHODCALLTYPE Activate(LPCWSTR, LPCWSTR arguments, const void *, ULONG) override {
         if (m_owner)
-            emit m_owner->showRequested();
+            handleToastClick(m_owner, QString::fromWCharArray(arguments));
         return S_OK;
     }
 
@@ -107,16 +116,23 @@ class ToastActivator final : public IClassFactory, public NotificationActivation
 ToastActivator toastActivator;
 
 // Tray balloons never reach the notification center, so one missed or held by Do Not Disturb is lost.
-void showToast(TrayController *owner, const QString &title, const QString &message, const QString &coverFile,
-               bool nowPlaying) {
-    QString xml = "<toast><visual><binding template=\"ToastGeneric\"><text>" + title.toHtmlEscaped() + "</text><text>" +
-                  message.toHtmlEscaped() + "</text>";
+void showToast(TrayController *owner, const QStringList &lines, const QString &coverFile,
+               const QList<std::pair<QString, QString>> &buttons) {
+    const bool nowPlaying = !buttons.isEmpty();
+    QString xml = "<toast><visual><binding template=\"ToastGeneric\">";
+    for (const QString &line : lines)
+        xml += "<text>" + line.toHtmlEscaped() + "</text>";
     if (!coverFile.isEmpty())
         xml += "<image placement=\"appLogoOverride\" src=\"" +
                QUrl::fromLocalFile(coverFile).toString(QUrl::FullyEncoded).toHtmlEscaped() + "\"/>";
     xml += "</binding></visual>";
-    if (nowPlaying)
-        xml += "<audio silent=\"true\"/>";
+    if (nowPlaying) {
+        xml += "<audio silent=\"true\"/><actions>";
+        for (const auto &[label, action] : buttons)
+            xml += "<action activationType=\"background\" content=\"" + label.toHtmlEscaped() + "\" arguments=\"" +
+                   action.toHtmlEscaped() + "\"/>";
+        xml += "</actions>";
+    }
     xml += "</toast>";
 
     winrt::Windows::Data::Xml::Dom::XmlDocument document;
@@ -124,15 +140,19 @@ void showToast(TrayController *owner, const QString &title, const QString &messa
     ToastNotification toast(document);
     toast.Tag(nowPlaying ? L"now-playing" : L"notice");
     // The Store app has no shortcut to link, so its clicks come this way.
-    toast.Activated([owner = QPointer(owner)](const auto &, const auto &) {
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [owner] {
-                if (owner)
-                    emit owner->showRequested();
-            },
-            Qt::QueuedConnection);
-    });
+    if (isStoreApp()) {
+        toast.Activated([owner = QPointer(owner)](const auto &, const auto &event) {
+            const QString action =
+                QString::fromStdWString(event.template as<ToastActivatedEventArgs>().Arguments().c_str());
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [owner, action] {
+                    if (owner)
+                        handleToastClick(owner, action);
+                },
+                Qt::QueuedConnection);
+        });
+    }
     const auto notifier = isStoreApp() ? ToastNotificationManager::CreateToastNotifier()
                                        : ToastNotificationManager::CreateToastNotifier(appId());
     notifier.Show(toast);
@@ -247,28 +267,35 @@ void TrayController::releaseMemory(QObject *window) {
 }
 
 void TrayController::showNotification(const QString &title, const QString &message) {
-    notify(title, message, QString(), false);
+    notify({title, message});
 }
 
-void TrayController::showNowPlaying(const QString &title, const QString &artist, const QString &cover) {
+void TrayController::showNowPlaying(const QString &title, const QString &artist, const QString &album,
+                                    const QString &cover, const QString &pathToLike) {
     const QUrl url(cover);
     const QString file = url.isLocalFile() ? url.toLocalFile() : cover;
-    notify(title, artist, QFileInfo(file).isFile() ? file : QString(), true);
+    QStringList lines{title, artist, album};
+    lines.removeAll(QString());
+    Buttons buttons;
+    if (!pathToLike.isEmpty())
+        buttons.append({tr("Like"), "like:" + pathToLike});
+    buttons.append({tr("Next"), QStringLiteral("next")});
+    notify(lines, QFileInfo(file).isFile() ? file : QString(), buttons);
 }
 
-void TrayController::notify(const QString &title, const QString &message, const QString &coverFile, bool nowPlaying) {
+void TrayController::notify(const QStringList &lines, const QString &coverFile, const Buttons &buttons) {
     if (!m_tray)
         return;
 #ifdef Q_OS_WIN
     try {
-        showToast(this, title, message, coverFile, nowPlaying);
+        showToast(this, lines, coverFile, buttons);
         return;
     } catch (const winrt::hresult_error &error) {
         qWarning() << "Couldn't show a notification:" << QString::fromStdWString(error.message().c_str());
     }
 #else
-    Q_UNUSED(nowPlaying);
+    Q_UNUSED(buttons);
 #endif
     if (QSystemTrayIcon::supportsMessages())
-        m_tray->showMessage(title, message, coverFile.isEmpty() ? m_tray->icon() : QIcon(coverFile), 3500);
+        m_tray->showMessage(lines.first(), lines.mid(1).join('\n'), coverFile.isEmpty() ? m_tray->icon() : QIcon(coverFile), 3500);
 }

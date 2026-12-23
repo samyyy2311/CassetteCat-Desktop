@@ -28,8 +28,9 @@ class TrayController final : public QObject {
     /// The window's engine also drops what only the unloaded pages used.
     Q_INVOKABLE void releaseMemory(QObject *window);
     Q_INVOKABLE void showNotification(const QString &title, const QString &message);
-    /// Silent, and replaces the last song's.
-    Q_INVOKABLE void showNowPlaying(const QString &title, const QString &artist, const QString &cover);
+    /// Silent, and replaces the last song's. Without a path to like, it has no Like button.
+    Q_INVOKABLE void showNowPlaying(const QString &title, const QString &artist, const QString &album,
+                                    const QString &cover, const QString &pathToLike);
 
   signals:
     void showRequested();
@@ -37,9 +38,11 @@ class TrayController final : public QObject {
     void nextRequested();
     void previousRequested();
     void quitRequested();
+    void likeRequested(const QString &filePath);
 
   private:
-    void notify(const QString &title, const QString &message, const QString &coverFile, bool nowPlaying);
+    using Buttons = QList<std::pair<QString, QString>>;
+    void notify(const QStringList &lines, const QString &coverFile = {}, const Buttons &buttons = {});
 
     QSystemTrayIcon *m_tray = nullptr;
     QMenu *m_menu = nullptr;

@@ -6288,6 +6288,10 @@ rewound.</source>
 <context>
     <name>TrayController</name>
     <message>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Show CassetteCat</source>
         <translation type="unfinished"></translation>
     </message>

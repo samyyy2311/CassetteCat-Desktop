@@ -3844,7 +3844,9 @@ ApplicationWindow {
             if (!songNoticeDue) return
             songNoticeDue = false
             const track = player.currentTrack
-            tray.showNowPlaying(track.title, track.artist || "", track.artworkUrl || streaming.remoteArtwork(track.filePath))
+            const canLike = track.format !== "STREAM" && !isFavorite(track.filePath)
+            tray.showNowPlaying(track.title, track.artist || "", track.album === "Unknown Album" ? "" : track.album || "",
+                                track.artworkUrl || streaming.remoteArtwork(track.filePath), canLike ? track.filePath : "")
         }
         function onCurrentTrackChanged() {
             const currentTrack = player.currentTrack || ({})
@@ -4243,6 +4245,7 @@ ApplicationWindow {
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onQuitRequested() { window.quitApp() }
+        function onLikeRequested(filePath) { if (!isFavorite(filePath)) toggleFavorite(filePath) }
     }
 
     Timer {

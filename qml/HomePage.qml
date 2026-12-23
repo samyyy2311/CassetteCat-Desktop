@@ -78,7 +78,6 @@ Item {
 
                                 Rectangle {
                                     anchors.fill: parent
-                                    // Stays dark enough behind the text over pale covers.
                                     gradient: Gradient {
                                         GradientStop { position: 0.0; color: Qt.alpha(surfaceBase, 0.7 * artTint) }
                                         GradientStop { position: 1.0; color: surfaceBase }
@@ -181,7 +180,6 @@ Item {
                                 readonly property var rewind: root.appWindow.homeRewind
                                 readonly property string name: !rewind ? ""
                                     : rewind.month < 0 ? "" + rewind.year : Qt.locale().standaloneMonthName(rewind.month, Locale.LongFormat)
-                                // Only playable ones; a phone play can be of a song only it has.
                                 readonly property var songs: rewind ? Array.from(rewind.topSongs).filter(row => row.plays > 0 && row.track.filePath)
                                                                           .map(row => row.track) : []
                                 x: 32

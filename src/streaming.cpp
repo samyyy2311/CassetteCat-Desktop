@@ -182,7 +182,6 @@ void StreamingController::checkServerQueue() {
     });
 }
 
-// 0 is the original. Metered connections have their own choice.
 int StreamingController::streamLimitKbps() const {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     const bool metered = QNetworkInformation::instance() && QNetworkInformation::instance()->isMetered();
@@ -753,7 +752,6 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
             refreshLibrary();
         return;
     }
-    // Stopped rather than failed, so it refetches after Blackout.
     if (m_download)
         stopDownload();
 

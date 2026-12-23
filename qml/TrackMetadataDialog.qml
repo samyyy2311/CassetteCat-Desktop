@@ -7,11 +7,9 @@ AppDialog {
     id: root
 
     property var track: ({})
-    // Several songs: only shared fields show and only edited ones save.
     property var tracks: []
     readonly property bool batch: tracks.length > 1
     property var edited: ({})
-    // So only changes are written.
     property var original: ({})
     required property var appWindow
     property string errorText: ""

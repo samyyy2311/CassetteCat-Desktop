@@ -176,7 +176,6 @@ QString mp3Artwork(const QString &filePath, int maxDimension) {
     return {};
 }
 
-// Ogg, Opus, WAV, AIFF and WMA.
 QString otherArtwork(const QString &filePath, int maxDimension) {
     try {
         TagLib::FileRef fileRef(tagLibPath(filePath).c_str());
@@ -488,7 +487,6 @@ QString tagText(const TagLib::String &value) {
 }
 
 void readBasicTags(const TagLib::Tag *tag, TrackInfo &info) {
-    // A blank tag keeps the file-name title and Unknown names.
     const auto keepIfSet = [](QString &field, const QString &value) {
         if (!value.isEmpty())
             field = value;
@@ -601,7 +599,6 @@ bool writeEmbeddedArtwork(const QString &filePath, const QByteArray &image, QStr
         picture["mimeType"] = TagLib::String(image.startsWith("\x89PNG") ? "image/png" : "image/jpeg");
         picture["pictureType"] = TagLib::String("Front Cover");
         picture["description"] = TagLib::String("");
-        // Back covers, booklets and other pictures stay.
         TagLib::List<TagLib::VariantMap> pictures{picture};
         for (const TagLib::VariantMap &other : fileRef.complexProperties("PICTURE")) {
             const TagLib::String type = other.value("pictureType").toString();
@@ -748,7 +745,6 @@ QVariantMap streamEntry(const QString &url, const ExtInf &ext) {
             {"duration", formatDuration(ext.durationSeconds)}};
 }
 
-// The playlist's title, artist and length fill gaps in the tags.
 QVariantMap fileEntry(const QString &path, const ExtInf &ext) {
     const TrackInfo info = readTrackInfo(path);
     QVariantMap track = info.toMap();
@@ -767,7 +763,6 @@ QVariantMap fileEntry(const QString &path, const ExtInf &ext) {
     return track;
 }
 
-// Either slash; relative to the playlist's folder.
 QString playlistEntryPath(QString path, const QDir &playlistDir) {
     path.replace('\\', '/');
     if (!QFileInfo(path).isAbsolute())

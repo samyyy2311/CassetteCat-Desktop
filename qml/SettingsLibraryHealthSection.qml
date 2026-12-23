@@ -11,7 +11,6 @@ ColumnLayout {
     // "overview", "tags" or "duplicates"
     property string view: "overview"
     property var health: ({})
-    // -1 while counting.
     property int missingCovers: -1
     property var duplicates: []
     property var removals: ({})
@@ -51,7 +50,6 @@ ColumnLayout {
     function reviewDuplicates() {
         duplicates = LibraryTidy.duplicateGroups(appWindow.availableTracks().filter(song => !song.remoteId && song.format !== "STREAM"))
         const ticked = {}
-        // A copy turned off before stays off.
         duplicates.forEach(group => group.slice(1).forEach(song => ticked[song.filePath] = removals[song.filePath] !== false))
         removals = ticked
         view = "duplicates"
@@ -167,7 +165,6 @@ ColumnLayout {
             }
 
             SettingButton {
-                // Starting over drops unapplied results.
                 visible: !root.tagScan.running && !root.tagScan.paused && !root.tagScan.hasResults
                 text: qsTr("Check All Again")
                 onClicked: root.tagScan.checkAllAgain(root.appWindow.availableTracks())

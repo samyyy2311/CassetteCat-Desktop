@@ -90,7 +90,6 @@ bool saveBackupFor(const QString &dir, const QString &id, const QString &name, c
            nameFile.commit() && saveBackup(QDir(dir).filePath(id + ".json"), backup);
 }
 
-// A new pairing can take a removed phone's name, so a removed phone's backups no longer answer to it.
 void forgetBackupName(const QString &dir, const QString &name) {
     for (const QFileInfo &file : QDir(dir).entryInfoList({"*.name"}, QDir::Files)) {
         QFile nameFile(file.filePath());
@@ -122,7 +121,6 @@ QString backupToRestore(const QString &dir, const QString &id, const QString &na
     return QFileInfo::exists(shared) ? shared : QString();
 }
 
-// Doesn't reveal the path to the phone.
 QString libraryId(const QVariantMap &track) {
     return QString::fromLatin1(
         QCryptographicHash::hash(track.value("filePath").toString().toUtf8(), QCryptographicHash::Sha1)
@@ -147,7 +145,6 @@ QString codeCheck(const QString &code, const QByteArray &fingerprint) {
     return check;
 }
 
-// Shown on both screens.
 QString matchingNumber(const QByteArray &fingerprint, const QByteArray &phoneBytes, const QByteArray &computerBytes) {
     const QByteArray digest =
         QCryptographicHash::hash(QByteArrayLiteral("CassetteCat number 1\0") + fingerprint + phoneBytes + computerBytes,
@@ -157,7 +154,6 @@ QString matchingNumber(const QByteArray &fingerprint, const QByteArray &phoneByt
     return digits.left(3) + ' ' + digits.mid(3);
 }
 
-// Empty unless exactly lower-case hex of \p size.
 QByteArray bytesFromHex(const QJsonValue &value, qsizetype size) {
     const QByteArray hex = value.toString().toUtf8();
     const QByteArray bytes = QByteArray::fromHex(hex);
@@ -172,14 +168,12 @@ QString settledKind(const QString &command) {
 }
 
 QString artworkKey(const QVariantMap &track) {
-    // artworkUrl fills in only once playing, so the path keeps the key stable.
     const QString filePath = track.value("filePath").toString();
     const QString source = filePath.isEmpty() ? track.value("artworkUrl").toString() : filePath;
     // Size in the key, so phones with an older smaller copy refetch.
     return source.isEmpty() ? QString() : QString::number(qHash(source + QString::number(kFullArtworkSize)), 16);
 }
 
-// A picked cover goes as is; others come from the music file at full size.
 QString artworkPath(const QVariantMap &track) {
     const QString filePath = track.value("filePath").toString();
     const QUrl shown(track.value("artworkUrl").toString());
@@ -1386,7 +1380,6 @@ RemoteControlServer::Response RemoteControlServer::updatePhoneState(const QJsonO
     const QString artist = request.value("artist").toString();
     QVariantMap playback;
     if (!title.isEmpty()) {
-        // The cover is sent once per song.
         const QByteArray cover = QByteArray::fromBase64(request.value("artwork").toString().toLatin1());
         const bool sameSong = m_phonePlayback.value("title") == title && m_phonePlayback.value("artist") == artist;
         QString filePath = m_phonePlayback.value("filePath").toString();
@@ -1597,7 +1590,6 @@ RemoteControlServer::Response RemoteControlServer::savePhonePlaylist(const QJson
 }
 
 QVariantMap RemoteControlServer::libraryTrack(const QString &id) const {
-    // Asked per cover while scrolling.
     if (m_tracksById.isEmpty()) {
         for (const QVariant &value : m_library->playbackTracks()) {
             const QVariantMap track = value.toMap();

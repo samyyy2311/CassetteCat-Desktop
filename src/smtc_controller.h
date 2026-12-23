@@ -22,7 +22,6 @@ class SmtcController final : public QObject {
     void updateTimeline(qint64 positionMs, qint64 durationMs);
     /// A saved cover for a song with none of its own, such as a server song; empty while it downloads.
     void setCoverLookup(std::function<QString(const QString &filePath)> lookup);
-    /// Shows a cover that arrived after the song started.
     void refreshCover();
 
   signals:

@@ -19,7 +19,6 @@ function tierName(name) {
              diamond: qsTr("Diamond") }[name]
 }
 
-// The ladder's ahead of an artist's.
 function best(milestones) {
     let top = null
     for (const milestone of milestones) {
@@ -29,7 +28,6 @@ function best(milestones) {
     return top
 }
 
-// Latest first among equals.
 function artistShelf(milestones) {
     // No prototype, as an artist can be named "constructor".
     const highest = Object.create(null)
@@ -41,7 +39,6 @@ function artistShelf(milestones) {
     return Object.values(highest).sort((a, b) => (b.threshold - a.threshold) || (b.at - a.at))
 }
 
-// 0 once the top is reached.
 function next(total) {
     return steps.find(step => step > total) || 0
 }

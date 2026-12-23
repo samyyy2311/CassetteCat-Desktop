@@ -67,7 +67,6 @@ Item {
     property bool matchPhoneLook: false
     property string backupStatus: ""
     property bool backupFailed: false
-    // {listenBrainz, message}.
     property var recordExport: ({})
     property string currentSection: "library"
     property bool scrobbleListenBrainzEnabled: false
@@ -200,7 +199,6 @@ Item {
         onTriggered: root.buildAllSections = true
     }
 
-    // Read from the rows, so new settings are found without a list.
     function settingRows(item, found) {
         for (let i = 0; i < item.children.length; ++i) {
             const child = item.children[i]

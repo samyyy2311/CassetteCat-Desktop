@@ -23,13 +23,11 @@ Popup {
     property int current: 0
     property int picked: 0
     property real progress: 0
-    // Keeps its push-in as it slides away.
     property int leaving: -1
     property real leavingPush: 0
     property bool paused: false
     property bool holding: false
     readonly property bool held: paused || holding
-    // With system animations off, cards fade instead of moving.
     property bool calm: false
     property int picturesLoading: 0
     // Shown once every picture is in, or after a few seconds; built a few at a time so the loading bar keeps moving.
@@ -41,14 +39,12 @@ Popup {
     // Bumped per export and on close, so a late grab can't touch the next export.
     property int exportId: 0
     property var pendingExport: null
-    // As picked when Copy or Save was pressed.
     property var exportedCard: ({})
     property string exportStatus: ""
     property bool resumeAfter: false
     property bool muted: appSettings.value("share/muted", false) === true || appSettings.value("share/muted", false) === "true"
 
     readonly property var tones: [262, 192, 338, 252, 146, 220, 352, 110, 322]
-    // By leadKey; null for art that didn't load.
     property var artTones: ({})
     readonly property int cardMs: 7000
     readonly property var shownCards: byMinutes && minuteCards.length > 0 ? minuteCards : cards
@@ -69,7 +65,6 @@ Popup {
         NumberAnimation { duration: 300; easing.type: Easing.OutCubic }
     }
 
-    // wall holds tracks whose covers the title page shows.
     function showCards(list, options) {
         // Releases colour reads for the previous cards.
         for (const key in toneReader.reading) toneReader.unloadImage(toneReader.reading[key])
@@ -168,7 +163,6 @@ Popup {
         }
     }
 
-    // Holds while pressed.
     function runProgress() {
         progressAnimation.stop()
         if (stage !== "story" || !revealed || held) return
@@ -176,7 +170,6 @@ Popup {
         progressAnimation.start()
     }
 
-    // Waits for its pictures, so the image is never missing one.
     function exportCard(card, use) {
         exportId++
         exportedCard = card
@@ -220,7 +213,6 @@ Popup {
         })
     }
 
-    // Also gives back what was playing.
     function release() {
         progressAnimation.stop()
         exportPatience.stop()
@@ -260,7 +252,6 @@ Popup {
         cueSong()
     }
 
-    // What was playing resumes afterwards.
     onOpened: {
         resumeAfter = player.isPlaying
         if (resumeAfter) player.pause()
@@ -327,7 +318,6 @@ Popup {
         onFinished: root.step(1)
     }
 
-    // From about a third in, faded between cards.
     property string cuedSong: ""
     // The fade alone, so outside volume changes still apply.
     property real fade: 0
@@ -394,7 +384,6 @@ Popup {
         }
     }
 
-    // Placed by baseline, as the phone draws it.
     component CardLine : Text {
         property real baselineAt: 0
         property string style: "body"
@@ -408,7 +397,6 @@ Popup {
         elide: Text.ElideRight
     }
 
-    // Counts towards what the cards wait for while loading.
     component CardPicture : Item {
         id: picture
         property var art: null
@@ -419,7 +407,6 @@ Popup {
         readonly property var photo: photoLoader.item
         readonly property bool photoReady: !!photo && photo.ready
         readonly property bool loading: cover.loadingArtwork || (!!photo && (photo.loading || photo.waiting))
-        // "" for none.
         readonly property bool artSettled: !loading && (!photoLoader.active || !!photo)
                                            && (photoReady || cover.showingFallback || cover.activeImage.status === Image.Ready)
         readonly property string artUrl: photoReady ? photo.imageUrl : cover.showingFallback ? "" : String(cover.activeImage.source)
@@ -588,7 +575,6 @@ Popup {
 
     Canvas {
         id: toneReader
-        // 24 screen pixels.
         width: 24 / Screen.devicePixelRatio
         height: 24 / Screen.devicePixelRatio
         visible: false
@@ -637,10 +623,8 @@ Popup {
         property var value: ({})
         property bool numberHidden: false
         readonly property string number: value.headline || RecordCards.count(value.value || 0)
-        // A word headline can be wider than a number.
         readonly property real size: look.fit("light", number, 210, 96, 6, width)
         readonly property real numberBaseline: size * 0.82
-        // Clear of descenders, as in "September".
         readonly property rect bounds: look.lightMetrics.tightBoundingRect(number)
         readonly property real unitBaseline: numberBaseline + 64 + (bounds.y + bounds.height) * size / 100
         readonly property real captionBaseline: unitBaseline + 52
@@ -682,7 +666,6 @@ Popup {
         property var section: ({})
         property real room: 0
         property bool values: false
-        // Only rows that fit above the foot.
         readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 56) / 64))))
         readonly property real rowHeight: Math.max(64, Math.min(values ? 132 : 88, (room - 56) / Math.max(1, rows.length)))
         readonly property real grow: Math.max(1, rowHeight / 88)
@@ -709,7 +692,6 @@ Popup {
                     ? nameList.look.widthOf("label", modelData.value, 30) + 20 : 0
                 width: nameList.width
 
-                // Right-aligned, so two-digit ranks don't hit the name.
                 CardLine {
                     baselineAt: nameRow.baselineY
                     width: 46 * nameList.grow
@@ -748,7 +730,6 @@ Popup {
         property var look: null
         property var section: ({})
         property real room: 0
-        // Long rankings keep every row and tighten instead.
         readonly property real tightest: (section.shown || 0) > 10 ? 60 : 80
         readonly property var rows: (section.rows || []).slice(0, Math.min(section.shown || 0, Math.max(1, Math.floor((room - 60) / tightest))))
         readonly property real rowHeight: Math.max(tightest, Math.min(124, (room - 60) / Math.max(1, rows.length)))
@@ -1045,7 +1026,6 @@ Popup {
         readonly property var details: body.details || []
         readonly property var stats: body.stats || []
         readonly property var next: body.next || []
-        // Down to a size that still reads as a headline.
         readonly property real nameSize: look.fit("bold", body.name || "", 120, 72, 4, width)
         readonly property real nameBaseline: 40 + nameSize * 1.05
         readonly property real detailsTop: nameBaseline + 64
@@ -1585,7 +1565,6 @@ Popup {
         // The exported copy doesn't hold back the show.
         property bool counted: true
         property int loading: 0
-        // In the story, seconds shown, which its parts come in by; drawn at rest elsewhere.
         property bool live: false
         property real time: 0
 
@@ -1637,11 +1616,9 @@ Popup {
             return size
         }
 
-        // Clear of story buttons top and bottom; art can run behind.
         readonly property real wordsTopLimit: 250
         readonly property real artTopLimit: 130
         readonly property real footerBottom: height - 280
-        // The foot sits in the same place on every card.
         readonly property real wordsBottom: footerBottom - 156
         readonly property bool banded: body.kind === "total" && ((body.covers || []).length > 0 || (body.faces || []).length > 0)
         readonly property bool spotlight: body.kind === "spotlight"
@@ -1649,7 +1626,6 @@ Popup {
         readonly property bool photo: art.length > 0 && !spotlight && !cluster
         readonly property real room: photo ? wordsBottom - 560 : wordsBottom - wordsTopLimit
         readonly property real wordsHeight: words.item ? words.item.implicitHeight : 0
-        // The summary's covers give way to words; a spotlight's picture keeps at least its smallest size.
         readonly property bool framed: spotlight || (cluster && wordsBottom - artTopLimit - 60 - wordsHeight >= 300)
         readonly property string covers: spotlight && art.length > 1 ? body.covers : cluster ? "cluster" : ""
         readonly property real shape: covers === "fan" ? 0.72 : covers === "cluster" ? 0.9 : 1
@@ -2058,7 +2034,6 @@ Popup {
         property real shift: 0
         readonly property real coverSize: 128
         readonly property real gap: 10
-        // Enough to fill the wall at any rotation.
         readonly property int across: Math.ceil(Math.hypot(width, height) / (coverSize + gap))
         readonly property real span: (coverSize + gap) * across
 
@@ -2181,7 +2156,6 @@ Popup {
         }
 
 
-        // Shared, drawn once at window size.
         Grooves {
             id: pageGrooves
             anchors.fill: parent
@@ -2573,7 +2547,6 @@ Popup {
             Row {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 10
-                // One image at a time.
                 enabled: root.revealed && !root.exporting
                 opacity: enabled ? 1 : 0.4
 

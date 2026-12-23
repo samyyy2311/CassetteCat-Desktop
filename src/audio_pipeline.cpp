@@ -198,7 +198,6 @@ std::array<float, AudioPipeline::kSpectrumBands> AudioPipeline::spectrumOf(const
         windowSum += hann;
     }
     fft(bins);
-    // Log-spaced from 40 Hz to 16 kHz.
     constexpr double low = 40, high = 16000;
     std::array<float, kSpectrumBands> bands{};
     for (int band = 0; band < kSpectrumBands; ++band) {
@@ -424,7 +423,6 @@ bool AudioPipeline::selfCheck() {
     const bool flatIsUnity = std::abs(toneGain(0.0f) - 1.0f) < 0.02f;
     const bool boostsBand = std::abs(toneGain(12.0f) - 3.98f) < 0.2f;
 
-    // Fills the 1 kHz band and leaves the extremes near empty.
     std::vector<float> sine(kSpectrumSize);
     for (int i = 0; i < kSpectrumSize; ++i)
         sine[i] = float(std::sin(2 * std::numbers::pi * 1000 * i / kRate));

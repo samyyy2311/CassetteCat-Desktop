@@ -57,7 +57,6 @@ Item {
         id: artHoverHandler
     }
     readonly property bool artHoverActive: artHoverHandler.hovered || artBackgroundDrag.containsMouse || root.miniPlayer.artSeeking || root.miniPlayer.volumePillVisible || keyboardInUse
-    // A click-focused button doesn't keep the controls up.
     readonly property bool keyboardInUse: !!root.miniPlayer.activeFocusItem && root.miniPlayer.activeFocusItem.activeFocusOnTab
         && !root.miniPlayer.activeFocusItem.mouseFocused
 
@@ -251,7 +250,6 @@ Item {
                 anchors.margins: 8
                 spacing: 4
 
-                // Takes more room from an hour up.
                 TextMetrics {
                     id: durationMetrics
                     font.family: root.miniPlayer.monoFont

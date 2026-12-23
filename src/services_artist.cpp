@@ -210,7 +210,6 @@ QJsonObject ServicesController::mostFollowed(const QJsonArray &namesakes) {
     return most;
 }
 
-// TheAudioDB's when Deezer only has its placeholder.
 void ServicesController::useDeezerArtist(const QString &artist, const QJsonObject &entry) {
     QString image;
     for (const char *size : {"picture_xl", "picture_big", "picture_medium"}) {
@@ -239,7 +238,6 @@ void ServicesController::publishArtistImage(const QString &artist, const QString
     const QString key = canonicalArtistName(artist);
     m_artistImages.insert(key, imageUrl);
     SettingsController::setGlobalValue("artist_images/" + key, imageUrl);
-    // A photo chosen meanwhile still wins.
     emit artistImageLoaded(artist, getArtistImage(artist));
 }
 

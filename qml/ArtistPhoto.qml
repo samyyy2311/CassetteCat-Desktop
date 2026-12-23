@@ -9,7 +9,6 @@ Item {
     property real radius: width / 2
     readonly property bool ready: photo.status === Image.Ready && imageUrl !== ""
     readonly property bool loading: photo.status === Image.Loading
-    // Offline, or with no service to ask, no answer comes.
     property bool waiting: false
 
     function load() {

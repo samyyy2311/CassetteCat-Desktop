@@ -39,7 +39,6 @@ class ServicesController : public QObject {
     static bool selfCheck();
 
     Q_INVOKABLE QString getArtistImage(const QString &artist) const;
-    // Same for every spelling.
     Q_INVOKABLE static QString canonicalArtistName(const QString &artist);
     Q_INVOKABLE QString localLyricsFor(const QString &filePath) const;
     Q_INVOKABLE QVariantMap chosenLyrics(const QString &title, const QString &artist, const QString &album) const;
@@ -62,10 +61,8 @@ class ServicesController : public QObject {
     Q_INVOKABLE void fetchArtistBio(const QString &artist);
     Q_INVOKABLE void fetchAlbumBio(const QString &album, const QString &artist);
     Q_INVOKABLE void fetchArtistImage(const QString &artist);
-    /// Ahead of any found online.
     Q_INVOKABLE bool chooseArtistImage(const QString &artist, const QUrl &fileUrl);
     Q_INVOKABLE void hideArtistImage(const QString &artist);
-    /// Forgets the chosen or found photo and searches again.
     Q_INVOKABLE void findArtistImageAgain(const QString &artist);
     /// Song titles tell apart artists sharing a name.
     void setArtistSongTitles(std::function<QStringList(const QString &)> titles);
@@ -78,7 +75,6 @@ class ServicesController : public QObject {
     Q_INVOKABLE void sendScrobbles();
     /// Sent one a second to stay under rate limits.
     Q_INVOKABLE void loveTrack(const QVariantMap &track, bool loved);
-    // Songs outside the library are left alone.
     Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks,
                                bool allFound = true);
     int lovesLeft() const {
@@ -197,7 +193,6 @@ class ServicesController : public QObject {
     static constexpr const char *chosenNoImage = "none";
     std::function<QStringList(const QString &)> m_artistSongTitles;
     QSet<QString> m_artistImagePending;
-    // So a name without a picture isn't searched on every page.
     QSet<QString> m_artistImageSearched;
     void forgetArtistSearch(const QString &key);
     QHash<QString, quint64> m_tagLookups;
@@ -304,7 +299,6 @@ class ServicesController : public QObject {
         int retries = 0;
         QString token;
     };
-    // The first one is saving.
     QList<PlaylistSave> m_playlistSaves;
     bool playlistSaveOpen() const;
     void runPlaylistSave();

@@ -49,7 +49,6 @@ QString normalizedPath(QString path) {
     return path;
 }
 
-// Falls back to the track's own art when the custom image was deleted.
 QString customArtwork(const QString &filePath) {
     const QString custom = SettingsController::globalValue("artwork/custom/" + filePath).toString();
     const QString local = custom.startsWith("file:") ? QUrl(custom).toLocalFile() : custom;
@@ -714,7 +713,6 @@ QString songFileName(const QString &path) {
     return QFileInfo(path).completeBaseName().toLower();
 }
 
-// Counting back from the song: its name, album folder, and so on.
 int sharedPathEnd(const QString &left, const QString &right) {
     if (songFileName(left) != songFileName(right))
         return 0;
@@ -1156,7 +1154,6 @@ void LibraryController::updateEachTrackMetadata(const QVariantList &tracks, cons
             for (const QVariant &value : tracks) {
                 const QVariantMap metadata = value.toMap();
                 const QString filePath = metadata.value("filePath").toString();
-                // From the file, as a scan can apply the new tags first.
                 const QString lyricsBefore = lyrics::keyFor(readTrackInfo(filePath).toMap());
                 QString error;
                 if (writeTrackInfo(metadata, &error)) {
@@ -1431,7 +1428,6 @@ QHash<QString, QString> albumKeys(const QVariantList &tracks) {
     return keys;
 }
 
-// The tracks that are the same song as each departed one: same title, artist, album and length.
 QHash<QString, QStringList> sameSongs(const QVariantList &departed, const QVariantList &tracks) {
     const auto songOf = [](const QVariantMap &track) {
         return track.value("title").toString().trimmed().toLower() + QChar(0x1f) +
@@ -1460,7 +1456,6 @@ QHash<QString, QStringList> sameSongs(const QVariantList &departed, const QVaria
     return same;
 }
 
-// A song that turns up once elsewhere is taken to have moved.
 QVariantMap movedSongs(const QVariantList &departed, const QVariantList &tracks) {
     QVariantMap moved;
     const QHash<QString, QStringList> same = sameSongs(departed, tracks);
@@ -1600,7 +1595,6 @@ QVariantList LibraryController::albumTracks(const QString &key) const {
 
 bool LibraryController::keepDataBeforeMoves() const {
     QDir data(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation));
-    // Kept until the person removes it.
     if (data.exists("backup-before-moves"))
         return true;
     if (SettingsController *settings = SettingsController::instance())
@@ -1902,7 +1896,6 @@ bool LibraryController::isAvailable(const QVariantMap &track) const {
 namespace {
 constexpr const char *kSearchFields[] = {"title", "fileName", "artist", "album"};
 
-// Non-strict FLAC also matches other lossless formats.
 bool matchesFormat(const QString &filter, bool strict, const QString &format) {
     if (filter == "FLAC")
         return format == "FLAC" || (!strict && (format == "WAV" || format == "ALAC"));

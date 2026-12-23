@@ -37,7 +37,6 @@ constexpr qint64 samePlayMs = 75'000;
 // Kept, it would count a day as one with music.
 constexpr qint64 heardMs = 1000;
 
-// Most of the song, or half a minute without a length.
 bool countsAsPlay(qint64 listenedMs, qint64 durationMs) {
     return listenedMs >= (durationMs > 0 ? durationMs * 9 / 10 : 30'000);
 }
@@ -282,7 +281,6 @@ class Reader {
                     times.append(starts.at(index));
                     return starts.at(index);
                 }
-                // A whole play apart, spread over the row's hours first.
                 const qint64 apart = qMax(slotMs, row.plays > 0 ? row.ms / row.plays : row.ms);
                 for (qint64 step = 0;; step += apart) {
                     for (const qint64 hour : row.hours) {
@@ -399,7 +397,6 @@ class Reader {
             if (!title.isEmpty())
                 m_appleTracks.insert(number(record, "Track Identifier"), {title, text(record, "Artist")});
         } else if (record.contains("Container Type")) {
-            // Only playlists the person made.
             const QString name = text(record, "Title");
             QList<qint64> ids;
             for (const QJsonValue &id : record.value("Playlist Item Identifiers").toArray()) {
@@ -433,7 +430,6 @@ class Reader {
         }
     }
 
-    // Songs from elsewhere and podcasts have no track.
     void addSpotifyPlaylists(const QJsonObject &record) {
         for (const QJsonValue &value : record.value("playlists").toArray()) {
             const QJsonObject playlist = value.toObject();
@@ -592,7 +588,6 @@ class Reader {
     }
 
     SongFinder m_findSong;
-    // By declared size, against the allowance.
     qint64 m_unzipped = 0;
     qint64 m_unzipLimit;
     QList<QJsonObject> m_listens;
@@ -616,7 +611,6 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
 }
 
 namespace {
-// Matched however the download credits artists.
 QStringList repeatKeys(const QJsonObject &listen) {
     QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
     if (!listen.value("path").toString().isEmpty())

@@ -18,7 +18,6 @@ ColumnLayout {
     readonly property string quickConnectCode: protocol === "jellyfin" ? streamingController.jellyfinQuickConnectCode : ""
     property bool useAppKey: false
     property bool trustCert: false
-    // False once typed for a new server.
     property bool awayAddressSaved: true
     // Rerun as it was once its certificate is approved.
     property var retrySignIn: null
@@ -50,7 +49,6 @@ ColumnLayout {
     }
 
     function saveAwayUrl() {
-        // An away address belongs to its server.
         if (awayAddressSaved && !streamingController.isSavedServer(protocol, serverUrl.text))
             serverAwayUrl.text = ""
         const saved = streamingController.setAwayUrl(protocol, serverAwayUrl.text)
@@ -200,7 +198,6 @@ ColumnLayout {
 
     ColumnLayout {
         Layout.fillWidth: true
-        // Quick Connect signs in without them.
         visible: !root.useAppKey && !root.quickConnecting
         spacing: 6
 
@@ -371,7 +368,6 @@ ColumnLayout {
     }
 
     Component.onCompleted: root.loadSavedConnection()
-    // Each service has its own server and sign-in.
     onProtocolChanged: {
         for (const field of [serverUrl, serverUser, serverPassword, serverAppKey, serverAwayUrl]) field.text = ""
         root.awayAddressSaved = true

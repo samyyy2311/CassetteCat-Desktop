@@ -14,7 +14,6 @@ const QString kConnection = QStringLiteral("urn:x-cast:com.google.cast.tp.connec
 const QString kHeartbeat = QStringLiteral("urn:x-cast:com.google.cast.tp.heartbeat");
 const QString kReceiverNamespace = QStringLiteral("urn:x-cast:com.google.cast.receiver");
 const QString kMedia = QStringLiteral("urn:x-cast:com.google.cast.media");
-// The default media receiver.
 const QString kMediaReceiverApp = QStringLiteral("CC1A5196");
 constexpr quint32 kMaxMessageBytes = 64 * 1024;
 constexpr int kSilentMsBeforeLost = 15000;
@@ -205,7 +204,6 @@ void CastSession::media(QJsonObject payload) {
         if (m_loadRequestId == 0 || payload.value("requestId").toInt() != m_loadRequestId || mediaSessionId == 0)
             return;
         m_mediaSessionId = mediaSessionId;
-        // Requested before the song loaded.
         if (!m_queuedCommand.isEmpty())
             send(m_transportId, kMedia,
                  {{"type", std::exchange(m_queuedCommand, {})}, {"mediaSessionId", m_mediaSessionId}});
@@ -247,7 +245,6 @@ void CastSession::load(const QUrl &url, const QByteArray &contentType, const QVa
 void CastSession::play() {
     if (m_mediaSessionId == 0) {
         m_queuedCommand = QStringLiteral("PLAY");
-        // An unsent LOAD starts the way the last press asked.
         if (!m_pendingLoad.isEmpty())
             m_pendingLoad.insert("autoplay", true);
         return;
@@ -284,7 +281,6 @@ void CastSession::setVolume(float volume) {
     send(kReceiver, kReceiverNamespace, {{"type", "SET_VOLUME"}, {"volume", QJsonObject{{"level", double(volume)}}}});
 }
 
-// Choosing another output should stop the Chromecast.
 void CastSession::stop() {
     if (!m_sessionId.isEmpty())
         send(kReceiver, kReceiverNamespace, {{"type", "STOP"}, {"sessionId", m_sessionId}});

@@ -21,7 +21,6 @@ function artist(track) {
     return main ? main + ", " + guests.join(", ") : guests.join(", ")
 }
 
-// Other credits are kept as written.
 function otherArtists(track, omit) {
     const credited = artist(track)
     const names = credited.split(separators).filter(name => name)

@@ -9,10 +9,8 @@ Item {
 
     // Each list reads the whole library after every play, so they're only worked out while open.
     readonly property bool shown: StackLayout.isCurrentItem
-    // Closing empties the lists, so their places are kept here.
     property real gridY: 0
     property real listY: 0
-    // Only reopening restores the place; new results start at the top.
     property bool reopening: false
     onShownChanged: {
         if (!shown) reopening = true

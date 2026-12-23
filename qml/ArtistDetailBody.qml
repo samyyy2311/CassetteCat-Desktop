@@ -15,7 +15,6 @@ Column {
     readonly property var recentlyAdded: tracks.filter(track => (appWindow.seenAt[track.filePath] || 0) > 0)
         .sort((a, b) => appWindow.seenAt[b.filePath] - appWindow.seenAt[a.filePath])
         .slice(0, 5)
-    // A single by name, or one song named like the release; an appearance when someone else leads.
     readonly property var releaseSections: {
         const isSingle = group => /\b(single|ep)\b/i.test(group.name)
             || (group.count === 1 && (group.track.title || "").toLowerCase() === group.name.toLowerCase())

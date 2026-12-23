@@ -44,7 +44,6 @@ class StreamingController final : public QObject {
     Q_PROPERTY(int downloadedCount READ downloadedCount NOTIFY downloadsChanged)
     Q_PROPERTY(qint64 downloadedBytes READ downloadedBytes NOTIFY downloadsChanged)
     Q_PROPERTY(int downloadsWaiting READ downloadsWaiting NOTIFY downloadsChanged)
-    /// Empty while downloads can run.
     Q_PROPERTY(QString downloadsHeldBy READ downloadsHeldBy NOTIFY downloadsChanged)
 
   public:
@@ -133,7 +132,6 @@ class StreamingController final : public QObject {
     static bool isRemotePath(const QString &filePath);
 
     Q_INVOKABLE QVariantMap serverConfigSnapshot() const;
-    /// Saved once signing in succeeds.
     Q_INVOKABLE bool setAwayUrl(const QString &protocol, const QString &url);
     Q_INVOKABLE void setStreamQuality(bool metered, int kbps);
     Q_INVOKABLE void saveServerQueue(const QStringList &filePaths, const QString &currentPath, qint64 positionMs);
@@ -174,7 +172,6 @@ class StreamingController final : public QObject {
     /// 0 is the original file.
     QUrl serverSource(const QString &source, const QString &remoteId, int kbps) const;
     QString downloadsDir() const;
-    /// Empty when none.
     QString downloadedFile(const QString &filePath) const;
     QVariantList downloadedTracks() const;
     QHash<QString, QString> downloadedFiles() const;

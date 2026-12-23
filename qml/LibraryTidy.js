@@ -55,7 +55,6 @@ function duplicateGroups(songs) {
         .map(key => groups[key].slice().sort((a, b) => lossless(b) - lossless(a) || size(b) - size(a)))
 }
 
-// keptBy is {removed path: kept path}.
 function movedCounts(counts, keptBy) {
     const result = Object.assign({}, counts)
     Object.keys(keptBy).filter(path => result[path]).forEach(path => {
@@ -65,7 +64,6 @@ function movedCounts(counts, keptBy) {
     return result
 }
 
-// identity maps a path to what makes two spellings the same file.
 function movedInPlaylists(playlists, keptBy, identity) {
     const keptFor = {}
     Object.keys(keptBy).forEach(path => keptFor[identity(path)] = keptBy[path])

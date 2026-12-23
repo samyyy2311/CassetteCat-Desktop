@@ -668,7 +668,6 @@ Item {
         property bool smart: false
         property var rules: []
         readonly property bool canCreate: !smart || rules.length > 0
-        // Rules in a group exclude each other.
         readonly property var smartRules: [
             { id: "RECENTLY_ADDED", label: qsTr("Added in the last 30 days") },
             { id: "FAVORITES_ONLY", label: qsTr("Favorites only") },

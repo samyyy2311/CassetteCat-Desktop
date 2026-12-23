@@ -51,7 +51,6 @@ function parseLrc(raw, offsetMs) {
     raw.split(/\r\n?|\n/).forEach(row => {
         let rest = row.trim()
         if (!rest || /^\[[a-zA-Z]+:.*\]$/.test(rest)) return
-        // A repeated line can carry several times.
         const stamps = []
         let match
         while ((match = rest.match(/^\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\]\s*/)) !== null) {
@@ -68,14 +67,12 @@ function parseLrc(raw, offsetMs) {
     // Untimed lines in synced lyrics are credits or headings.
     const sung = []
     timed.sort((a, b) => a.timeMs - b.timeMs).forEach(line => {
-        // A time with no text ends the line before.
         if (line.text.length > 0) sung.push(line)
         else if (sung.length > 0 && sung[sung.length - 1].restMs === undefined) sung[sung.length - 1].restMs = line.timeMs
     })
     return sung.length > 0 ? sung : plain
 }
 
-// From word times, or spread by length without them.
 function wordTimings(line, endMs) {
     if (line.words && line.words.length)
         return line.words.map((word, i) => ({ start: word.start, end: word.end, startMs: word.startMs,

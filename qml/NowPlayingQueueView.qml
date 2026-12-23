@@ -72,7 +72,6 @@ Item {
             clip: true
             model: queueModel
             spacing: 4
-            // So the last song scrolls clear of the edge.
             bottomMargin: 32
             reuseItems: true
             ScrollBar.vertical: AutoHideScrollBar { anchors.rightMargin: 8 }

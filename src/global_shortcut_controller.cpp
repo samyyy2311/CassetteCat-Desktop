@@ -16,7 +16,6 @@ enum ShortcutId { PlayPause = 1, Previous, Next, Favorite, Search, MiniPlayer };
 struct Shortcut {
     int id;
     const char *action;
-    // Matches the Settings label.
     const char *label;
 };
 
@@ -290,7 +289,6 @@ void GlobalShortcutController::setEnabled(bool enabled) {
 }
 
 #ifdef Q_OS_WIN
-// Restores the previous shortcut when the new one is taken.
 bool GlobalShortcutController::registerOrRestore(const QString &action, const QString &previous) {
     if (registerShortcuts() && m_registeredIds.contains(shortcutId(action)))
         return true;

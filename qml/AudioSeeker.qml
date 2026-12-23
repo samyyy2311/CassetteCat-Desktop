@@ -55,7 +55,6 @@ Item {
     }
     readonly property bool active: trackMouse.containsMouse || root.isDragging || root.activeFocus
 
-    // In seconds, for screen readers.
     readonly property int value: Math.round(root.currentPosMs / 1000)
     readonly property int minimumValue: 0
     readonly property int maximumValue: Math.round(root.duration / 1000)
@@ -78,10 +77,8 @@ Item {
         seekPendingTimer.restart()
         root.seekRequested(ms)
     }
-    // Unread songs and server songs show as a line.
     readonly property string shownStyle: style === "waveform" && waveform.length === 0 ? "line" : style
 
-    // Monospaced, so the slots don't shift as time runs.
     TextMetrics {
         id: durationMetrics
         font.family: root.monoFont

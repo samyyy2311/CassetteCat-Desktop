@@ -16,7 +16,6 @@ AppDialog {
     ]
     readonly property bool serverConnected: streaming.subsonicConnected || streaming.jellyfinConnected
     property string serverProtocol: ""
-    // Scrolls within the window so buttons stay visible.
     readonly property int stepHeight: (root.parent ? root.parent.height : 700) - 260
 
     // Signing in shrinks the form, which would leave the step scrolled past its end.
@@ -81,7 +80,6 @@ AppDialog {
                         }
                     }
 
-                    // So the buttons stay in the window past four folders.
                     AppFlickable {
                         Layout.fillWidth: true
                         Layout.preferredHeight: Math.min(folderList.implicitHeight, 184)
@@ -270,7 +268,6 @@ AppDialog {
 
             SettingButton {
                 text: root.step === 0 ? qsTr("Skip Setup") : qsTr("Back")
-                // Back returns to the server choice first.
                 onClicked: root.step === 0 ? root.close()
                     : root.step === 1 && root.serverProtocol !== "" && !root.serverConnected ? root.serverProtocol = ""
                     : root.step--

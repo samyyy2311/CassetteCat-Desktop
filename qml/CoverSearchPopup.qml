@@ -50,10 +50,8 @@ AppDialog {
             root.errorText = error
         }
         function onCoverApplied(album, artist, artworkPath, filePath) {
-            // A library check applies covers too.
             if (!root.applyingCover || filePath !== root.targetFilePath) return
             if (root.appWindow.embedCoversInFiles) {
-                // A chosen cover goes into every local song of the album.
                 const sameText = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase()
                 const paths = root.appWindow.availableTracks()
                     .filter(track => !track.remoteId && (track.filePath === filePath

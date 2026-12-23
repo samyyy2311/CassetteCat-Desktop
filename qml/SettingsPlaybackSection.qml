@@ -35,7 +35,6 @@ ColumnLayout {
         downloadRulesSelected(rules)
     }
 
-    // GB from 1000 MB, so it never shows "1024 MB".
     function sizeText(bytes) {
         const mb = bytes / (1024 * 1024)
         return mb >= 1000 ? qsTr("%1 GB").arg((mb / 1024).toFixed(1)) : qsTr("%1 MB").arg(mb.toFixed(mb < 10 ? 1 : 0))

@@ -29,7 +29,6 @@ class MprisController final : public QObject {
         m_coverLookup = std::move(lookup);
     }
     QVariantMap withCover(QVariantMap track) const;
-    /// Tells the desktop once the playing server song's cover arrives.
     void refreshCover();
     static QString playbackStatusString(bool isPlaying, bool hasTrack);
     static QString loopStatusString(int repeatMode);

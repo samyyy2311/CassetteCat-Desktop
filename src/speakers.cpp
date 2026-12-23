@@ -48,7 +48,6 @@ QByteArray soapEnvelope(const QString &service, const QString &action, const QSt
         .toUtf8();
 }
 
-// For renderers with a screen.
 QString didl(const QVariantMap &track, const QString &url, const QByteArray &contentType, const QString &coverUrl) {
     const auto text = [&](const char *key) { return track.value(key).toString().toHtmlEscaped(); };
     const QString title = track.value("title").toString().isEmpty() ? text("fileName") : text("title");
@@ -150,7 +149,6 @@ QByteArray castQuery() {
     return packet;
 }
 
-// Follows compression pointers; empty when malformed.
 QString readName(const QByteArray &data, qsizetype &at) {
     QStringList labels;
     qsizetype resumeAt = -1;

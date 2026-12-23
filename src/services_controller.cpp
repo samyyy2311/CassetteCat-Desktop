@@ -365,7 +365,6 @@ int ServicesController::compareVersions(const QString &v1, const QString &v2) {
         if (n1 < n2)
             return -1;
     }
-    // A prerelease like 1.3.0-beta.1 comes before 1.3.0.
     return int(v2.contains('-')) - int(v1.contains('-'));
 }
 

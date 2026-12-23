@@ -37,7 +37,6 @@ class DiscordPresence final : public QObject {
     void scheduleUpdate();
     void sendActivity();
     void sendFrame(quint32 opcode, const QJsonObject &payload);
-    // Discord can't show local art.
     void lookUpArtwork(const QVariantMap &track);
 
     PlayerController *m_player = nullptr;

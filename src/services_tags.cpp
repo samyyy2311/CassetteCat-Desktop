@@ -81,7 +81,6 @@ QList<QJsonObject> fittingRecordings(const QJsonObject &search, const QVariantMa
     return fitting.isEmpty() ? confident : fitting;
 }
 
-// The original rather than a reissue.
 struct EarliestRelease {
     QJsonObject recording;
     QJsonObject release;
@@ -113,7 +112,6 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
     const QList<QJsonObject> fitting = fittingRecordings(search, track);
     if (fitting.isEmpty())
         return {};
-    // The file's own album, else the earliest studio album.
     const QString album = track.value("album").toString().trimmed();
     EarliestRelease named;
     EarliestRelease studio;
@@ -132,7 +130,6 @@ QVariantMap ServicesController::musicBrainzTagsFrom(const QJsonObject &search, c
     const QJsonObject recording = chosen.release.isEmpty() ? fitting.first() : chosen.recording;
     QVariantMap tags{{"title", recording[QStringLiteral("title")].toString()},
                      {"artist", creditedArtist(recording[QStringLiteral("artist-credit")].toArray())}};
-    // Otherwise the release is a guess among compilations.
     if (!chosen.release.isEmpty())
         addReleaseTags(tags, chosen.release);
     return tags;

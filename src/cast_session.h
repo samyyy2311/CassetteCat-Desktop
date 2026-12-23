@@ -50,7 +50,6 @@ class CastSession final : public QObject {
     int m_mediaSessionId = 0;
     double m_volume = -1;
     QJsonObject m_pendingLoad;
-    // Requested before the song loaded.
     QString m_queuedCommand;
     qint64 m_queuedSeekMs = -1;
     bool m_closed = false;

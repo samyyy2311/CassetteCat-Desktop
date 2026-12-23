@@ -59,7 +59,6 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
     QList<QJsonObject> entries;
     for (const QByteArray &line : log.split('\n')) {
         const QJsonObject entry = QJsonDocument::fromJson(line).object();
-        // Phone month totals may be untitled.
         const bool named = !entry.value("path").toString().isEmpty() || !entry.value("title").toString().isEmpty() ||
                            entry.contains("plays");
         if (named && hasPossibleTime(entry))
@@ -72,7 +71,6 @@ QList<QJsonObject> readListeningLog(const QByteArray &log) {
     return entries;
 }
 
-// As when the app was killed mid-write.
 bool endsMidLine(const QString &path) {
     QFile file(path);
     char last = '\n';
@@ -242,7 +240,6 @@ int logMonth(const QJsonObject &entry) {
     return localTime(logAt(entry)).date().month() - 1;
 }
 
-// Dated the first of its month, with no time of its own.
 bool isMonthTotal(const QJsonObject &entry) {
     return entry.contains("plays");
 }
@@ -255,7 +252,6 @@ QVariantMap logTrack(const QJsonObject &entry) {
             {"genre", entry.value("genre").toString()}};
 }
 
-// Services name the same genre differently.
 QString genreKey(const QString &genre) {
     static const QHash<QString, QString> families{
         {"hiphop", "hiphoprap"}, {"rap", "hiphoprap"}, {"raphiphop", "hiphoprap"}, {"rb", "rbsoul"},
@@ -287,7 +283,6 @@ class Tallies {
         tally.listenedMs += ms;
     }
 
-    // Skips add time only.
     qsizetype playedCount() const {
         return std::count_if(m_tallies.cbegin(), m_tallies.cend(), [](const Tally &tally) { return tally.plays > 0; });
     }
@@ -326,13 +321,11 @@ struct RecapTallies {
     Tallies songs, artists, albums, genres;
     // As on the phone: songs and albums count library songs only.
     const QSet<QString> *library = nullptr;
-    // Named by its most played spelling.
     QHash<QString, QHash<QString, int>> genreSpellings;
 
     void add(const QJsonObject &entry, qint64 ms, int plays) {
         const QString artistText = entry.value("artist").toString();
         const bool hasFile = !entry.value("path").toString().isEmpty();
-        // A song played on both devices counts once.
         const QString songKey =
             LibraryController::matchKey({{"title", entry.value("title").toString()}, {"artist", artistText}});
         const bool inLibrary = !library || library->contains(songKey);
@@ -762,7 +755,6 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
     QVariantMap totals = periodRecord(entries, library);
     QHash<QString, int> plays;
     QHash<QString, qint64> listened;
-    // A bit per month.
     std::map<int, int> listenedMonths;
     for (const QJsonObject &entry : entries) {
         listenedMonths[logYear(entry)] |= 1 << logMonth(entry);
@@ -797,7 +789,6 @@ QVariantMap listeningRecord(const QList<QJsonObject> &entries, int year, int mon
         today.addDays(-((today.dayOfWeek() - QLocale().firstDayOfWeek() + 7) % 7)).startOfDay().toMSecsSinceEpoch();
     totals.insert("playsByPath", playsByPath);
     totals.insert("msByPath", msByPath);
-    // So Rewind can offer them before working one out.
     totals.insert("monthsByYear", monthsByYear);
     totals.insert("recent", recentIn(entries, 5));
     totals.insert("milestones", milestones);

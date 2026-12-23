@@ -23,7 +23,6 @@ class AudioPipeline final : public QObject {
 
   public:
     static constexpr int kBandCount = 10;
-    /// The ten AutoEq bands.
     static constexpr std::array<int, kBandCount> kBandHz = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
     static constexpr int kMaxFilters = 10;
     enum class FilterType { Peak, LowShelf, HighShelf };
@@ -47,16 +46,13 @@ class AudioPipeline final : public QObject {
     /// Stops at once instead of playing out the queue.
     void setPaused(bool paused);
 
-    /// Uses the first kMaxFilters.
     void setEqualizer(bool enabled, const std::vector<Filter> &filters, float preampDb);
     /// How much \p filters change a tone at \p hz, in dB.
     static double responseDb(const std::vector<Filter> &filters, double hz);
 
-    /// Before gain.
     void setMeteredSource(QAudioBufferOutput *source);
 
     static constexpr int kSpectrumBands = 32;
-    /// Up to 30 times a second.
     void setSpectrumEnabled(bool enabled);
     /// 0 silence to 1 full scale, over the last kSpectrumSize mono samples.
     static std::array<float, kSpectrumBands> spectrumOf(const float *mono);

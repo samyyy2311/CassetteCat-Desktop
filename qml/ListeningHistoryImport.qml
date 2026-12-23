@@ -7,7 +7,6 @@ AppDialog {
     id: root
 
     maxWidth: 480
-    // Short windows keep the buttons in view and scroll the rest.
     height: Math.min(implicitHeight, (parent ? parent.height : 600) - 32)
 
     contentItem: ColumnLayout {

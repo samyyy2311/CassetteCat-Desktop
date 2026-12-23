@@ -373,8 +373,9 @@ qt_add_qml_module(CassetteCat
         assets/03-cream-cassette-hug.png
         assets/04-gray-dancing-headphones.png
         assets/06-calico-player.png
-        assets/vinyl_record.svg
-        assets/vinyl_tonearm.svg
+        assets/vinyl_label.png
+        assets/vinyl_record.png
+        assets/vinyl_tonearm.png
         fonts/space_grotesk_light.ttf
         fonts/space_grotesk_regular.ttf
         fonts/space_grotesk_medium.ttf

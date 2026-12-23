@@ -6278,7 +6278,7 @@ ApplicationWindow {
                         radius: npArtworkCard.radius
                         keepPreviousArtwork: true
                         cacheArtwork: true
-                        showTonearm: true
+                        liftsTonearm: true
                         // Cover scales it by the pixel ratio.
                         stableSourceSize: 360
                     }

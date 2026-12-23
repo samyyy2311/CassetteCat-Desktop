@@ -9,7 +9,7 @@ Item {
     property bool keepPreviousArtwork: false
     property bool cacheArtwork: true
     property real stableSourceSize: 0
-    property bool showTonearm: false
+    property bool liftsTonearm: false
     property int fillMode: Image.PreserveAspectCrop
     // Stepped sizes, so resizing doesn't reload covers every pixel.
     function sizeStep(size) {
@@ -164,9 +164,8 @@ Item {
             anchors.fill: parent
             active: root.showingFallback && root.width > 0 && root.height > 0
             sourceComponent: VinylFallback {
-                showTonearm: root.showTonearm
+                liftsTonearm: root.liftsTonearm
                 playing: root.currentTrackPlaying && root.showingFallback
-                progress: root.currentTrackPlaying && player.duration > 0 ? player.position / player.duration : 0
             }
         }
     }

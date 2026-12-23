@@ -3335,12 +3335,9 @@ ApplicationWindow {
             return (track.album || "Unknown Album") === title
         })
         if (mode === "album") {
-            result.sort((a, b) => {
-                const numA = (a.trackNumber !== undefined && a.trackNumber > 0) ? a.trackNumber : 9999
-                const numB = (b.trackNumber !== undefined && b.trackNumber > 0) ? b.trackNumber : 9999
-                if (numA !== numB) return numA - numB
-                return compareSortKey(a.title || a.fileName, b.title || b.fileName)
-            })
+            result.sort((a, b) => (a.discNumber || 1) - (b.discNumber || 1)
+                || (a.trackNumber || 9999) - (b.trackNumber || 9999)
+                || compareSortKey(a.title || a.fileName, b.title || b.fileName))
         }
         return result
     }

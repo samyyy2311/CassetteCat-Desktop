@@ -425,10 +425,15 @@ Item {
                     anchors.fill: parent
                     visible: root.libraryModel.visibleTrackCount === 0
                     catImage: "qrc:/qt/qml/CassetteCat/assets/01-orange-headphones.png"
-                    title: qsTr("No Songs Found")
-                    subtitle: qsTr("Try resetting format filters or changing search keywords")
-                    actionLabel: qsTr("Reset Filters")
+                    readonly property bool noMusic: root.libraryModel.trackCount === 0
+                    title: noMusic ? qsTr("No Music in Library") : qsTr("No Songs Found")
+                    subtitle: noMusic ? qsTr("Choose a music folder in Settings to start exploring") : qsTr("Try resetting format filters or changing search keywords")
+                    actionLabel: noMusic ? qsTr("Open Settings") : qsTr("Reset Filters")
                     onActionClicked: {
+                        if (noMusic) {
+                            root.appWindow.page = "settings";
+                            return;
+                        }
                         root.appWindow.songFilterMode = "ALL";
                         root.appWindow.libSearchQuery = "";
                         root.appWindow.songSortAscending = true;

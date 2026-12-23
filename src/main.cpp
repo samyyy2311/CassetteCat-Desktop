@@ -108,7 +108,8 @@ bool notifyRunningInstance(const QString &serverName, const QString &openPath = 
     QLocalSocket socket;
     socket.connectToServer(serverName);
     if (!socket.waitForConnected(200)) {
-        qWarning() << "Instance handoff connection failed:" << socket.errorString();
+        if (socket.error() != QLocalSocket::ServerNotFoundError)
+            qWarning() << "Instance handoff connection failed:" << socket.errorString();
         return false;
     }
     QJsonObject request{{"action", "activate"}};
@@ -131,8 +132,7 @@ InstanceStartResult startInstanceServer(QLocalServer &server, const QString &ser
 #ifndef Q_OS_WIN
     server.setSocketOptions(QLocalServer::UserAccessOption);
 #endif
-    if (server.listen(serverName))
-        return InstanceStartResult::Started;
+    // Asked first, as listening on Linux and macOS takes the name over from a running copy.
     if (notifyRunningInstance(serverName, openPath))
         return InstanceStartResult::HandedOff;
 
@@ -149,16 +149,15 @@ bool singleInstanceSelfCheck() {
         QString::fromLatin1(kInstanceServerName) + ".self-check." + QString::number(QCoreApplication::applicationPid());
     QLocalServer::removeServer(name);
     QLocalServer primary;
-    if (!primary.listen(name))
+    if (startInstanceServer(primary, name) != InstanceStartResult::Started)
         return false;
 
-    QLocalSocket client;
-    client.connectToServer(name);
-    const bool connected = client.waitForConnected(500);
+    QLocalServer second;
+    const bool handedOff = startInstanceServer(second, name) == InstanceStartResult::HandedOff;
 
     primary.close();
     QLocalServer::removeServer(name);
-    return connected;
+    return handedOff;
 }
 
 void activateWindow(QQuickWindow *window) {

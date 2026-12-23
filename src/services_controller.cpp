@@ -76,6 +76,7 @@ bool ServicesController::serviceEnabled(const QSettings &settings, const QString
 
 bool ServicesController::selfCheck() {
     SelfCheck check("Services");
+    check.expect(checkPlaylistSaves(), "playlist saves");
     check.expect(checkLoves(), "loves");
     ServicesController lookups;
     lookups.m_tagLookups = {{"a.flac", 1}, {"b.flac", 2}};

@@ -920,6 +920,64 @@ int ServicesController::listenBrainzDelay() {
     return int(at - now);
 }
 
+bool ServicesController::checkPlaylistSaves() {
+    SelfCheck check("Playlist saves");
+    ServicesController services;
+    // Saving a playlist: 120 songs, the second without an artist, the third and fourth near the character limit.
+    QVariantList songs;
+    for (int i = 0; i < 120; ++i)
+        songs.append(QVariantMap{{"title", QString("Song %1").arg(i)}, {"artist", "Bo"}, {"album", "Far"}});
+    songs[1] = QVariantMap{{"title", "No artist"}};
+    songs[2] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", "Far Away"}};
+    songs[3] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", QString(20, 'b')}};
+    QList<int> sent;
+    int next = 0;
+    QJsonArray lookup = playlistLookupBody(songs, 0, sent, next).value("recordings").toArray();
+    check.expect(lookup.size() == 50 && sent.first() == 0 && sent[1] == 2 && next == 51 &&
+                     lookup[0].toObject().value("recording_name") == "Song 0" &&
+                     lookup[0].toObject().value("release_name") == "Far",
+                 "looks up a playlist 50 songs at a time, in order, skipping songs without an artist");
+    check.expect(lookup[1].toObject().value("release_name") == "Far Away" &&
+                     !lookup[2].toObject().contains("release_name"),
+                 "drops the album from a lookup that would pass 250 characters");
+    QStringList recordings(songs.size(), QString());
+    readPlaylistLookup(QJsonArray{QJsonObject{{"index", 0}, {"recording_mbid", "r0"}},
+                                  QJsonObject{{"index", 1}, {"artist_name_arg", "Bo"}},
+                                  QJsonObject{{"index", 2}, {"recording_mbid", "r3"}}},
+                       sent, recordings);
+    check.expect(recordings[0] == "r0" && recordings[2].isEmpty() && recordings[3] == "r3",
+                 "matches lookups by index and leaves a song not found out");
+    const QStringList found(150, QStringLiteral("id"));
+    const QJsonObject create = playlistTracksBody(found, 0, "Mix").value("playlist").toObject();
+    const QJsonObject add = playlistTracksBody(found, 100, {}).value("playlist").toObject();
+    check.expect(create.value("track").toArray().size() == 100 && add.value("track").toArray().size() == 50 &&
+                     create.value("track").toArray()[0].toObject().value("identifier") ==
+                         QJsonArray{"https://musicbrainz.org/recording/id"} &&
+                     create.value("title") == "Mix" && !add.contains("title") &&
+                     create.value("extension")
+                             .toObject()
+                             .value("https://musicbrainz.org/doc/jspf#playlist")
+                             .toObject()
+                             .value("public") == false,
+                 "makes the playlist private and adds songs 100 at a time");
+
+    // Signed out meanwhile, so nothing is sent.
+    services.initScrobbleCredentials();
+    services.m_listenBrainzToken.clear();
+    QStringList said;
+    connect(&services, &ServicesController::listenBrainzPlaylistSaved, &services,
+            [&said](const QString &message) { said.append(message); });
+    services.m_playlistSaves.append({"mix", "Mix", songs, QStringList(songs.size(), "id"), 120, "made", 100, 0, "t"});
+    services.runPlaylistSave();
+    check.expect(said.size() == 1 && said[0].contains("at least 100 of 120 song") && services.m_playlistSaves.isEmpty(),
+                 "says how far a playlist got when saving stops partway");
+    services.saveToListenBrainz("mix", "Mix", songs);
+    check.expect(said.size() == 2 && said[1] == "Couldn't reach ListenBrainz, so nothing was saved." &&
+                     services.listenBrainzSaving().isEmpty(),
+                 "saves nothing to ListenBrainz without a sign-in");
+    return check.passed();
+}
+
 bool ServicesController::checkLoves() {
     SelfCheck check("Loves");
     const QNetworkRequest request = listenBrainzRequest(QStringLiteral("/metadata/lookup/"), QStringLiteral("t"));
@@ -1049,59 +1107,6 @@ bool ServicesController::checkLoves() {
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
-
-    // Saving a playlist: 120 songs, the second without an artist, the third and fourth near the character limit.
-    QVariantList songs;
-    for (int i = 0; i < 120; ++i)
-        songs.append(QVariantMap{{"title", QString("Song %1").arg(i)}, {"artist", "Bo"}, {"album", "Far"}});
-    songs[1] = QVariantMap{{"title", "No artist"}};
-    songs[2] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", "Far Away"}};
-    songs[3] = QVariantMap{{"title", QString(240, 'a')}, {"artist", "Bo"}, {"album", QString(20, 'b')}};
-    QList<int> sent;
-    int next = 0;
-    QJsonArray lookup = playlistLookupBody(songs, 0, sent, next).value("recordings").toArray();
-    check.expect(lookup.size() == 50 && sent.first() == 0 && sent[1] == 2 && next == 51 &&
-                     lookup[0].toObject().value("recording_name") == "Song 0" &&
-                     lookup[0].toObject().value("release_name") == "Far",
-                 "looks up a playlist 50 songs at a time, in order, skipping songs without an artist");
-    check.expect(lookup[1].toObject().value("release_name") == "Far Away" &&
-                     !lookup[2].toObject().contains("release_name"),
-                 "drops the album from a lookup that would pass 250 characters");
-    QStringList recordings(songs.size(), QString());
-    readPlaylistLookup(QJsonArray{QJsonObject{{"index", 0}, {"recording_mbid", "r0"}},
-                                  QJsonObject{{"index", 1}, {"artist_name_arg", "Bo"}},
-                                  QJsonObject{{"index", 2}, {"recording_mbid", "r3"}}},
-                       sent, recordings);
-    check.expect(recordings[0] == "r0" && recordings[2].isEmpty() && recordings[3] == "r3",
-                 "matches lookups by index and leaves a song not found out");
-    const QStringList found(150, QStringLiteral("id"));
-    const QJsonObject create = playlistTracksBody(found, 0, "Mix").value("playlist").toObject();
-    const QJsonObject add = playlistTracksBody(found, 100, {}).value("playlist").toObject();
-    check.expect(create.value("track").toArray().size() == 100 && add.value("track").toArray().size() == 50 &&
-                     create.value("track").toArray()[0].toObject().value("identifier") ==
-                         QJsonArray{"https://musicbrainz.org/recording/id"} &&
-                     create.value("title") == "Mix" && !add.contains("title") &&
-                     create.value("extension")
-                             .toObject()
-                             .value("https://musicbrainz.org/doc/jspf#playlist")
-                             .toObject()
-                             .value("public") == false,
-                 "makes the playlist private and adds songs 100 at a time");
-
-    // Signed out meanwhile, so nothing is sent.
-    services.initScrobbleCredentials();
-    services.m_listenBrainzToken.clear();
-    QStringList said;
-    connect(&services, &ServicesController::listenBrainzPlaylistSaved, &services,
-            [&said](const QString &message) { said.append(message); });
-    services.m_playlistSaves.append({"mix", "Mix", songs, QStringList(songs.size(), "id"), 120, "made", 100, 0, "t"});
-    services.runPlaylistSave();
-    check.expect(said.size() == 1 && said[0].contains("at least 100 of 120 song") && services.m_playlistSaves.isEmpty(),
-                 "says how far a playlist got when saving stops partway");
-    services.saveToListenBrainz("mix", "Mix", songs);
-    check.expect(said.size() == 2 && said[1] == "Couldn't reach ListenBrainz, so nothing was saved." &&
-                     services.listenBrainzSaving().isEmpty(),
-                 "saves nothing to ListenBrainz without a sign-in");
 
     const int first = services.listenBrainzDelay();
     const int second = services.listenBrainzDelay();

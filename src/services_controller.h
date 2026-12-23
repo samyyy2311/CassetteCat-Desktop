@@ -269,6 +269,7 @@ class ServicesController : public QObject {
     static void dropKeptUnlove(const QString &record, const QString &song);
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();
+    static bool checkPlaylistSaves();
     static bool checkLoves();
     void sendNextLove();
     void sendLove(const Love &love);

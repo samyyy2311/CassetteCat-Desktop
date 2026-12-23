@@ -3034,6 +3034,10 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 is paused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Ready on %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3067,6 +3071,10 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>%1 is playing on your phone. Play it here to move it to this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is paused on your phone. Play it here to move it to this computer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -5283,6 +5291,10 @@ rewound.</source>
     </message>
     <message>
         <source>%1 is playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is paused</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

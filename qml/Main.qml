@@ -5852,7 +5852,9 @@ ApplicationWindow {
                     ButtonFace {
                         id: dockToolsFace
                         Layout.alignment: Qt.AlignVCenter
-                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown)
+                        // In a narrow window the last ones give way: each takes 36, and the song and transport need 512.
+                        readonly property int fitting: Math.max(0, Math.floor((dockRow.width - 512) / 36))
+                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown).slice(0, fitting)
                         visible: shownButtons.length > 0
                         implicitWidth: dockTools.implicitWidth + 8
                         implicitHeight: 42

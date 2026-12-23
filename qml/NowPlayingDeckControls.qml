@@ -130,7 +130,8 @@ Item {
         Item { Layout.fillWidth: true }
 
         RowLayout {
-            spacing: 18
+            // The buttons take 260; in a narrow window the gaps close up.
+            spacing: Math.min(18, (root.width - 260) / 4)
 
             TransportButton {
                 buttonSize: 42

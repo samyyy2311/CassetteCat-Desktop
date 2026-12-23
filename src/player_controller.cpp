@@ -205,7 +205,7 @@ void PlayerController::resumeIfUnexpected(QMediaPlayer::PlaybackState state, boo
         QTimer::singleShot(75, this, [this, stoppedTrackPath] {
             if (m_casting || m_pauseExpected || m_currentTrack.value("filePath").toString() != stoppedTrackPath ||
                 m_player->mediaStatus() == QMediaPlayer::InvalidMedia ||
-                m_player->playbackState() == QMediaPlayer::PlayingState ||
+                m_player->playbackState() != QMediaPlayer::StoppedState ||
                 m_player->mediaStatus() == QMediaPlayer::EndOfMedia)
                 return;
             qWarning().noquote() << "[PLAYER] unexpected backend stop; resuming positionMs=" << m_player->position();

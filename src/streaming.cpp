@@ -224,24 +224,36 @@ bool StreamingController::hasOtherAddress(const QString &filePath) const {
 void StreamingController::checkServerAddresses() {
     if (blackoutEnabled())
         return;
+    checkServerAddress(QStringLiteral("subsonic"));
+    checkServerAddress(QStringLiteral("jellyfin"));
+}
+
+void StreamingController::tryOtherAddress(const QString &filePath) {
+    const QString protocol = filePath.section(':', 0, 0);
+    checkServerAddress(protocol, withoutTrailingSlashes(serverBase(protocol)));
+}
+
+// An address that just failed goes last, as it can still answer the check.
+void StreamingController::checkServerAddress(const QString &protocol, const QString &failed) {
     QSettings settings(m_settingsPath, QSettings::IniFormat);
-    for (const QString &protocol : {QStringLiteral("subsonic"), QStringLiteral("jellyfin")}) {
-        const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
-        const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
-        if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
-            ++m_addressChecks[protocol];
-            m_activeBase.remove(protocol);
-            continue;
-        }
-        QStringList candidates{home, away};
-        std::stable_sort(candidates.begin(), candidates.end(), [&protocol](const QString &a, const QString &b) {
-            const bool secureA = QUrl(a).scheme() == u"https";
-            if (protocol == u"subsonic" && secureA != (QUrl(b).scheme() == u"https"))
-                return secureA;
-            return isPrivateOrLocalHost(QUrl(a).host()) && !isPrivateOrLocalHost(QUrl(b).host());
-        });
-        probeServerAddress(protocol, candidates, ++m_addressChecks[protocol]);
+    const QString home = withoutTrailingSlashes(settings.value("stream/" + protocol + "Url").toString());
+    const QString away = settings.value("stream/" + protocol + "AwayUrl").toString();
+    if (home.isEmpty() || away.isEmpty() || !settings.value("stream/" + protocol + "Connected", false).toBool()) {
+        ++m_addressChecks[protocol];
+        m_activeBase.remove(protocol);
+        emit addressChecked(protocol, false);
+        return;
     }
+    QStringList candidates{home, away};
+    std::stable_sort(candidates.begin(), candidates.end(), [&](const QString &a, const QString &b) {
+        const bool secureA = QUrl(a).scheme() == u"https";
+        if (protocol == u"subsonic" && secureA != (QUrl(b).scheme() == u"https"))
+            return secureA;
+        if (a == failed || b == failed)
+            return b == failed;
+        return isPrivateOrLocalHost(QUrl(a).host()) && !isPrivateOrLocalHost(QUrl(b).host());
+    });
+    probeServerAddress(protocol, candidates, ++m_addressChecks[protocol]);
 }
 
 namespace {
@@ -1031,6 +1043,10 @@ void StreamingController::scheduleArtRetry(qint64 delayMs) {
         if (const qint64 next = nextArtRetryMs(m_remoteArtFailedAt, QDateTime::currentMSecsSinceEpoch()))
             scheduleArtRetry(next + 1000);
     });
+}
+
+bool StreamingController::isRemoteArtworkLoading(const QString &filePath) const {
+    return m_remoteArtPending.contains(filePath);
 }
 
 QString StreamingController::remoteArtwork(const QString &filePath) {

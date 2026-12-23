@@ -299,6 +299,7 @@ ApplicationWindow {
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
     property bool songNoticeDue: false
+    property string noticeAwaitingCover: ""
     property int queueRevision: 0
     property bool playbackPending: false
     readonly property bool playerVisuallyPlaying: player.isPlaying || playbackPending
@@ -1038,7 +1039,9 @@ ApplicationWindow {
         }
         settingsSection = appSettings.value("ui/settingsSection", "library")
         try {
-            excludedFolders = JSON.parse(appSettings.value("library/excludedFolders", "[]") || "[]")
+            // Up to 1.2.1 it was saved as a list.
+            const saved = appSettings.value("library/excludedFolders") || []
+            excludedFolders = typeof saved === "string" ? JSON.parse(saved) : Array.from(saved)
         } catch (e) {
             excludedFolders = []
         }
@@ -1594,12 +1597,12 @@ ApplicationWindow {
             playlistStatus = qsTr("Could not read playlist")
             return
         }
-        const parsedTracks = library.parseM3u(sourcePath)
-        if (!parsedTracks || !parsedTracks.length) {
+        const playlist = library.readPlaylist(sourcePath)
+        if (!playlist.tracks.length) {
             playlistStatus = qsTr("No playable tracks found in playlist")
             return
         }
-        const tracks = tracksForPaths(parsedTracks.map(track => track.filePath))
+        const tracks = tracksForPaths(playlist.tracks.map(track => track.filePath))
             .filter(track => !!track && track.format !== "STREAM")
         if (!tracks.length) {
             playlistStatus = qsTr("No library tracks found in playlist")
@@ -1608,7 +1611,7 @@ ApplicationWindow {
         const fileName = sourcePath.replace(/\\/g, "/").split("/").pop()
         const name = fileName.replace(/\.[^.]+$/, "") || qsTr("Imported playlist")
         createPlaylist(name, tracks)
-        playlistStatus = qsTr("Imported %1 of %n track(s)", "", library.playlistLength(sourcePath)).arg(tracks.length)
+        playlistStatus = qsTr("Imported %1 of %n track(s)", "", playlist.entryCount).arg(tracks.length)
     }
 
     function exportM3u(url) {
@@ -3563,11 +3566,14 @@ ApplicationWindow {
         return queue.findIndex(track => track.filePath === filePath)
     }
 
-    function playQueuedTrack(track) {
+    function playQueuedTrack(track, retry = false) {
         if (!track) return false
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
-        lastHandledTrack = null
+        if (!retry) {
+            lastHandledTrack = null
+            addressRetryPath = ""
+        }
         playbackPending = true
         if (!player.playTrack(track)) {
             playbackPending = false
@@ -3589,11 +3595,12 @@ ApplicationWindow {
         playbackPending = true
         awaitingAddress = true
         playlistStatus = ""
-        streaming.checkServerAddresses()
+        streaming.tryOtherAddress(addressRetryPath)
     }
 
     // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
     function skipFailedTrack() {
+        addressRetryPath = ""
         const revision = queueRevision
         playNext()
         if (queueRevision === revision)
@@ -3602,17 +3609,43 @@ ApplicationWindow {
 
     Connections {
         target: streaming
+        function onRemoteArtChanged() {
+            if (!noticeAwaitingCover || streaming.isRemoteArtworkLoading(noticeAwaitingCover)) return
+            const isCurrent = player.currentTrack && player.currentTrack.filePath === noticeAwaitingCover
+            noticeAwaitingCover = ""
+            if (isCurrent) showSongNotice()
+        }
         function onAddressChecked(protocol, answered) {
             const track = player.currentTrack
             if (!awaitingAddress || !track || track.filePath !== addressRetryPath || !addressRetryPath.startsWith(protocol + ":")) return
             awaitingAddress = false
             if (answered) {
-                playQueuedTrack(track)
+                const position = player.position
+                playQueuedTrack(track, true)
+                if (position > 0) player.seek(position)
                 return
             }
             playlistStatus = qsTr("Couldn't play %1").arg(track.title || "")
             skipFailedTrack()
         }
+    }
+
+    function wantsSongNotice() {
+        const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
+        return nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized)
+    }
+
+    function showSongNotice() {
+        if (!wantsSongNotice()) return
+        const track = player.currentTrack
+        const cover = track.artworkUrl || streaming.remoteArtwork(track.filePath)
+        if (!cover && streaming.isRemoteArtworkLoading(track.filePath)) {
+            noticeAwaitingCover = track.filePath
+            return
+        }
+        const canLike = track.format !== "STREAM" && !isFavorite(track.filePath)
+        tray.showNowPlaying(track.title, track.artist || "", track.album === "Unknown Album" ? "" : track.album || "",
+                            cover, canLike ? track.filePath : "")
     }
 
     function playFromQueue(track) {
@@ -3890,10 +3923,7 @@ ApplicationWindow {
         function onCurrentCoverChecked() {
             if (!songNoticeDue) return
             songNoticeDue = false
-            const track = player.currentTrack
-            const canLike = track.format !== "STREAM" && !isFavorite(track.filePath)
-            tray.showNowPlaying(track.title, track.artist || "", track.album === "Unknown Album" ? "" : track.album || "",
-                                track.artworkUrl || streaming.remoteArtwork(track.filePath), canLike ? track.filePath : "")
+            showSongNotice()
         }
         function onCurrentTrackChanged() {
             const currentTrack = player.currentTrack || ({})
@@ -3907,9 +3937,8 @@ ApplicationWindow {
             }
             lyricsTapSyncing = false
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
-            const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
-            songNoticeDue = tray.available && !!currentTrack.title
-                && (nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized))
+            songNoticeDue = tray.available && !!currentTrack.title && wantsSongNotice()
+            noticeAwaitingCover = ""
             resetHistoryTracking(currentTrack)
             const resumeAt = resumePositions[currentTrack.filePath]
             if (resumeAt && !startsAtGivenPosition) {

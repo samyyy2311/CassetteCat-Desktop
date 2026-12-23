@@ -2228,6 +2228,7 @@ Item {
     MilestonesPage {
         anchors.fill: parent
         visible: root.milestonesView !== null
+        onVisibleChanged: if (visible) forceActiveFocus()
         period: root.milestonesView ? root.milestonesView.period : ""
         milestones: root.milestonesView ? root.milestonesView.milestones : []
         totals: root.milestonesView ? root.milestonesView.totals : null
@@ -2249,7 +2250,9 @@ Item {
         visible: root.historyOpen
         color: surfaceDeep
         onVisibleChanged: {
-            if (!visible) historyRows.clear()
+            // Otherwise typing goes on into the search field it covers.
+            if (visible) forceActiveFocus()
+            else historyRows.clear()
             count = visible ? 200 : 0
         }
         // New listens go on top and older pages at the end, so the list keeps its place.

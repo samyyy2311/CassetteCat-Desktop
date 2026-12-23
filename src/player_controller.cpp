@@ -570,9 +570,10 @@ bool PlayerController::checkRestore() {
     check.expect(restored.position() == 42000, "shows a restored song's position");
     check.expect(restored.duration() == 200000, "shows a restored song's length");
     restored.seek(50000);
-    restored.openDeferredSource();
+    restored.play();
     check.expect(restored.m_pendingRestorePositionMs == 50000, "keeps a seek made before opening");
     check.expect(restored.m_player->source() == QUrl::fromLocalFile(restoredPath), "opens the restored song");
+    check.expect(restored.m_switchingTrack, "can skip a restored song that will not open");
     return check.passed();
 }
 
@@ -983,7 +984,7 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     emit currentLyricsChanged();
     emit positionChanged();
     if (mediaSource.isLocalFile())
-        readTrackDetails(filePath);
+        readTrackDetails(mediaSource.toLocalFile());
     else
         emit currentCoverChecked();
     return true;
@@ -1048,6 +1049,7 @@ void PlayerController::play() {
         // The server may have moved to its other address since the song was restored.
         if (const QUrl source = resolveMediaSource(m_currentTrack); !source.isEmpty())
             m_deferredSource = source;
+        m_switchingTrack = true;
         openDeferredSource();
     }
     m_resumes = 0;

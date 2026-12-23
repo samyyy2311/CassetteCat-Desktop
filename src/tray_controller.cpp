@@ -76,7 +76,7 @@ class ToastActivator final : public IClassFactory, public NotificationActivation
         const HRESULT result = CoRegisterClassObject(toastActivatorId(), static_cast<IClassFactory *>(this),
                                                      CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE, &m_cookie);
         if (FAILED(result))
-            qWarning() << "Notification clicks won't open the app:" << Qt::hex << result;
+            qWarning() << "[TRAY] Notification clicks won't open the app:" << Qt::hex << result;
     }
 
     void stop() {
@@ -172,7 +172,7 @@ void clearToasts() {
         else
             ToastNotificationManager::History().Clear(appId());
     } catch (const winrt::hresult_error &error) {
-        qWarning() << "Couldn't clear notifications:" << QString::fromStdWString(error.message().c_str());
+        qWarning() << "[TRAY] Couldn't clear notifications:" << QString::fromStdWString(error.message().c_str());
     }
 }
 } // namespace
@@ -297,7 +297,7 @@ void TrayController::notify(const QStringList &lines, const QString &coverFile, 
         showToast(this, lines, coverFile, buttons);
         return;
     } catch (const winrt::hresult_error &error) {
-        qWarning() << "Couldn't show a notification:" << QString::fromStdWString(error.message().c_str());
+        qWarning() << "[TRAY] Couldn't show a notification:" << QString::fromStdWString(error.message().c_str());
     }
 #else
     Q_UNUSED(buttons);

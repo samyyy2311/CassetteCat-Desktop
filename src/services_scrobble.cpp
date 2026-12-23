@@ -181,6 +181,12 @@ void readPlaylistLookup(const QJsonArray &answer, const QList<int> &sent, QStrin
     }
 }
 
+// No answer, a server error or an answer without the playlist's id can each follow a playlist that was made, so trying
+// again could make a second one.
+bool playlistMaybeMade(int status, const QString &mbid) {
+    return status == 0 || status >= 500 || (status == 200 && mbid.isEmpty());
+}
+
 QJsonObject playlistTracksBody(const QStringList &found, int from, const QString &title) {
     QJsonArray tracks;
     for (int i = from; i < qMin(found.size(), from + kPlaylistAddSize); ++i)
@@ -960,6 +966,9 @@ bool ServicesController::checkPlaylistSaves() {
                              .toObject()
                              .value("public") == false,
                  "makes the playlist private and adds songs 100 at a time");
+    check.expect(playlistMaybeMade(0, {}) && playlistMaybeMade(502, {}) && playlistMaybeMade(200, {}) &&
+                     !playlistMaybeMade(200, "m") && !playlistMaybeMade(400, {}),
+                 "asks to check ListenBrainz first when a playlist may have been made");
 
     // Signed out meanwhile, so nothing is sent.
     services.initScrobbleCredentials();
@@ -1461,7 +1470,7 @@ void ServicesController::runPlaylistSave() {
             [this, found, signIn](int status, const QJsonDocument &answer) {
                 PlaylistSave &save = m_playlistSaves.first();
                 const QString mbid = answer.object().value("playlist_mbid").toString();
-                if (status == 0)
+                if (playlistMaybeMade(status, mbid))
                     return finishPlaylistSave(
                         tr("ListenBrainz didn't answer. Check there for the playlist before you try again."));
                 if (status == 401)

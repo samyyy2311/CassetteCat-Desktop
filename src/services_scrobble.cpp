@@ -1157,18 +1157,35 @@ bool ServicesController::checkKeptLoves() {
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());
-    kept.m_scrobbleCredentialsLoaded = true;
+    return check.passed();
+}
+
+bool ServicesController::checkUntaggedLoves() {
+    SelfCheck check("Untagged loves");
+    const QString libreFm = "scrobble/loved_librefm/me";
+    // Signed in to Libre.fm in the check's profile, with sending stopped so nothing leaves the computer.
+    ServicesController services;
+    services.m_scrobbleCredentialsLoaded = true;
+    services.m_scrobbleSessionKeys.insert(QStringLiteral("librefm"), QStringLiteral("k"));
+    SettingsController::setGlobalValue("scrobble/librefm_user", "me");
+    SettingsController::setGlobalValue("scrobble/librefm_enabled", true);
+    services.m_lovesRunning = true;
     SettingsController::setGlobalValue(keptUnlovesKey(libreFm), QVariant());
     const QVariantMap untagged{{"title", "Intro"}, {"artist", "Unknown Artist"}, {"filePath", "C:/a/Intro.mp3"}};
     const QVariantMap namesake{{"title", "Intro"}, {"artist", "unknown artist"}, {"filePath", "C:/b/Intro.mp3"}};
-    kept.loveTrack(untagged, false);
-    kept.m_likesSync = LikesSync{};
-    kept.m_likesSync->liked = {namesake};
-    kept.m_likesSync->library = {untagged, namesake};
-    kept.finishLikesSync();
-    check.expect(kept.m_loves.isEmpty() &&
-                     SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty(),
+    services.loveTrack(untagged, false);
+    services.m_likesSync = LikesSync{};
+    services.m_likesSync->liked = {namesake};
+    services.m_likesSync->library = {untagged, namesake};
+    services.finishLikesSync();
+    const bool leavesUntagged =
+        services.m_loves.isEmpty() && SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty();
+    services.loveTrack(QVariantMap{{"title", "Far"}, {"artist", "Bo"}}, false);
+    check.expect(leavesUntagged && !SettingsController::globalValue(keptUnlovesKey(libreFm)).toStringList().isEmpty(),
                  "leaves untagged namesakes out of loves, so unliking one queues no unlove");
+    SettingsController::setGlobalValue(keptUnlovesKey(libreFm), QVariant());
+    SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
+    SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     return check.passed();
 }
 

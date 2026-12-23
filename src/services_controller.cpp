@@ -79,6 +79,7 @@ bool ServicesController::selfCheck() {
     check.expect(checkPlaylistSaves(), "playlist saves");
     check.expect(checkLoves(), "loves");
     check.expect(checkKeptLoves(), "kept loves");
+    check.expect(checkUntaggedLoves(), "untagged loves");
     ServicesController lookups;
     lookups.m_tagLookups = {{"a.flac", 1}, {"b.flac", 2}};
     emit lookups.musicBrainzTagsReady("a.flac", {}, {});

@@ -275,6 +275,7 @@ class ServicesController : public QObject {
     static bool checkPlaylistSaves();
     static bool checkLoves();
     static bool checkKeptLoves();
+    static bool checkUntaggedLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);

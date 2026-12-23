@@ -107,8 +107,11 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         }
         QSettings settings(m_settingsPath, QSettings::IniFormat);
         if (settings.value("stream/subsonicUrl").toString() != base ||
-            settings.value("stream/subsonicUsername").toString() != user)
+            settings.value("stream/subsonicUsername").toString() != user) {
+            // Another account's songs and likes, kept until now in case the sign-in was the same one.
+            removeProviderTracks("subsonic:");
             removeProviderDownloads("subsonic:");
+        }
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);
         settings.setValue("stream/subsonicTrustCert", trustCert);
@@ -118,6 +121,12 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         settings.sync();
         // The address in use belonged to the previous server.
         m_activeBase.remove("subsonic");
+        // So did its song list, and a refresh still loading it.
+        m_completeServerPaths.remove("subsonic");
+        m_subsonicFetchAgain = false;
+        ++m_subsonicRefreshToken;
+        if (m_subsonicRefreshActive)
+            finishRefreshStage("subsonic");
         checkServerAddresses();
         setStatus("subsonic", true, QString());
         updateStatusTexts();
@@ -180,31 +189,39 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
                 ids->append(id);
         }
         if (page.size() < kSubsonicPageSize || repeated) {
-            fetchSubsonicAlbum(base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0), failed,
-                               tokenSnapshot);
+            fetchSubsonicAlbum(!repeated, base, auth, ids, std::make_shared<QSet<QString>>(), out,
+                               std::make_shared<int>(0), std::make_shared<int>(0), failed, tokenSnapshot);
         } else {
             fetchSubsonicAlbumIds(base, auth, offset + kSubsonicPageSize, ids, out, failed, tokenSnapshot);
         }
     });
 }
 
-void StreamingController::fetchSubsonicAlbum(const QString &base, const SubsonicAuth &auth,
-                                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
-                                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
-                                             std::shared_ptr<bool> failed, int tokenSnapshot) {
+// A list cut short by a repeated page isn't complete, so missing songs aren't taken as gone.
+void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &base, const SubsonicAuth &auth,
+                                             std::shared_ptr<QStringList> ids,
+                                             std::shared_ptr<QSet<QString>> loadedAlbums,
+                                             std::shared_ptr<QVariantList> out, std::shared_ptr<int> nextIndex,
+                                             std::shared_ptr<int> activeRequests, std::shared_ptr<bool> failed,
+                                             int tokenSnapshot) {
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
-        if (*failed) {
-            // Albums that failed keep their known songs.
-            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
+        if (!listComplete || *failed)
+            // Albums that failed or weren't reached keep their known songs.
+            replaceProviderTracks("subsonic:",
+                                  tracksAfterPartialRefresh(*out, m_remoteTracks, *loadedAlbums,
+                                                            listComplete ? std::optional(*ids) : std::nullopt));
+        else
+            replaceProviderTracks("subsonic:", *out);
+        rememberCompleteList(QStringLiteral("subsonic"), *out, listComplete && !*failed);
+        if (fetchedListCurrent(QStringLiteral("subsonic")))
             emit serverTracksFetched(*out);
+        if (*failed) {
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
         } else {
-            replaceProviderTracks("subsonic:", *out);
-            emit serverTracksFetched(*out);
             setStatus("subsonic", true, QString());
         }
         finishRefreshStage("subsonic");
@@ -224,13 +241,17 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
 
             --*activeRequests;
             const QJsonObject response = parseSubsonicBody(reply->readAll());
-            if (response.contains("_error") || reply->error() != QNetworkReply::NoError) {
+            // An answer without an album is retried like an error, as it can't say what the album holds.
+            if (response.contains("_error") || reply->error() != QNetworkReply::NoError ||
+                !response.value("album").isObject()) {
                 // Each album gets a second try after the rest.
                 if (ids->count(id) == 1)
                     ids->append(id);
                 else
                     *failed = true;
             } else {
+                // Counted even with no songs, so an emptied album loses its old ones.
+                loadedAlbums->insert(id);
                 const QJsonObject album = response.value("album").toObject();
                 const QString name = album.value("name").toString();
                 const QString cover = album.value("coverArt").toString();
@@ -251,7 +272,8 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
                 }
             }
 
-            fetchSubsonicAlbum(base, auth, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
+            fetchSubsonicAlbum(listComplete, base, auth, ids, loadedAlbums, out, nextIndex, activeRequests, failed,
+                               tokenSnapshot);
         });
     }
 }
@@ -326,8 +348,10 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
 
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (settings.value("stream/jellyfinUrl").toString() != base ||
-        settings.value("stream/jellyfinUserId").toString() != userId)
+        settings.value("stream/jellyfinUserId").toString() != userId) {
+        removeProviderTracks("jellyfin:");
         removeProviderDownloads("jellyfin:");
+    }
     settings.setValue("stream/jellyfinUrl", base);
     settings.setValue("stream/jellyfinUsername", user.value("Name").toString());
     settings.setValue("stream/jellyfinUserId", userId);
@@ -338,6 +362,12 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     saveAwayUrl("jellyfin", settings);
     settings.sync();
     m_activeBase.remove("jellyfin");
+    // The previous account's song list, and a refresh still loading it, can't say what this one has.
+    m_completeServerPaths.remove("jellyfin");
+    m_jellyfinFetchAgain = false;
+    ++m_jellyfinRefreshToken;
+    if (m_jellyfinRefreshActive)
+        finishRefreshStage("jellyfin");
     checkServerAddresses();
     m_jellyfinQuickConnecting = false;
     m_jellyfinQuickConnectCode.clear();
@@ -526,8 +556,11 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         }
 
         if (items.size() < kJellyfinPageSize || repeated) {
-            replaceProviderTracks("jellyfin:", *out);
-            emit serverTracksFetched(*out);
+            replaceProviderTracks(
+                "jellyfin:", repeated ? tracksKeepingKnown(*out, m_remoteTracks, QStringLiteral("jellyfin:")) : *out);
+            rememberCompleteList(QStringLiteral("jellyfin"), *out, !repeated);
+            if (fetchedListCurrent(QStringLiteral("jellyfin")))
+                emit serverTracksFetched(*out);
             setStatus("jellyfin", true, QString());
             finishRefreshStage("jellyfin");
             return;

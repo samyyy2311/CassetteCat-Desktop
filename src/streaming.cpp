@@ -503,6 +503,31 @@ void StreamingController::approveCertificate(const QString &fingerprint) {
     m_approvedCertDigest = QString(fingerprint).remove(':').toLower();
 }
 
+bool StreamingController::checkGoneServerSongs() {
+    const QTemporaryDir dir;
+    StreamingController streaming(dir.filePath("s.ini"));
+    const bool unknown = !streaming.serverSongGone(QStringLiteral("jellyfin:home/item2"));
+    const QVariantList list{QVariantMap{{"filePath", QStringLiteral("jellyfin:Home/Item1")}}};
+    streaming.rememberCompleteList(QStringLiteral("jellyfin"), list, true);
+    const bool complete = streaming.serverSongGone(QStringLiteral("jellyfin:home/item2")) &&
+                          !streaming.serverSongGone(QStringLiteral("jellyfin:home/item1")) &&
+                          !streaming.serverSongGone(QStringLiteral("subsonic:item2"));
+    streaming.rememberCompleteList(QStringLiteral("jellyfin"), list, false);
+    return unknown && complete && !streaming.serverSongGone(QStringLiteral("jellyfin:home/item2"));
+}
+
+bool StreamingController::checkFetchedListAge() {
+    const QTemporaryDir dir;
+    StreamingController streaming(dir.filePath("s.ini"));
+    streaming.setServerFavorite(QStringLiteral("subsonic:item1"), false);
+    const bool otherServer = streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && !streaming.m_refreshQueued;
+    streaming.setServerFavorite(QStringLiteral("jellyfin:item1"), false);
+    const bool fetchesAgain = !streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && streaming.m_refreshQueued;
+    streaming.m_refreshQueued = false;
+    const bool onlyOnce = !streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && !streaming.m_refreshQueued;
+    return otherServer && fetchesAgain && onlyOnce;
+}
+
 bool StreamingController::checkCertificateApproval() {
     const QTemporaryDir dir;
     StreamingController streaming(dir.filePath("s.ini"));
@@ -636,6 +661,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("subsonic", message);
         } else {
             m_subsonicRefreshActive = true;
+            m_subsonicFavoriteMark = m_subsonicFavoriteChanges;
             ++m_pendingStages;
             refreshSubsonic(serverBase(QStringLiteral("subsonic")), auth, ++m_subsonicRefreshToken);
         }
@@ -652,6 +678,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("jellyfin", message);
         } else {
             m_jellyfinRefreshActive = true;
+            m_jellyfinFavoriteMark = m_jellyfinFavoriteChanges;
             ++m_pendingStages;
             refreshJellyfin(serverBase(QStringLiteral("jellyfin")), userId, token, ++m_jellyfinRefreshToken);
         }
@@ -719,8 +746,27 @@ void StreamingController::setBlackoutEnabled(bool enabled) {
     emit downloadsChanged();
 }
 
+// An incomplete list forgets the last complete one too, as songs added since would look gone.
+void StreamingController::rememberCompleteList(const QString &protocol, const QVariantList &tracks, bool complete) {
+    if (!complete) {
+        m_completeServerPaths.remove(protocol);
+        return;
+    }
+    QSet<QString> paths;
+    for (const QVariant &track : tracks)
+        paths.insert(track.toMap().value("filePath").toString().toLower());
+    m_completeServerPaths.insert(protocol, paths);
+}
+
+bool StreamingController::serverSongGone(const QString &filePath) const {
+    const QString protocol = filePath.section(u':', 0, 0).toLower();
+    const auto list = m_completeServerPaths.constFind(protocol);
+    return list != m_completeServerPaths.cend() && !list->contains(filePath.toLower());
+}
+
 void StreamingController::disconnectServer(const QString &protocol) {
     m_approvedCertDigest.clear();
+    m_completeServerPaths.remove(protocol);
     CredentialVault vault;
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (protocol == "subsonic") {
@@ -767,7 +813,24 @@ void StreamingController::disconnectServer(const QString &protocol) {
     emit serverAccountChanged(protocol);
 }
 
+// A list from before a like changed is fetched again once rather than reconciled. A change during that fetch too waits
+// for the next refresh, so resent likes can't keep refreshing.
+bool StreamingController::fetchedListCurrent(const QString &protocol) {
+    const bool subsonic = protocol == u"subsonic";
+    const bool current = subsonic ? m_subsonicFavoriteChanges == m_subsonicFavoriteMark
+                                  : m_jellyfinFavoriteChanges == m_jellyfinFavoriteMark;
+    bool &again = subsonic ? m_subsonicFetchAgain : m_jellyfinFetchAgain;
+    if (!current && !again)
+        m_refreshQueued = true;
+    again = !current && !again;
+    return current;
+}
+
 void StreamingController::setServerFavorite(const QString &filePath, bool favorite) {
+    if (filePath.startsWith(u"subsonic:", Qt::CaseInsensitive))
+        ++m_subsonicFavoriteChanges;
+    else if (filePath.startsWith(u"jellyfin:", Qt::CaseInsensitive))
+        ++m_jellyfinFavoriteChanges;
     if (blackoutEnabled()) {
         emit serverFavoriteFailed(filePath);
         return;
@@ -1148,11 +1211,24 @@ bool runSelfChecks(bool includeVaultProbe) {
     const QVariantList refreshed = tracksAfterPartialRefresh(
         {song("subsonic:1", "loaded")},
         {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"), song("subsonic:2", "failed"),
-         song("subsonic:3", "deleted"), song("subsonic:4", QString()), song("jellyfin:5", "failed")},
-        {"loaded", "failed"});
+         song("subsonic:3", "deleted"), song("subsonic:4", QString()), song("jellyfin:5", "failed"),
+         song("subsonic:6", "emptied")},
+        {"loaded", "emptied"}, QStringList{"loaded", "failed", "emptied"});
     check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
               refreshed.contains(song("subsonic:4", QString())),
           "partial-refresh-keeps-failed-albums-only");
+    const QVariantList unreached =
+        tracksAfterPartialRefresh({song("subsonic:1", "loaded")},
+                                  {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"),
+                                   song("subsonic:2", "unreached"), song("subsonic:6", "emptied")},
+                                  {"loaded", "emptied"}, std::nullopt);
+    check(unreached == QVariantList{song("subsonic:1", "loaded"), song("subsonic:2", "unreached")},
+          "cut-short-album-list-keeps-unreached-albums-only");
+    const QVariantList cutShort =
+        tracksKeepingKnown({song("jellyfin:1", "a")},
+                           {song("jellyfin:1", "a"), song("jellyfin:2", "b"), song("subsonic:3", "c")}, "jellyfin:");
+    check(cutShort == QVariantList{song("jellyfin:1", "a"), song("jellyfin:2", "b")},
+          "cut-short-list-keeps-known-songs");
     const QString home = "http://192.168.1.5:8096";
     check(isSavedJellyfin("a", "a", home, "") && !isSavedJellyfin("a", "b", home, home), "jellyfin-address-same-id");
     check(isSavedJellyfin("", "a", home, home) && isSavedJellyfin("", "a", "https://m.example.com", home),
@@ -1332,6 +1408,8 @@ bool runSelfChecks(bool includeVaultProbe) {
     }
 
     check(StreamingController::checkCertificateApproval(), "certificate-approval");
+    check(StreamingController::checkFetchedListAge(), "list-from-before-a-like-isnt-fetched");
+    check(StreamingController::checkGoneServerSongs(), "server-song-gone-only-after-a-complete-list");
     check(nextArtRetryMs({{"a", 0}, {"b", 30000}, {"c", 50000}}, 61000) == 29000 &&
               nextArtRetryMs({{"a", 0}}, 61000) == 0,
           "art-retry-waits-for-a-later-failed-cover");

@@ -626,8 +626,8 @@ ApplicationWindow {
             const upcoming = playbackQueue.slice(index + 1)
             if (index < 0 || !upcoming.length || queueRevision !== instantMixQueueRevision || player.shuffleEnabled) return
             const played = playbackQueue.slice(0, index + 1)
-            const picks = library.similarTracks(instantMixSeed, played.map(track => track.filePath), upcoming.length,
-                                                favoriteTracks, playCounts, played[index], streaming.remoteTracks, scores)
+            const picks = library.similarTracks([instantMixSeed], played.map(track => track.filePath), [], upcoming.length,
+                                                favoriteTracks, played[index], streaming.remoteTracks, scores)
             const queue = uniqueTracks(played.concat(picks))
             playbackQueue = queue
             originalPlaybackQueue = queue.slice()
@@ -651,6 +651,13 @@ ApplicationWindow {
 
     Connections {
         target: library
+        function onSimilarTracksFound(tracks) {
+            const requestedFor = similarRequestedFor
+            similarRequestedFor = ""
+            // Picked for a song no longer playing.
+            if (requestedFor !== player.currentTrack.filePath) topUpQueue()
+            else if (queueRunsLow()) appendAutoplayPicks(tracks)
+        }
         // Here, as the Listening Record may have closed during the import.
         function onListeningHistoryImported(added, found, playlists, playlistSongs) {
             // C++ lists arrive as sequences.
@@ -1494,14 +1501,15 @@ ApplicationWindow {
     }
 
     function appendTracksToQueue(tracks) {
+        return addToQueueEnd(tracks, autoplayPicks)
+    }
+
+    function addToQueueEnd(tracks, picks) {
         const ahead = new Set(playbackQueue.slice(Math.max(0, currentQueueIndex(playbackQueue))).map(trackIdentity))
         const added = queueableTracks(tracks).filter(track => !ahead.has(trackIdentity(track)))
         if (!added.length) return false
-        // A song heard earlier moves to the end.
-        const moved = new Set(added.map(trackIdentity))
-        const atEnd = queue => queue.filter(candidate => !moved.has(trackIdentity(candidate))).concat(added)
-        playbackQueue = atEnd(playbackQueue)
-        originalPlaybackQueue = atEnd(originalPlaybackQueue)
+        playbackQueue = QueueOrder.withAtEnd(playbackQueue, player.currentTrack, added, picks, trackIdentity)
+        originalPlaybackQueue = QueueOrder.withAtEnd(originalPlaybackQueue, player.currentTrack, added, picks, trackIdentity)
         queueRevision++
         return true
     }
@@ -3430,6 +3438,7 @@ ApplicationWindow {
         const queue = uniqueTracks(source.map(track => trackIdentity(track) === requestedIdentity ? requested : track))
         if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
+        autoplayPicks = ({})
         originalPlaybackQueue = queue.slice()
         playbackQueue = shuffle
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
@@ -3772,7 +3781,7 @@ ApplicationWindow {
 
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
-        const songs = [track].concat(library.similarTracks(track, [], 25, favoriteTracks, playCounts, track,
+        const songs = [track].concat(library.similarTracks([track], [], [], 25, favoriteTracks, track,
                                                            streaming.remoteTracks))
         if (!startPlayback(songs, 0, false)) {
             playlistStatus = qsTr("Couldn't start the Instant Mix")
@@ -3789,25 +3798,49 @@ ApplicationWindow {
     }
 
     function continueWithSimilar() {
-        const recent = activePlaybackQueue().concat(playbackHistory).map(track => track.filePath)
-        const mix = instantMixSeed
+        if (appendAutoplayPicks(library.similarTracks(...similarArguments())))
+            playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(playQueuedTrack)
+        else if (!instantMixSeed) shuffleAll()
+    }
+
+    // Songs autoplay added to this queue, by identity.
+    property var autoplayPicks: ({})
+    property string similarRequestedFor: ""
+
+    function similarArguments() {
+        const index = Math.max(0, currentQueueIndex(playbackQueue))
         const current = player.currentTrack
-        const soundsAlike = mix ? instantMixSoundsAlike : ({})
-        let similar = library.similarTracks(mix || current, recent, 25, favoriteTracks, playCounts, current,
-                                            streaming.remoteTracks, soundsAlike)
-        // A long mix runs out of fresh songs and returns to older ones.
-        if (mix && !similar.length)
-            similar = library.similarTracks(mix, [current.filePath], 25, favoriteTracks, playCounts, current,
-                                            streaming.remoteTracks, soundsAlike)
-        if (!similar.length) {
-            if (!mix) shuffleAll()
-            return
-        }
-        const paths = instantMixPaths
-        if (!startPlayback(similar, 0, !mix && player.shuffleEnabled) || !mix) return
-        similar.forEach(song => paths[song.filePath] = true)
-        instantMixPaths = paths
-        instantMixSeed = mix
+        const paths = tracks => tracks.map(track => track.filePath)
+        const heard = paths(playbackQueue.slice(0, index))
+        // Only songs heard in this queue count, so a new one sets its own mood.
+        const inQueue = new Set(heard)
+        const recent = playbackHistory.filter(track => inQueue.has(track.filePath)).slice(0, 4)
+        return [instantMixSeed ? [instantMixSeed] : [current].concat(recent),
+                [current.filePath].concat(paths(playbackQueue.slice(index))), heard.concat(paths(playbackHistory)), 20,
+                favoriteTracks, playbackQueue[playbackQueue.length - 1] || current, streaming.remoteTracks,
+                instantMixSeed ? instantMixSoundsAlike : ({})]
+    }
+
+    function queueRunsLow() {
+        const track = player.currentTrack
+        if (!playedSinceLaunch || repeatMode !== 0 || !(autoplayEnabled || instantMixSeed) || !track || !track.filePath
+                || track.format === "STREAM") return false
+        const index = currentQueueIndex(playbackQueue)
+        return index >= 0 && playbackQueue.length - index - 1 <= 5
+    }
+
+    function topUpQueue() {
+        if (similarRequestedFor || !queueRunsLow()) return
+        similarRequestedFor = player.currentTrack.filePath
+        library.findSimilarTracks(...similarArguments())
+    }
+
+    function appendAutoplayPicks(tracks) {
+        if (!addToQueueEnd(tracks, {})) return false
+        const picks = Object.assign({}, autoplayPicks)
+        tracks.forEach(track => picks[trackIdentity(track)] = true)
+        autoplayPicks = picks
+        return true
     }
 
     function playPrevious() {
@@ -3928,7 +3961,10 @@ ApplicationWindow {
                 return
             }
             lyricsTapSyncing = false
-            if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
+            if (instantMixSeed && !instantMixPaths[currentTrack.filePath] && !autoplayPicks[trackIdentity(currentTrack)])
+                instantMixSeed = null
+            // Later, once a queue being started is in place.
+            Qt.callLater(topUpQueue)
             songNoticeDue = tray.available && !!currentTrack.title && wantsSongNotice()
             noticeAwaitingCover = ""
             resetHistoryTracking(currentTrack)
@@ -3948,7 +3984,10 @@ ApplicationWindow {
         }
         function onIsPlayingChanged() {
             tray.setPlaying(player.isPlaying)
-            if (player.isPlaying) playedSinceLaunch = true
+            if (player.isPlaying) {
+                playedSinceLaunch = true
+                topUpQueue()
+            }
             saveServerQueue()
             if (player.isPlaying) {
                 if (phonePlayback.isPlaying) phoneRemote.sendToPhone("pause")

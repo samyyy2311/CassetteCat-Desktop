@@ -31,6 +31,14 @@ TestCase {
         compare(QueueOrder.withNext(["A", "B", "C", "D"], "B", ["D", "Z", "A"], id), ["B", "D", "Z", "A", "C"])
     }
 
+    function test_songs_added_by_hand_go_ahead_of_autoplay_picks() {
+        const picks = { C: true, D: true }
+        compare(QueueOrder.withAtEnd(["A", "B", "C", "D"], "A", ["Z"], picks, id), ["A", "B", "Z", "C", "D"])
+        compare(QueueOrder.withAtEnd(["A", "B", "C", "D"], "C", ["Z"], picks, id), ["A", "B", "C", "Z", "D"])
+        compare(QueueOrder.withAtEnd(["A", "B", "C", "D"], "A", ["E"], {}, id), ["A", "B", "C", "D", "E"])
+        compare(QueueOrder.withAtEnd(["A", "B", "C"], "B", ["A"], {}, id), ["B", "C", "A"])
+    }
+
     function test_play_next_survives_turning_shuffle_off() {
         const original = QueueOrder.withNext(["A", "B", "C", "D"], "B", ["D"], id)
         // Shuffled on B, with D next.

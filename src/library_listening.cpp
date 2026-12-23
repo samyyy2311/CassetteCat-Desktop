@@ -699,38 +699,6 @@ QStringList playedOnThisDay(const QList<QJsonObject> &entries, qint64 now,
     return paths;
 }
 
-std::pair<QHash<QString, int>, QSet<QString>> playedAround(const QList<QJsonObject> &entries, const QString &seedKey,
-                                                           qint64 now) {
-    constexpr qint64 together = 30 * 60 * 1000;
-    constexpr qint64 recently = 24 * 60 * 60 * 1000;
-    QList<qint64> times;
-    QStringList keys;
-    QSet<QString> recent;
-    for (const QJsonObject &entry : entries) {
-        // Month totals say nothing about what played together.
-        if (isMonthTotal(entry) || entry.value("title").toString().isEmpty())
-            continue;
-        const QString key = LibraryController::matchKey(logTrack(entry));
-        if (now - logAt(entry) < recently)
-            recent.insert(key);
-        if (logPlays(entry) > 0) {
-            times.append(logAt(entry));
-            keys.append(key);
-        }
-    }
-    QHash<QString, int> near;
-    for (qsizetype i = 0; i < keys.size(); ++i) {
-        if (keys[i] != seedKey)
-            continue;
-        for (qsizetype j = i - 1; j >= 0 && times[i] - times[j] <= together; --j)
-            ++near[keys[j]];
-        for (qsizetype j = i + 1; j < keys.size() && times[j] - times[i] <= together; ++j)
-            ++near[keys[j]];
-    }
-    near.remove(seedKey);
-    return {near, recent};
-}
-
 std::pair<QVariantList, QVariantList> monthsOf(const QList<QJsonObject> &yearEntries, const QSet<QString> *library) {
     QVariantList months(12, 0.0);
     Tallies monthSongs[12];
@@ -1268,10 +1236,10 @@ bool LibraryController::checkRecap() {
     around += listenLine("2026-03-12T12:10:00", "b.flac", "Ann", 1000);
     around += logLine(monthTotal);
     const auto aroundEntries = readListeningLog(around);
-    const auto [playedNear, playedRecently] = playedAround(aroundEntries, key("s.flac"), at("2026-03-12T13:00:00"));
-    check.expect(playedNear == QHash<QString, int>{{key("b.flac"), 2}},
+    const ListeningHints hints = playedAround(aroundEntries, {key("s.flac"), key("b.flac")}, at("2026-03-12T13:00:00"));
+    check.expect(hints.playedTogether.value(0) == QHash<QString, int>{{key("b.flac"), 2}},
                  "counts songs played within half an hour of the seed");
-    check.expect(playedRecently == QSet<QString>{key("s.flac"), key("b.flac")},
+    check.expect(hints.playedRecently == QSet<QString>{key("s.flac"), key("b.flac")},
                  "knows the songs played in the last day");
     check.expect(checkInsights(), "insights");
     check.expect(checkPhoneListens(), "sync");
@@ -1373,8 +1341,54 @@ void LibraryController::loadRewindOffer(int year, int month) {
     });
 }
 
-std::pair<QHash<QString, int>, QSet<QString>> LibraryController::listeningAround(const QVariantMap &seed) {
-    return playedAround(listeningLog().entries(), matchKey(seed), QDateTime::currentMSecsSinceEpoch());
+LibraryController::ListeningHints LibraryController::playedAround(const QList<QJsonObject> &entries,
+                                                                  const QStringList &seedKeys, qint64 now) {
+    constexpr qint64 together = 30 * 60 * 1000;
+    constexpr qint64 recently = 24 * 60 * 60 * 1000;
+    ListeningHints hints;
+    QList<qint64> times;
+    QStringList keys;
+    QHash<QString, int> plays;
+    QHash<QString, int> skips;
+    for (const QJsonObject &entry : entries) {
+        // Month totals say nothing about what played together.
+        if (isMonthTotal(entry) || entry.value("title").toString().isEmpty())
+            continue;
+        const QString key = matchKey(logTrack(entry));
+        if (now - logAt(entry) < recently)
+            hints.playedRecently.insert(key);
+        if (logPlays(entry) > 0) {
+            times.append(logAt(entry));
+            keys.append(key);
+            ++plays[key];
+        } else {
+            ++skips[key];
+        }
+    }
+    // The extra plays keep one early skip from counting for much.
+    for (auto it = skips.cbegin(); it != skips.cend(); ++it)
+        hints.skipRates.insert(it.key(), double(*it) / (*it + plays.value(it.key()) + 4));
+    for (const QString &seedKey : seedKeys) {
+        QHash<QString, int> near;
+        for (qsizetype i = 0; i < keys.size(); ++i) {
+            if (keys[i] != seedKey)
+                continue;
+            for (qsizetype j = i - 1; j >= 0 && times[i] - times[j] <= together; --j)
+                ++near[keys[j]];
+            for (qsizetype j = i + 1; j < keys.size() && times[j] - times[i] <= together; ++j)
+                ++near[keys[j]];
+        }
+        near.remove(seedKey);
+        hints.playedTogether.append(near);
+    }
+    return hints;
+}
+
+LibraryController::ListeningHints LibraryController::listeningAround(const QVariantList &seeds) {
+    QStringList keys;
+    for (const QVariant &seed : seeds)
+        keys.append(matchKey(seed.toMap()));
+    return playedAround(listeningLog().entries(), keys, QDateTime::currentMSecsSinceEpoch());
 }
 
 void LibraryController::preloadListeningLog() {

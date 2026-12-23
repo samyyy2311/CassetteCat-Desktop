@@ -1045,6 +1045,9 @@ void PlayerController::play() {
     }
     if (!m_deferredSource.isEmpty()) {
         m_pauseExpected = false;
+        // The server may have moved to its other address since the song was restored.
+        if (const QUrl source = resolveMediaSource(m_currentTrack); !source.isEmpty())
+            m_deferredSource = source;
         openDeferredSource();
     }
     m_resumes = 0;

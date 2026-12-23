@@ -1509,17 +1509,26 @@ ApplicationWindow {
     }
 
     function appendTracksToQueue(tracks) {
-        return addToQueueEnd(tracks, autoplayPicks)
+        const added = addToQueueEnd(tracks, autoplayPicks)
+        markChosen(added)
+        return added.length > 0
+    }
+
+    // Songs moved or added by hand no longer count as autoplay's.
+    function markChosen(tracks) {
+        const picks = Object.assign({}, autoplayPicks)
+        tracks.forEach(track => delete picks[trackIdentity(track)])
+        autoplayPicks = picks
     }
 
     function addToQueueEnd(tracks, picks) {
         const ahead = new Set(playbackQueue.slice(Math.max(0, currentQueueIndex(playbackQueue))).map(trackIdentity))
         const added = queueableTracks(tracks).filter(track => !ahead.has(trackIdentity(track)))
-        if (!added.length) return false
+        if (!added.length) return added
         playbackQueue = QueueOrder.withAtEnd(playbackQueue, player.currentTrack, added, picks, trackIdentity)
         originalPlaybackQueue = QueueOrder.withAtEnd(originalPlaybackQueue, player.currentTrack, added, picks, trackIdentity)
         queueRevision++
-        return true
+        return added
     }
 
     function queueableTracks(tracks) {
@@ -1541,6 +1550,7 @@ ApplicationWindow {
         // The playing song stays where it is; moving it would lose its queue place.
         const next = added.filter(track => trackIdentity(track) !== trackIdentity(player.currentTrack))
         if (!next.length) return true
+        markChosen(next)
         playbackQueue = QueueOrder.withNext(playbackQueue, player.currentTrack, next, trackIdentity)
         originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, next, trackIdentity)
         queueRevision++
@@ -3448,6 +3458,7 @@ ApplicationWindow {
         if (!queue.length) return false
         const index = Math.max(0, queue.findIndex(track => trackIdentity(track) === trackIdentity(requested)))
         autoplayPicks = ({})
+        similarRequestedFor = ""
         originalPlaybackQueue = queue.slice()
         playbackQueue = shuffle
             ? [queue[index]].concat(shuffledTracks(queue.filter((_, candidateIndex) => candidateIndex !== index)))
@@ -3718,6 +3729,7 @@ ApplicationWindow {
         else {
             playbackQueue = nextQueue
             originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, [track], trackIdentity)
+            markChosen([track])
         }
         queueRevision++
     }
@@ -3743,6 +3755,7 @@ ApplicationWindow {
             playbackQueue = nextQueue
             // Unshuffled, the order on screen is what shuffle-off returns to.
             if (!player.shuffleEnabled) originalPlaybackQueue = nextQueue
+            markChosen([moved])
         }
         queueRevision++
     }
@@ -3845,11 +3858,12 @@ ApplicationWindow {
     }
 
     function appendAutoplayPicks(tracks) {
-        if (!addToQueueEnd(tracks, {})) return false
+        const added = addToQueueEnd(tracks, {})
         const picks = Object.assign({}, autoplayPicks)
-        tracks.forEach(track => picks[trackIdentity(track)] = true)
+        added.forEach(track => picks[trackIdentity(track)] = true)
         autoplayPicks = picks
-        return true
+        if (instantMixSeed) added.forEach(track => instantMixPaths[track.filePath] = true)
+        return added.length > 0
     }
 
     function playPrevious() {
@@ -3971,7 +3985,7 @@ ApplicationWindow {
             }
             lyricsTapSyncing = false
             queueRowsShown = queuePageSize
-            if (instantMixSeed && !instantMixPaths[currentTrack.filePath] && !autoplayPicks[trackIdentity(currentTrack)])
+            if (instantMixSeed && !instantMixPaths[currentTrack.filePath])
                 instantMixSeed = null
             // Later, once a queue being started is in place.
             Qt.callLater(topUpQueue)

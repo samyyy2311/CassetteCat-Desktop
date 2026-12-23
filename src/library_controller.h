@@ -270,5 +270,6 @@ class LibraryController final : public QAbstractListModel {
     std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
     int m_rewindOfferRequest = 0;
     int m_missingArtworkCount = 0;
+    int m_similarRequest = 0;
     bool m_importingHistory = false;
 };

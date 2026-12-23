@@ -52,7 +52,14 @@ Item {
                 clip: true
                 model: queueModel
                 spacing: 2
-                onContentYChanged: if (contentY + 3 * height > originY + contentHeight) Qt.callLater(miniPlayer.moreQueueNeeded)
+                onContentYChanged: loadNearEnd()
+                onContentHeightChanged: loadNearEnd()
+                onHeightChanged: loadNearEnd()
+
+                function loadNearEnd() {
+                    if (contentY + 3 * height > originY + contentHeight) Qt.callLater(miniPlayer.moreQueueNeeded)
+                }
+
                 // A row recycled mid-slide can stay drawn over another.
                 reuseItems: moving
                 ScrollBar.vertical: AutoHideScrollBar {}

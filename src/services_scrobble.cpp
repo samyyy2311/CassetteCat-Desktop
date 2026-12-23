@@ -1007,7 +1007,7 @@ bool ServicesController::checkPlaylistSaves() {
     check.expect(said.size() == 2 && said[1].contains("Saved 120 of 120 song") && services.m_playlistSaves.isEmpty(),
                  "says a playlist with every song in it is saved, even if signed out since");
     services.saveToListenBrainz("mix", "Mix", songs);
-    check.expect(said.size() == 3 && said[2] == "Couldn't reach ListenBrainz, so nothing was saved." &&
+    check.expect(said.size() == 3 && said[2] == "ListenBrainz was turned off or disconnected, so nothing was saved." &&
                      services.listenBrainzSaving().isEmpty(),
                  "saves nothing to ListenBrainz without a sign-in");
     return check.passed();
@@ -1505,7 +1505,9 @@ void ServicesController::runPlaylistSave() {
         return;
     }
     if (!playlistSaveOpen()) {
-        finishPlaylistSave(save.mbid.isEmpty() ? tr("Couldn't reach ListenBrainz, so nothing was saved.") : partway);
+        finishPlaylistSave(save.mbid.isEmpty()
+                               ? tr("ListenBrainz was turned off or disconnected, so nothing was saved.")
+                               : partway);
         return;
     }
     const QString signIn =

@@ -2776,8 +2776,16 @@ ApplicationWindow {
         }
     }
 
+    function isPlayingStation(filePath) {
+        return !!player.currentTrack && player.currentTrack.format === "STREAM" && player.currentTrack.filePath === filePath
+    }
+
     function toggleFavorite(filePath) {
         if (!filePath) return
+        if (isPlayingStation(filePath)) {
+            const known = radioFavoriteStations.concat(radioRecentStations, radioStations, radioCustomStations)
+            return toggleRadioFavorite(known.find(station => station.streamUrl === filePath) || stationOf(player.currentTrack))
+        }
         if (isFavorite(filePath)) return setFavorites([filePath], false)
         const favs = Object.assign({}, favoriteTracks)
         favs[normalizedPlaylistPath(filePath)] = true
@@ -2844,12 +2852,23 @@ ApplicationWindow {
 
     function isFavorite(filePath) {
         if (!filePath) return false
+        if (isPlayingStation(filePath)) return isRadioFavorite(filePath)
         return !!(favoriteTracks[filePath] || favoriteTracks[normalizedPlaylistPath(filePath)])
     }
 
     function isRadioFavorite(streamUrl) {
         if (!streamUrl) return false
         return radioFavoriteStations.some(s => s.streamUrl === streamUrl)
+    }
+
+    function stationOf(track) {
+        return {
+            name: track.title,
+            streamUrl: track.filePath,
+            favicon: track.artworkUrl,
+            country: track.artist,
+            tags: track.album
+        }
     }
 
     function savedStation(station) {
@@ -3511,17 +3530,7 @@ ApplicationWindow {
         radioPlaybackQueue = queue.slice()
         const activeTrack = radioPlaybackQueue[index]
         if (activeTrack) {
-            if (originalStation) {
-                recordRadioRecent(originalStation)
-            } else {
-                recordRadioRecent({
-                    name: activeTrack.title,
-                    streamUrl: activeTrack.filePath,
-                    favicon: activeTrack.artworkUrl,
-                    country: activeTrack.artist,
-                    tags: activeTrack.album
-                })
-            }
+            recordRadioRecent(originalStation || stationOf(activeTrack))
         }
         playQueuedTrack(activeTrack)
     }
@@ -4339,7 +4348,7 @@ ApplicationWindow {
             playerVisuallyPlaying: window.playerVisuallyPlaying
             albumArtRadius: window.albumArtRadius
             repeatMode: window.repeatMode
-            favoriteTracks: window.favoriteTracks
+            isFavorite: window.isFavorite(player.currentTrack.filePath || "")
             alwaysOnTop: miniPlayerAlwaysOnTop
             displayFont: window.displayFont
             bodyFont: window.bodyFont

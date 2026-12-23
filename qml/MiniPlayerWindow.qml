@@ -62,13 +62,7 @@ Window {
     property int albumArtRadius: 16
     property bool playerVisuallyPlaying: false
     property int repeatMode: 0
-    property var favoriteTracks: ({})
-    function isFavorite(path) {
-        if (!path || !root.favoriteTracks) return false
-        const raw = String(path).trim()
-        const norm = raw.replace(/\\/g, "/").replace(/^\/+([A-Za-z]:\/)/, "$1").toLowerCase()
-        return !!(root.favoriteTracks[raw] || root.favoriteTracks[norm])
-    }
+    property bool isFavorite: false
     property string displayFont: (typeof displayFontFamily !== "undefined" && displayFontFamily.length > 0) ? displayFontFamily : "Space Grotesk"
     property string bodyFont: (typeof bodyFontFamily !== "undefined" && bodyFontFamily.length > 0) ? bodyFontFamily : "IBM Plex Sans"
     property string monoFont: (typeof monoFontFamily !== "undefined" && monoFontFamily.length > 0) ? monoFontFamily : "IBM Plex Mono"

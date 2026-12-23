@@ -2589,6 +2589,13 @@ Try the track title, or add custom lyrics</source>
             <numerusform>Picking up %n minutes in</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Found %n moved song(s)</source>
+        <translation>
+            <numerusform>Found %n moved song</numerusform>
+            <numerusform>Found %n moved songs</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Milestones</name>
@@ -4408,6 +4415,13 @@ rewound.</source>
         <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n day</numerusform>
+            <numerusform>%n days</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SettingsController</name>
@@ -4955,6 +4969,13 @@ rewound.</source>
     <message>
         <source>Duration</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message numerus="yes">
+        <source>Hide audio tracks shorter than %n second(s) from library and search</source>
+        <translation>
+            <numerusform>Hide audio tracks shorter than %n second from library and search</numerusform>
+            <numerusform>Hide audio tracks shorter than %n seconds from library and search</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -257,6 +257,7 @@ qt_add_qml_module(CassetteCat
         qml/MiniPlayerControls.qml
     RESOURCES
         CHANGELOG.md
+        qml/icons/download.svg
         qml/icons/external-link.svg
         qml/icons/check.svg
         qml/icons/share-2.svg
@@ -307,6 +308,7 @@ qt_add_qml_module(CassetteCat
         qml/icons/shuffle.svg
         qml/icons/skip-back.svg
         qml/icons/skip-forward.svg
+        qml/icons/upload.svg
         qml/icons/volume-1.svg
         qml/icons/volume-2.svg
         qml/icons/volume-x.svg

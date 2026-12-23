@@ -31,14 +31,14 @@ ColumnLayout {
 
             SettingButton {
                 text: qsTr("Export")
-                iconName: "refresh-cw"
+                iconName: "upload"
                 primary: true
                 onClicked: root.exportBackupRequested()
             }
 
             SettingButton {
                 text: qsTr("Import")
-                iconName: "arrow-down"
+                iconName: "download"
                 onClicked: root.importBackupRequested()
             }
         }

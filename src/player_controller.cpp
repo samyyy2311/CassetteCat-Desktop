@@ -984,6 +984,8 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     emit positionChanged();
     if (mediaSource.isLocalFile())
         readTrackDetails(filePath);
+    else
+        emit currentCoverChecked();
     return true;
 }
 
@@ -1002,6 +1004,7 @@ void PlayerController::readTrackDetails(const QString &filePath) {
                 self->m_currentTrack.insert("artworkUrl", cover);
                 emit self->currentTrackChanged();
             }
+            emit self->currentCoverChecked();
         });
     });
 }

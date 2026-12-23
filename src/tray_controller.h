@@ -6,6 +6,10 @@
 class QAction;
 class QMenu;
 class QSystemTrayIcon;
+class QUuid;
+
+/// Links the Start menu shortcut to this app's notification clicks.
+QUuid toastActivatorId();
 
 class TrayController final : public QObject {
     Q_OBJECT
@@ -24,6 +28,8 @@ class TrayController final : public QObject {
     /// The window's engine also drops what only the unloaded pages used.
     Q_INVOKABLE void releaseMemory(QObject *window);
     Q_INVOKABLE void showNotification(const QString &title, const QString &message);
+    /// Silent, and replaces the last song's.
+    Q_INVOKABLE void showNowPlaying(const QString &title, const QString &artist, const QString &cover);
 
   signals:
     void showRequested();
@@ -33,6 +39,8 @@ class TrayController final : public QObject {
     void quitRequested();
 
   private:
+    void notify(const QString &title, const QString &message, const QString &coverFile, bool nowPlaying);
+
     QSystemTrayIcon *m_tray = nullptr;
     QMenu *m_menu = nullptr;
     QAction *m_playPauseAction = nullptr;

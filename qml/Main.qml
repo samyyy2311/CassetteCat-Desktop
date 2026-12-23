@@ -298,6 +298,7 @@ ApplicationWindow {
     property bool historyRecordedForTrack: false
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
+    property bool songNoticeDue: false
     property int queueRevision: 0
     property bool playbackPending: false
     readonly property bool playerVisuallyPlaying: player.isPlaying || playbackPending
@@ -3839,6 +3840,12 @@ ApplicationWindow {
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
         }
+        function onCurrentCoverChecked() {
+            if (!songNoticeDue) return
+            songNoticeDue = false
+            const track = player.currentTrack
+            tray.showNowPlaying(track.title, track.artist || "", track.artworkUrl || streaming.remoteArtwork(track.filePath))
+        }
         function onCurrentTrackChanged() {
             const currentTrack = player.currentTrack || ({})
             const sameTrack = lastHandledTrack && currentTrack.filePath
@@ -3851,12 +3858,9 @@ ApplicationWindow {
             }
             lyricsTapSyncing = false
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
-            if (tray.available && currentTrack.title) {
-                const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
-                if (nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized)) {
-                    tray.showNotification(currentTrack.title, currentTrack.artist || "")
-                }
-            }
+            const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
+            songNoticeDue = tray.available && !!currentTrack.title
+                && (nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized))
             resetHistoryTracking(currentTrack)
             const resumeAt = resumePositions[currentTrack.filePath]
             if (resumeAt && !startsAtGivenPosition) {

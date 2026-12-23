@@ -482,7 +482,7 @@ if(WIN32)
     if(NOT EXISTS "${cppWinrtIncludeDir}/winrt/base.h")
         message(FATAL_ERROR "C++/WinRT headers are required to build CassetteCat on Windows")
     endif()
-    set_source_files_properties(src/smtc_controller.cpp PROPERTIES
+    set_source_files_properties(src/smtc_controller.cpp src/tray_controller.cpp PROPERTIES
         INCLUDE_DIRECTORIES
         "${cppWinrtIncludeDir}"
     )

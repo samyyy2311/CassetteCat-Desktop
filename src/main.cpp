@@ -28,6 +28,7 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
+#include <QUuid>
 #include <QVariantList>
 #include <QThread>
 #include <QLocale>
@@ -409,9 +410,15 @@ static void registerWindowsAppIdentity() {
         PropVariantInit(&value);
         if (SUCCEEDED(InitPropVariantFromString(kAppUserModelId, &value))) {
             properties->SetValue(PKEY_AppUserModel_ID, value);
-            properties->Commit();
+            PropVariantClear(&value);
         }
-        PropVariantClear(&value);
+        const PROPERTYKEY toastActivator = {
+            {0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 26};
+        if (SUCCEEDED(InitPropVariantFromCLSID(toastActivatorId(), &value))) {
+            properties->SetValue(toastActivator, value);
+            PropVariantClear(&value);
+        }
+        properties->Commit();
         properties->Release();
     }
     IPersistFile *persist = nullptr;

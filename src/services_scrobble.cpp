@@ -466,7 +466,6 @@ void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
     const auto [artist, title, album] = scrobbleFields(track);
     if (m_likesSync)
         m_likesSync->changed.insert(loveKey(artist, title));
-    m_wantedLoves.insert(loveKey(artist, title), loved);
     // Kept until the account takes it, so one made offline, held back or lost on the way goes at the next sync.
     if (!artist.isEmpty() && !title.isEmpty()) {
         for (const QString &service : likeServices(lovingServices())) {
@@ -481,10 +480,12 @@ void ServicesController::loveTrack(const QVariantMap &track, bool loved) {
 
 // Skips accounts that have it: by their own list when read, else the app's record.
 void ServicesController::loveTrackOn(const QVariantMap &track, bool loved, const AccountLoves &onAccounts) {
-    if (!onlineEnabled())
-        return;
     const auto [artist, title, album] = scrobbleFields(track);
     if (artist.isEmpty() || title.isEmpty())
+        return;
+    // Taps and a sync's likes both say what's wanted now, even offline.
+    m_wantedLoves.insert(loveKey(artist, title), loved);
+    if (!onlineEnabled())
         return;
     const QString song = loveKey(artist, title);
     QStringList to;
@@ -819,8 +820,10 @@ void ServicesController::finishLikesSync() {
             }
         }
     }
-    for (const Love &love : std::as_const(unloves))
+    for (const Love &love : std::as_const(unloves)) {
+        m_wantedLoves.insert(loveKey(love.artist, love.title), false);
         queueLove(love);
+    }
 }
 
 void ServicesController::keepUnlove(const QString &record, const QString &artist, const QString &title) {
@@ -973,6 +976,28 @@ bool ServicesController::checkLoves() {
                  "keeps an unlove ListenBrainz can't match, but stops sending it after three misses this launch");
     kept.recordLove(libreFm, song, false);
     kept.dropKeptUnlove(libreFm, song);
+    // Likes restored from a backup reach the accounts through a sync, not a tap.
+    const QVariantMap track{{"artist", "Bo"}, {"title", "Far Away"}};
+    kept.m_wantedLoves.insert(song, false);
+    kept.m_likesSync = LikesSync{};
+    kept.m_likesSync->liked = {track};
+    kept.finishLikesSync();
+    const bool sendsLike = kept.m_loves.size() == 1 && kept.m_loves[0].loved;
+    kept.m_loves.clear();
+    kept.startLove(libreFm, like);
+    kept.finishLove(libreFm, song, true);
+    check.expect(sendsLike && kept.m_loves.isEmpty(),
+                 "takes a sync's like as the wanted choice, so no unlove follows it");
+    kept.m_unloveMisses.clear();
+    kept.m_likesSync = LikesSync{};
+    kept.m_likesSync->library = {track};
+    kept.finishLikesSync();
+    const bool sendsUnlike = kept.m_loves.size() == 1 && !kept.m_loves[0].loved;
+    kept.m_loves.clear();
+    kept.startLove(libreFm, unlike);
+    kept.finishLove(libreFm, song, true);
+    check.expect(sendsUnlike && kept.m_loves.isEmpty() && !kept.lovedSongs(libreFm).contains(song),
+                 "takes a sync's unlove as the wanted choice, so no like follows it");
     SettingsController::setGlobalValue("scrobble/librefm_enabled", false);
     SettingsController::setGlobalValue("scrobble/librefm_user", QString());
     SettingsController::setGlobalValue("scrobble/listenbrainz_user", QString());

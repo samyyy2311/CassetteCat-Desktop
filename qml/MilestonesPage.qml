@@ -31,6 +31,7 @@ Rectangle {
     }
 
     color: surfaceDeep
+    Keys.onEscapePressed: root.backRequested()
 
     component RungTile : Rectangle {
         id: tile

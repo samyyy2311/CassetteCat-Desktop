@@ -574,6 +574,11 @@ bool PlayerController::checkRestore() {
     check.expect(restored.m_pendingRestorePositionMs == 50000, "keeps a seek made before opening");
     check.expect(restored.m_player->source() == QUrl::fromLocalFile(restoredPath), "opens the restored song");
     check.expect(restored.m_switchingTrack, "can skip a restored song that will not open");
+    PlayerController failed;
+    int pauses = 0;
+    connect(&failed, &PlayerController::paused, [&pauses] { ++pauses; });
+    failed.pause();
+    check.expect(pauses == 1, "reports a pause with nothing open");
     return check.passed();
 }
 
@@ -1070,6 +1075,9 @@ void PlayerController::pause() {
         finishCrossfade();
     m_pauseExpected = true;
     m_player->pause();
+    // A song that failed to open reports no change, but may be waiting for another try.
+    if (m_player->playbackState() != QMediaPlayer::PausedState)
+        emit paused();
 }
 
 void PlayerController::stop() {

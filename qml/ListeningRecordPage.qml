@@ -2255,6 +2255,7 @@ Item {
             else historyRows.clear()
             count = visible ? 200 : 0
         }
+        Keys.onEscapePressed: root.historyOpen = false
         // New listens go on top and older pages at the end, so the list keeps its place.
         onListensChanged: {
             for (let added = listens.findIndex(listen => listen.at === newestAt); added > 0 && historyRows.count > 0; --added)

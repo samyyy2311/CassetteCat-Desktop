@@ -140,11 +140,16 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void checkServerQueue();
     /// Home network first.
     Q_INVOKABLE void checkServerAddresses();
+    /// After a song failed to play from the address in use.
+    Q_INVOKABLE void tryOtherAddress(const QString &filePath);
+    Q_INVOKABLE bool hasOtherAddress(const QString &filePath) const;
+    Q_INVOKABLE bool isRemoteArtworkLoading(const QString &filePath) const;
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
 
   signals:
     void remoteTracksChanged();
+    void addressChecked(const QString &protocol, bool answered);
     void statusChanged();
     void remoteArtChanged();
     void remoteLibraryLoadingChanged();
@@ -188,6 +193,7 @@ class StreamingController final : public QObject {
                         const QString &secretName, const QString &secret, const QString &username, bool trustCert);
     QNetworkRequest jellyfinRequest(const QUrl &url, const QString &token = {});
     void saveAwayUrl(const QString &protocol, QSettings &settings);
+    void checkServerAddress(const QString &protocol, const QString &failed = {});
     void probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check);
     QHash<QString, QString> m_activeBase;
     QHash<QString, QString> m_pendingAwayUrls;

@@ -205,7 +205,7 @@ void PlayerController::resumeIfUnexpected(QMediaPlayer::PlaybackState state, boo
         QTimer::singleShot(75, this, [this, stoppedTrackPath] {
             if (m_casting || m_pauseExpected || m_currentTrack.value("filePath").toString() != stoppedTrackPath ||
                 m_player->mediaStatus() == QMediaPlayer::InvalidMedia ||
-                m_player->playbackState() == QMediaPlayer::PlayingState ||
+                m_player->playbackState() != QMediaPlayer::StoppedState ||
                 m_player->mediaStatus() == QMediaPlayer::EndOfMedia)
                 return;
             qWarning().noquote() << "[PLAYER] unexpected backend stop; resuming positionMs=" << m_player->position();
@@ -570,9 +570,15 @@ bool PlayerController::checkRestore() {
     check.expect(restored.position() == 42000, "shows a restored song's position");
     check.expect(restored.duration() == 200000, "shows a restored song's length");
     restored.seek(50000);
-    restored.openDeferredSource();
+    restored.play();
     check.expect(restored.m_pendingRestorePositionMs == 50000, "keeps a seek made before opening");
     check.expect(restored.m_player->source() == QUrl::fromLocalFile(restoredPath), "opens the restored song");
+    check.expect(restored.m_switchingTrack, "can skip a restored song that will not open");
+    PlayerController failed;
+    int pauses = 0;
+    connect(&failed, &PlayerController::paused, [&pauses] { ++pauses; });
+    failed.pause();
+    check.expect(pauses == 1, "reports a pause with nothing open");
     return check.passed();
 }
 
@@ -983,7 +989,9 @@ bool PlayerController::loadTrack(const QVariantMap &track) {
     emit currentLyricsChanged();
     emit positionChanged();
     if (mediaSource.isLocalFile())
-        readTrackDetails(filePath);
+        readTrackDetails(mediaSource.toLocalFile());
+    else
+        emit currentCoverChecked();
     return true;
 }
 
@@ -1002,6 +1010,7 @@ void PlayerController::readTrackDetails(const QString &filePath) {
                 self->m_currentTrack.insert("artworkUrl", cover);
                 emit self->currentTrackChanged();
             }
+            emit self->currentCoverChecked();
         });
     });
 }
@@ -1042,6 +1051,10 @@ void PlayerController::play() {
     }
     if (!m_deferredSource.isEmpty()) {
         m_pauseExpected = false;
+        // The server may have moved to its other address since the song was restored.
+        if (const QUrl source = resolveMediaSource(m_currentTrack); !source.isEmpty())
+            m_deferredSource = source;
+        m_switchingTrack = true;
         openDeferredSource();
     }
     m_resumes = 0;
@@ -1062,6 +1075,9 @@ void PlayerController::pause() {
         finishCrossfade();
     m_pauseExpected = true;
     m_player->pause();
+    // A song that failed to open reports no change, but may be waiting for another try.
+    if (m_player->playbackState() != QMediaPlayer::PausedState)
+        emit paused();
 }
 
 void PlayerController::stop() {

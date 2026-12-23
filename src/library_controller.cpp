@@ -743,8 +743,10 @@ int playlistMatchScore(const QVariantMap &entry, const QVariantMap &track) {
 } // namespace
 
 // Playlists from other devices name foreign paths, so songs match by path tail or title and artist.
-QVariantList LibraryController::parseM3u(const QString &filePath) const {
+QVariantList LibraryController::parseM3u(const QString &filePath, int *entryCount) const {
     QVariantList entries = parseM3uPlaylist(filePath);
+    if (entryCount)
+        *entryCount = int(entries.size());
     QMultiHash<QString, int> byFileName;
     QMultiHash<QString, int> bySong;
     for (int i = 0; i < entries.size(); ++i) {
@@ -788,6 +790,12 @@ QVariantList LibraryController::parseM3u(const QString &filePath) const {
             tracks.append(match.track);
     }
     return tracks;
+}
+
+QVariantMap LibraryController::readPlaylist(const QString &filePath) const {
+    int entryCount = 0;
+    const QVariantList tracks = parseM3u(filePath, &entryCount);
+    return {{"tracks", tracks}, {"entryCount", entryCount}};
 }
 
 bool LibraryController::checkPlaylistMatches() {

@@ -212,7 +212,7 @@ Rectangle {
                 width: 16
                 height: 16
                 icon: "heart"
-                color: isFavorite(root.track ? root.track.filePath : "") ? recordRed : (root.highlighted ? textSecondary : "transparent")
+                color: isFavorite(root.track ? root.track.filePath : "") ? recordRed : textSecondary
             }
 
             MouseArea {

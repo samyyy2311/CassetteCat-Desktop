@@ -300,10 +300,7 @@ Item {
                 { id: "genres", label: qsTr("Genres") }
             ]
             current: root.activeTab
-            onSelected: id => {
-                root.activeTab = id
-                if (id !== "songs") root.viewMode = "grid"
-            }
+            onSelected: id => root.activeTab = id
 
             Row {
                 spacing: 8

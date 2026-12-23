@@ -47,7 +47,7 @@ ColumnLayout {
                 buttonSize: 28
                 filled: false
                 iconName: "heart"
-                readonly property bool isFav: !!(root.miniPlayer.playerController.currentTrack && root.miniPlayer.isFavorite(root.miniPlayer.playerController.currentTrack.filePath))
+                readonly property bool isFav: root.miniPlayer.isFavorite
                 iconColor: isFav ? root.miniPlayer.recordRed : root.miniPlayer.textSecondary
                 tooltipText: isFav ? qsTr("Remove from favorites") : qsTr("Add to favorites")
                 onClicked: if (root.miniPlayer.playerController.currentTrack && root.miniPlayer.playerController.currentTrack.filePath) root.miniPlayer.toggleFavorite(root.miniPlayer.playerController.currentTrack.filePath)

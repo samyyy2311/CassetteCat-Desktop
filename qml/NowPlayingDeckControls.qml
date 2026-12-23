@@ -61,20 +61,12 @@ Item {
             }
         }
 
-        Rectangle {
+        Item {
             id: qualityBadge
             readonly property var format: root.playerController.audioFormat
-            readonly property bool lossless: !!format.isLossless
             visible: !!format.badgeLabel && root.appWindow.showFormatBadges
-            implicitWidth: badgeText.implicitWidth + 10
-            implicitHeight: badgeText.implicitHeight + 3
-            radius: 3
-            // Solid, for 4.5:1 over any art; a stronger tint drops the red below it.
-            color: lossless ? Qt.tint(root.appWindow.surfaceBase, Qt.alpha(root.appWindow.accentText, 0.04))
-                            : root.appWindow.surfaceElevated
-            border.width: 1
-            border.color: activeFocus ? root.appWindow.textPrimary
-                : (lossless ? Qt.alpha(root.appWindow.accentText, 0.45) : root.appWindow.borderSubtle)
+            implicitWidth: badgeText.implicitWidth
+            implicitHeight: badgeText.implicitHeight
 
             activeFocusOnTab: visible
             Accessible.role: Accessible.Button
@@ -84,15 +76,22 @@ Item {
             Keys.onShortcutOverride: event => event.accepted = event.key === Qt.Key_Space && event.modifiers === Qt.NoModifier
             Keys.onSpacePressed: root.appWindow.openAudioDetails()
 
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: -3
+                visible: qualityBadge.activeFocus
+                radius: 3
+                color: "transparent"
+                border.color: root.appWindow.textPrimary
+            }
+
             Label {
                 id: badgeText
-                anchors.centerIn: parent
                 text: qualityBadge.format.badgeLabel || ""
-                color: qualityBadge.lossless ? root.appWindow.accentText : root.appWindow.textSecondary
+                color: root.appWindow.textSecondary
                 font.family: root.appWindow.bodyFont
                 font.pixelSize: 11
-                font.weight: qualityBadge.lossless ? Font.DemiBold : Font.Medium
-                font.letterSpacing: 0.3
+                font.weight: Font.Medium
             }
 
             MouseArea {
@@ -130,7 +129,8 @@ Item {
         Item { Layout.fillWidth: true }
 
         RowLayout {
-            spacing: 18
+            // The buttons take 260; in a narrow window the gaps close up.
+            spacing: Math.min(18, (root.width - 260) / 4)
 
             TransportButton {
                 buttonSize: 42

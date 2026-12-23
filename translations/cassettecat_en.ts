@@ -2040,10 +2040,10 @@ rewound.</source>
         <translation type="unfinished"></translation>
     </message>
     <message numerus="yes">
-        <source>Imported %n track(s)</source>
+        <source>Imported %1 of %n track(s)</source>
         <translation>
-            <numerusform>Imported %n track</numerusform>
-            <numerusform>Imported %n tracks</numerusform>
+            <numerusform>Imported %1 of %n track</numerusform>
+            <numerusform>Imported %1 of %n tracks</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -2589,6 +2589,13 @@ Try the track title, or add custom lyrics</source>
             <numerusform>Picking up %n minutes in</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Found %n moved song(s)</source>
+        <translation>
+            <numerusform>Found %n moved song</numerusform>
+            <numerusform>Found %n moved songs</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>Milestones</name>
@@ -3034,6 +3041,10 @@ Try the track title, or add custom lyrics</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
+        <source>%1 is paused</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>Ready on %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -3067,6 +3078,10 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>%1 is playing on your phone. Play it here to move it to this computer.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is paused on your phone. Play it here to move it to this computer.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -4400,6 +4415,13 @@ rewound.</source>
         <source>Clear</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>%n day(s)</source>
+        <translation>
+            <numerusform>%n day</numerusform>
+            <numerusform>%n days</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SettingsController</name>
@@ -4948,6 +4970,13 @@ rewound.</source>
         <source>Duration</source>
         <translation type="unfinished"></translation>
     </message>
+    <message numerus="yes">
+        <source>Hide audio tracks shorter than %n second(s) from library and search</source>
+        <translation>
+            <numerusform>Hide audio tracks shorter than %n second from library and search</numerusform>
+            <numerusform>Hide audio tracks shorter than %n seconds from library and search</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>SettingsLyricsSection</name>
@@ -5283,6 +5312,10 @@ rewound.</source>
     </message>
     <message>
         <source>%1 is playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 is paused</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -6275,6 +6308,10 @@ rewound.</source>
 </context>
 <context>
     <name>TrayController</name>
+    <message>
+        <source>Like</source>
+        <translation type="unfinished"></translation>
+    </message>
     <message>
         <source>Show CassetteCat</source>
         <translation type="unfinished"></translation>

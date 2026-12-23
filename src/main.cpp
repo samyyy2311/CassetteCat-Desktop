@@ -28,6 +28,7 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
+#include <QUuid>
 #include <QVariantList>
 #include <QThread>
 #include <QLocale>
@@ -35,6 +36,7 @@
 #include <cstring>
 #include <functional>
 #include <iostream>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -107,7 +109,8 @@ bool notifyRunningInstance(const QString &serverName, const QString &openPath = 
     QLocalSocket socket;
     socket.connectToServer(serverName);
     if (!socket.waitForConnected(200)) {
-        qWarning() << "Instance handoff connection failed:" << socket.errorString();
+        if (socket.error() != QLocalSocket::ServerNotFoundError)
+            qWarning() << "Instance handoff connection failed:" << socket.errorString();
         return false;
     }
     QJsonObject request{{"action", "activate"}};
@@ -130,8 +133,7 @@ InstanceStartResult startInstanceServer(QLocalServer &server, const QString &ser
 #ifndef Q_OS_WIN
     server.setSocketOptions(QLocalServer::UserAccessOption);
 #endif
-    if (server.listen(serverName))
-        return InstanceStartResult::Started;
+    // Asked first, as listening on Linux and macOS takes the name over from a running copy.
     if (notifyRunningInstance(serverName, openPath))
         return InstanceStartResult::HandedOff;
 
@@ -148,16 +150,23 @@ bool singleInstanceSelfCheck() {
         QString::fromLatin1(kInstanceServerName) + ".self-check." + QString::number(QCoreApplication::applicationPid());
     QLocalServer::removeServer(name);
     QLocalServer primary;
-    if (!primary.listen(name))
+    if (startInstanceServer(primary, name) != InstanceStartResult::Started)
         return false;
 
-    QLocalSocket client;
-    client.connectToServer(name);
-    const bool connected = client.waitForConnected(500);
+    auto secondStart = InstanceStartResult::Unavailable;
+    const std::unique_ptr<QThread> secondCopy(QThread::create([&] {
+        QLocalServer second;
+        secondStart = startInstanceServer(second, name, QStringLiteral("song.flac"));
+    }));
+    secondCopy->start();
+    // On Windows a write only finishes once it's read.
+    const bool received = primary.waitForNewConnection(1000) && primary.nextPendingConnection()->waitForReadyRead(1000);
+    secondCopy->wait();
+    const bool handedOff = received && secondStart == InstanceStartResult::HandedOff;
 
     primary.close();
     QLocalServer::removeServer(name);
-    return connected;
+    return handedOff;
 }
 
 void activateWindow(QQuickWindow *window) {
@@ -409,9 +418,15 @@ static void registerWindowsAppIdentity() {
         PropVariantInit(&value);
         if (SUCCEEDED(InitPropVariantFromString(kAppUserModelId, &value))) {
             properties->SetValue(PKEY_AppUserModel_ID, value);
-            properties->Commit();
+            PropVariantClear(&value);
         }
-        PropVariantClear(&value);
+        const PROPERTYKEY toastActivator = {
+            {0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 26};
+        if (SUCCEEDED(InitPropVariantFromCLSID(toastActivatorId(), &value))) {
+            properties->SetValue(toastActivator, value);
+            PropVariantClear(&value);
+        }
+        properties->Commit();
         properties->Release();
     }
     IPersistFile *persist = nullptr;

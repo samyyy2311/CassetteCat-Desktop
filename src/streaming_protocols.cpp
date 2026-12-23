@@ -228,6 +228,8 @@ QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, 
     track.insert("genre", genre.isEmpty() ? QString("Soundtrack") : genre);
     track.insert("durationSeconds", secs);
     track.insert("duration", formatTrackDuration(secs));
+    track.insert("trackNumber", song.value("track").toInt());
+    track.insert("discNumber", song.value("discNumber").toInt());
     track.insert("format", song.value("suffix").toString().toUpper());
     track.insert("source", QString("subsonic"));
     track.insert("remoteId", id);
@@ -338,6 +340,8 @@ QVariantMap jellyfinTrackMap(const QJsonObject &item) {
     track.insert("durationSeconds", secs);
     track.insert("duration", formatTrackDuration(secs));
 
+    track.insert("trackNumber", item.value("IndexNumber").toInt());
+    track.insert("discNumber", item.value("ParentIndexNumber").toInt());
     track.insert("format", jellyfinFormat(item.value("Container").toString()));
 
     track.insert("source", QString("jellyfin"));

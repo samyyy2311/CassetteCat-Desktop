@@ -31,7 +31,6 @@ Rectangle {
     }
 
     color: surfaceDeep
-    focus: visible
     Keys.onEscapePressed: root.backRequested()
 
     component RungTile : Rectangle {

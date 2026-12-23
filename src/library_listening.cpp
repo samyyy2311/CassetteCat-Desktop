@@ -514,7 +514,7 @@ QVariantMap periodRecord(const QList<QJsonObject> &entries, const QSet<QString> 
             {"artistMilestones", artistMilestones}};
 }
 
-// Anything logged earlier, totals included, counts as heard before.
+// Any earlier play, totals included, counts as heard before. A skip doesn't.
 QVariantList newArtistsIn(const QList<QJsonObject> &entries, int year) {
     const qint64 start = QDate(year, 1, 1).startOfDay().toMSecsSinceEpoch();
     const qint64 end = QDate(year + 1, 1, 1).startOfDay().toMSecsSinceEpoch();
@@ -524,13 +524,15 @@ QVariantList newArtistsIn(const QList<QJsonObject> &entries, int year) {
     for (const QJsonObject &entry : entries) {
         if (logAt(entry) >= end)
             break;
+        if (logPlays(entry) == 0)
+            continue;
         const QStringList artists = LibraryController::artistNames(entry.value("artist").toString());
         if (logAt(entry) < start) {
             for (const QString &artist : artists)
                 heardBefore.insert(artist.toLower());
             continue;
         }
-        if (isMonthTotal(entry) || logPlays(entry) == 0 || entry.value("artist").toString().trimmed().isEmpty())
+        if (isMonthTotal(entry) || entry.value("artist").toString().trimmed().isEmpty())
             continue;
         for (const QString &artist : artists) {
             const QString key = artist.toLower();
@@ -1090,6 +1092,11 @@ bool checkInsights() {
     // Logged last but first in time.
     log += logLine(
         {{"at", msAt("2025-06-01T00:00:00")}, {"title", "Old"}, {"artist", "Dee"}, {"ms", 80 * 60'000}, {"plays", 90}});
+    log += logLine({{"at", msAt("2025-06-02T00:00:00")},
+                    {"title", "Skipped"},
+                    {"artist", "Eve"},
+                    {"ms", 1000},
+                    {"counted", false}});
     const QVariantMap totals = totalsFromLog(log);
     const QVariantList milestones = totals.value("milestones").toList();
     check.expect(milestoneOf(milestones, "minutes", 100).value("at").toLongLong() == msAt("2025-12-31T21:00:00"),
@@ -1106,7 +1113,7 @@ bool checkInsights() {
                  "counts a year's milestones from zero");
     check.expect(year.value("newArtists").toList().size() == 1 &&
                      year.value("newArtists").toList().value(0).toMap().value("name") == "Eve",
-                 "finds the artists first played in a year");
+                 "finds the artists first played in a year, leaving out an earlier skip");
     check.expect(year.value("lastYear").toMap().value("plays").toInt() == 97, "compares a year with the one before");
     check.expect(year.value("daysListened").toInt() == 5, "counts a year's days with music");
 

@@ -146,6 +146,11 @@ Item {
     }
 
     // Only totals and the top five artist names leave this computer.
+    function goBack() {
+        if (milestonesView) milestonesView = null
+        else historyOpen = false
+    }
+
     function yearFile() {
         return JSON.stringify({
             kind: "cassettecat-year",
@@ -2223,6 +2228,7 @@ Item {
     MilestonesPage {
         anchors.fill: parent
         visible: root.milestonesView !== null
+        onVisibleChanged: if (visible) forceActiveFocus()
         period: root.milestonesView ? root.milestonesView.period : ""
         milestones: root.milestonesView ? root.milestonesView.milestones : []
         totals: root.milestonesView ? root.milestonesView.totals : null
@@ -2243,9 +2249,10 @@ Item {
         anchors.fill: parent
         visible: root.historyOpen
         color: surfaceDeep
-        focus: visible
         onVisibleChanged: {
-            if (!visible) historyRows.clear()
+            // Otherwise typing goes on into the search field it covers.
+            if (visible) forceActiveFocus()
+            else historyRows.clear()
             count = visible ? 200 : 0
         }
         Keys.onEscapePressed: root.historyOpen = false

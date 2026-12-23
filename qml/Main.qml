@@ -298,6 +298,8 @@ ApplicationWindow {
     property bool historyRecordedForTrack: false
     property bool historyScrobbledForTrack: false
     property var lastHandledTrack: null
+    property bool songNoticeDue: false
+    property string noticeAwaitingCover: ""
     property int queueRevision: 0
     property bool playbackPending: false
     readonly property bool playerVisuallyPlaying: player.isPlaying || playbackPending
@@ -1037,8 +1039,9 @@ ApplicationWindow {
         }
         settingsSection = appSettings.value("ui/settingsSection", "library")
         try {
-            const exc = appSettings.value("library/excludedFolders", [])
-            excludedFolders = Array.isArray(exc) ? exc : []
+            // Up to 1.2.1 it was saved as a list.
+            const saved = appSettings.value("library/excludedFolders") || []
+            excludedFolders = typeof saved === "string" ? JSON.parse(saved) : Array.from(saved)
         } catch (e) {
             excludedFolders = []
         }
@@ -1594,12 +1597,12 @@ ApplicationWindow {
             playlistStatus = qsTr("Could not read playlist")
             return
         }
-        const parsedTracks = library.parseM3u(sourcePath)
-        if (!parsedTracks || !parsedTracks.length) {
+        const playlist = library.readPlaylist(sourcePath)
+        if (!playlist.tracks.length) {
             playlistStatus = qsTr("No playable tracks found in playlist")
             return
         }
-        const tracks = tracksForPaths(parsedTracks.map(track => track.filePath))
+        const tracks = tracksForPaths(playlist.tracks.map(track => track.filePath))
             .filter(track => !!track && track.format !== "STREAM")
         if (!tracks.length) {
             playlistStatus = qsTr("No library tracks found in playlist")
@@ -1608,7 +1611,7 @@ ApplicationWindow {
         const fileName = sourcePath.replace(/\\/g, "/").split("/").pop()
         const name = fileName.replace(/\.[^.]+$/, "") || qsTr("Imported playlist")
         createPlaylist(name, tracks)
-        playlistStatus = qsTr("Imported %n track(s)", "", tracks.length)
+        playlistStatus = qsTr("Imported %1 of %n track(s)", "", playlist.entryCount).arg(tracks.length)
     }
 
     function exportM3u(url) {
@@ -2299,7 +2302,7 @@ ApplicationWindow {
         Qt.callLater(refreshHomeActivity)
     }
     onExcludedFoldersChanged: {
-        saveSetting("library/excludedFolders", excludedFolders)
+        saveSetting("library/excludedFolders", JSON.stringify(excludedFolders))
         updateVisibleLibrary()
     }
     onPlaybackQueueChanged: if (settingsInitialized) appSettings.setValue("player/queue", savedTrackPaths(playbackQueue))
@@ -2510,7 +2513,7 @@ ApplicationWindow {
             "player/repeatMode": repeatMode,
             "player/volume": fadeOutTimer.running ? fadeOutTimer.preFadeVolume : player.volume,
             "player/shuffleEnabled": player.shuffleEnabled,
-            "library/excludedFolders": Array.isArray(excludedFolders) ? excludedFolders : [],
+            "library/excludedFolders": JSON.stringify(excludedFolders),
             "library/favorites": JSON.stringify(favoriteTracks),
             "library/playlists": JSON.stringify(playlists)
         })
@@ -2678,6 +2681,7 @@ ApplicationWindow {
     function goBack() {
         if (nowPlayingOpen) nowPlayingOpen = false
         else if (catalogDetailOpen) closeCatalogDetail()
+        else if (page === "stats" && listeningRecordPageLoader.item) listeningRecordPageLoader.item.goBack()
     }
 
     Shortcut {
@@ -2775,8 +2779,16 @@ ApplicationWindow {
         }
     }
 
+    function isPlayingStation(filePath) {
+        return !!player.currentTrack && player.currentTrack.format === "STREAM" && player.currentTrack.filePath === filePath
+    }
+
     function toggleFavorite(filePath) {
         if (!filePath) return
+        if (isPlayingStation(filePath)) {
+            const known = radioFavoriteStations.concat(radioRecentStations, radioStations, radioCustomStations)
+            return toggleRadioFavorite(known.find(station => station.streamUrl === filePath) || stationOf(player.currentTrack))
+        }
         if (isFavorite(filePath)) return setFavorites([filePath], false)
         const favs = Object.assign({}, favoriteTracks)
         favs[normalizedPlaylistPath(filePath)] = true
@@ -2843,12 +2855,23 @@ ApplicationWindow {
 
     function isFavorite(filePath) {
         if (!filePath) return false
+        if (isPlayingStation(filePath)) return isRadioFavorite(filePath)
         return !!(favoriteTracks[filePath] || favoriteTracks[normalizedPlaylistPath(filePath)])
     }
 
     function isRadioFavorite(streamUrl) {
         if (!streamUrl) return false
         return radioFavoriteStations.some(s => s.streamUrl === streamUrl)
+    }
+
+    function stationOf(track) {
+        return {
+            name: track.title,
+            streamUrl: track.filePath,
+            favicon: track.artworkUrl,
+            country: track.artist,
+            tags: track.album
+        }
     }
 
     function savedStation(station) {
@@ -3315,12 +3338,9 @@ ApplicationWindow {
             return (track.album || "Unknown Album") === title
         })
         if (mode === "album") {
-            result.sort((a, b) => {
-                const numA = (a.trackNumber !== undefined && a.trackNumber > 0) ? a.trackNumber : 9999
-                const numB = (b.trackNumber !== undefined && b.trackNumber > 0) ? b.trackNumber : 9999
-                if (numA !== numB) return numA - numB
-                return compareSortKey(a.title || a.fileName, b.title || b.fileName)
-            })
+            result.sort((a, b) => (a.discNumber || 1) - (b.discNumber || 1)
+                || (a.trackNumber || 9999) - (b.trackNumber || 9999)
+                || compareSortKey(a.title || a.fileName, b.title || b.fileName))
         }
         return result
     }
@@ -3510,17 +3530,7 @@ ApplicationWindow {
         radioPlaybackQueue = queue.slice()
         const activeTrack = radioPlaybackQueue[index]
         if (activeTrack) {
-            if (originalStation) {
-                recordRadioRecent(originalStation)
-            } else {
-                recordRadioRecent({
-                    name: activeTrack.title,
-                    streamUrl: activeTrack.filePath,
-                    favicon: activeTrack.artworkUrl,
-                    country: activeTrack.artist,
-                    tags: activeTrack.album
-                })
-            }
+            recordRadioRecent(originalStation || stationOf(activeTrack))
         }
         playQueuedTrack(activeTrack)
     }
@@ -3556,11 +3566,14 @@ ApplicationWindow {
         return queue.findIndex(track => track.filePath === filePath)
     }
 
-    function playQueuedTrack(track) {
+    function playQueuedTrack(track, retry = false) {
         if (!track) return false
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
-        lastHandledTrack = null
+        if (!retry) {
+            lastHandledTrack = null
+            addressRetryPath = ""
+        }
         playbackPending = true
         if (!player.playTrack(track)) {
             playbackPending = false
@@ -3570,6 +3583,69 @@ ApplicationWindow {
         loadLyricsForTrack(track)
         queueRevision++
         return true
+    }
+
+    // A server song that failed waits for the address check and is tried once more before it's skipped.
+    property string addressRetryPath: ""
+    property bool awaitingAddress: false
+    onPlaybackPendingChanged: if (!playbackPending) awaitingAddress = false
+
+    function waitForServerAddress() {
+        if (!player.currentTrack || player.currentTrack.filePath !== addressRetryPath) return
+        playbackPending = true
+        awaitingAddress = true
+        playlistStatus = ""
+        streaming.tryOtherAddress(addressRetryPath)
+    }
+
+    // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
+    function skipFailedTrack() {
+        addressRetryPath = ""
+        const revision = queueRevision
+        playNext()
+        if (queueRevision === revision)
+            playbackPending = false
+    }
+
+    Connections {
+        target: streaming
+        function onRemoteArtChanged() {
+            if (!noticeAwaitingCover || streaming.isRemoteArtworkLoading(noticeAwaitingCover)) return
+            const isCurrent = player.currentTrack && player.currentTrack.filePath === noticeAwaitingCover
+            noticeAwaitingCover = ""
+            if (isCurrent) showSongNotice()
+        }
+        function onAddressChecked(protocol, answered) {
+            const track = player.currentTrack
+            if (!awaitingAddress || !track || track.filePath !== addressRetryPath || !addressRetryPath.startsWith(protocol + ":")) return
+            awaitingAddress = false
+            if (answered) {
+                const position = player.position
+                playQueuedTrack(track, true)
+                if (position > 0) player.seek(position)
+                return
+            }
+            playlistStatus = qsTr("Couldn't play %1").arg(track.title || "")
+            skipFailedTrack()
+        }
+    }
+
+    function wantsSongNotice() {
+        const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
+        return nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized)
+    }
+
+    function showSongNotice() {
+        if (!wantsSongNotice()) return
+        const track = player.currentTrack
+        const cover = track.artworkUrl || streaming.remoteArtwork(track.filePath)
+        if (!cover && streaming.isRemoteArtworkLoading(track.filePath)) {
+            noticeAwaitingCover = track.filePath
+            return
+        }
+        const canLike = track.format !== "STREAM" && !isFavorite(track.filePath)
+        tray.showNowPlaying(track.title, track.artist || "", track.album === "Unknown Album" ? "" : track.album || "",
+                            cover, canLike ? track.filePath : "")
     }
 
     function playFromQueue(track) {
@@ -3813,12 +3889,15 @@ ApplicationWindow {
                 playNext()
             }
         }
-        // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
         function onTrackUnplayable() {
-            const revision = queueRevision
-            playNext()
-            if (queueRevision === revision)
-                playbackPending = false
+            const path = String(player.currentTrack.filePath || "")
+            if (player.error && path !== addressRetryPath && streaming.hasOtherAddress(path)) {
+                addressRetryPath = path
+                // The player reports itself stopped straight after this.
+                Qt.callLater(waitForServerAddress)
+                return
+            }
+            skipFailedTrack()
         }
         function onPositionChanged() {
             updateActiveLyric()
@@ -3829,6 +3908,8 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
+            if (player.error)
+                playlistStatus = qsTr("Couldn't play %1").arg(player.currentTrack.title || "")
             // Only the server's other address may answer on this network.
             const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
             if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
@@ -3838,6 +3919,11 @@ ApplicationWindow {
             lyricsTapSyncing = false
             parsedLyrics = parseLrc(player.currentLyrics)
             updateActiveLyric()
+        }
+        function onCurrentCoverChecked() {
+            if (!songNoticeDue) return
+            songNoticeDue = false
+            showSongNotice()
         }
         function onCurrentTrackChanged() {
             const currentTrack = player.currentTrack || ({})
@@ -3851,12 +3937,8 @@ ApplicationWindow {
             }
             lyricsTapSyncing = false
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath]) instantMixSeed = null
-            if (tray.available && currentTrack.title) {
-                const isHiddenOrMinimized = !window.active || window.visibility === Window.Hidden || window.visibility === Window.Minimized
-                if (nowPlayingNotifications === "always" || (nowPlayingNotifications === "minimized" && isHiddenOrMinimized)) {
-                    tray.showNotification(currentTrack.title, currentTrack.artist || "")
-                }
-            }
+            songNoticeDue = tray.available && !!currentTrack.title && wantsSongNotice()
+            noticeAwaitingCover = ""
             resetHistoryTracking(currentTrack)
             const resumeAt = resumePositions[currentTrack.filePath]
             if (resumeAt && !startsAtGivenPosition) {
@@ -4239,6 +4321,7 @@ ApplicationWindow {
         function onNextRequested() { window.playNext() }
         function onPreviousRequested() { window.playPrevious() }
         function onQuitRequested() { window.quitApp() }
+        function onLikeRequested(filePath) { if (!isFavorite(filePath)) toggleFavorite(filePath) }
     }
 
     Timer {
@@ -4332,7 +4415,7 @@ ApplicationWindow {
             playerVisuallyPlaying: window.playerVisuallyPlaying
             albumArtRadius: window.albumArtRadius
             repeatMode: window.repeatMode
-            favoriteTracks: window.favoriteTracks
+            isFavorite: window.isFavorite(player.currentTrack.filePath || "")
             alwaysOnTop: miniPlayerAlwaysOnTop
             displayFont: window.displayFont
             bodyFont: window.bodyFont
@@ -5567,28 +5650,6 @@ ApplicationWindow {
                 color: borderSubtle
             }
 
-            Rectangle {
-                visible: player.error.length > 0
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.top
-                height: 26
-                color: "#7A241F"
-                z: 2
-
-                Label {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 24
-                    text: player.error
-                    color: "#FFE8E5"
-                    font.family: bodyFont
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                }
-            }
-
             TrackContextMenu {
                 id: dockTrackMenu
                 appWindow: window
@@ -5852,7 +5913,9 @@ ApplicationWindow {
                     ButtonFace {
                         id: dockToolsFace
                         Layout.alignment: Qt.AlignVCenter
-                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown)
+                        // In a narrow window the last ones give way: each takes 36, and the song and transport need 512.
+                        readonly property int fitting: Math.max(0, Math.floor((dockRow.width - 512) / 36))
+                        readonly property var shownButtons: window.playerBarButtons.filter(button => button.shown).slice(0, fitting)
                         visible: shownButtons.length > 0
                         implicitWidth: dockTools.implicitWidth + 8
                         implicitHeight: 42
@@ -6213,8 +6276,8 @@ ApplicationWindow {
                 visible: !lightTheme
                 gradient: Gradient {
                     GradientStop { position: 0.0; color: Qt.alpha(surfaceDeep, 0.31) }
-                    GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.45 : 0.75) }
-                    GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.7 : 0.97) }
+                    GradientStop { position: 0.45; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.65 : 0.75) }
+                    GradientStop { position: 1.0; color: Qt.alpha(surfaceDeep, npBackdrop.moving ? 0.75 : 0.97) }
                 }
             }
         }
@@ -6280,7 +6343,7 @@ ApplicationWindow {
                         radius: npArtworkCard.radius
                         keepPreviousArtwork: true
                         cacheArtwork: true
-                        showTonearm: true
+                        liftsTonearm: true
                         // Cover scales it by the pixel ratio.
                         stableSourceSize: 360
                     }

@@ -25,13 +25,14 @@ TestCase {
     }
 
     function test_play_next_lands_after_the_current_song() {
-        compare(QueueOrder.withNext(["A", "B", "C", "D"], "B", "D", id), ["A", "B", "D", "C"])
-        compare(QueueOrder.withNext(["A", "B"], "B", "Z", id), ["A", "B", "Z"])
-        compare(QueueOrder.withNext(["A", "B"], "Q", "Z", id), ["Z", "A", "B"])
+        compare(QueueOrder.withNext(["A", "B", "C", "D"], "B", ["D"], id), ["A", "B", "D", "C"])
+        compare(QueueOrder.withNext(["A", "B"], "B", ["Z"], id), ["A", "B", "Z"])
+        compare(QueueOrder.withNext(["A", "B"], "Q", ["Z"], id), ["Z", "A", "B"])
+        compare(QueueOrder.withNext(["A", "B", "C", "D"], "B", ["D", "Z", "A"], id), ["B", "D", "Z", "A", "C"])
     }
 
     function test_play_next_survives_turning_shuffle_off() {
-        const original = QueueOrder.withNext(["A", "B", "C", "D"], "B", "D", id)
+        const original = QueueOrder.withNext(["A", "B", "C", "D"], "B", ["D"], id)
         // Shuffled on B, with D next.
         compare(QueueOrder.unshuffled(["A", "B", "D", "C"], 1, original, id), ["A", "B", "D", "C"])
     }

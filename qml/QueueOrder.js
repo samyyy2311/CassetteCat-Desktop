@@ -14,10 +14,11 @@ function unshuffled(queue, currentIndex, original, identity) {
 }
 
 // So Play Next survives turning shuffle off.
-function withNext(original, current, track, identity) {
-    const rest = original.filter(candidate => identity(candidate) !== identity(track))
+function withNext(original, current, tracks, identity) {
+    const moved = new Set(tracks.map(identity))
+    const rest = original.filter(candidate => !moved.has(identity(candidate)))
     const at = rest.findIndex(candidate => identity(candidate) === identity(current))
-    return rest.slice(0, at + 1).concat([track], rest.slice(at + 1))
+    return rest.slice(0, at + 1).concat(tracks, rest.slice(at + 1))
 }
 
 // After the song before it and every guest song still to come ahead of it, so turning shuffle off keeps guests in turn.

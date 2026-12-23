@@ -1379,7 +1379,7 @@ ApplicationWindow {
     }
 
     function addSelectedTracksToQueue() {
-        selectedTracks().forEach(track => appendToQueue(track))
+        appendTracksToQueue(selectedTracks())
         clearTrackSelection()
     }
 
@@ -1490,29 +1490,43 @@ ApplicationWindow {
     }
 
     function appendToQueue(track) {
-        if (!track || !track.filePath || track.format === "STREAM"
-                || (player.currentTrack && player.currentTrack.format === "STREAM")) return false
-        if (playbackQueue.some(candidate => trackIdentity(candidate) === trackIdentity(track))) return false
-        playbackQueue = playbackQueue.concat([track])
-        if (!originalPlaybackQueue.some(candidate => trackIdentity(candidate) === trackIdentity(track))) {
-            originalPlaybackQueue = originalPlaybackQueue.concat([track])
-        }
+        return appendTracksToQueue([track])
+    }
+
+    function appendTracksToQueue(tracks) {
+        const ahead = new Set(playbackQueue.slice(Math.max(0, currentQueueIndex(playbackQueue))).map(trackIdentity))
+        const added = queueableTracks(tracks).filter(track => !ahead.has(trackIdentity(track)))
+        if (!added.length) return false
+        // A song heard earlier moves to the end.
+        const moved = new Set(added.map(trackIdentity))
+        const atEnd = queue => queue.filter(candidate => !moved.has(trackIdentity(candidate))).concat(added)
+        playbackQueue = atEnd(playbackQueue)
+        originalPlaybackQueue = atEnd(originalPlaybackQueue)
         queueRevision++
         return true
     }
 
+    function queueableTracks(tracks) {
+        if (player.currentTrack && player.currentTrack.format === "STREAM") return []
+        return uniqueTracks(tracks.filter(track => track && track.filePath && track.format !== "STREAM"))
+    }
+
     function insertTrackNext(track) {
-        if (!track || !track.filePath || track.format === "STREAM"
-                || (player.currentTrack && player.currentTrack.format === "STREAM")) return false
-        if (!playbackQueue.length || !player.currentTrack.filePath) return playTrack(track)
-        // Already playing; filtering it would lose its queue place.
-        if (trackIdentity(track) === trackIdentity(player.currentTrack)) return true
-        // Placed without its old copy, so an earlier copy doesn't shift it.
-        const filtered = playbackQueue.filter(candidate => trackIdentity(candidate) !== trackIdentity(track))
-        const currentIdx = filtered.findIndex(candidate => trackIdentity(candidate) === trackIdentity(player.currentTrack))
-        const insertAt = currentIdx >= 0 ? currentIdx + 1 : 0
-        playbackQueue = filtered.slice(0, insertAt).concat([track]).concat(filtered.slice(insertAt))
-        originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
+        return insertTracksNext([track])
+    }
+
+    function insertTracksNext(tracks) {
+        const added = queueableTracks(tracks)
+        if (!added.length) return false
+        if (!playbackQueue.length || !player.currentTrack.filePath) {
+            playTrack(added.shift())
+            if (!added.length) return true
+        }
+        // The playing song stays where it is; moving it would lose its queue place.
+        const next = added.filter(track => trackIdentity(track) !== trackIdentity(player.currentTrack))
+        if (!next.length) return true
+        playbackQueue = QueueOrder.withNext(playbackQueue, player.currentTrack, next, trackIdentity)
+        originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, next, trackIdentity)
         queueRevision++
         return true
     }
@@ -3529,7 +3543,7 @@ ApplicationWindow {
     function remoteUpNext() {
         const queue = activePlaybackQueue()
         const start = currentQueueIndex(queue) + 1
-        return queue.slice(start, start + 30).map((track, offset) => ({
+        return queue.slice(start, start + 1000).map((track, offset) => ({
             index: start + offset,
             title: track.title || track.fileName || "",
             artist: track.artist || "",
@@ -3685,7 +3699,7 @@ ApplicationWindow {
         if (player.currentTrack && player.currentTrack.format === "STREAM") radioPlaybackQueue = nextQueue
         else {
             playbackQueue = nextQueue
-            originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, track, trackIdentity)
+            originalPlaybackQueue = QueueOrder.withNext(originalPlaybackQueue, player.currentTrack, [track], trackIdentity)
         }
         queueRevision++
     }
@@ -4222,10 +4236,9 @@ ApplicationWindow {
             if (unlikePaths.length) window.setFavorites(unlikePaths, false)
         }
         function onPartySongRequested(track, queueIndex, guest) { window.insertPartySong(track, queueIndex, guest) }
-        function onPlayNextRequested(title, artist) {
-            const wanted = library.matchKey({ title: title, artist: artist })
-            const match = window.availableTracks().find(track => library.matchKey(track) === wanted)
-            if (match) window.insertTrackNext(match)
+        function onQueueSongsRequested(tracks, next) {
+            if (next) window.insertTracksNext(tracks)
+            else window.appendTracksToQueue(tracks)
         }
         function onQueueMoveRequested(from, to) {
             const queue = window.activePlaybackQueue()

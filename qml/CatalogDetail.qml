@@ -556,7 +556,7 @@ Rectangle {
         AppMenuItem {
             text: qsTr("Add to Queue")
             icon.name: "list"
-            onTriggered: root.tracks.forEach(track => root.appWindow.appendToQueue(track))
+            onTriggered: root.appWindow.appendTracksToQueue(root.tracks)
         }
 
         AppMenuItem {

@@ -1317,7 +1317,9 @@ QStringList RemoteControlServer::hiddenLikedCopies(const QVariantList &tracks) c
     QSet<QString> keys;
     for (const QVariant &value : tracks) {
         const QVariantMap track = value.toMap();
-        if (!track.value("title").toString().isEmpty() && !track.value("artist").toString().isEmpty())
+        const QString artist = track.value("artist").toString();
+        // The placeholder for an untagged file says nothing about which song it is.
+        if (!track.value("title").toString().isEmpty() && !artist.isEmpty() && artist != u"Unknown Artist")
             keys.insert(LibraryController::matchKey(track));
     }
     return hiddenLikedPaths(keys);
@@ -2323,6 +2325,8 @@ bool RemoteControlServer::checkLibraryData() {
     check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "BO"}}}) ==
                      QStringList{serverSong.toLower()},
                  "finds a hidden liked server copy to unlike with the song");
+    check.expect(remote.hiddenLikedCopies({QVariantMap{{"title", "far"}, {"artist", "Unknown Artist"}}}).isEmpty(),
+                 "doesn't take the placeholder artist as a match for a hidden liked copy");
     const QVariantMap hiddenSong = remote.likedServerSong(serverSong.toLower());
     check.expect(hiddenSong.value("title") == "Far" && hiddenSong.value("artist") == "Bo",
                  "keeps a hidden server song's title and artist as the server spells them, to unlove it");

@@ -2685,23 +2685,30 @@ ApplicationWindow {
     function loveAllFavorites() {
         const libraryTracks = library.playbackTracks()
         const favoritePaths = Object.keys(favoriteTracks)
-        const found = tracksForPaths(favoritePaths)
+        // A server song that isn't loaded, or is gone from its server, still counts as liked by its remembered
+        // title and artist.
+        const found = songsForPaths(favoritePaths)
         // Matched like the heart, so a different path case still counts.
         const liked = found.filter(track => !!track)
             .concat(libraryTracks.filter(track => isFavorite(track.filePath)))
-        services.syncLikes(liked, LikesSync.tracksToUnloveFrom(favoritePaths, found, libraryTracks))
+        services.syncLikes(liked, libraryTracks, LikesSync.allServerFavoritesFound(favoritePaths, found,
+                                                                               path => streaming.serverSongGone(path)))
+    }
+
+    function songsForPaths(paths) {
+        return LikesSync.withRemembered(tracksForPaths(paths), paths, path => phoneRemote.likedServerSong(path))
     }
 
     function setFavorites(filePaths, favorite) {
         if (!favorite) {
-            filePaths = LikesSync.withOtherLikedCopies(filePaths, tracksForPaths(filePaths), playbackTracks(),
+            filePaths = LikesSync.withOtherLikedCopies(filePaths, songsForPaths(filePaths), playbackTracks(),
                                                        track => library.matchKey(track), isFavorite)
             // Liked copies on a server that's out of reach go too, so the unlike reaches the phone.
-            filePaths = filePaths.concat(phoneRemote.hiddenLikedCopies(tracksForPaths(filePaths))
+            filePaths = filePaths.concat(phoneRemote.hiddenLikedCopies(songsForPaths(filePaths))
                                          .filter(path => !filePaths.includes(path)))
         }
         // Read first, as unliking a server song that isn't loaded forgets its title and artist.
-        const tracks = tracksForPaths(filePaths).map((track, index) => track || phoneRemote.likedServerSong(filePaths[index]))
+        const tracks = songsForPaths(filePaths)
         const favs = Object.assign({}, favoriteTracks)
         for (const filePath of filePaths) {
             delete favs[filePath]

@@ -805,6 +805,15 @@ void SmtcController::updateTimeline(qint64 positionMs, qint64 durationMs) {
 #endif
 }
 
+void SmtcController::setCoverLookup(std::function<QString(const QString &filePath)> lookup) {
+    m_coverLookup = std::move(lookup);
+}
+
+void SmtcController::refreshCover() {
+    if (m_coverMissing && m_player && !m_player->currentTrack().isEmpty())
+        onTrackChanged();
+}
+
 void SmtcController::onTrackChanged() {
     if (!m_player)
         return;
@@ -818,7 +827,11 @@ void SmtcController::onTrackChanged() {
                                                                     : track.value("title").toString();
     const QString artist = track.value("artist").toString();
     const QString album = track.value("album").toString();
-    const QString artworkPath = track.value("artworkUrl").toString();
+    QString artworkPath = track.value("artworkUrl").toString();
+    // Server covers are saved locally, so the sign-in in their address never reaches Windows.
+    if (artworkPath.isEmpty() && m_coverLookup)
+        artworkPath = m_coverLookup(track.value("filePath").toString());
+    m_coverMissing = artworkPath.isEmpty();
 
     updateTrack(title, artist, album, artworkPath);
     if (m_player->duration() > 0) {

@@ -307,7 +307,7 @@ Rectangle {
 
                         Label {
                             Layout.maximumWidth: parent.width
-                            visible: root.albumDetail && root.heroTrack && root.heroTrack.artist
+                            visible: !!(root.albumDetail && root.heroTrack && root.heroTrack.artist)
                             text: root.heroTrack.artist || ""
                             color: artistLinkMouse.containsMouse ? root.appWindow.recordRedHover : textPrimary
                             font.family: root.appWindow.displayFont

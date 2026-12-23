@@ -7,6 +7,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
+#include <QRandomGenerator>
 #include <QSet>
 #include <QString>
 #include <QSslServer>
@@ -50,6 +51,11 @@ class RemoteControlServer final : public QObject {
     /// However far down; set with upNext.
     Q_PROPERTY(QVariantList partyWaiting MEMBER m_partyWaiting)
     Q_PROPERTY(QStringList favoritePaths MEMBER m_favoritePaths NOTIFY favoritePathsChanged)
+    /// Songs from the signed-in servers, which the library doesn't hold; set by QML.
+    Q_PROPERTY(QVariantList serverTracks MEMBER m_serverTracks NOTIFY serverTracksChanged)
+    /// Title and artist of each liked server song when last seen, by path, so a hidden one still counts as liked.
+    /// Saved by QML.
+    Q_PROPERTY(QVariantMap likedServerKeys MEMBER m_likedServerKeys NOTIFY likedServerKeysChanged)
     Q_PROPERTY(QVariantList playlists MEMBER m_playlists)
     /// { theme, accent, customColor, changedAt }; the newer change wins.
     Q_PROPERTY(QVariantMap look MEMBER m_look NOTIFY lookChanged)
@@ -81,6 +87,10 @@ class RemoteControlServer final : public QObject {
     void setPairedPhones(const QVariantList &phones);
     /// The code counts too, as a phone that typed it isn't listed.
     Q_INVOKABLE bool usedBefore() const;
+    /// Liked server songs that aren't loaded and share a title and artist with \p tracks, to unlike with them.
+    Q_INVOKABLE QStringList hiddenLikedCopies(const QVariantList &tracks) const;
+    /// A liked server song as last seen, with its title and artist as the server spells them.
+    Q_INVOKABLE QVariantMap likedServerSong(const QString &path) const;
     /// From the password store, else from the settings file as older versions kept them.
     Q_INVOKABLE void loadCodes(const QString &code, const QString &phones);
     /// False when there's no password store to hold the codes, so the settings file has to.
@@ -137,6 +147,8 @@ class RemoteControlServer final : public QObject {
     void handoffRequested(const QVariantList &tracks, int index, qint64 positionMs, bool playing);
     void playNextRequested(const QString &title, const QString &artist);
     void favoritePathsChanged();
+    void likedServerKeysChanged();
+    void serverTracksChanged();
     void lookChanged();
     void pairingRequestChanged();
     void pairingReplaced(const QString &name);
@@ -191,6 +203,8 @@ class RemoteControlServer final : public QObject {
                         const QByteArray &deviceName);
     Response libraryPage(const QUrlQuery &query) const;
     Response likesSnapshot() const;
+    /// The library and server songs, as the heart sees them.
+    QVariantList likeableTracks() const;
     Response playlistsForPhone() const;
     Response updatePhoneState(const QJsonObject &request, const QByteArray &deviceName);
     void takePhoneLook(const QJsonObject &phoneLook);
@@ -212,8 +226,13 @@ class RemoteControlServer final : public QObject {
     PlayerController *m_player = nullptr;
     LibraryController *m_library = nullptr;
     QStringList m_favoritePaths;
+    QVariantList m_serverTracks;
+    QVariantMap m_likedServerKeys;
+    void rememberLikedServerKeys(bool forgetUnliked);
+    QStringList hiddenLikedPaths(const QSet<QString> &keys) const;
     QVariantList m_playlists;
-    int m_likesRevision = 0;
+    // Starts somewhere new each launch, as phones resync only when it differs from the one they last synced.
+    int m_likesRevision = QRandomGenerator::global()->bounded(1, 1 << 30);
     mutable QHash<QString, QVariantMap> m_tracksById;
     QVariantMap m_look;
     bool m_lookSyncEnabled = false;

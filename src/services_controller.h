@@ -78,7 +78,8 @@ class ServicesController : public QObject {
     /// Sent one a second to stay under rate limits.
     Q_INVOKABLE void loveTrack(const QVariantMap &track, bool loved);
     // Songs outside the library are left alone.
-    Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks);
+    Q_INVOKABLE void syncLikes(const QVariantList &likedTracks, const QVariantList &libraryTracks,
+                               bool allFound = true);
     int lovesLeft() const {
         return int(m_loves.size());
     }
@@ -227,18 +228,42 @@ class ServicesController : public QObject {
         // Changed during the read, so they keep the newer choice.
         QSet<QString> changed;
         int waiting = 0;
+        bool allFound = true;
     };
     std::optional<LikesSync> m_likesSync;
     quint64 m_likesSyncId = 0;
-    void readAccountLoves(const QString &service, quint64 sync, int position);
+    void readAccountLoves(const QString &service, quint64 sync, int position, bool waited = false);
     void finishLikesSync();
     QStringList signedInServices() const;
     QStringList lovingServices() const;
     QList<Love> m_loves;
-    QHash<QString, quint64> m_loveGenerations;
-    // The love stays recorded until taken, so failures retry; relooking still sends the love.
-    QSet<QString> m_unloving;
+    // One request per account and song at a time, keyed like unloveId, so answers can't cross. A newer tap waits for
+    // it.
+    struct LoveInFlight {
+        QString artist;
+        QString title;
+        bool loved;
+    };
+    QHash<QString, LoveInFlight> m_lovesInFlight;
+    // Each song's latest tap, sent next if the request in flight is taken and differs.
+    QHash<QString, bool> m_wantedLoves;
+    bool startLove(const QString &record, const Love &love);
+    void finishLove(const QString &record, const QString &song, bool taken);
+    // Lookups that found no recording for an unlove of a song loved there, this launch.
+    QHash<QString, int> m_unloveMisses;
+    bool unloveGivenUp(const QString &record, const QString &song) const;
     bool m_lovesRunning = false;
+    // Services that stopped answering or asked to slow down, until the next likes sync.
+    QSet<QString> m_lovesPaused;
+    qint64 m_nextListenBrainzAt = 0;
+    bool lovesHeld(const QString &service) const;
+    bool listenBrainzOpen(const QString &token) const;
+    void holdLoves(const QString &service);
+    static void keepUnlove(const QString &record, const QString &artist, const QString &title);
+    static void dropKeptUnlove(const QString &record, const QString &song);
+    static QStringList likeServices(QStringList services);
+    int listenBrainzDelay();
+    static bool checkLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);

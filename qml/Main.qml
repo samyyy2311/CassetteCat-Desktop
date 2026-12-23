@@ -1548,8 +1548,9 @@ ApplicationWindow {
     function saveToListenBrainz(playlist) {
         const tracks = playlistTracks(playlist)
         // The same order as Export M3U.
-        services.saveToListenBrainz(playlist.id, playlist.name, tracks)
+        // Set first, as a save that ends at once says why.
         playlistStatus = qsTr("Saving to ListenBrainz…")
+        services.saveToListenBrainz(playlist.id, playlist.name, tracks)
     }
 
     function requestPlaylistExport(playlist) {

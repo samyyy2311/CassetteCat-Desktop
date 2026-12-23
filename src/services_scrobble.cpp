@@ -1002,8 +1002,12 @@ bool ServicesController::checkPlaylistSaves() {
     services.runPlaylistSave();
     check.expect(said.size() == 1 && said[0].contains("at least 100 of 120 song") && services.m_playlistSaves.isEmpty(),
                  "says how far a playlist got when saving stops partway");
+    services.m_playlistSaves.append({"mix", "Mix", songs, QStringList(songs.size(), "id"), 120, "made", 120, 0, "t"});
+    services.runPlaylistSave();
+    check.expect(said.size() == 2 && said[1].contains("Saved 120 of 120 song") && services.m_playlistSaves.isEmpty(),
+                 "says a playlist with every song in it is saved, even if signed out since");
     services.saveToListenBrainz("mix", "Mix", songs);
-    check.expect(said.size() == 2 && said[1] == "Couldn't reach ListenBrainz, so nothing was saved." &&
+    check.expect(said.size() == 3 && said[2] == "Couldn't reach ListenBrainz, so nothing was saved." &&
                      services.listenBrainzSaving().isEmpty(),
                  "saves nothing to ListenBrainz without a sign-in");
     return check.passed();
@@ -1495,6 +1499,11 @@ void ServicesController::runPlaylistSave() {
     const QString partway = tr("Saving stopped partway. The playlist on ListenBrainz has at least %1 of %n song(s).",
                                "", int(save.songs.size()))
                                 .arg(save.added);
+    // Made with every song in it, so it's saved even if ListenBrainz was turned off since.
+    if (!save.mbid.isEmpty() && save.added >= found.size()) {
+        finishPlaylistSave(tr("Saved %1 of %n song(s) to ListenBrainz", "", int(save.songs.size())).arg(found.size()));
+        return;
+    }
     if (!playlistSaveOpen()) {
         finishPlaylistSave(save.mbid.isEmpty() ? tr("Couldn't reach ListenBrainz, so nothing was saved.") : partway);
         return;
@@ -1550,20 +1559,14 @@ void ServicesController::runPlaylistSave() {
         return;
     }
 
-    if (save.added < found.size()) {
-        postPlaylistSave(QStringLiteral("/playlist/%1/item/add").arg(save.mbid),
-                         playlistTracksBody(found, save.added, {}),
-                         [this, found, partway](int status, const QJsonDocument &) {
-                             PlaylistSave &save = m_playlistSaves.first();
-                             if (status != 200)
-                                 return finishPlaylistSave(partway);
-                             save.added = qMin(int(found.size()), save.added + kPlaylistAddSize);
-                             runPlaylistSave();
-                         });
-        return;
-    }
-
-    finishPlaylistSave(tr("Saved %1 of %n song(s) to ListenBrainz", "", int(save.songs.size())).arg(found.size()));
+    postPlaylistSave(QStringLiteral("/playlist/%1/item/add").arg(save.mbid), playlistTracksBody(found, save.added, {}),
+                     [this, found, partway](int status, const QJsonDocument &) {
+                         PlaylistSave &save = m_playlistSaves.first();
+                         if (status != 200)
+                             return finishPlaylistSave(partway);
+                         save.added = qMin(int(found.size()), save.added + kPlaylistAddSize);
+                         runPlaylistSave();
+                     });
 }
 
 // One request a second; asked to slow down, it waits as long as ListenBrainz says and tries again. A status of 0

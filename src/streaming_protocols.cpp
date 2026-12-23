@@ -251,8 +251,9 @@ QVariantList tracksKeepingKnown(const QVariantList &loaded, const QVariantList &
     return tracks;
 }
 
-QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known,
-                                       const QStringList &albums) {
+// With the album list cut short, albums missing from it may just not have been reached.
+QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVariantList &known, const QStringList &albums,
+                                       bool listComplete) {
     QSet<QString> paths;
     QSet<QString> loadedAlbums;
     for (const QVariant &entry : loaded) {
@@ -267,7 +268,7 @@ QVariantList tracksAfterPartialRefresh(const QVariantList &loaded, const QVarian
         // Old saved songs don't name their album.
         const QString album = track.value("remoteAlbumId").toString();
         if (path.startsWith("subsonic:") && !paths.contains(path) &&
-            (album.isEmpty() || (albums.contains(album) && !loadedAlbums.contains(album))))
+            (album.isEmpty() || (!loadedAlbums.contains(album) && (!listComplete || albums.contains(album)))))
             tracks.append(entry);
     }
     return tracks;

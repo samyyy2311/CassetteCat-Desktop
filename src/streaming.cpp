@@ -1216,6 +1216,12 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(refreshed.size() == 3 && refreshed.contains(song("subsonic:2", "failed")) &&
               refreshed.contains(song("subsonic:4", QString())),
           "partial-refresh-keeps-failed-albums-only");
+    const QVariantList unreached = tracksAfterPartialRefresh(
+        {song("subsonic:1", "loaded")},
+        {song("subsonic:1", "loaded"), song("subsonic:removed", "loaded"), song("subsonic:2", "unreached")}, {"loaded"},
+        false);
+    check(unreached == QVariantList{song("subsonic:1", "loaded"), song("subsonic:2", "unreached")},
+          "cut-short-album-list-keeps-unreached-albums-only");
     const QVariantList cutShort =
         tracksKeepingKnown({song("jellyfin:1", "a")},
                            {song("jellyfin:1", "a"), song("jellyfin:2", "b"), song("subsonic:3", "c")}, "jellyfin:");

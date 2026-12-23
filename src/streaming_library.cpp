@@ -107,8 +107,11 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         }
         QSettings settings(m_settingsPath, QSettings::IniFormat);
         if (settings.value("stream/subsonicUrl").toString() != base ||
-            settings.value("stream/subsonicUsername").toString() != user)
+            settings.value("stream/subsonicUsername").toString() != user) {
+            // Another account's songs and likes, kept until now in case the sign-in was the same one.
+            removeProviderTracks("subsonic:");
             removeProviderDownloads("subsonic:");
+        }
         settings.setValue("stream/subsonicUrl", base);
         settings.setValue("stream/subsonicUsername", user);
         settings.setValue("stream/subsonicTrustCert", trustCert);
@@ -120,6 +123,7 @@ void StreamingController::signInSubsonic(const QString &base, const QString &end
         m_activeBase.remove("subsonic");
         // So did its song list, and a refresh still loading it.
         m_completeServerPaths.remove("subsonic");
+        m_subsonicFetchAgain = false;
         ++m_subsonicRefreshToken;
         if (m_subsonicRefreshActive)
             finishRefreshStage("subsonic");
@@ -201,11 +205,9 @@ void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &b
     if (tokenSnapshot != m_subsonicRefreshToken)
         return;
     if (*nextIndex >= ids->size() && *activeRequests == 0) {
-        if (!listComplete)
-            replaceProviderTracks("subsonic:", tracksKeepingKnown(*out, m_remoteTracks, QStringLiteral("subsonic:")));
-        else if (*failed)
-            // Albums that failed keep their known songs.
-            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
+        if (!listComplete || *failed)
+            // Albums that failed or weren't reached keep their known songs.
+            replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids, listComplete));
         else
             replaceProviderTracks("subsonic:", *out);
         rememberCompleteList(QStringLiteral("subsonic"), *out, listComplete && !*failed);
@@ -337,8 +339,10 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
 
     QSettings settings(m_settingsPath, QSettings::IniFormat);
     if (settings.value("stream/jellyfinUrl").toString() != base ||
-        settings.value("stream/jellyfinUserId").toString() != userId)
+        settings.value("stream/jellyfinUserId").toString() != userId) {
+        removeProviderTracks("jellyfin:");
         removeProviderDownloads("jellyfin:");
+    }
     settings.setValue("stream/jellyfinUrl", base);
     settings.setValue("stream/jellyfinUsername", user.value("Name").toString());
     settings.setValue("stream/jellyfinUserId", userId);
@@ -351,6 +355,7 @@ void StreamingController::completeJellyfinLogin(const QString &base, const QJson
     m_activeBase.remove("jellyfin");
     // The previous account's song list, and a refresh still loading it, can't say what this one has.
     m_completeServerPaths.remove("jellyfin");
+    m_jellyfinFetchAgain = false;
     ++m_jellyfinRefreshToken;
     if (m_jellyfinRefreshActive)
         finishRefreshStage("jellyfin");

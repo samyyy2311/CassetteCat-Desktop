@@ -208,7 +208,7 @@ class ServicesController : public QObject {
         QStringList to;
     };
     static QStringList lovedSongs(const QString &record);
-    static void recordLove(const QString &record, const QString &song, bool loved, bool latest = true);
+    void recordLove(const QString &record, const QString &song, bool loved, bool latest = true);
     // Not counting one an unlove is about to take back.
     bool hasLove(const QString &record, const QString &song) const;
     void queueLove(const Love &love);
@@ -240,6 +240,9 @@ class ServicesController : public QObject {
     QHash<QString, quint64> m_loveGenerations;
     // Counts like and unlike taps per song, so an answer to an older unlike keeps a newer one.
     QHash<QString, quint64> m_loveChoices;
+    // Whether each song's latest tap was a like.
+    QHash<QString, bool> m_latestLoves;
+    bool loveStillWanted(const QString &song, quint64 choice, bool loved) const;
     // Lookups that found no recording for an unlove of a song loved there before, this launch.
     QHash<QString, int> m_unloveMisses;
     bool forgetsUnmatchedUnlove(const QString &record, const QString &song);

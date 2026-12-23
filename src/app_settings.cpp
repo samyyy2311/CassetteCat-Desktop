@@ -3,6 +3,7 @@
 #include "app_paths.h"
 
 #include <cmath>
+#include <filesystem>
 #include <optional>
 
 #include <QClipboard>
@@ -277,6 +278,13 @@ QString autoBackupName(QString computer, bool older) {
 const QString kAutoBackupName = autoBackupName(QSysInfo::machineHostName(), false);
 const QString kOlderBackupName = autoBackupName(QSysInfo::machineHostName(), true);
 
+// Replaces the destination in one step, so a move that fails leaves both files as they were.
+bool replaceFile(const QString &from, const QString &to) {
+    std::error_code error;
+    std::filesystem::rename(QFileInfo(from).filesystemFilePath(), QFileInfo(to).filesystemFilePath(), error);
+    return !error;
+}
+
 QString writeAutoBackup(const QString &folder, const QByteArray &data) {
     const QDir dir(folder);
     if (folder.isEmpty() || !dir.exists())
@@ -290,8 +298,8 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
     if (QFileInfo(aside).isFile()) {
         if (!QFile::exists(latest))
             QFile::rename(aside, latest);
-        else if (QFile::remove(older) || !QFile::exists(older))
-            QFile::rename(aside, older);
+        else
+            replaceFile(aside, older);
     }
     // Written beside it and read back first, so a full disk or a crash never replaces a good copy with a short one.
     QFile::remove(part);
@@ -317,10 +325,8 @@ QString writeAutoBackup(const QString &folder, const QByteArray &data) {
         QFile::remove(part);
         return QStringLiteral("failed");
     }
-    if (hadLatest) {
-        QFile::remove(older);
-        QFile::rename(aside, older);
-    }
+    if (hadLatest)
+        replaceFile(aside, older);
     return {};
 }
 } // namespace
@@ -483,14 +489,46 @@ bool SettingsController::selfCheck() {
                                 contents(kAutoBackupName) == "seven" && contents(kOlderBackupName) == "three" &&
                                 contents(kOlderBackupName + QStringLiteral(".next")) == "absent";
     QDir(dir.filePath(kAutoBackupName + QStringLiteral(".part"))).removeRecursively();
+    const auto putAside = [&](const QByteArray &text) {
+        QFile file(dir.filePath(kOlderBackupName + QStringLiteral(".next")));
+        return file.open(QIODevice::WriteOnly) && file.write(text) == text.size();
+    };
+    bool keepsOlderOnFailedRecovery = true;
+#if defined(Q_OS_WIN)
+    // An open file can't be replaced on Windows; elsewhere this can't be forced as cheaply, so it's left out there.
+    {
+        QFile held(dir.filePath(kOlderBackupName));
+        keepsOlderOnFailedRecovery = putAside("six") && held.open(QIODevice::ReadOnly) &&
+                                     writeAutoBackup(dir.path(), "nine") == u"failed" &&
+                                     contents(kOlderBackupName) == "three" && contents(kAutoBackupName) == "seven" &&
+                                     contents(kOlderBackupName + QStringLiteral(".next")) == "six";
+    }
+#else
+    keepsOlderOnFailedRecovery = putAside("six");
+#endif
+    // The copy aside replaces the older one, then the save goes ahead.
+    const bool recoversOverOlder = keepsOlderOnFailedRecovery && writeAutoBackup(dir.path(), "ten").isEmpty() &&
+                                   contents(kAutoBackupName) == "ten" && contents(kOlderBackupName) == "seven" &&
+                                   contents(kOlderBackupName + QStringLiteral(".next")) == "absent";
+    // Folder names outside plain English letters.
+    const QDir accented(dir.filePath(QStringLiteral("Müsik ♫ 音楽")));
+    const bool keepsAccentedFolder =
+        dir.mkdir(QStringLiteral("Müsik ♫ 音楽")) && writeAutoBackup(accented.path(), "a").isEmpty() &&
+        writeAutoBackup(accented.path(), "b").isEmpty() && writeAutoBackup(accented.path(), "c").isEmpty() && [&] {
+            QFile latestFile(accented.filePath(kAutoBackupName)), olderFile(accented.filePath(kOlderBackupName));
+            return latestFile.open(QIODevice::ReadOnly) && latestFile.readAll() == "c" &&
+                   olderFile.open(QIODevice::ReadOnly) && olderFile.readAll() == "b";
+        }();
     const bool namesComputer =
         autoBackupName(QStringLiteral("Desk/Top: 1"), false) == u"CassetteCat backup - DeskTop 1.json" &&
         autoBackupName(QStringLiteral("Laptop"), true) == u"CassetteCat backup - Laptop (older).json";
     const bool backsUp = savesFirst && keepsOlder && reportsMissing && keepsGoodCopy && keepsBothOnFailedSwap &&
-                         keepsAsideCopy && namesComputer;
+                         keepsAsideCopy && keepsOlderOnFailedRecovery && recoversOverOlder && keepsAccentedFolder &&
+                         namesComputer;
     if (!backsUp)
         qWarning() << "Automatic backup self-check failed:" << savesFirst << keepsOlder << reportsMissing
-                   << keepsGoodCopy << keepsBothOnFailedSwap << keepsAsideCopy << namesComputer;
+                   << keepsGoodCopy << keepsBothOnFailedSwap << keepsAsideCopy << keepsOlderOnFailedRecovery
+                   << recoversOverOlder << keepsAccentedFolder << namesComputer;
     return backsUp && keepsUnread && keepsTextFraction && keepsNumberFraction && keepsInteger && rejectsNaN &&
            readsBool;
 }

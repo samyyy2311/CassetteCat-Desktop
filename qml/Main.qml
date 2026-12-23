@@ -760,6 +760,14 @@ ApplicationWindow {
         || (miniPlayerWindow && miniPlayerWindow.visible && miniPlayerWindow.mode === "queue")
     readonly property var queueEntries: queueEntriesNeeded ? buildQueueEntries() : []
 
+    // The list shows the songs coming up soon and adds more as it's scrolled, so a long queue opens as fast as a short one.
+    readonly property int queuePageSize: 60
+    property int queueRowsShown: queuePageSize
+
+    function showMoreQueue() {
+        if (queueRowsShown < activePlaybackQueue().length) queueRowsShown += queuePageSize
+    }
+
     function buildQueueEntries() {
         queueRevision
         const entries = []
@@ -780,7 +788,7 @@ ApplicationWindow {
                 ? qsTr("INSTANT MIX FROM %1").arg((instantMixSeed.title || instantMixSeed.fileName || "").toUpperCase())
                 : qsTr("UP NEXT") })
             const baseOffset = currentIndex >= 0 ? currentIndex + 1 : 0
-            upcoming.forEach((track, idx) => entries.push({
+            upcoming.slice(0, queueRowsShown).forEach((track, idx) => entries.push({
                 type: "track",
                 track: track,
                 title: track.title,
@@ -3550,10 +3558,10 @@ ApplicationWindow {
             .filter(entry => entry.guest)
     }
 
-    function remoteUpNext() {
+    function remoteUpNext(count) {
         const queue = activePlaybackQueue()
         const start = currentQueueIndex(queue) + 1
-        return queue.slice(start, start + 1000).map((track, offset) => ({
+        return queue.slice(start, start + count).map((track, offset) => ({
             index: start + offset,
             title: track.title || track.fileName || "",
             artist: track.artist || "",
@@ -3962,6 +3970,7 @@ ApplicationWindow {
                 return
             }
             lyricsTapSyncing = false
+            queueRowsShown = queuePageSize
             if (instantMixSeed && !instantMixPaths[currentTrack.filePath] && !autoplayPicks[trackIdentity(currentTrack)])
                 instantMixSeed = null
             // Later, once a queue being started is in place.
@@ -4261,8 +4270,8 @@ ApplicationWindow {
         function onRepeatCycleRequested() { window.toggleRepeat() }
         function onVolumeRequested(volume) { window.setPlayerVolume(volume) }
         function onSeekRequested(positionMs) { player.seek(positionMs) }
-        function onUpNextNeeded() {
-            phoneRemote.upNext = remoteUpNext()
+        function onUpNextNeeded(count) {
+            phoneRemote.upNext = remoteUpNext(count)
             phoneRemote.partyWaiting = partySongsWaiting()
         }
         // From the phone's last poll, so the queue may have changed.
@@ -4457,6 +4466,7 @@ ApplicationWindow {
             lyricsFont: window.lyricsFont || window.displayFont
             lyricsFontWeight: window.lyricsFontWeight
             queueEntries: window.queueEntries
+            onMoreQueueNeeded: window.showMoreQueue()
             parsedLyrics: window.parsedLyrics
             activeLyricIndex: window.activeLyricIndex
             lyricDisplayItems: window.lyricDisplayItems

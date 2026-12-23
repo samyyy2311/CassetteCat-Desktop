@@ -144,7 +144,7 @@ class RemoteControlServer final : public QObject {
     void volumeRequested(double volume);
     void seekRequested(qint64 positionMs);
     /// Built only then, as it can walk the whole library.
-    void upNextNeeded();
+    void upNextNeeded(int count);
     void queueTrackRequested(int index);
     void queueMoveRequested(int from, int to);
     void queueRemoveRequested(int index);

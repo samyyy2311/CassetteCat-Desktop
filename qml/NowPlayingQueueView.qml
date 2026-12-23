@@ -73,6 +73,7 @@ Item {
             model: queueModel
             spacing: 4
             bottomMargin: 32
+            onContentYChanged: if (contentY + 3 * height > originY + contentHeight) Qt.callLater(root.appWindow.showMoreQueue)
             // A row recycled mid-slide can stay drawn over another.
             reuseItems: moving
             ScrollBar.vertical: AutoHideScrollBar { anchors.rightMargin: 8 }

@@ -60,7 +60,8 @@ constexpr int kPairingPauseMs = 10 * 60 * 1000;
 // Else a device turned down asks again at once and keeps the one prompt busy.
 constexpr int kDeclinedWaitMs = 2 * 60 * 1000;
 constexpr int kPartySongsPerGuest = 3;
-constexpr qsizetype kPartyUpNext = 100;
+constexpr int kUpNextShown = 100;
+constexpr int kMostUpNext = 1000;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // No look-alike characters, as on Android.
 constexpr char kCodeAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -524,7 +525,7 @@ bool RemoteControlServer::partySongWaiting(const QString &filePath) const {
 }
 
 void RemoteControlServer::forgetPlayedPartySongs() {
-    emit upNextNeeded();
+    emit upNextNeeded(kUpNextShown);
     // While radio plays, the music queue waits.
     if (m_player->currentTrack().value("format").toString() == u"STREAM")
         return;
@@ -535,8 +536,7 @@ QJsonObject RemoteControlServer::partyStatus(const QString &guest) {
     forgetPlayedPartySongs();
     const QHash<QString, QString> guests(m_partySongs.cbegin(), m_partySongs.cend());
     QJsonArray upNext;
-    // Guests ask every few seconds, so they get only the songs coming up soon.
-    for (const QVariant &item : m_upNext.first(qMin(m_upNext.size(), kPartyUpNext))) {
+    for (const QVariant &item : std::as_const(m_upNext)) {
         const QVariantMap track = item.toMap();
         upNext.append(QJsonObject{{"title", track.value("title").toString()},
                                   {"artist", track.value("artist").toString()},
@@ -1051,7 +1051,8 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
     if (path == "/api/stream" || path == "/api/artwork")
         return answerMedia(path, QUrlQuery(url));
     if (path == "/api/queue") {
-        emit upNextNeeded();
+        const int count = QUrlQuery(url).queryItemValue("count").toInt();
+        emit upNextNeeded(count > 0 ? qMin(count, kMostUpNext) : kUpNextShown);
         QJsonArray tracks;
         m_blankQueueCovers.clear();
         for (const QVariant &item : m_upNext) {
@@ -1144,13 +1145,22 @@ RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray 
     if (query.hasQueryItem("id")) {
         imagePath = coverFile(libraryTrack(query.queryItemValue("id")));
     } else {
-        const QString key = query.queryItemValue("key");
-        QVariantList tracks = m_upNext;
-        tracks.prepend(m_player->currentTrack());
-        const auto track = std::find_if(tracks.cbegin(), tracks.cend(),
-                                        [&](const QVariant &item) { return artworkKeyFor(item.toMap()) == key; });
-        if (track != tracks.cend())
-            imagePath = coverFile(track->toMap());
+        const auto hasKey = [&, key = query.queryItemValue("key")](const QVariant &track) {
+            return artworkKeyFor(track.toMap()) == key;
+        };
+        const QVariantMap playing = m_player->currentTrack();
+        if (hasKey(playing)) {
+            imagePath = coverFile(playing);
+        } else {
+            auto track = std::find_if(m_upNext.cbegin(), m_upNext.cend(), hasKey);
+            // Another request may have shortened the list since this phone read it.
+            if (track == m_upNext.cend()) {
+                emit upNextNeeded(kMostUpNext);
+                track = std::find_if(m_upNext.cbegin(), m_upNext.cend(), hasKey);
+            }
+            if (track != m_upNext.cend())
+                imagePath = coverFile(track->toMap());
+        }
     }
     QFile file(imagePath);
     if (!file.open(QIODevice::ReadOnly))

@@ -220,7 +220,7 @@ class StreamingController final : public QObject {
     void fetchSubsonicAlbumIds(const QString &base, const streaming::protocol::SubsonicAuth &auth, int offset,
                                std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                std::shared_ptr<bool> failed, int tokenSnapshot);
-    void fetchSubsonicAlbum(const QString &base, const streaming::protocol::SubsonicAuth &auth,
+    void fetchSubsonicAlbum(bool listComplete, const QString &base, const streaming::protocol::SubsonicAuth &auth,
                             std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                             std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
                             std::shared_ptr<bool> failed, int tokenSnapshot);
@@ -250,11 +250,15 @@ class StreamingController final : public QObject {
     int m_jellyConnectToken = 0;
     int m_subsonicRefreshToken = 0;
     int m_jellyfinRefreshToken = 0;
-    // Server likes sent so far, and how many there were when each refresh began. A list from before a like or unlike
-    // can't show whether the server took it, so it isn't given out as fetched.
-    quint64 m_favoriteChanges = 0;
+    // Likes sent to each server so far, and how many there were when its refresh began. A list from before a like or
+    // unlike can't show whether the server took it, so it isn't given out as fetched.
+    quint64 m_subsonicFavoriteChanges = 0;
+    quint64 m_jellyfinFavoriteChanges = 0;
     quint64 m_subsonicFavoriteMark = 0;
     quint64 m_jellyfinFavoriteMark = 0;
+    bool m_subsonicFetchAgain = false;
+    bool m_jellyfinFetchAgain = false;
+    bool fetchedListCurrent(const QString &protocol);
     // Lowercased, as liked paths are.
     QHash<QString, QSet<QString>> m_completeServerPaths;
     bool m_subsonicRefreshActive = false;

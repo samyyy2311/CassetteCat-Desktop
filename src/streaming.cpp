@@ -517,10 +517,13 @@ bool StreamingController::checkGoneServerSongs() {
 bool StreamingController::checkFetchedListAge() {
     const QTemporaryDir dir;
     StreamingController streaming(dir.filePath("s.ini"));
-    streaming.m_jellyfinFavoriteMark = streaming.m_favoriteChanges;
-    const bool before = streaming.m_jellyfinFavoriteMark == streaming.m_favoriteChanges;
+    streaming.setServerFavorite(QStringLiteral("subsonic:item1"), false);
+    const bool otherServer = streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && !streaming.m_refreshQueued;
     streaming.setServerFavorite(QStringLiteral("jellyfin:item1"), false);
-    return before && streaming.m_jellyfinFavoriteMark != streaming.m_favoriteChanges;
+    const bool fetchesAgain = !streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && streaming.m_refreshQueued;
+    streaming.m_refreshQueued = false;
+    const bool onlyOnce = !streaming.fetchedListCurrent(QStringLiteral("jellyfin")) && !streaming.m_refreshQueued;
+    return otherServer && fetchesAgain && onlyOnce;
 }
 
 bool StreamingController::checkCertificateApproval() {
@@ -656,7 +659,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("subsonic", message);
         } else {
             m_subsonicRefreshActive = true;
-            m_subsonicFavoriteMark = m_favoriteChanges;
+            m_subsonicFavoriteMark = m_subsonicFavoriteChanges;
             ++m_pendingStages;
             refreshSubsonic(serverBase(QStringLiteral("subsonic")), auth, ++m_subsonicRefreshToken);
         }
@@ -673,7 +676,7 @@ void StreamingController::beginRefresh() {
             emit serverFailed("jellyfin", message);
         } else {
             m_jellyfinRefreshActive = true;
-            m_jellyfinFavoriteMark = m_favoriteChanges;
+            m_jellyfinFavoriteMark = m_jellyfinFavoriteChanges;
             ++m_pendingStages;
             refreshJellyfin(serverBase(QStringLiteral("jellyfin")), userId, token, ++m_jellyfinRefreshToken);
         }
@@ -803,8 +806,24 @@ void StreamingController::disconnectServer(const QString &protocol) {
     emit serverAccountChanged(protocol);
 }
 
+// A list from before a like changed is fetched again once rather than reconciled. A change during that fetch too waits
+// for the next refresh, so resent likes can't keep refreshing.
+bool StreamingController::fetchedListCurrent(const QString &protocol) {
+    const bool subsonic = protocol == u"subsonic";
+    const bool current = subsonic ? m_subsonicFavoriteChanges == m_subsonicFavoriteMark
+                                  : m_jellyfinFavoriteChanges == m_jellyfinFavoriteMark;
+    bool &again = subsonic ? m_subsonicFetchAgain : m_jellyfinFetchAgain;
+    if (!current && !again)
+        m_refreshQueued = true;
+    again = !current && !again;
+    return current;
+}
+
 void StreamingController::setServerFavorite(const QString &filePath, bool favorite) {
-    ++m_favoriteChanges;
+    if (filePath.startsWith(u"subsonic:", Qt::CaseInsensitive))
+        ++m_subsonicFavoriteChanges;
+    else if (filePath.startsWith(u"jellyfin:", Qt::CaseInsensitive))
+        ++m_jellyfinFavoriteChanges;
     if (blackoutEnabled()) {
         emit serverFavoriteFailed(filePath);
         return;

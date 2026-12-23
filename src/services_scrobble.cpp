@@ -612,15 +612,17 @@ void ServicesController::sendLoveToListenBrainz(const Love &love) {
                         if (!loved && m_loveChoices.value(key) == choice && forgetsUnmatchedUnlove(record, key))
                             dropKeptUnlove(record, key);
                     }
+                    // A like or unlike made since, even one held back, replaces this one.
                     const bool current = reply->error() == QNetworkReply::NoError && !mbid.isEmpty() &&
-                                         token == m_listenBrainzToken && m_loveGenerations.value(song) == generation;
+                                         token == m_listenBrainzToken && m_loveGenerations.value(song) == generation &&
+                                         m_loveChoices.value(key) == choice;
                     if (current)
                         m_loveGenerations.remove(song);
                     // Disabled or taken offline during the lookup.
                     if (current && onlineEnabled() &&
                         SettingsController::globalValue("scrobble/listenbrainz_enabled", false).toBool())
                         QTimer::singleShot(listenBrainzDelay(), this, [this, mbid, loved, key, choice, record, token] {
-                            if (!listenBrainzOpen(token))
+                            if (!listenBrainzOpen(token) || m_loveChoices.value(key) != choice)
                                 m_unloving.remove(unloveId(record, key));
                             else
                                 sendListenBrainzFeedback(mbid, loved, key, choice, record, token);

@@ -185,15 +185,16 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
                 ids->append(id);
         }
         if (page.size() < kSubsonicPageSize || repeated) {
-            fetchSubsonicAlbum(base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0), failed,
-                               tokenSnapshot);
+            fetchSubsonicAlbum(!repeated, base, auth, ids, out, std::make_shared<int>(0), std::make_shared<int>(0),
+                               failed, tokenSnapshot);
         } else {
             fetchSubsonicAlbumIds(base, auth, offset + kSubsonicPageSize, ids, out, failed, tokenSnapshot);
         }
     });
 }
 
-void StreamingController::fetchSubsonicAlbum(const QString &base, const SubsonicAuth &auth,
+// A list cut short by a repeated page isn't complete, so missing songs aren't taken as gone.
+void StreamingController::fetchSubsonicAlbum(bool listComplete, const QString &base, const SubsonicAuth &auth,
                                              std::shared_ptr<QStringList> ids, std::shared_ptr<QVariantList> out,
                                              std::shared_ptr<int> nextIndex, std::shared_ptr<int> activeRequests,
                                              std::shared_ptr<bool> failed, int tokenSnapshot) {
@@ -203,15 +204,16 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
         if (*failed) {
             // Albums that failed keep their known songs.
             replaceProviderTracks("subsonic:", tracksAfterPartialRefresh(*out, m_remoteTracks, *ids));
-            if (m_favoriteChanges == m_subsonicFavoriteMark)
+            if (fetchedListCurrent(QStringLiteral("subsonic")))
                 emit serverTracksFetched(*out);
             const QString message = tr("Some albums couldn't be loaded. Refresh to try them again.");
             setStatus("subsonic", true, message);
             emit serverFailed("subsonic", message);
         } else {
             replaceProviderTracks("subsonic:", *out);
-            rememberCompleteList(QStringLiteral("subsonic"), *out);
-            if (m_favoriteChanges == m_subsonicFavoriteMark)
+            if (listComplete)
+                rememberCompleteList(QStringLiteral("subsonic"), *out);
+            if (fetchedListCurrent(QStringLiteral("subsonic")))
                 emit serverTracksFetched(*out);
             setStatus("subsonic", true, QString());
         }
@@ -259,7 +261,7 @@ void StreamingController::fetchSubsonicAlbum(const QString &base, const Subsonic
                 }
             }
 
-            fetchSubsonicAlbum(base, auth, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
+            fetchSubsonicAlbum(listComplete, base, auth, ids, out, nextIndex, activeRequests, failed, tokenSnapshot);
         });
     }
 }
@@ -540,8 +542,9 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
 
         if (items.size() < kJellyfinPageSize || repeated) {
             replaceProviderTracks("jellyfin:", *out);
-            rememberCompleteList(QStringLiteral("jellyfin"), *out);
-            if (m_favoriteChanges == m_jellyfinFavoriteMark)
+            if (!repeated)
+                rememberCompleteList(QStringLiteral("jellyfin"), *out);
+            if (fetchedListCurrent(QStringLiteral("jellyfin")))
                 emit serverTracksFetched(*out);
             setStatus("jellyfin", true, QString());
             finishRefreshStage("jellyfin");

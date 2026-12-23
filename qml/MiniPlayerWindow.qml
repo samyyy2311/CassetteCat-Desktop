@@ -97,6 +97,7 @@ Window {
     signal toggleFavorite(string filePath)
     signal toggleAlwaysOnTop()
     signal playTrack(var track)
+    signal moreQueueNeeded()
 
     Shortcut { sequence: "Ctrl+M"; onActivated: root.restoreRequested() }
     Shortcut { sequence: "Ctrl+Shift+M"; onActivated: root.restoreRequested() }

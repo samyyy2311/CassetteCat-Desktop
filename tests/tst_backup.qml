@@ -27,6 +27,14 @@ TestCase {
                         radioFavorites: [{ streamUrl: "http://radio" }] })
     }
 
+    function test_keeps_saved_equalizer_presets() {
+        const preset = { name: "Car", bands: [1, 0, 0, 0, 0, 0, 0, 0, 0, -2.5], preamp: -1 }
+        const data = Backup.read(JSON.stringify({ equalizerPresets: [preset, null, { name: "Short", bands: [1], preamp: 0 },
+                                                                     { name: "", bands: preset.bands, preamp: 0 }] }))
+        compare(data, { equalizerPresets: [preset] })
+        verify(Backup.read(JSON.stringify({ closeToTray: true })).equalizerPresets === undefined)
+    }
+
     function test_auto_backup_is_due_after_its_interval() {
         const day = 86400000
         const now = 100 * day

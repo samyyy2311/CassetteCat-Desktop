@@ -103,10 +103,16 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
-    Q_INVOKABLE QVariantList similarTracks(const QVariantMap &seed, const QStringList &excludePaths, int limit,
-                                           const QVariantMap &favorites, const QVariantMap &playCounts,
+    /// The first seed counts most. Songs in heardPaths come only when nothing else is left.
+    Q_INVOKABLE QVariantList similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
+                                           const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},
                                            const QVariantMap &soundsAlike = {}) const;
+    /// similarTracks without holding up the interface; similarTracksFound brings the songs.
+    Q_INVOKABLE void findSimilarTracks(const QVariantList &seeds, const QStringList &excludePaths,
+                                       const QStringList &heardPaths, int limit, const QVariantMap &favorites,
+                                       const QVariantMap &previous, const QVariantList &serverTracks,
+                                       const QVariantMap &soundsAlike);
     Q_INVOKABLE QVariantMap catalogGroups() const;
     Q_INVOKABLE QString albumKey(const QVariantMap &track) const;
     Q_INVOKABLE QVariantList albumTracks(const QString &key) const;
@@ -139,6 +145,7 @@ class LibraryController final : public QAbstractListModel {
     void changed();
     void autoScanChanged();
     void missingArtworkCounted(int count);
+    void similarTracksFound(const QVariantList &tracks);
     void tracksChanged();
     /// {old path: new path} for songs that left the library and turned up elsewhere.
     void songsMoved(const QVariantMap &moved);
@@ -163,7 +170,18 @@ class LibraryController final : public QAbstractListModel {
     void noteDepartedSongs(const QVariantList &before);
     void loadDeparted();
     // Plays within half an hour of \p seed, by matchKey, and songs played in the last day.
-    static std::pair<QHash<QString, int>, QSet<QString>> listeningAround(const QVariantMap &seed);
+    struct ListeningHints {
+        /// How often each song played within half an hour of a seed, per seed.
+        QList<QHash<QString, int>> playedTogether;
+        QSet<QString> playedRecently;
+        QHash<QString, double> skipRates;
+    };
+    static ListeningHints playedAround(const QList<QJsonObject> &entries, const QStringList &seedKeys, qint64 now);
+    static ListeningHints listeningAround(const QVariantList &seeds);
+    static QVariantList similarAmong(const QVariantList &tracks, const QVariantList &seeds,
+                                     const QStringList &excludePaths, const QStringList &heardPaths, int limit,
+                                     const QVariantMap &favorites, const QVariantMap &previous,
+                                     const QVariantMap &soundsAlike);
 
     void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);
@@ -252,5 +270,6 @@ class LibraryController final : public QAbstractListModel {
     std::optional<std::tuple<int, int, qint64, qint64>> m_queuedRecord;
     int m_rewindOfferRequest = 0;
     int m_missingArtworkCount = 0;
+    int m_similarRequest = 0;
     bool m_importingHistory = false;
 };

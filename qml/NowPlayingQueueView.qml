@@ -73,7 +73,16 @@ Item {
             model: queueModel
             spacing: 4
             bottomMargin: 32
-            reuseItems: true
+            onContentYChanged: loadNearEnd()
+            onContentHeightChanged: loadNearEnd()
+            onHeightChanged: loadNearEnd()
+
+            function loadNearEnd() {
+                if (contentY + 3 * height > originY + contentHeight) Qt.callLater(root.appWindow.showMoreQueue)
+            }
+
+            // A row recycled mid-slide can stay drawn over another.
+            reuseItems: moving
             ScrollBar.vertical: AutoHideScrollBar { anchors.rightMargin: 8 }
 
             move: Transition { NumberAnimation { property: "y"; duration: UiConstants.durationStd; easing.type: UiConstants.easingStd } }

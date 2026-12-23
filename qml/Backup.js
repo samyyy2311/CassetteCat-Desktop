@@ -65,6 +65,7 @@ const otherFields = {
     globalShortcutBindings: isObject,
     inAppShortcutBindings: isObject,
     equalizer: isObject,
+    equalizerPresets: Array.isArray,
     favoriteTracks: isObject,
     playlists: Array.isArray,
     playCounts: isObject,
@@ -79,6 +80,11 @@ function isPlaylist(item) {
     return isObject(item) && !!item.id && isText(item.id) && !!item.name && isText(item.name)
         && (Array.isArray(item.rules) ? item.rules.every(isText) && (item.trackPaths === undefined || Array.isArray(item.trackPaths))
                                       : Array.isArray(item.trackPaths))
+}
+
+function isPreset(item) {
+    return isObject(item) && !!item.name && isText(item.name) && Number.isFinite(item.preamp)
+        && Array.isArray(item.bands) && item.bands.length === 10 && item.bands.every(Number.isFinite)
 }
 
 function entries(map, isGood) {
@@ -108,6 +114,7 @@ function read(text) {
     }
     if (result.downloadRules) result.downloadRules = entries(result.downloadRules, value => typeof value !== "object")
     if (result.favoriteTracks) result.favoriteTracks = entries(result.favoriteTracks, value => value === true)
+    if (result.equalizerPresets) result.equalizerPresets = result.equalizerPresets.filter(isPreset)
     for (const name of ["globalShortcutBindings", "inAppShortcutBindings"])
         if (result[name]) result[name] = entries(result[name], isText)
     const isStation = station => isObject(station) && isText(station.streamUrl)

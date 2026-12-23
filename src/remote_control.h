@@ -144,12 +144,12 @@ class RemoteControlServer final : public QObject {
     void volumeRequested(double volume);
     void seekRequested(qint64 positionMs);
     /// Built only then, as it can walk the whole library.
-    void upNextNeeded();
+    void upNextNeeded(int count);
     void queueTrackRequested(int index);
     void queueMoveRequested(int from, int to);
     void queueRemoveRequested(int index);
     void handoffRequested(const QVariantList &tracks, int index, qint64 positionMs, bool playing);
-    void playNextRequested(const QString &title, const QString &artist);
+    void queueSongsRequested(const QVariantList &tracks, bool next);
     void favoritePathsChanged();
     void likedServerKeysChanged();
     void serverTracksChanged();
@@ -201,6 +201,7 @@ class RemoteControlServer final : public QObject {
     Response answerMedia(const QByteArray &path, const QUrlQuery &query);
     Response answerControl(const QByteArray &path, const QJsonObject &request, const QByteArray &deviceName);
     Response playFromLibrary(const QJsonObject &request);
+    Response queueSongs(const QJsonObject &request);
     Response answerQueue(const QByteArray &path, const QJsonObject &request);
     Response answerSync(const QByteArray &path, const QJsonObject &request, const QByteArray &body,
                         const QByteArray &deviceName);

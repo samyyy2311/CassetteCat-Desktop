@@ -803,6 +803,17 @@ void PlayerController::setEqualizerPerOutput(bool enabled) {
     emit equalizerChanged();
 }
 
+QVariantList PlayerController::equalizerPresets() const {
+    return SettingsController::globalValue("player/equalizerPresets").toList();
+}
+
+void PlayerController::setEqualizerPresets(const QVariantList &presets) {
+    if (presets == equalizerPresets())
+        return;
+    SettingsController::setGlobalValue("player/equalizerPresets", presets);
+    emit equalizerPresetsChanged();
+}
+
 void PlayerController::useOutputEqualizer() {
     if (!equalizerPerOutput())
         return;

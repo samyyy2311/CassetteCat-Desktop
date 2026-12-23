@@ -60,6 +60,8 @@ constexpr int kPairingPauseMs = 10 * 60 * 1000;
 // Else a device turned down asks again at once and keeps the one prompt busy.
 constexpr int kDeclinedWaitMs = 2 * 60 * 1000;
 constexpr int kPartySongsPerGuest = 3;
+constexpr int kUpNextShown = 100;
+constexpr int kMostUpNext = 1000;
 constexpr qint64 kLockoutMs = 60 * 1000;
 // No look-alike characters, as on Android.
 constexpr char kCodeAlphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -523,7 +525,7 @@ bool RemoteControlServer::partySongWaiting(const QString &filePath) const {
 }
 
 void RemoteControlServer::forgetPlayedPartySongs() {
-    emit upNextNeeded();
+    emit upNextNeeded(kUpNextShown);
     // While radio plays, the music queue waits.
     if (m_player->currentTrack().value("format").toString() == u"STREAM")
         return;
@@ -742,8 +744,9 @@ RequestHead parseRequestHead(const QByteArray &header) {
 qsizetype maxBodyBytes(const QByteArray &target) {
     if (target == "/api/backup")
         return kMaxBackupBytes;
-    static const QList<QByteArray> syncTargets{"/api/likes", "/api/playlists", "/api/listens"};
-    return syncTargets.contains(target) ? kMaxSyncBytes : kMaxBodyBytes;
+    static const QList<QByteArray> longLists{"/api/likes", "/api/playlists", "/api/listens", "/api/handoff",
+                                             "/api/queue/next"};
+    return longLists.contains(target) ? kMaxSyncBytes : kMaxBodyBytes;
 }
 
 QByteArray httpReply(int status, const QByteArray &contentType, QByteArray body) {
@@ -1048,7 +1051,8 @@ RemoteControlServer::Response RemoteControlServer::answerGet(const QUrl &url, co
     if (path == "/api/stream" || path == "/api/artwork")
         return answerMedia(path, QUrlQuery(url));
     if (path == "/api/queue") {
-        emit upNextNeeded();
+        const int count = QUrlQuery(url).queryItemValue("count").toInt();
+        emit upNextNeeded(count > 0 ? qMin(count, kMostUpNext) : kUpNextShown);
         QJsonArray tracks;
         m_blankQueueCovers.clear();
         for (const QVariant &item : m_upNext) {
@@ -1141,13 +1145,22 @@ RemoteControlServer::Response RemoteControlServer::answerMedia(const QByteArray 
     if (query.hasQueryItem("id")) {
         imagePath = coverFile(libraryTrack(query.queryItemValue("id")));
     } else {
-        const QString key = query.queryItemValue("key");
-        QVariantList tracks = m_upNext;
-        tracks.prepend(m_player->currentTrack());
-        const auto track = std::find_if(tracks.cbegin(), tracks.cend(),
-                                        [&](const QVariant &item) { return artworkKeyFor(item.toMap()) == key; });
-        if (track != tracks.cend())
-            imagePath = coverFile(track->toMap());
+        const auto hasKey = [&, key = query.queryItemValue("key")](const QVariant &track) {
+            return artworkKeyFor(track.toMap()) == key;
+        };
+        const QVariantMap playing = m_player->currentTrack();
+        if (hasKey(playing)) {
+            imagePath = coverFile(playing);
+        } else {
+            auto track = std::find_if(m_upNext.cbegin(), m_upNext.cend(), hasKey);
+            // Another request may have shortened the list since this phone read it.
+            if (track == m_upNext.cend()) {
+                emit upNextNeeded(kMostUpNext);
+                track = std::find_if(m_upNext.cbegin(), m_upNext.cend(), hasKey);
+            }
+            if (track != m_upNext.cend())
+                imagePath = coverFile(track->toMap());
+        }
     }
     QFile file(imagePath);
     if (!file.open(QIODevice::ReadOnly))
@@ -1199,13 +1212,34 @@ RemoteControlServer::Response RemoteControlServer::playFromLibrary(const QJsonOb
     return {200, {}};
 }
 
+RemoteControlServer::Response RemoteControlServer::queueSongs(const QJsonObject &request) {
+    // Older phones send one song, without a list.
+    const QJsonArray wanted =
+        request.value("tracks").isArray() ? request.value("tracks").toArray() : QJsonArray{request};
+    if (wanted.isEmpty() || wanted.at(0).toObject().value("title").toString().isEmpty())
+        return {400, {}};
+    QHash<QString, QVariant> byKey;
+    if (m_player->currentTrack().value("format").toString() != u"STREAM") {
+        for (const QVariant &track : likeableTracks()) {
+            const QString key = LibraryController::matchKey(track.toMap());
+            if (!byKey.contains(key))
+                byKey.insert(key, track);
+        }
+    }
+    QVariantList tracks;
+    for (const QJsonValue &song : wanted) {
+        const auto match = byKey.constFind(LibraryController::matchKey(song.toObject().toVariantMap()));
+        if (match != byKey.cend())
+            tracks.append(*match);
+    }
+    if (!tracks.isEmpty())
+        emit queueSongsRequested(tracks, !request.value("last").toBool());
+    return {200, QJsonDocument(QJsonObject{{"queued", tracks.size()}}).toJson(QJsonDocument::Compact)};
+}
+
 RemoteControlServer::Response RemoteControlServer::answerQueue(const QByteArray &path, const QJsonObject &request) {
     if (path == "/api/queue/next") {
-        const QString title = request.value("title").toString();
-        if (title.isEmpty())
-            return {400, {}};
-        emit playNextRequested(title, request.value("artist").toString());
-        return {200, {}};
+        return queueSongs(request);
     }
     if (path == "/api/queue/move" && request.contains("from") && request.contains("to")) {
         emit queueMoveRequested(request.value("from").toInt(), request.value("to").toInt());
@@ -1649,7 +1683,7 @@ bool RemoteControlServer::selfCheck() {
     SelfCheck check("Remote control");
     check.expect(checkRequests(), "requests");
     check.expect(maxBodyBytes("/api/backup") == 64 * 1024 * 1024 && maxBodyBytes("/api/listens") == 16 * 1024 * 1024 &&
-                     maxBodyBytes("/api/play") == 64 * 1024,
+                     maxBodyBytes("/api/handoff") == 16 * 1024 * 1024 && maxBodyBytes("/api/play") == 64 * 1024,
                  "takes a phone backup of a long listening record");
     check.expect(checkPhone(), "phone");
     check.expect(deviceNamePrefix(QByteArray(63, 'a') + "\xc3\xa9") == QByteArray(63, 'a'),
@@ -1762,12 +1796,28 @@ bool RemoteControlServer::checkRequests() {
     check.expect(remote.respond("GET", "/api/artwork?code=WRONG1", {}, {}, lan).status == 401,
                  "checks the code in an artwork link");
 
-    QString playNextTitle;
-    connect(&remote, &RemoteControlServer::playNextRequested, [&](const QString &title) { playNextTitle = title; });
-    check.expect(remote.respond("POST", "/api/queue/next", auth, R"({"title":"One","artist":"Ann"})", lan).status ==
-                     200,
-                 "accepts play next");
-    check.expect(playNextTitle == "One", "routes play next");
+    remote.m_serverTracks = {
+        QVariantMap{{"title", "One"}, {"artist", "Ann"}, {"filePath", "jellyfin:Home/1"}},
+        QVariantMap{{"title", "Two"}, {"artist", "Bo"}, {"filePath", "jellyfin:Home/2"}},
+    };
+    QStringList queuedSongs;
+    connect(&remote, &RemoteControlServer::queueSongsRequested, [&](const QVariantList &tracks, bool next) {
+        queuedSongs = {next ? "next" : "last"};
+        for (const QVariant &track : tracks)
+            queuedSongs.append(track.toMap().value("title").toString());
+    });
+    const auto queueSongs = [&](const QByteArray &body) {
+        return jsonOf(remote.respond("POST", "/api/queue/next", auth, body, lan).body).value("queued").toInt(-1);
+    };
+    check.expect(queueSongs(R"({"title":"One","artist":"Ann"})") == 1 && queuedSongs == QStringList{"next", "One"},
+                 "plays an older phone's song next");
+    check.expect(queueSongs(R"({"tracks":[{"title":"Two","artist":"Bo"},{"title":"Gone","artist":"Cy"},
+                                {"title":"One","artist":"Ann"}],"last":true})") == 2 &&
+                     queuedSongs == QStringList{"last", "Two", "One"},
+                 "adds the songs it has to the end, in the phone's order");
+    queuedSongs.clear();
+    check.expect(queueSongs(R"({"tracks":[{"title":"Gone","artist":"Cy"}]})") == 0 && queuedSongs.isEmpty(),
+                 "tells the phone when it has none of the songs");
     check.expect(remote.respond("POST", "/api/queue/next", auth, R"({"artist":"Ann"})", lan).status == 400,
                  "rejects play next without a title");
 

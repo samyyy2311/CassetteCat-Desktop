@@ -14,10 +14,20 @@ function unshuffled(queue, currentIndex, original, identity) {
 }
 
 // So Play Next survives turning shuffle off.
-function withNext(original, current, track, identity) {
-    const rest = original.filter(candidate => identity(candidate) !== identity(track))
+function withNext(original, current, tracks, identity) {
+    const moved = new Set(tracks.map(identity))
+    const rest = original.filter(candidate => !moved.has(identity(candidate)))
     const at = rest.findIndex(candidate => identity(candidate) === identity(current))
-    return rest.slice(0, at + 1).concat([track], rest.slice(at + 1))
+    return rest.slice(0, at + 1).concat(tracks, rest.slice(at + 1))
+}
+
+// Ahead of upcoming songs autoplay picked, so songs added by hand play first.
+function withAtEnd(queue, current, tracks, picks, identity) {
+    const moved = new Set(tracks.map(identity))
+    const rest = queue.filter(candidate => !moved.has(identity(candidate)))
+    let at = rest.length
+    while (at > 0 && picks[identity(rest[at - 1])] && identity(rest[at - 1]) !== identity(current)) at--
+    return rest.slice(0, at).concat(tracks, rest.slice(at))
 }
 
 // After the song before it and every guest song still to come ahead of it, so turning shuffle off keeps guests in turn.

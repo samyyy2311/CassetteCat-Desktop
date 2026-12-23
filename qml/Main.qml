@@ -841,6 +841,9 @@ ApplicationWindow {
             appSettings.setValue("scrobble/" + service + "_enabled", true)
             likesSync.restart()
         }
+        function onLovesHoldEnded() {
+            likesSync.restart()
+        }
         function onCoverApplied(album, artist, artworkPath, filePath) {
             library.setAlbumArtwork(album, artist, artworkPath)
             if (filePath) {

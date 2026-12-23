@@ -711,8 +711,22 @@ int main(int argc, char *argv[]) {
             smtc.refreshCover();
     });
     MprisController mpris(&player, &app);
+    mpris.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });
+    QObject::connect(&streaming, &StreamingController::remoteArtChanged, &mpris, &MprisController::refreshCover);
+    QObject::connect(&streaming, &StreamingController::remoteLibraryLoadingChanged, &mpris, [&] {
+        if (!streaming.remoteLibraryLoading())
+            mpris.refreshCover();
+    });
     DiscordPresence discord(&player, &app);
     RemoteControlServer phoneRemote(&player, &library, &app);
+    phoneRemote.setCoverLookup([&streaming](const QString &filePath) { return streaming.remoteArtwork(filePath); });
+    QObject::connect(&streaming, &StreamingController::remoteArtChanged, &phoneRemote,
+                     &RemoteControlServer::coversArrived);
+    // A queue sent before the library loaded has no cover addresses to fetch from until it has.
+    QObject::connect(&streaming, &StreamingController::remoteLibraryLoadingChanged, &phoneRemote, [&] {
+        if (!streaming.remoteLibraryLoading())
+            phoneRemote.coversArrived();
+    });
     SpeakerController speakers(&streaming, &app);
     player.setSpeakers(&speakers);
     // Otherwise the speaker keeps playing a song this computer no longer serves.

@@ -77,6 +77,7 @@ bool ServicesController::serviceEnabled(const QSettings &settings, const QString
 bool ServicesController::selfCheck() {
     SelfCheck check("Services");
     check.expect(checkLoves(), "loves");
+    check.expect(checkKeptLoves(), "kept loves");
     ServicesController lookups;
     lookups.m_tagLookups = {{"a.flac", 1}, {"b.flac", 2}};
     emit lookups.musicBrainzTagsReady("a.flac", {}, {});

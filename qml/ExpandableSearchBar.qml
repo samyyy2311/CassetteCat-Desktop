@@ -28,6 +28,9 @@ Item {
     property color placeholderColor: silverDim
     property color textColor: textPrimary
 
+    // A page that comes back with its search still on shows it.
+    Component.onCompleted: if (text.length > 0) expanded = true
+
     signal submitted()
     signal cleared()
 

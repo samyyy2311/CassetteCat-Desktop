@@ -165,7 +165,7 @@ function addressWithoutSignIn(text) {
         try { return decodeURIComponent(raw) } catch (error) { return raw }
     }
     return text.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^\/?#]*@/i, "$1").replace(/\?([^#]*)/, (whole, query) => {
-        const kept = query.split("&").filter(part => !signIn.test(name(part)) && !/^sid=(?!\d{1,3}$)/i.test(part))
+        const kept = query.split("&").filter(part => !signIn.test(name(part)) && (!/^sid$/i.test(name(part)) || /=\d{1,3}$/.test(part)))
         return kept.length ? "?" + kept.join("&") : ""
     })
 }

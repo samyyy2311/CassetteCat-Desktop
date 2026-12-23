@@ -233,7 +233,7 @@ bool SettingsController::saveData(const QString &name, const QString &text, cons
 // QSettings writes once idle, batching changes; forcing a write per value stalled resizing and song changes.
 void SettingsController::setValue(const QString &key, const QVariant &value) {
     QMutexLocker locker(&m_mutex);
-    m_settings.setValue(key, value);
+    m_settings.setValue(key, plainValue(value));
 }
 
 void SettingsController::setValues(const QVariantMap &values) {

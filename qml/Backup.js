@@ -159,7 +159,7 @@ function skipsEmptyBackup(data, lastAt, backupThere) {
 // need theirs to play.
 function addressWithoutSignIn(text) {
     if (typeof text !== "string" || !/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text
-    const signIn = /^(.*token|.*key|pass|passwd|password|pwd|user|username|login|auth.*|sig|signature|secret)$/i
+    const signIn = /^(.*(token|key|secret|password|passwd|pwd|signature|credentials?|username|session(_?id)?)|pass|user|login|auth.*|sig|jwt)$/i
     const name = part => {
         const raw = part.split("=")[0]
         try { return decodeURIComponent(raw) } catch (error) { return raw }

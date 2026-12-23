@@ -72,6 +72,11 @@ TestCase {
         compare(Backup.addressWithoutSignIn("https://radio.example/live?sid=1&Token=x&api_key=y&PASSWORD=z#top"),
                 "https://radio.example/live?sid=1#top", "sign-ins in the query go, and the rest stays")
         compare(Backup.addressWithoutSignIn("https://radio.example/live?token=x"), "https://radio.example/live")
+        for (const name of ["client_secret", "access_token", "api-key", "user_password", "X-Amz-Credential", "sessionId", "auth_code"])
+            compare(Backup.addressWithoutSignIn("https://radio.example/live?" + name + "=x&bitrate=128"),
+                    "https://radio.example/live?bitrate=128", name)
+        for (const query of ["sid=1", "mount=/live", "format=mp3", "station=keynote", "passage=2"])
+            compare(Backup.addressWithoutSignIn("https://radio.example/live?" + query), "https://radio.example/live?" + query)
         compare(Backup.keysWithoutSignIn({ "http://radio.example/a?token=1": 2, "http://radio.example/a?token=2": 4 }, Math.max),
                 { "http://radio.example/a": 4 }, "keys cleaned the same way are combined")
     }

@@ -3839,6 +3839,8 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
+            if (player.error)
+                playlistStatus = qsTr("Couldn't play %1").arg(player.currentTrack.title || "")
             // Only the server's other address may answer on this network.
             const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
             if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
@@ -5581,28 +5583,6 @@ ApplicationWindow {
                 anchors.right: parent.right
                 height: 1
                 color: borderSubtle
-            }
-
-            Rectangle {
-                visible: player.error.length > 0
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.top
-                height: 26
-                color: "#7A241F"
-                z: 2
-
-                Label {
-                    anchors.fill: parent
-                    anchors.leftMargin: 24
-                    anchors.rightMargin: 24
-                    text: player.error
-                    color: "#FFE8E5"
-                    font.family: bodyFont
-                    font.pixelSize: 11
-                    elide: Text.ElideRight
-                    verticalAlignment: Text.AlignVCenter
-                }
             }
 
             TrackContextMenu {

@@ -1505,9 +1505,8 @@ void ServicesController::runPlaylistSave() {
         return;
     }
     if (!playlistSaveOpen()) {
-        finishPlaylistSave(save.mbid.isEmpty()
-                               ? tr("ListenBrainz was turned off or disconnected, so nothing was saved.")
-                               : partway);
+        finishPlaylistSave(
+            save.mbid.isEmpty() ? tr("ListenBrainz was turned off or disconnected, so nothing was saved.") : partway);
         return;
     }
     const QString signIn =

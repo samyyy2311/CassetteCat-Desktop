@@ -1342,7 +1342,8 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(bare.value("remoteArtId").toString().isEmpty(), "jellyfin-no-art");
 
     const QVariantMap subTrack = subsonicTrackMap(
-        QJsonDocument::fromJson(R"({"id": "s9", "title": "T", "duration": 200, "track": 4, "discNumber": 2})").object(), "Alb", "cov");
+        QJsonDocument::fromJson(R"({"id": "s9", "title": "T", "duration": 200, "track": 4, "discNumber": 2})").object(),
+        "Alb", "cov");
     check(subTrack.value("filePath").toString() == "subsonic:s9", "subsonic-path");
     check(subTrack.value("durationSeconds").toInt() == 200, "subsonic-duration");
     check(!subTrack.value("isFavorite").toBool(), "subsonic-unstarred");

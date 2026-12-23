@@ -1092,8 +1092,11 @@ bool checkInsights() {
     // Logged last but first in time.
     log += logLine(
         {{"at", msAt("2025-06-01T00:00:00")}, {"title", "Old"}, {"artist", "Dee"}, {"ms", 80 * 60'000}, {"plays", 90}});
-    log += logLine(
-        {{"at", msAt("2025-06-02T00:00:00")}, {"title", "Skipped"}, {"artist", "Eve"}, {"ms", 1000}, {"counted", false}});
+    log += logLine({{"at", msAt("2025-06-02T00:00:00")},
+                    {"title", "Skipped"},
+                    {"artist", "Eve"},
+                    {"ms", 1000},
+                    {"counted", false}});
     const QVariantMap totals = totalsFromLog(log);
     const QVariantList milestones = totals.value("milestones").toList();
     check.expect(milestoneOf(milestones, "minutes", 100).value("at").toLongLong() == msAt("2025-12-31T21:00:00"),

@@ -97,12 +97,18 @@ class ToastActivator final : public IClassFactory, public NotificationActivation
         }
         return S_OK;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
-    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    ULONG STDMETHODCALLTYPE AddRef() override {
+        return 2;
+    }
+    ULONG STDMETHODCALLTYPE Release() override {
+        return 1;
+    }
     HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown *outer, REFIID iid, void **object) override {
         return outer ? CLASS_E_NOAGGREGATION : QueryInterface(iid, object);
     }
-    HRESULT STDMETHODCALLTYPE LockServer(BOOL) override { return S_OK; }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL) override {
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE Activate(LPCWSTR, LPCWSTR arguments, const void *, ULONG) override {
         if (m_owner)
             handleToastClick(m_owner, QString::fromWCharArray(arguments));
@@ -297,5 +303,6 @@ void TrayController::notify(const QStringList &lines, const QString &coverFile, 
     Q_UNUSED(buttons);
 #endif
     if (QSystemTrayIcon::supportsMessages())
-        m_tray->showMessage(lines.first(), lines.mid(1).join('\n'), coverFile.isEmpty() ? m_tray->icon() : QIcon(coverFile), 3500);
+        m_tray->showMessage(lines.first(), lines.mid(1).join('\n'),
+                            coverFile.isEmpty() ? m_tray->icon() : QIcon(coverFile), 3500);
 }

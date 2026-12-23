@@ -864,7 +864,10 @@ bool ServicesController::lovesHeld(const QString &service) const {
 void ServicesController::holdLoves(const QString &service) {
     if (lovesHeld(service))
         return;
-    m_lovesPaused.insert(service, QDateTime::currentMSecsSinceEpoch() + 15 * 60 * 1000);
+    constexpr int holdMs = 15 * 60 * 1000;
+    const qint64 until = QDateTime::currentMSecsSinceEpoch() + holdMs;
+    m_lovesPaused.insert(service, until);
+    QTimer::singleShot(holdMs, this, [this, service, until] { endLovesHold(service, until); });
     qWarning().noquote() << "[SCROBBLE]" << service
                          << "isn't answering, so loves to it wait 15 minutes or for the next sync";
     const QString prefix = "scrobble/loved_" + service + "/";
@@ -872,6 +875,15 @@ void ServicesController::holdLoves(const QString &service) {
         love.to.removeIf([&](const QString &record) { return record.startsWith(prefix); });
     m_loves.removeIf([](const Love &love) { return love.to.isEmpty(); });
     emit lovesChanged();
+}
+
+// Likes made during the hold go out then, not at the next launch. Not if a sync or a sign-in lifted the hold first, or
+// the account was signed out or taken offline meanwhile; one that fails again starts a new hold.
+void ServicesController::endLovesHold(const QString &service, qint64 until) {
+    if (m_lovesPaused.value(service) != until || !onlineEnabled() || !lovingServices().contains(service))
+        return;
+    m_lovesPaused.remove(service);
+    emit lovesHoldEnded();
 }
 
 // ListenBrainz asks for at most one request a second; this books the next free second.
@@ -909,6 +921,15 @@ bool ServicesController::checkLoves() {
     check.expect(services.listenBrainzOpen(QStringLiteral("now")), "sends a delayed request for the same sign-in");
     check.expect(!services.listenBrainzOpen(QStringLiteral("before")),
                  "drops a delayed request for a replaced sign-in");
+    bool syncAsked = false;
+    connect(&services, &ServicesController::lovesHoldEnded, [&] { syncAsked = true; });
+    services.holdLoves(QStringLiteral("listenbrainz"));
+    const qint64 until = services.m_lovesPaused.value(QStringLiteral("listenbrainz"));
+    services.endLovesHold(QStringLiteral("listenbrainz"), until - 1);
+    const bool leavesNewerHold = !syncAsked && services.lovesHeld(QStringLiteral("listenbrainz"));
+    services.endLovesHold(QStringLiteral("listenbrainz"), until);
+    check.expect(leavesNewerHold && syncAsked && !services.lovesHeld(QStringLiteral("listenbrainz")),
+                 "syncs likes once when its own ListenBrainz hold ends, and leaves a newer hold alone");
     SettingsController::setGlobalValue("scrobble/listenbrainz_enabled", false);
 
     // ListenBrainz is off in the check's settings, so the delayed read is skipped and the sync still finishes.

@@ -213,6 +213,12 @@ void StreamingController::saveAwayUrl(const QString &protocol, QSettings &settin
         settings.setValue("stream/" + protocol + "AwayUrl", away);
 }
 
+bool StreamingController::hasOtherAddress(const QString &filePath) const {
+    QSettings settings(m_settingsPath, QSettings::IniFormat);
+    return isRemotePath(filePath) && !blackoutEnabled() &&
+           !settings.value("stream/" + filePath.section(':', 0, 0) + "AwayUrl").toString().isEmpty();
+}
+
 // Nothing answering keeps the current address. A Subsonic server has no ID to check, so a secure address is tried
 // before a plain one, which would otherwise get the sign-in on networks that aren't home.
 void StreamingController::checkServerAddresses() {
@@ -248,8 +254,12 @@ bool isSavedJellyfin(const QString &known, const QString &id, const QString &bas
 } // namespace
 
 void StreamingController::probeServerAddress(const QString &protocol, const QStringList &candidates, quint64 check) {
-    if (blackoutEnabled() || candidates.isEmpty() || check != m_addressChecks.value(protocol))
+    if (check != m_addressChecks.value(protocol))
         return;
+    if (blackoutEnabled() || candidates.isEmpty()) {
+        emit addressChecked(protocol, false);
+        return;
+    }
     const QString base = candidates.first();
     // The body is checked because a home address elsewhere can be a router.
     QNetworkRequest request(QUrl(base + (protocol == u"jellyfin" ? "/System/Info/Public" : "/rest/ping.view")));
@@ -274,10 +284,9 @@ void StreamingController::probeServerAddress(const QString &protocol, const QStr
             probeServerAddress(protocol, candidates.mid(1), check);
             return;
         }
-        if (m_activeBase.value(protocol) == base)
-            return;
         const bool switched = withoutTrailingSlashes(serverBase(protocol)) != base;
         m_activeBase.insert(protocol, base);
+        emit addressChecked(protocol, true);
         // Covers linked to the other address, so refetch the library.
         if (switched)
             refreshLibrary();

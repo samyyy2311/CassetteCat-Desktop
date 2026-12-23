@@ -3579,6 +3579,42 @@ ApplicationWindow {
         return true
     }
 
+    // A server song that failed waits for the address check and is tried once more before it's skipped.
+    property string addressRetryPath: ""
+    property bool awaitingAddress: false
+    onPlaybackPendingChanged: if (!playbackPending) awaitingAddress = false
+
+    function waitForServerAddress() {
+        if (!player.currentTrack || player.currentTrack.filePath !== addressRetryPath) return
+        playbackPending = true
+        awaitingAddress = true
+        playlistStatus = ""
+        streaming.checkServerAddresses()
+    }
+
+    // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
+    function skipFailedTrack() {
+        const revision = queueRevision
+        playNext()
+        if (queueRevision === revision)
+            playbackPending = false
+    }
+
+    Connections {
+        target: streaming
+        function onAddressChecked(protocol, answered) {
+            const track = player.currentTrack
+            if (!awaitingAddress || !track || track.filePath !== addressRetryPath || !addressRetryPath.startsWith(protocol + ":")) return
+            awaitingAddress = false
+            if (answered) {
+                playQueuedTrack(track)
+                return
+            }
+            playlistStatus = qsTr("Couldn't play %1").arg(track.title || "")
+            skipFailedTrack()
+        }
+    }
+
     function playFromQueue(track) {
         if (!track || !track.filePath) return
         playQueuedTrack(track)
@@ -3820,12 +3856,15 @@ ApplicationWindow {
                 playNext()
             }
         }
-        // Cleared only when nothing else starts, so the phone doesn't take the dock between songs.
         function onTrackUnplayable() {
-            const revision = queueRevision
-            playNext()
-            if (queueRevision === revision)
-                playbackPending = false
+            const path = String(player.currentTrack.filePath || "")
+            if (player.error && path !== addressRetryPath && streaming.hasOtherAddress(path)) {
+                addressRetryPath = path
+                // The player reports itself stopped straight after this.
+                Qt.callLater(waitForServerAddress)
+                return
+            }
+            skipFailedTrack()
         }
         function onPositionChanged() {
             updateActiveLyric()

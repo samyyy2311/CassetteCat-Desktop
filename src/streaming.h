@@ -140,11 +140,13 @@ class StreamingController final : public QObject {
     Q_INVOKABLE void checkServerQueue();
     /// Home network first.
     Q_INVOKABLE void checkServerAddresses();
+    Q_INVOKABLE bool hasOtherAddress(const QString &filePath) const;
     static QVariantMap serverConfigSnapshot(const QString &settingsPath);
     static bool hasPinnedCertificate(const QString &settingsPath, const QUrl &url);
 
   signals:
     void remoteTracksChanged();
+    void addressChecked(const QString &protocol, bool answered);
     void statusChanged();
     void remoteArtChanged();
     void remoteLibraryLoadingChanged();

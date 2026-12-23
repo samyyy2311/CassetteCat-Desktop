@@ -268,6 +268,16 @@ ApplicationWindow {
         statusUndoText = message
         playlistStatus = message
     }
+
+    // Playlist saves end on their own time, so a result waits while Undo or another result is showing.
+    property var waitingSaveResults: []
+    property string shownSaveResult: ""
+    function showSaveResult() {
+        if (waitingSaveResults.length === 0 || statusToast.undoable || (playlistStatus && playlistStatus === shownSaveResult)) return
+        clearStatus()
+        shownSaveResult = waitingSaveResults.shift()
+        playlistStatus = shownSaveResult
+    }
     property var playlistPendingExport: null
     property var playCounts: ({})
     property var seenAt: ({})
@@ -822,6 +832,10 @@ ApplicationWindow {
             radioLoading = false
             radioFailed = failed
             radioStations = stations
+        }
+        function onListenBrainzPlaylistSaved(message) {
+            waitingSaveResults.push(message)
+            showSaveResult()
         }
         function onListenBrainzValidationFinished(valid, userName, error) {
             if (valid) {
@@ -1552,6 +1566,14 @@ ApplicationWindow {
 
     function requestPlaylistImport() {
         playlistImportDialog.open()
+    }
+
+    function saveToListenBrainz(playlist) {
+        // The same order as Export M3U.
+        const tracks = playlistTracks(playlist)
+        // Set first, as a save that ends at once says why.
+        playlistStatus = qsTr("Saving to ListenBrainz…")
+        services.saveToListenBrainz(playlist.id, playlist.name, tracks)
     }
 
     function requestPlaylistExport(playlist) {
@@ -6042,6 +6064,7 @@ ApplicationWindow {
                     const undo = window.statusUndo
                     window.clearStatus()
                     undo()
+                    window.showSaveResult()
                 }
             }
         }
@@ -6049,7 +6072,10 @@ ApplicationWindow {
         Timer {
             id: statusTimer
             interval: statusToast.undoable ? 6000 : 3500
-            onTriggered: window.clearStatus()
+            onTriggered: {
+                window.clearStatus()
+                window.showSaveResult()
+            }
         }
     }
 

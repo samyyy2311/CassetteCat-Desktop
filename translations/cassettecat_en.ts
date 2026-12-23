@@ -4023,6 +4023,20 @@ rewound.</source>
 </context>
 <context>
     <name>ServicesController</name>
+    <message numerus="yes">
+        <source>Saved %1 of %n song(s) to ListenBrainz</source>
+        <translation>
+            <numerusform>Saved %1 of %n song to ListenBrainz</numerusform>
+            <numerusform>Saved %1 of %n songs to ListenBrainz</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Saving stopped partway. The playlist on ListenBrainz has at least %1 of %n song(s).</source>
+        <translation>
+            <numerusform>Saving stopped partway. The playlist on ListenBrainz has at least %1 of %n song.</numerusform>
+            <numerusform>Saving stopped partway. The playlist on ListenBrainz has at least %1 of %n songs.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Offline blackout is enabled.</source>
         <translation type="unfinished"></translation>

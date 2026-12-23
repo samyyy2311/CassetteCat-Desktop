@@ -242,6 +242,19 @@ Item {
                 }
 
                 PressDepthIconButton {
+                    visible: !playlistRow.modelData.isSmart && root.appWindow.scrobbleListenBrainzConnected
+                             && root.appWindow.scrobbleListenBrainzEnabled && !root.appWindow.offlineBlackout
+                    enabled: playlistRow.modelData.tracks.length > 0
+                             && !services.listenBrainzSaving.includes(playlistRow.modelData.id)
+                    boxSize: 30
+                    iconSize: 14
+                    iconName: "share-2"
+                    tint: root.appWindow.silverDim
+                    tooltipText: qsTr("Save to ListenBrainz")
+                    onClicked: root.appWindow.saveToListenBrainz(playlistRow.modelData)
+                }
+
+                PressDepthIconButton {
                     visible: !playlistRow.modelData.key
                     boxSize: 30
                     iconSize: 14

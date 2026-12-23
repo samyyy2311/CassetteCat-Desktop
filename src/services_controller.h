@@ -32,6 +32,7 @@ class ServicesController : public QObject {
     Q_PROPERTY(int libraryLyricsTotal READ libraryLyricsTotal NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int libraryLyricsLeft READ libraryLyricsLeft NOTIFY libraryLyricsChanged)
     Q_PROPERTY(int lovesLeft READ lovesLeft NOTIFY lovesChanged)
+    Q_PROPERTY(QStringList listenBrainzSaving READ listenBrainzSaving NOTIFY listenBrainzSavingChanged)
 
   public:
     explicit ServicesController(QObject *parent = nullptr);
@@ -85,6 +86,9 @@ class ServicesController : public QObject {
     }
     Q_INVOKABLE void saveListenBrainzSession(const QString &token, const QString &userName);
     Q_INVOKABLE void disconnectListenBrainz();
+    // A new private playlist each time, without the songs ListenBrainz can't find. One saves at a time.
+    Q_INVOKABLE void saveToListenBrainz(const QString &playlistId, const QString &name, const QVariantList &tracks);
+    QStringList listenBrainzSaving() const;
     Q_INVOKABLE void disconnectScrobbleAccount(const QString &service);
     Q_INVOKABLE bool hasListenBrainzSession();
     QString listenBrainzProblem() const;
@@ -118,6 +122,8 @@ class ServicesController : public QObject {
     void artistImageLoaded(const QString &artist, const QString &imageUrl);
     void listenBrainzValidationFinished(bool valid, const QString &userName, const QString &error);
     void listenBrainzProblemChanged();
+    void listenBrainzSavingChanged();
+    void listenBrainzPlaylistSaved(const QString &message);
     void scrobbleSignInNeededChanged();
     void scrobbleAccountAuthFinished(const QString &service, bool success, const QString &userName,
                                      const QString &error);
@@ -266,8 +272,10 @@ class ServicesController : public QObject {
     static void dropKeptUnlove(const QString &record, const QString &song);
     static QStringList likeServices(QStringList services);
     int listenBrainzDelay();
+    static bool checkPlaylistSaves();
     static bool checkLoves();
     static bool checkKeptLoves();
+    static bool checkUntaggedLoves();
     void sendNextLove();
     void sendLove(const Love &love);
     void sendLoveToScrobblers(const Love &love);
@@ -284,6 +292,25 @@ class ServicesController : public QObject {
     qint64 m_nextMusicBrainzRequestMs = 0;
     QString m_listenBrainzToken;
     QString m_listenBrainzProblem;
+    struct PlaylistSave {
+        QString id;
+        QString name;
+        QVariantList songs;
+        // One recording per song, empty for a song not found.
+        QStringList recordings;
+        int looked = 0;
+        QString mbid;
+        int added = 0;
+        int retries = 0;
+        QString token;
+    };
+    // The first one is saving.
+    QList<PlaylistSave> m_playlistSaves;
+    bool playlistSaveOpen() const;
+    void runPlaylistSave();
+    void postPlaylistSave(const QString &path, const QJsonObject &body,
+                          const std::function<void(int status, const QJsonDocument &answer)> &done);
+    void finishPlaylistSave(const QString &message);
     QStringList m_scrobbleSignInNeeded;
     QHash<QString, QString> m_scrobbleSessionKeys;
     bool m_scrobbleCredentialsLoaded = false;

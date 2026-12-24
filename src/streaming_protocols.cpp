@@ -1,6 +1,7 @@
 #include "streaming_protocols.h"
 
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QSysInfo>
@@ -16,6 +17,11 @@ namespace {
 constexpr char kSubsonicVersion[] = "1.16.1";
 constexpr char kClientName[] = "CassetteCat";
 constexpr char kJellyfinVersion[] = "2.0.0";
+
+qint64 addedTime(const QJsonValue &date) {
+    const QDateTime time = QDateTime::fromString(date.toString(), Qt::ISODateWithMs);
+    return time.isValid() ? time.toMSecsSinceEpoch() : 0;
+}
 
 QString formatTrackDuration(int totalSeconds) {
     if (totalSeconds <= 0) {
@@ -230,6 +236,8 @@ QVariantMap subsonicTrackMap(const QJsonObject &song, const QString &albumName, 
     track.insert("duration", formatTrackDuration(secs));
     track.insert("trackNumber", song.value("track").toInt());
     track.insert("discNumber", song.value("discNumber").toInt());
+    track.insert("year", song.value("year").toInt());
+    track.insert("dateAdded", addedTime(song.value("created")));
     track.insert("format", song.value("suffix").toString().toUpper());
     track.insert("source", QString("subsonic"));
     track.insert("remoteId", id);
@@ -342,6 +350,8 @@ QVariantMap jellyfinTrackMap(const QJsonObject &item) {
 
     track.insert("trackNumber", item.value("IndexNumber").toInt());
     track.insert("discNumber", item.value("ParentIndexNumber").toInt());
+    track.insert("year", item.value("ProductionYear").toInt());
+    track.insert("dateAdded", addedTime(item.value("DateCreated")));
     track.insert("format", jellyfinFormat(item.value("Container").toString()));
 
     track.insert("source", QString("jellyfin"));

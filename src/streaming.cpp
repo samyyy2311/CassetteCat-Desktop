@@ -1342,7 +1342,7 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(!postHeader.contains("s3cret"), "jellyfin-no-password-in-header");
 
     const QByteArray itemsBody =
-        R"({"Items": [{"Id": "1", "Name": "Song", "AlbumArtist": "A", "Album": "B", "AlbumId": "al", "ProductionYear": 2020, "RunTimeTicks": 2100000000, "ImageTags": {"Primary": "p"}, "UserData": {"IsFavorite": true}, "Genres": ["Rock"], "Container": "mp3", "IndexNumber": 4, "ParentIndexNumber": 2}, {"Id": "2", "Name": "Bare"}]})";
+        R"({"Items": [{"Id": "1", "Name": "Song", "AlbumArtist": "A", "Album": "B", "AlbumId": "al", "ProductionYear": 2020, "DateCreated": "2024-01-02T03:04:05.1234567Z", "RunTimeTicks": 2100000000, "ImageTags": {"Primary": "p"}, "UserData": {"IsFavorite": true}, "Genres": ["Rock"], "Container": "mp3", "IndexNumber": 4, "ParentIndexNumber": 2}, {"Id": "2", "Name": "Bare"}]})";
     const QJsonArray items = QJsonDocument::fromJson(itemsBody).object().value("Items").toArray();
     const QVariantMap full = jellyfinTrackMap(items.at(0).toObject());
     check(full.value("filePath").toString() == "jellyfin:1", "jellyfin-path");
@@ -1350,19 +1350,25 @@ bool runSelfChecks(bool includeVaultProbe) {
     check(full.value("format").toString() == "MP3", "jellyfin-format");
     check(full.value("isFavorite").toBool(), "jellyfin-favorite");
     check(full.value("trackNumber").toInt() == 4 && full.value("discNumber").toInt() == 2, "jellyfin-track-order");
+    check(full.value("year").toInt() == 2020 && full.value("dateAdded").toLongLong() == 1704164645123,
+          "jellyfin-year-added");
     check(full.value("remoteArtId").toString() == "1", "jellyfin-art-item");
     const QVariantMap bare = jellyfinTrackMap(items.at(1).toObject());
     check(bare.value("artist").toString() == "Unknown Artist", "jellyfin-defaults");
     check(bare.value("remoteArtId").toString().isEmpty(), "jellyfin-no-art");
 
     const QVariantMap subTrack = subsonicTrackMap(
-        QJsonDocument::fromJson(R"({"id": "s9", "title": "T", "duration": 200, "track": 4, "discNumber": 2})").object(),
+        QJsonDocument::fromJson(
+            R"({"id": "s9", "title": "T", "duration": 200, "track": 4, "discNumber": 2, "year": 1999, "created": "2024-01-02T03:04:05Z"})")
+            .object(),
         "Alb", "cov");
     check(subTrack.value("filePath").toString() == "subsonic:s9", "subsonic-path");
     check(subTrack.value("durationSeconds").toInt() == 200, "subsonic-duration");
     check(!subTrack.value("isFavorite").toBool(), "subsonic-unstarred");
     check(subTrack.value("trackNumber").toInt() == 4 && subTrack.value("discNumber").toInt() == 2,
           "subsonic-track-order");
+    check(subTrack.value("year").toInt() == 1999 && subTrack.value("dateAdded").toLongLong() == 1704164645000,
+          "subsonic-year-added");
     check(subTrack.value("remoteArtId").toString() == "cov", "subsonic-album-art-fallback");
 
     {

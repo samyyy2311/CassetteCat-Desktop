@@ -502,7 +502,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
     q.addQueryItem("Recursive", "true");
     q.addQueryItem("SortBy", "SortName");
     q.addQueryItem("Fields", "Genres,ProductionYear,Artists,ArtistItems,AlbumArtist,Album,AlbumId,AlbumPrimaryImageTag,"
-                             "ImageTags,MediaSources,UserData");
+                             "ImageTags,MediaSources,UserData,DateCreated");
     q.addQueryItem("StartIndex", QString::number(startIndex));
     q.addQueryItem("Limit", QString::number(kJellyfinPageSize));
     url.setQuery(q);

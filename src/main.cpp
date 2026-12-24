@@ -20,9 +20,11 @@
 #include <QQmlComponent>
 #include <QDateTime>
 #include <QDir>
+#include <QProcess>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
+#include <QScopeGuard>
 #include <QSize>
 #include <QStandardPaths>
 #include <QStringList>
@@ -33,6 +35,8 @@
 #include <QThread>
 #include <QLocale>
 #include <QTranslator>
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <iostream>
@@ -284,6 +288,20 @@ bool checkFileToOpen() {
            fileToOpen({"app", QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded())}) == path;
 }
 
+// Main.qml's restartApp() exits with it.
+constexpr int kRestartExitCode = 64;
+
+// Pages are drawn for a 1280 x 800 screen. Steps of an eighth keep text and thin lines sharp.
+double layoutScale(double screenWidth, double screenHeight) {
+    const double fit = std::min(screenWidth / 1280, screenHeight / 800);
+    return std::clamp(std::round(fit * 8) / 8, 0.875, 1.25);
+}
+
+bool checkLayoutScale() {
+    return layoutScale(1280, 800) == 1 && layoutScale(1366, 768) == 1 && layoutScale(1280, 720) == 0.875 &&
+           layoutScale(1024, 640) == 0.875 && layoutScale(1920, 1080) == 1.25 && layoutScale(3840, 2160) == 1.25;
+}
+
 // A QML error, such as a handler for a removed signal, stops startup.
 bool qmlSelfCheck() {
     QQmlEngine engine;
@@ -303,6 +321,7 @@ bool qmlSelfCheck() {
 bool runAllSelfChecks() {
     SelfCheck check("App");
     check.expect(checkFileToOpen(), "opens a file given by path or link");
+    check.expect(checkLayoutScale(), "layout scale");
     check.expect(scanSelfCheck(), "library scan");
     check.expect(SettingsController::selfCheck(), "settings");
     check.expect(LibraryController::selfCheck(), "library controller");
@@ -473,6 +492,19 @@ static void loadLanguage(QTranslator &translator, const QString &code) {
 }
 
 namespace {
+// Multiplies the system's display scale, so choosing a larger one still makes the app larger.
+double interfaceScale() {
+    const double chosen = SettingsController::globalValue(QStringLiteral("ui/scale")).toDouble();
+    if (chosen >= 50 && chosen <= 200)
+        return chosen / 100;
+#ifdef Q_OS_WIN
+    const double windowsScale = double(GetDpiForSystem()) / USER_DEFAULT_SCREEN_DPI;
+    return layoutScale(GetSystemMetrics(SM_CXSCREEN) / windowsScale, GetSystemMetrics(SM_CYSCREEN) / windowsScale);
+#else
+    return 1;
+#endif
+}
+
 void prepareProcess() {
 #ifdef Q_OS_WIN
     SetCurrentProcessExplicitAppUserModelID(kAppUserModelId);
@@ -652,6 +684,16 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 } // namespace
 
 int main(int argc, char *argv[]) {
+    // Destroyed last, so the new copy finds no running one to hand over to.
+    QString installer;
+    QStringList installerArguments;
+    QString reopenProgram;
+    const auto startNext = qScopeGuard([&] {
+        if (!installer.isEmpty() && QProcess::startDetached(installer, installerArguments))
+            return;
+        if (!reopenProgram.isEmpty())
+            QProcess::startDetached(reopenProgram, {});
+    });
     qInstallMessageHandler(writeDebugLog);
     // It uses globals that are gone after quit.
     std::atexit([] { qInstallMessageHandler(nullptr); });
@@ -663,7 +705,13 @@ int main(int argc, char *argv[]) {
         return *result;
 
     prepareProcess();
+    const bool scaleGiven = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
+    if (!scaleGiven)
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(interfaceScale()));
     QApplication app(argc, argv);
+    // Programs opened from here would inherit it.
+    if (!scaleGiven)
+        qunsetenv("QT_SCALE_FACTOR");
     app.setQuitOnLastWindowClosed(false);
     QQuickStyle::setStyle("Basic");
     QCoreApplication::setApplicationVersion(QStringLiteral(CASSETTECAT_VERSION));
@@ -826,10 +874,24 @@ int main(int argc, char *argv[]) {
     if (!openPath.isEmpty())
         openExternalPath(openPath);
 
+    // Windows would stop an update partway while it shuts down. Stays set if the shutdown is cancelled,
+    // so a restart asked for later ignores it.
+    bool sessionEnding = false;
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, [&sessionEnding] { sessionEnding = true; });
+
     const int result = app.exec();
     qInfo() << "APP_EXEC_RETURNED:" << result;
 #ifdef _WIN32
     CloseHandle(instanceMutex);
 #endif
-    return result;
+    const bool restarting = result == kRestartExitCode;
+    if (restarting)
+        reopenProgram = QCoreApplication::applicationFilePath();
+    if (restarting || !sessionEnding) {
+        installer = services.updateInstaller();
+        installerArguments = {restarting ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"};
+        if (restarting)
+            installerArguments.append("/RELAUNCH=1");
+    }
+    return restarting ? 0 : result;
 }

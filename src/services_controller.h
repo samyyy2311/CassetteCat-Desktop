@@ -96,6 +96,13 @@ class ServicesController : public QObject {
     Q_INVOKABLE void applyAlbumCover(const QString &album, const QString &artist, const QString &imageUrl,
                                      const QString &filePath = "");
     Q_INVOKABLE void checkForUpdates(bool manual = false);
+    /// Only copies set up by the Windows installer; the others update another way.
+    Q_INVOKABLE bool canInstallUpdates() const;
+    Q_INVOKABLE void downloadUpdate();
+    /// Downloaded and checked, empty until then. Runs as the app closes.
+    QString updateInstaller() const {
+        return m_updateInstaller;
+    }
     Q_INVOKABLE QVariantList releaseNotes(const QString &version) const;
     static int compareVersions(const QString &v1, const QString &v2);
 
@@ -126,8 +133,19 @@ class ServicesController : public QObject {
     void updateCheckFinished(bool updateAvailable, const QString &latestVersion, const QString &releaseUrl,
                              const QString &releaseNotes, bool manual);
     void updateCheckFailed(const QString &error, bool manual);
+    void updateReady(const QString &version);
+    void updateDownloadFailed();
 
   private:
+    struct Update {
+        QString version;
+        QUrl url;
+        QByteArray sha256;
+    };
+    static Update updateFrom(const QJsonObject &release);
+    Update m_update;
+    QString m_updateInstaller;
+    bool m_updateDownloading = false;
     static QVariantList releaseNotesFrom(const QString &changelog, const QString &version);
     enum class LyricsLookup { Found, Missing, Failed };
     void lookUpLyrics(const QVariantMap &song, std::function<void(LyricsLookup, const QString &)> done);

@@ -478,6 +478,15 @@ bool LibraryController::checkFilters() {
     library.setLibraryFilter({}, "FAVORITES", {{"c:/music/keep.flac", true}}, "title", true, {"C:/Music/hidden"}, 30);
     check.expect(library.visibleTrackCount() == 1, "matches favourites whatever the path's case");
 
+    library.setAddedDates({{"C:/Music/keep.flac", 50}, {"C:/Music/alternate.wav", 100}});
+    library.setLibraryFilter({}, "RECENTLY_ADDED", {}, "newest", true, {"C:/Music/hidden"}, 30);
+    check.expect(library.visibleTracks().value(0).toMap().value("title") == "Alternate", "shows the newest song first");
+    library.setAddedDates({{"C:/Music/keep.flac", 200}, {"C:/Music/alternate.wav", 100}});
+    check.expect(library.visibleTracks().value(0).toMap().value("title") == "Keep", "follows a newer date");
+    const QVariantMap album = library.catalogGroups().value("albums").toList().value(0).toMap();
+    check.expect(album.value("duration").toInt() == 360 && album.value("added").toInt() == 200,
+                 "adds up an album's length and takes its newest song's date");
+
     library.setSearchFilter({}, "FLAC", {}, 0);
     const QVariantMap groups = library.catalogGroups();
     check.expect(library.trackCount() == 4, "searches every song");
@@ -1679,7 +1688,13 @@ QVariantMap LibraryController::catalogGroups() const {
         for (const QString &artist : splitArtists(track.value("artist").toString()))
             addToGroup(artists, artist, track, {{"name", artist}});
         const QString album = albumTitle(track);
-        addToGroup(albums, keys.value(track.value("filePath").toString(), album), track, {{"name", album}});
+        const QString albumKey = keys.value(track.value("filePath").toString(), album);
+        addToGroup(albums, albumKey, track, {{"name", album}});
+        QVariantMap &group = albums[albumKey];
+        group["year"] = std::max(group.value("year").toInt(), track.value("year").toInt());
+        group["duration"] = group.value("duration").toInt() + track.value("durationSeconds").toInt();
+        group["added"] = std::max(group.value("added").toDouble(), addedDate(track));
+        group["modified"] = std::max(group.value("modified").toLongLong(), track.value("lastModified").toLongLong());
         const QString genre = track.value("genre").toString().trimmed().isEmpty()
                                   ? QString("Soundtrack")
                                   : track.value("genre").toString().trimmed();
@@ -1816,6 +1831,17 @@ void LibraryController::setLibraryFilter(const QString &query, const QString &fi
                                          int shortClipSeconds) {
     setFilter(query, filter, true, filter == "FAVORITES", favorites, sortMetric, ascending, excludedFolders,
               shortClipSeconds);
+}
+
+void LibraryController::setAddedDates(const QVariantMap &seenAt) {
+    m_addedDates = seenAt;
+    m_catalogGroups.clear();
+    if (m_sortMetric != "newest")
+        return;
+    beginResetModel();
+    rebuildVisibleRows();
+    endResetModel();
+    emit visibleTracksChanged();
 }
 
 void LibraryController::setSearchFilter(const QString &query, const QString &format,
@@ -2004,6 +2030,10 @@ void LibraryController::setFilter(const QString &query, const QString &format, b
     emit visibleTracksChanged();
 }
 
+double LibraryController::addedDate(const QVariantMap &track) const {
+    return m_addedDates.value(track.value("filePath").toString()).toDouble();
+}
+
 bool LibraryController::isAvailable(const QVariantMap &track) const {
     const QString filePath = track.value("filePath").toString();
     if (filePath.isEmpty())
@@ -2101,7 +2131,16 @@ void LibraryController::rebuildVisibleRows() {
 
     if (!m_sortMetric.isEmpty()) {
         std::sort(m_sortedRows.begin(), m_sortedRows.end(), [this](int left, int right) {
-            const int result = compareTracks(m_tracks.at(left).toMap(), m_tracks.at(right).toMap(), m_sortMetric);
+            const QVariantMap a = m_tracks.at(left).toMap();
+            const QVariantMap b = m_tracks.at(right).toMap();
+            if (m_sortMetric == "newest") {
+                // One scan gives all its songs the same date, so the file's own date orders them.
+                const std::pair newestA(addedDate(a), a.value("lastModified").toLongLong());
+                const std::pair newestB(addedDate(b), b.value("lastModified").toLongLong());
+                if (newestA != newestB)
+                    return newestA > newestB;
+            }
+            const int result = compareTracks(a, b, m_sortMetric);
             return m_sortAscending ? result < 0 : result > 0;
         });
     }

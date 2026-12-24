@@ -108,6 +108,9 @@ ApplicationWindow {
     readonly property color menuBottom: themeColors.menuBottom
 
     property string appFont: ""
+    property int exitCode: 0
+    // Read once; the size is set at startup.
+    readonly property int openedInterfaceSize: appSettings.value("ui/scale", 0)
     property string lyricsFont: ""
     property bool libraryLyricsEnabled: false
     property int lyricsFontWeight: Font.Bold
@@ -748,7 +751,8 @@ ApplicationWindow {
         if (page === "search") {
             library.setSearchFilter(searchQuery, activeFormatFilter, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         } else {
-            library.setLibraryFilter(libSearchQuery, songFilterMode, favoriteTracks, songSortMetric,
+            library.setLibraryFilter(libSearchQuery, songFilterMode, favoriteTracks,
+                                     songFilterMode === "RECENTLY_ADDED" ? "newest" : songSortMetric,
                                      songSortAscending, excludedFolders, ignoreShortClips ? shortClipSeconds : 0)
         }
     }
@@ -893,16 +897,26 @@ ApplicationWindow {
             updateChecking = false
             updateAvailableState = updateAvailable
             updateUrl = releaseUrl
+            updateReady = false
+            updateDownloadFailed = false
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion) {
-                    updatePrompt.version = latestVersion
-                    if (!discordInvite.visible)
-                        updatePrompt.open()
-                }
+                if (services.canInstallUpdates() && (manual || appSettings.value("updates/automatic", true)))
+                    startUpdateDownload()
+                else if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion)
+                    showUpdatePrompt(latestVersion)
             } else {
                 updateStatusText = qsTr("CassetteCat is up to date (v%1)").arg(Qt.application.version)
             }
+        }
+        function onUpdateReady(version) {
+            updateReady = true
+            updateStatusText = qsTr("v%1 is ready. It installs when you close CassetteCat").arg(version)
+            showUpdatePrompt(version)
+        }
+        function onUpdateDownloadFailed() {
+            updateDownloadFailed = true
+            updateStatusText = qsTr("The update couldn't be downloaded. You can get it from the release page instead")
         }
         function onUpdateCheckFailed(error, manual) {
             updateChecking = false
@@ -914,6 +928,27 @@ ApplicationWindow {
     property bool updateChecking: false
     property bool updateAvailableState: false
     property string updateUrl: ""
+    property bool updateReady: false
+    property bool updateDownloadFailed: false
+
+    function showUpdatePrompt(version) {
+        updatePrompt.version = version
+        if (!discordInvite.visible)
+            updatePrompt.open()
+    }
+
+    function startUpdateDownload() {
+        updateStatusText = qsTr("Downloading the update...")
+        services.downloadUpdate()
+    }
+
+    // For computers where it stays open for days.
+    Timer {
+        interval: 60 * 60 * 1000
+        repeat: true
+        running: settingsInitialized
+        onTriggered: checkForUpdatesOnLaunch()
+    }
 
     function checkForUpdatesOnLaunch() {
         if (installedFromStore) return
@@ -929,7 +964,13 @@ ApplicationWindow {
     }
 
     function downloadUpdate() {
-        if (updateUrl) services.openExternalUrl(updateUrl)
+        if (updateReady) {
+            restartApp()
+        } else if (services.canInstallUpdates() && !updateDownloadFailed) {
+            startUpdateDownload()
+        } else if (updateUrl) {
+            services.openExternalUrl(updateUrl)
+        }
     }
 
     // Flickables don't follow focus, so scroll every enclosing one.
@@ -953,8 +994,8 @@ ApplicationWindow {
     Component.onCompleted: {
         const savedW = appSettings.value("window/width", 1120)
         const savedH = appSettings.value("window/height", 720)
-        if (savedW > 400) window.width = savedW
-        if (savedH > 300) window.height = savedH
+        if (savedW > 400) window.width = Math.min(savedW, Screen.desktopAvailableWidth)
+        if (savedH > 300) window.height = Math.min(savedH, Screen.desktopAvailableHeight)
 
         if (wasMaximized)
             window.showMaximized()
@@ -1814,7 +1855,12 @@ ApplicationWindow {
         appQuitting = true
         finishHistoryTracking()
         persistBeforeExit()
-        Qt.quit()
+        Qt.exit(exitCode)
+    }
+
+    function restartApp() {
+        exitCode = 64
+        quitApp()
     }
 
     function finishHistoryTracking() {
@@ -2321,6 +2367,8 @@ ApplicationWindow {
     }
     onSeenAtChanged: {
         if (settingsInitialized) appSettings.saveData("seen-at", JSON.stringify(seenAt), "library/seenAt")
+        library.setAddedDates(seenAt)
+        if (albumSortMetric === "added") refreshVisibleLibraryGroups()
         Qt.callLater(refreshHomeActivity)
     }
     onExcludedFoldersChanged: {
@@ -3297,6 +3345,12 @@ ApplicationWindow {
     // The controller classifies letters in every script, which QML regex can't.
     function compareSortKey(a, b) {
         return library.compareNames(String(a || ""), String(b || ""))
+    }
+
+    // Albums missing the value go last both ways.
+    function compareAlbums(a, b, field, ascending) {
+        if (!a[field] || !b[field]) return (a[field] ? 0 : 1) - (b[field] ? 0 : 1)
+        return ascending ? a[field] - b[field] : b[field] - a[field]
     }
 
     function refreshHomeGroups(groups) {
@@ -5333,6 +5387,7 @@ ApplicationWindow {
                                 updateStatusText: window.updateStatusText
                                 updateChecking: window.updateChecking
                                 updateAvailable: window.updateAvailableState
+                                updateReady: window.updateReady
                                 updateUrl: window.updateUrl
 
                                 onAddLibraryFolderRequested: folderDialog.open()
@@ -6881,7 +6936,7 @@ ApplicationWindow {
                 artistSortAscending = (sId === "count") ? false : true
             } else if (libraryTab === "albums") {
                 albumSortMetric = sId
-                albumSortAscending = (sId === "count") ? false : true
+                albumSortAscending = sId === "album" || sId === "artist"
             } else if (libraryTab === "genres") {
                 genreSortMetric = sId
                 genreSortAscending = (sId === "count") ? false : true
@@ -7030,9 +7085,11 @@ ApplicationWindow {
         property string version: ""
         title: qsTr("Update available")
         subtitle: "CassetteCat v" + version
-        message: qsTr("A new version is ready to download. Your library, playlists and settings stay as they are.")
-        iconName: "arrow-down"
-        confirmText: qsTr("Download")
+        message: window.updateReady
+            ? qsTr("It installs when you close CassetteCat, or now if you restart. Your library, playlists and settings stay as they are.")
+            : qsTr("A new version is ready to download. Your library, playlists and settings stay as they are.")
+        iconName: window.updateReady ? "refresh-cw" : "arrow-down"
+        confirmText: window.updateReady ? qsTr("Restart and Update") : qsTr("Download")
         cancelText: qsTr("Later")
         onConfirmed: downloadUpdate()
         onClosed: appSettings.setValue("updates/promptedVersion", version)

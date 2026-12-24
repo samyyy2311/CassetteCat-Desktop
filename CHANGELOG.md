@@ -4,6 +4,65 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.3.0] - 2026-12-24
+
+### Updates and Mac
+
+* On Windows, copies set up with the installer download new versions and install them when you close CassetteCat. Turn it off in Settings > General & System > Update Automatically. Install 1.3.0 yourself, and the ones after it come on their own.
+* **Mac (beta):** CassetteCat now runs on Mac. I haven't been able to try it on a real Mac yet, so expect some rough edges. Please report anything that looks or works wrong.
+* On Linux, one command installs CassetteCat, and it updates with your system.
+* The `.rpm` for Fedora and similar systems keeps its own libraries to itself, so other apps don't pick them up.
+
+### Sound
+
+* The equalizer in Settings > Sound has an Advanced mode, with up to 10 filters on a curve you can drag. Save your own presets, and keep a separate equalizer for each output.
+* Play On in the player bar sends music to DLNA and Cast speakers and TVs on your Wi-Fi.
+* A Now Playing Visualizer in three styles, in Settings > Look & Feel.
+
+### Autoplay and queue
+
+* Autoplay adds similar songs when 5 are left, instead of waiting for the queue to end. Songs you add yourself play first.
+* Long queues open and change songs faster.
+
+### Library and playlists
+
+* Sort albums by year, duration or date added, and filter songs by Recently added. Playlists, folders and genres have sorting and search too.
+* Songs keep their likes, plays and playlists when you move or rename the files.
+* Albums with the same title by different artists stay apart.
+* Save a playlist to ListenBrainz from its menu.
+
+### Music servers
+
+* Keep liked, most played and recent server songs for offline listening, in Settings > Playback.
+* Songs and covers from newer Jellyfin servers play and load again.
+
+### Your phone
+
+* Update the phone app to 1.13.0 too. Both screens show the same number when you pair, and older phone apps may need the pairing code.
+* Play Next and Add to Queue on the phone change this computer's queue.
+* Likes sync for server songs too, and two phones can be connected at once.
+* Turn on Party Mode in Settings > Phone Remote to let guests add songs from their phones.
+
+### Backups and history
+
+* Auto Backup in Settings > Backup & Diagnostics saves to a folder you choose, daily, weekly, monthly or every few days.
+* Compare your Rewind year with a friend's, and see On This Day on Home.
+* Likes no longer go to Last.fm, as it only accepts plays from this app now.
+
+### Everyday use
+
+* First-run setup can sign in to your server, bring in your history and pair your phone.
+* The layout fits your screen on Windows. Change it in Settings > Look & Feel > Interface Size.
+* Settings opens much faster, and more of the app works with the keyboard and screen readers.
+* Song notifications on Windows show the cover, with Like and Next.
+* Many fixes for playback, damaged files, lyrics and tags.
+
+### Thanks to
+
+* @JusttRando for asking for saved equalizer presets (#155), and for reporting lyrics that scrolled behind menus (#153) and songs that didn't reach the queue from the phone (samyyy2311/CassetteCat#197).
+* @philibeur for asking for playlists from the phone to find the same songs here, a length for short clips and scanning by hand (#117).
+* @Majester for finding why songs didn't play from Jellyfin 12 (samyyy2311/CassetteCat#169).
+
 ## [1.2.1] - 2026-12-19
 
 ### Linux

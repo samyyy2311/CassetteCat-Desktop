@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  Your own files, your Subsonic or Jellyfin server, and internet radio, on Windows and Linux.<br />
+  Your own files, your Subsonic or Jellyfin server, and internet radio, on Windows, Linux and Mac (beta).<br />
   Free and open source, with no account, no ads and no tracking. Pair it with <a href="https://github.com/samyyy2311/CassetteCat">CassetteCat for Android</a> and your phone becomes a remote.
 </p>
 
@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest"><img src="https://img.shields.io/github/v/release/samyyy2311/CassetteCat-Desktop?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=&logo=git&logoColor=E55B3C" alt="Latest release" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/GPL--3.0--or--later-2A2A2A?style=flat-square&logo=gnu&logoColor=white" alt="GPL-3.0-or-later" /></a>
-  <img src="https://img.shields.io/badge/Windows_%C2%B7_Linux-2A2A2A?style=flat-square" alt="Windows and Linux" />
+  <img src="https://img.shields.io/badge/Windows_%C2%B7_Linux_%C2%B7_Mac-2A2A2A?style=flat-square" alt="Windows, Linux and Mac" />
   <a href="https://www.qt.io"><img src="https://img.shields.io/badge/Qt_6-2A2A2A?style=flat-square&logo=qt&logoColor=41CD52" alt="Qt 6" /></a>
   <a href="https://isocpp.org"><img src="https://img.shields.io/badge/C%2B%2B20-2A2A2A?style=flat-square&logo=cplusplus&logoColor=659AD2" alt="C++20" /></a>
   <a href="https://github.com/samyyy2311/CassetteCat-Desktop/releases"><img src="https://img.shields.io/github/downloads/samyyy2311/CassetteCat-Desktop/total?style=flat-square&color=2A2A2A&labelColor=2A2A2A&label=downloads&logo=github&logoColor=white" alt="GitHub downloads" /></a>
@@ -50,12 +50,10 @@
 | :--- | :--- | :--- |
 | **Windows 10 and 11** | [Microsoft Store](https://apps.microsoft.com/detail/9NXNRR95X3K0), updates itself | [winget or Scoop](#windows), or the installer (`setup.exe`) and portable `.zip` from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) |
 | **Linux** (x86_64 and ARM64) | [One command](#linux), updates with your system | `.deb`, `.rpm`, `.AppImage`, `.flatpak` and portable `.tar.gz` from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) |
+| **Mac** (beta, Apple silicon and Intel) | | [`.dmg`](#mac) from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest) |
 | **Android** | [CassetteCat for Android](https://github.com/samyyy2311/CassetteCat) | |
 
 Every release lists `SHA256SUMS.txt` for checking your download.
-
-> [!IMPORTANT]
-> There's no macOS version yet. It's in development, and releases will include it once it's ready to use.
 
 ### Windows
 
@@ -112,6 +110,16 @@ Your software centre and `flatpak update` bring new versions.
 The apt and Flatpak repositories are signed with the key fingerprinted `87BD 9D72 9E61 E310 001A  C1E2 7752 2356 3A68 7D1E`.
 
 </details>
+
+### Mac
+
+Download the `.dmg` from the [latest release](https://github.com/samyyy2311/CassetteCat-Desktop/releases/latest), open it and drag CassetteCat to Applications. New versions are installed the same way.
+
+> [!IMPORTANT]
+> The Mac app is a beta that hasn't been tried on a real Mac yet, so expect some rough edges. Please [report anything](https://github.com/samyyy2311/CassetteCat-Desktop/issues) that looks or works wrong.
+
+> [!NOTE]
+> macOS may block it the first time, because it isn't code-signed yet: open **System Settings > Privacy & Security** and click **Open Anyway**.
 
 ---
 
@@ -172,11 +180,11 @@ Any year or month of your listening played back as a show of cards, each one rea
 ### Listening
 
 - **Gapless playback**, a short fade when you change songs, and crossfade up to 10 seconds.
-- **Ten-band equalizer** with [AutoEq](https://github.com/jaakkopasanen/AutoEq) correction curves for your headphones.
+- **Ten-band equalizer**, or up to 10 filters on a curve, with [AutoEq](https://github.com/jaakkopasanen/AutoEq) correction curves for your headphones.
 - **ReplayGain** by track or album, a volume limit, and a sleep timer with a gentle fade-out.
 - **Synced lyrics** from `.lrc` files, tags, Jellyfin or [LRCLIB](https://lrclib.net). For songs with plain lyrics, press Space along with the song once and CassetteCat saves the timings.
 - **Audio details**: Hi-Res Lossless, Lossless or the codec at a glance, with the sample rate, bit depth and bitrate a click away.
-- **Autoplay** keeps going with similar songs when the queue ends.
+- **Autoplay** adds similar songs before the queue runs out.
 - **Queue**: remove a song and undo it for a few seconds after. Shuffle spreads each artist's songs out, so the same artist rarely plays twice in a row.
 
 ### On your desktop

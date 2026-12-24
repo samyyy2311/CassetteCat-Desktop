@@ -1,6 +1,6 @@
 # Architecture
 
-CassetteCat Desktop is a C++20 and Qt 6 app with a QML interface. C++ owns playback, the library, network services and the operating system integrations; QML owns everything on screen. It runs on Windows and Linux, and a macOS version is in development.
+CassetteCat Desktop is a C++20 and Qt 6 app with a QML interface. C++ owns playback, the library, network services and the operating system integrations; QML owns everything on screen. It runs on Windows and Linux, with a macOS version in beta.
 
 There is no dependency-injection framework. `src/main.cpp` creates one object of each controller and hands them to QML as context properties: `library`, `player`, `streaming`, `services`, `appSettings`, `phoneRemote`, `smtc`, `mpris`, `discord`, `globalShortcuts`, `tray` and `windowFrame`.
 

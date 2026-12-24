@@ -871,7 +871,8 @@ int main(int argc, char *argv[]) {
     if (!openPath.isEmpty())
         openExternalPath(openPath);
 
-    // Windows would stop an update partway while it shuts down.
+    // Windows would stop an update partway while it shuts down. Stays set if the shutdown is cancelled,
+    // so a restart asked for later ignores it.
     bool sessionEnding = false;
     QObject::connect(&app, &QGuiApplication::commitDataRequest, [&sessionEnding] { sessionEnding = true; });
 
@@ -881,7 +882,7 @@ int main(int argc, char *argv[]) {
     CloseHandle(instanceMutex);
 #endif
     const bool restarting = result == kRestartExitCode;
-    if (!services.updateInstaller().isEmpty() && !sessionEnding) {
+    if (!services.updateInstaller().isEmpty() && (restarting || !sessionEnding)) {
         nextProgram = services.updateInstaller();
         nextArguments = {restarting ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"};
         if (restarting)

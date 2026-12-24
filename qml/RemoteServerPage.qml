@@ -593,7 +593,8 @@ Item {
     }
 
     LibraryRefineSheet {
-        anchors.fill: parent
+        // Inside the page, the player bar would cover the last options.
+        parent: root.appWindow.contentItem
         isOpen: root.filterOpen
         activeTab: root.activeTab
         currentFilter: root.formatFilter

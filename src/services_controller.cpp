@@ -469,6 +469,10 @@ void ServicesController::downloadUpdate() {
     downloaded.close();
     // It may hold an older version, so it can't install if this download fails.
     m_updateInstaller.clear();
+    if (!onlineEnabled()) {
+        emit updateDownloadFailed();
+        return;
+    }
     hash->reset();
     QDir().mkpath(updatesFolder());
     const auto file = std::make_shared<QSaveFile>(path);
@@ -534,8 +538,10 @@ void ServicesController::checkForUpdates(bool manual) {
 
         const bool updateAvailable = compareVersions(tag, QCoreApplication::applicationVersion()) > 0;
         m_update = updateAvailable ? updateFrom(root) : Update();
-        if (!updateAvailable)
+        if (!updateAvailable) {
+            m_updateInstaller.clear();
             QDir(updatesFolder()).removeRecursively();
+        }
         emit updateCheckFinished(updateAvailable, tag, releaseUrl, body, manual);
     });
 }

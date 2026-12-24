@@ -253,9 +253,12 @@ BottomSheet {
                 }
             }
 
-            Rectangle { Layout.fillWidth: true; Layout.preferredHeight: 1; color: borderVariant }
+            Rectangle { visible: sortSection.visible; Layout.fillWidth: true; Layout.preferredHeight: 1; color: borderVariant }
 
             ColumnLayout {
+                id: sortSection
+                // Recently added is always newest first.
+                visible: root.activeTab !== "songs" || root.currentFilter !== "RECENTLY_ADDED"
                 Layout.fillWidth: true
                 spacing: 8
 

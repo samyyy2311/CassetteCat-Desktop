@@ -897,10 +897,10 @@ ApplicationWindow {
             updateChecking = false
             updateAvailableState = updateAvailable
             updateUrl = releaseUrl
+            updateReady = false
+            updateDownloadFailed = false
             if (updateAvailable) {
                 updateStatusText = qsTr("Update available: v%1").arg(latestVersion)
-                updateReady = false
-                updateDownloadFailed = false
                 if (services.canInstallUpdates() && (manual || appSettings.value("updates/automatic", true)))
                     startUpdateDownload()
                 else if (!manual && appSettings.value("updates/promptedVersion", "") !== latestVersion)

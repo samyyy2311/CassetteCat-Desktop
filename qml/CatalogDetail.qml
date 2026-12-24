@@ -390,18 +390,18 @@ Rectangle {
                                 text: parent.playingHere ? qsTr("Pause") : qsTr("Play")
                                 iconName: parent.playingHere ? "pause" : "play"
                                 primary: true
-                                enabled: root.tracks.length > 0
+                                enabled: root.shownTracks.length > 0
                                 onClicked: {
                                     if (parent.playingHere) player.togglePlay()
-                                    else root.appWindow.startPlayback(root.tracks, 0, player.shuffleEnabled)
+                                    else root.appWindow.startPlayback(root.shownTracks, 0, player.shuffleEnabled)
                                 }
                             }
 
                             SettingButton {
                                 text: qsTr("Shuffle")
                                 iconName: "shuffle"
-                                enabled: root.tracks.length > 0
-                                onClicked: root.appWindow.shufflePlayback(root.tracks)
+                                enabled: root.shownTracks.length > 0
+                                onClicked: root.appWindow.shufflePlayback(root.shownTracks)
                             }
 
                             SettingButton {

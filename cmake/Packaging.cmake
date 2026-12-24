@@ -22,6 +22,11 @@ set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
     /opt /usr/share/applications /usr/share/metainfo /usr/share/icons /usr/share/icons/hicolor
     /usr/share/icons/hicolor/256x256 /usr/share/icons/hicolor/256x256/apps)
 
+# The bundled libraries are for this app only: offered to the system, they could stand in for its own Qt or FFmpeg.
+# What isn't offered can't be asked for either, or the package wouldn't install.
+set(CPACK_RPM_SPEC_MORE_DEFINE "%global __provides_exclude_from ^/opt/cassettecat/
+%global __requires_exclude ^lib(Qt6|avcodec|avformat|avutil|swresample|swscale|icu)")
+
 set(CPACK_DEBIAN_PACKAGE_VERSION "${CASSETTECAT_PACKAGE_VERSION}")
 set(CPACK_RPM_PACKAGE_VERSION "${CASSETTECAT_PACKAGE_VERSION}")
 if(CASSETTECAT_PACKAGE_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)-(.+)$")

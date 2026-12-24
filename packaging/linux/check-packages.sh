@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails if a .deb or .rpm puts anything outside /opt/cassettecat, other than the launcher link, menu entry, metainfo
 # and icon, or if its install scripts run ldconfig. The bundled Qt must never reach /usr, where its libraries, plugins
-# and qt.conf would be picked up by the system's own Qt programs, as happened with 1.2.0.
+# and qt.conf would be picked up by the system's own Qt programs, as happened with 1.2.0. Also fails if an .rpm offers
+# its bundled libraries to the system or asks the system for them.
 # Usage: check-packages.sh <package.deb|package.rpm>...
 set -euo pipefail
 app='io\.github\.samyyy2311\.CassetteCat'
@@ -32,6 +33,16 @@ for package in "$@"; do
     esac
     name=$(basename "$package")
     bad=0
+    if [[ $package == *.rpm ]]; then
+        offered=$(rpm -qp --provides "$package" | grep -F .so || true)
+        asked=$(rpm -qp --requires "$package" | sed 's/(.*//' | sort -u |
+            grep -xFf <(sed -n 's|.*/||; /\.so/p' <<< "$files") || true)
+        if [[ -n $offered$asked ]]; then
+            echo "::error::$name must not offer its bundled libraries to the system or ask for them (first 50 shown):"
+            printf '%s\n' "$offered" "$asked" | sed '/^$/d' | head -n 50
+            bad=1
+        fi
+    fi
     outside=$(grep -vE "$allowed" <<< "$files" || true)
     if [[ -n $outside ]]; then
         echo "::error::$name installs $(wc -l <<< "$outside") files outside /opt/cassettecat (first 50 shown):"

@@ -11,6 +11,7 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * On Windows, copies set up with the installer download new versions and install them when you close CassetteCat. Turn it off in Settings > General & System > Update Automatically. Install 1.3.0 yourself, and the ones after it come on their own.
 * **Mac (beta):** CassetteCat now runs on Mac. I haven't been able to try it on a real Mac yet, so expect some rough edges. Please report anything that looks or works wrong.
 * On Linux, one command installs CassetteCat, and it updates with your system.
+* The `.rpm` for Fedora and similar systems keeps its own libraries to itself, so other apps don't pick them up.
 
 ### Sound
 

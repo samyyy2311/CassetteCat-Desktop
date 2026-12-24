@@ -611,8 +611,10 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(APPLE)
+    # macdeployqt leaves out the plugin that draws the SVG icons unless the app links Qt Svg.
+    find_package(Qt6 REQUIRED COMPONENTS Svg)
     target_link_libraries(CassetteCat PRIVATE "-framework Security" "-framework CoreFoundation" "-framework AppKit"
-        "-framework MediaPlayer")
+        "-framework MediaPlayer" Qt6::Svg)
     set(macIcon "${CMAKE_CURRENT_SOURCE_DIR}/assets/cassettecat.icns")
     set_source_files_properties("${macIcon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_sources(CassetteCat PRIVATE "${macIcon}")

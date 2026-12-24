@@ -52,7 +52,7 @@
     </message>
     <message numerus="yes">
         <source>%n song(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n lugu</numerusform>
             <numerusform>%n lugu</numerusform>
         </translation>
@@ -621,7 +621,7 @@
     <name>HomePage</name>
     <message numerus="yes">
         <source>%n song(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n lugu</numerusform>
             <numerusform>%n lugu</numerusform>
         </translation>
@@ -635,7 +635,7 @@
     </message>
     <message numerus="yes">
         <source>%n album(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n album</numerusform>
             <numerusform>%n albumit</numerusform>
         </translation>
@@ -693,7 +693,7 @@
     </message>
     <message>
         <source>Shuffle</source>
-        <translation type="unfinished">Sega järjestust</translation>
+        <translation>Sega järjestust</translation>
     </message>
     <message>
         <source>Your whole library, in a new order</source>
@@ -820,7 +820,7 @@
     </message>
     <message numerus="yes">
         <source>%n album(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n album</numerusform>
             <numerusform>%n albumit</numerusform>
         </translation>
@@ -848,7 +848,7 @@
     </message>
     <message numerus="yes">
         <source>%n song(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n lugu</numerusform>
             <numerusform>%n lugu</numerusform>
         </translation>
@@ -863,7 +863,7 @@
     </message>
     <message>
         <source>Albums</source>
-        <translation type="unfinished">Albumid</translation>
+        <translation>Albumid</translation>
     </message>
     <message>
         <source>Genres</source>
@@ -1078,7 +1078,7 @@
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished">Katkesta</translation>
+        <translation>Katkesta</translation>
     </message>
     <message>
         <source>Create</source>
@@ -1117,7 +1117,7 @@
     </message>
     <message numerus="yes">
         <source>%n track(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n pala</numerusform>
             <numerusform>%n pala</numerusform>
         </translation>
@@ -1163,7 +1163,7 @@
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished">Sulge</translation>
+        <translation>Sulge</translation>
     </message>
     <message>
         <source>FILTER BY</source>
@@ -1223,11 +1223,11 @@
     </message>
     <message>
         <source>Artist</source>
-        <translation type="unfinished">Esitaja</translation>
+        <translation>Esitaja</translation>
     </message>
     <message>
         <source>Album</source>
-        <translation type="unfinished">Album</translation>
+        <translation>Album</translation>
     </message>
     <message>
         <source>Duration</source>
@@ -1262,11 +1262,11 @@
     </message>
     <message>
         <source>Artist</source>
-        <translation type="unfinished">Esitaja</translation>
+        <translation>Esitaja</translation>
     </message>
     <message>
         <source>Album</source>
-        <translation type="unfinished">Album</translation>
+        <translation>Album</translation>
     </message>
     <message>
         <source>Year</source>
@@ -1317,7 +1317,7 @@
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished">Katkesta</translation>
+        <translation>Katkesta</translation>
     </message>
     <message>
         <source>Choose files</source>
@@ -1388,7 +1388,7 @@
     </message>
     <message>
         <source>Shuffle</source>
-        <translation type="unfinished">Sega järjestust</translation>
+        <translation>Sega järjestust</translation>
     </message>
     <message>
         <source>Search artists...</source>
@@ -1443,7 +1443,7 @@
     </message>
     <message numerus="yes">
         <source>%n track(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n pala</numerusform>
             <numerusform>%n pala</numerusform>
         </translation>
@@ -1454,7 +1454,7 @@
     </message>
     <message>
         <source>%1h %2m</source>
-        <translation type="unfinished">%1 t %2 min</translation>
+        <translation>%1 t %2 min</translation>
     </message>
     <message>
         <source>Listening Record</source>
@@ -1783,7 +1783,7 @@ rewound.</source>
     </message>
     <message numerus="yes">
         <source>%n song(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n lugu</numerusform>
             <numerusform>%n lugu</numerusform>
         </translation>
@@ -2219,7 +2219,7 @@ rewound.</source>
     </message>
     <message>
         <source>Search</source>
-        <translation type="unfinished">Otsi</translation>
+        <translation>Otsi</translation>
     </message>
     <message>
         <source>Listening Record</source>
@@ -2251,7 +2251,7 @@ rewound.</source>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished">Sulge</translation>
+        <translation>Sulge</translation>
     </message>
     <message>
         <source>Couldn&apos;t save the imported plays</source>
@@ -2434,7 +2434,7 @@ rewound.</source>
     </message>
     <message>
         <source>Shuffle</source>
-        <translation type="unfinished">Sega järjestust</translation>
+        <translation>Sega järjestust</translation>
     </message>
     <message>
         <source>Previous track</source>
@@ -2514,7 +2514,7 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished">Katkesta</translation>
+        <translation>Katkesta</translation>
     </message>
     <message>
         <source>Save &amp; apply</source>
@@ -2941,7 +2941,7 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Cancel</source>
-        <translation type="unfinished">Katkesta</translation>
+        <translation>Katkesta</translation>
     </message>
     <message>
         <source>Choose Lyrics</source>
@@ -3032,7 +3032,7 @@ Try the track title, or add custom lyrics</source>
     </message>
     <message>
         <source>Close</source>
-        <translation type="unfinished">Sulge</translation>
+        <translation>Sulge</translation>
     </message>
     <message>
         <source>Turn off Offline Blackout Mode in Settings to use your phone as a remote.</source>
@@ -3656,7 +3656,7 @@ rewound.</source>
     </message>
     <message>
         <source>Albums</source>
-        <translation type="unfinished">Albumid</translation>
+        <translation>Albumid</translation>
     </message>
     <message>
         <source>Genres</source>
@@ -3684,11 +3684,11 @@ rewound.</source>
     </message>
     <message>
         <source>Play All</source>
-        <translation type="unfinished">Esita kõik</translation>
+        <translation>Esita kõik</translation>
     </message>
     <message>
         <source>Shuffle</source>
-        <translation type="unfinished">Sega järjestust</translation>
+        <translation>Sega järjestust</translation>
     </message>
     <message>
         <source>Search...</source>
@@ -3796,7 +3796,7 @@ rewound.</source>
     </message>
     <message numerus="yes">
         <source>%n song(s)</source>
-        <translation type="unfinished">
+        <translation>
             <numerusform>%n lugu</numerusform>
             <numerusform>%n lugu</numerusform>
         </translation>

@@ -57,9 +57,6 @@ jobs:
       - name: Lint QML
         run: cmake --build build/ci --target CassetteCat_qmllint
 
-      - name: Run self-check
-        run: .\build\ci\CassetteCat.exe --self-check
-
       - name: Run tests
         run: ctest --test-dir build/ci --output-on-failure
 

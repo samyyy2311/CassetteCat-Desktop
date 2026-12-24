@@ -7,7 +7,8 @@
 set -euo pipefail
 app='io\.github\.samyyy2311\.CassetteCat'
 allowed="^(opt/cassettecat/.+|usr/bin/CassetteCat|usr/share/applications/$app\.desktop|usr/share/metainfo/$app\.metainfo\.xml|usr/share/icons/hicolor/256x256/apps/$app\.png|usr/lib/\.build-id/.+)$"
-required=(opt/cassettecat/bin/CassetteCat usr/bin/CassetteCat)
+docs=opt/cassettecat/share/doc/CassetteCat
+required=(opt/cassettecat/bin/CassetteCat usr/bin/CassetteCat "$docs/LICENSE" "$docs/THIRD_PARTY_NOTICES.md")
 
 (( $# > 0 )) || { echo "Usage: $0 <package.deb|package.rpm>..." >&2; exit 2; }
 status=0

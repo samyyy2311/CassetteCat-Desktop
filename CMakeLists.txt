@@ -564,6 +564,10 @@ qt_generate_deploy_qml_app_script(
 
 install(SCRIPT ${deploy_script} COMPONENT runtime)
 
+if(NOT APPLE)
+    install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)
+endif()
+
 # OpenSSL comes as a DLL on Windows, so it ships next to the app.
 if(WIN32)
     get_filename_component(opensslRoot "${OPENSSL_INCLUDE_DIR}" DIRECTORY)

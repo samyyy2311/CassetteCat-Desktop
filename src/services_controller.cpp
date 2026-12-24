@@ -491,6 +491,12 @@ void ServicesController::downloadUpdate() {
     connect(reply, &QNetworkReply::finished, this, [this, reply, save, file, hash, update, ready] {
         reply->deleteLater();
         m_updateDownloading = false;
+        // A later check found this version withdrawn or replaced.
+        if (update.sha256 != m_update.sha256) {
+            if (!m_update.url.isEmpty())
+                downloadUpdate();
+            return;
+        }
         save();
         if (reply->error() == QNetworkReply::NoError && hash->result() == update.sha256 && file->commit()) {
             ready();

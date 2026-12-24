@@ -390,7 +390,7 @@ Rectangle {
                                 text: parent.playingHere ? qsTr("Pause") : qsTr("Play")
                                 iconName: parent.playingHere ? "pause" : "play"
                                 primary: true
-                                enabled: root.shownTracks.length > 0
+                                enabled: parent.playingHere || root.shownTracks.length > 0
                                 onClicked: {
                                     if (parent.playingHere) player.togglePlay()
                                     else root.appWindow.startPlayback(root.shownTracks, 0, player.shuffleEnabled)

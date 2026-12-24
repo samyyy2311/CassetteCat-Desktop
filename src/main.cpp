@@ -685,11 +685,14 @@ void followMacWindowConventions(QApplication &app, QQuickWindow *mainWindow) {
 
 int main(int argc, char *argv[]) {
     // Destroyed last, so the new copy finds no running one to hand over to.
-    QString nextProgram;
-    QStringList nextArguments;
+    QString installer;
+    QStringList installerArguments;
+    QString reopenProgram;
     const auto startNext = qScopeGuard([&] {
-        if (!nextProgram.isEmpty())
-            QProcess::startDetached(nextProgram, nextArguments);
+        if (!installer.isEmpty() && QProcess::startDetached(installer, installerArguments))
+            return;
+        if (!reopenProgram.isEmpty())
+            QProcess::startDetached(reopenProgram, {});
     });
     qInstallMessageHandler(writeDebugLog);
     // It uses globals that are gone after quit.
@@ -882,13 +885,13 @@ int main(int argc, char *argv[]) {
     CloseHandle(instanceMutex);
 #endif
     const bool restarting = result == kRestartExitCode;
-    if (!services.updateInstaller().isEmpty() && (restarting || !sessionEnding)) {
-        nextProgram = services.updateInstaller();
-        nextArguments = {restarting ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"};
+    if (restarting)
+        reopenProgram = QCoreApplication::applicationFilePath();
+    if (restarting || !sessionEnding) {
+        installer = services.updateInstaller();
+        installerArguments = {restarting ? "/SILENT" : "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"};
         if (restarting)
-            nextArguments.append("/RELAUNCH=1");
-    } else if (restarting) {
-        nextProgram = QCoreApplication::applicationFilePath();
+            installerArguments.append("/RELAUNCH=1");
     }
     return restarting ? 0 : result;
 }

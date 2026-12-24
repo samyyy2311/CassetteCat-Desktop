@@ -56,6 +56,12 @@ This project adheres to [Semantic Versioning](https://semver.org/). Each version
 * Song notifications on Windows show the cover, with Like and Next.
 * Many fixes for playback, damaged files, lyrics and tags.
 
+### Thanks to
+
+* @JusttRando for asking for saved equalizer presets (#155), and for reporting lyrics that scrolled behind menus (#153) and songs that didn't reach the queue from the phone (samyyy2311/CassetteCat#197).
+* @philibeur for asking for playlists from the phone to find the same songs here, a length for short clips and scanning by hand (#117).
+* @Majester for finding why songs didn't play from Jellyfin 12 (samyyy2311/CassetteCat#169).
+
 ## [1.2.1] - 2026-12-19
 
 ### Linux

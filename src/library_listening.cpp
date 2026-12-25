@@ -74,6 +74,7 @@ QList<Listen> readListeningLog(const QByteArray &log) {
             *text = *texts.insert(*text);
         entries.append(entry);
     }
+    entries.squeeze();
     // Phone and imported listens are logged after later ones.
     std::stable_sort(entries.begin(), entries.end(), earlier);
     return entries;

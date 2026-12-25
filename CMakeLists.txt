@@ -222,6 +222,7 @@ qt_add_qml_module(CassetteCat
         qml/SettingButton.qml
         qml/AppDialog.qml
         qml/AppMenuItem.qml
+        qml/AppMenuSeparator.qml
         qml/ConfirmPopup.qml
         qml/FilterChip.qml
         qml/PageTabs.qml
@@ -472,7 +473,7 @@ if(UNIX AND NOT APPLE)
 endif()
 if(WIN32)
     target_compile_definitions(CassetteCat PRIVATE NOMINMAX)
-    target_link_libraries(CassetteCat PRIVATE dwmapi ole32 shell32 shlwapi propsys runtimeobject)
+    target_link_libraries(CassetteCat PRIVATE dwmapi ole32 shell32 runtimeobject)
     get_filename_component(windowsSdkRoot
         "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots;KitsRoot10]"
         ABSOLUTE

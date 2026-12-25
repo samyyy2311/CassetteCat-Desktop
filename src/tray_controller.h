@@ -6,10 +6,6 @@
 class QAction;
 class QMenu;
 class QSystemTrayIcon;
-class QUuid;
-
-/// Links the Start menu shortcut to this app's notification clicks.
-QUuid toastActivatorId();
 
 class TrayController final : public QObject {
     Q_OBJECT

@@ -30,7 +30,6 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
-#include <QUuid>
 #include <QVariantList>
 #include <QThread>
 #include <QLocale>
@@ -71,8 +70,6 @@
 #include <shellapi.h>
 #include <dwmapi.h>
 #include <shobjidl.h>
-#include <propkey.h>
-#include <propvarutil.h>
 #include <appmodel.h>
 #endif
 

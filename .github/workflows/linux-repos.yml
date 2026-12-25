@@ -1,8 +1,8 @@
 name: Linux repositories
 
 # The release workflow starts this on main with its draft release, which this makes public once the apt index is on it.
-# It runs on main, as only main may publish the site. A pull request that changes the packaging builds and tests the repositories from the latest release with a throwaway key, and publishes
-# nothing.
+# It runs on main, as only main may publish the site. A pull request that changes the packaging builds and tests the
+# repositories from the latest release with a throwaway key, and publishes nothing.
 on:
   workflow_dispatch:
     inputs:

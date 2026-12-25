@@ -159,7 +159,7 @@ BottomSheet {
             Item { Layout.preferredHeight: 6 }
 
             ActionItem {
-                iconName: "list"
+                iconName: "skip-forward"
                 titleText: qsTr("Play Next")
                 onClicked: {
                     root.close()

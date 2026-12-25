@@ -22,6 +22,8 @@
 #include <tuple>
 #include <utility>
 
+struct Listen;
+
 class LibraryController final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList folders READ folders NOTIFY changed)
@@ -178,7 +180,7 @@ class LibraryController final : public QAbstractListModel {
         QSet<QString> playedRecently;
         QHash<QString, double> skipRates;
     };
-    static ListeningHints playedAround(const QList<QJsonObject> &entries, const QStringList &seedKeys, qint64 now);
+    static ListeningHints playedAround(const QList<Listen> &entries, const QStringList &seedKeys, qint64 now);
     static ListeningHints listeningAround(const QVariantList &seeds);
     static QVariantList similarAmong(const QVariantList &tracks, const QVariantList &seeds,
                                      const QStringList &excludePaths, const QStringList &heardPaths, int limit,

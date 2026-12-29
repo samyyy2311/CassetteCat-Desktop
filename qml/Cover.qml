@@ -24,9 +24,11 @@ Item {
     function edgeFor(side) {
         return Math.max(4, Math.round(requestedLongEdge * side / Math.max(width, height) / 4) * 4)
     }
+    // Qt multiplies a provider's size by the screen's scale itself.
+    readonly property real providerScale: artworkSource.toString().startsWith("image:") ? Screen.devicePixelRatio || 1 : 1
     readonly property size requestedSourceSize: providerRounded && width > 0 && height > 0
-        ? Qt.size(edgeFor(width), edgeFor(height))
-        : Qt.size(requestedLongEdge, requestedLongEdge)
+        ? Qt.size(edgeFor(width) / providerScale, edgeFor(height) / providerScale)
+        : Qt.size(requestedLongEdge / providerScale, requestedLongEdge / providerScale)
 
     function normalizeUrl(val) {
         if (!val) return ""

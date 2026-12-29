@@ -678,8 +678,9 @@ Item {
                         id: genreFlow
                         Layout.fillWidth: true
                         spacing: 12
-                        readonly property int cols: Math.max(2, Math.min(5, Math.floor((width - 4) / 180)))
-                        readonly property real cardW: Math.floor((width - (cols - 1) * 12) / cols)
+                        // Not its own width: while the page loads that follows the cards, and the two grow without end.
+                        readonly property int cols: Math.max(2, Math.min(5, Math.floor((idleColumn.width - 4) / 180)))
+                        readonly property real cardW: Math.floor((idleColumn.width - (cols - 1) * 12) / cols)
 
                         Repeater {
                             model: root.popularGenres

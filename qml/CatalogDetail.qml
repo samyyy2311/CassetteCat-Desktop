@@ -498,7 +498,7 @@ Rectangle {
         id: playlistMenu
         implicitWidth: 210
         padding: 6
-        background: MenuSurface {}
+        background: MenuSurface { menu: playlistMenu }
 
         AppMenuItem {
             text: qsTr("Export M3U")
@@ -522,7 +522,7 @@ Rectangle {
         id: sortMenu
         implicitWidth: 170
         padding: 6
-        background: MenuSurface {}
+        background: MenuSurface { menu: sortMenu }
 
         Repeater {
             model: root.sortOptions
@@ -541,7 +541,7 @@ Rectangle {
         readonly property bool allFavorite: root.tracks.length > 0 && root.tracks.every(track => root.appWindow.isFavorite(track.filePath))
         implicitWidth: 210
         padding: 6
-        background: MenuSurface {}
+        background: MenuSurface { menu: albumMenu }
 
         AppMenuItem {
             text: qsTr("Add to Queue")
@@ -566,7 +566,7 @@ Rectangle {
         id: artistPhotoMenu
         implicitWidth: 200
         padding: 6
-        background: MenuSurface {}
+        background: MenuSurface { menu: artistPhotoMenu }
 
         AppMenuItem {
             text: qsTr("Choose Photo…")

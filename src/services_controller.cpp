@@ -293,7 +293,7 @@ QVariantList radioStationsFrom(const QJsonArray &results) {
         if (streamUrl.isEmpty())
             continue;
         stations.append(QVariantMap{{"id", obj.value("stationuuid").toString()},
-                                    {"name", obj.value("name").toString()},
+                                    {"name", obj.value("name").toString().trimmed()},
                                     {"streamUrl", streamUrl},
                                     {"favicon", obj.value("favicon").toString()},
                                     {"tags", obj.value("tags").toString()},

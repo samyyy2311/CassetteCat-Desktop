@@ -142,9 +142,18 @@ ApplicationWindow {
             library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) {
+        library.checkMissingFolders()
         pairingNotices = 0
         offerRewind()
         offerDiscordInvite()
+    }
+
+    // Nothing announces a drive that comes back.
+    Timer {
+        interval: 5000
+        repeat: true
+        running: library.missingFolders.length > 0
+        onTriggered: library.checkMissingFolders()
     }
 
     Timer {
@@ -441,6 +450,7 @@ ApplicationWindow {
     property bool sleepFadeOut: true
     property int sleepTimerRemainingSeconds: 0
     property bool autoplayEnabled: false
+    property bool autoplayEverySource: false
     property int crossfadeSeconds: 0
     property bool volumeLimitEnabled: false
     property int maxVolumePercent: 80
@@ -489,8 +499,12 @@ ApplicationWindow {
     property bool playerStateDirty: false
     property bool jellyfinConnecting: false
     property string jellyfinError: ""
+    readonly property bool jellyfinSignedIn: streaming.jellyfinConnected
+    onJellyfinSignedInChanged: if (jellyfinSignedIn) jellyfinError = ""
     property bool subsonicConnecting: false
     property string subsonicError: ""
+    readonly property bool subsonicSignedIn: streaming.subsonicConnected
+    onSubsonicSignedInChanged: if (subsonicSignedIn) subsonicError = ""
 
     ShortcutDefinitions {
         id: shortcutDefinitions
@@ -581,6 +595,9 @@ ApplicationWindow {
                 subsonicError = message
             }
         }
+        function onSignInExpired(protocol) {
+            playlistStatus = qsTr("Sign in to %1 again").arg(protocol === "jellyfin" ? "Jellyfin" : "Subsonic")
+        }
         // Unlikes only go the other way, so an older server copy never undoes a like here.
         function onRemoteTracksChanged() {
             downloadSync.restart()
@@ -630,7 +647,8 @@ ApplicationWindow {
             if (index < 0 || !upcoming.length || queueRevision !== instantMixQueueRevision || player.shuffleEnabled) return
             const played = playbackQueue.slice(0, index + 1)
             const picks = library.similarTracks([instantMixSeed], played.map(track => track.filePath), [], upcoming.length,
-                                                favoriteTracks, played[index], streaming.remoteTracks, scores)
+                                                favoriteTracks, played[index], streaming.remoteTracks, scores,
+                                                autoplayEverySource)
             const queue = uniqueTracks(played.concat(picks))
             playbackQueue = queue
             originalPlaybackQueue = queue.slice()
@@ -728,6 +746,10 @@ ApplicationWindow {
             seen[key] = true
             return true
         })
+    }
+
+    function isServerPath(filePath) {
+        return filePath.startsWith("subsonic:") || filePath.startsWith("jellyfin:")
     }
 
     function availableTracks() {
@@ -1093,6 +1115,7 @@ ApplicationWindow {
             excludedFolders = []
         }
         autoplayEnabled = appSettings.value("player/autoplayEnabled", false)
+        autoplayEverySource = appSettings.value("player/autoplayEverySource", false)
         crossfadeSeconds = Number(appSettings.value("player/crossfadeSeconds", 0))
         sleepFadeOut = appSettings.value("player/sleepFadeOut", true)
         volumeLimitEnabled = appSettings.value("player/volumeLimitEnabled", false)
@@ -1196,12 +1219,12 @@ ApplicationWindow {
             favoriteTracks = {}
         }
         try {
-            radioFavoriteStations = JSON.parse(appSettings.value("radio/favorites", "[]") || "[]")
+            radioFavoriteStations = trimmedStations(appSettings.value("radio/favorites", "[]"))
         } catch (e) {
             radioFavoriteStations = []
         }
         try {
-            radioRecentStations = JSON.parse(appSettings.value("radio/recents", "[]") || "[]")
+            radioRecentStations = trimmedStations(appSettings.value("radio/recents", "[]"))
         } catch (e) {
             radioRecentStations = []
         }
@@ -1252,6 +1275,11 @@ ApplicationWindow {
                 window.requestActivate()
             })
         }
+    }
+
+    // Stations saved by older versions kept stray spaces around their names.
+    function trimmedStations(saved) {
+        return JSON.parse(saved || "[]").map(station => Object.assign({}, station, { name: String(station.name || "").trim() }))
     }
 
     function restoreLastPlayedTrack() {
@@ -2188,6 +2216,14 @@ ApplicationWindow {
     }
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
+    onAutoplayEverySourceChanged: {
+        saveSetting("player/autoplayEverySource", autoplayEverySource)
+        // Songs still being picked may come from the wrong source now.
+        if (similarRequestedFor) {
+            similarRequestedFor = ""
+            topUpQueue()
+        }
+    }
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
     onVolumeLimitEnabledChanged: {
         saveSetting("player/volumeLimitEnabled", volumeLimitEnabled)
@@ -2546,6 +2582,7 @@ ApplicationWindow {
             "lyrics/activeStyle": lyricsActiveStyle,
             "lyrics/preferLocal": preferLocalLyrics,
             "player/autoplayEnabled": autoplayEnabled,
+            "player/autoplayEverySource": autoplayEverySource,
             "player/crossfadeSeconds": crossfadeSeconds,
             "player/sleepFadeOut": sleepFadeOut,
             "player/volumeLimitEnabled": volumeLimitEnabled,
@@ -2907,7 +2944,7 @@ ApplicationWindow {
     }
 
     function syncServerFavorite(filePath, favorite) {
-        if (!filePath.startsWith("subsonic:") && !filePath.startsWith("jellyfin:")) return
+        if (!isServerPath(filePath)) return
         saveUnsentServerUnlikes(LikesSync.withServerUnlike(unsentServerUnlikes, normalizedPlaylistPath(filePath), !favorite))
         streaming.setServerFavorite(filePath, favorite)
     }
@@ -3584,14 +3621,17 @@ ApplicationWindow {
         })
         if (start < 0) return
         startsAtGivenPosition = positionMs >= 0
-        startPlayback(queue, start)
+        const started = startPlayback(queue, start)
         startsAtGivenPosition = false
+        if (!started) return
         if (positionMs > 0) player.seek(positionMs)
         if (!playing) player.pause()
     }
 
     function shufflePlayback(source) {
-        const queue = uniqueTracks(source)
+        const songs = uniqueTracks(source)
+        const reachable = songs.filter(track => !library.isOnMissingFolder(track.filePath))
+        const queue = reachable.length ? reachable : songs
         if (!queue.length) return
         startPlayback(queue, Math.floor(Math.random() * queue.length), true)
     }
@@ -3644,6 +3684,10 @@ ApplicationWindow {
 
     function playQueuedTrack(track, retry = false) {
         if (!track) return false
+        if (library.isOnMissingFolder(track.filePath)) {
+            playlistStatus = qsTr("The drive with this song isn't connected")
+            return false
+        }
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
         if (!retry) {
@@ -3840,9 +3884,9 @@ ApplicationWindow {
         if (!queue.length) return
         const currentIndex = currentQueueIndex(queue)
         // Skips songs that can't open, such as from a server signed out of.
-        if (queue.slice(currentIndex + 1).some(playQueuedTrack)) return
+        if (queue.slice(currentIndex + 1).some(track => playQueuedTrack(track))) return
         if (currentIndex >= 0 && repeatMode === 1) {
-            queue.slice(0, currentIndex + 1).some(playQueuedTrack)
+            queue.slice(0, currentIndex + 1).some(track => playQueuedTrack(track))
         } else if (currentIndex >= 0 && player.currentTrack && player.currentTrack.format !== "STREAM" && (autoplayEnabled || instantMixSeed)
                    && library.trackCount > 0) {
             continueWithSimilar()
@@ -3858,7 +3902,7 @@ ApplicationWindow {
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
         const songs = [track].concat(library.similarTracks([track], [], [], 25, favoriteTracks, track,
-                                                           streaming.remoteTracks))
+                                                           streaming.remoteTracks, {}, autoplayEverySource))
         if (!startPlayback(songs, 0, false)) {
             playlistStatus = qsTr("Couldn't start the Instant Mix")
             return
@@ -3875,8 +3919,8 @@ ApplicationWindow {
 
     function continueWithSimilar() {
         if (appendAutoplayPicks(library.similarTracks(...similarArguments())))
-            playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(playQueuedTrack)
-        else if (!instantMixSeed) shuffleAll()
+            playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(track => playQueuedTrack(track))
+        else if (!instantMixSeed && (autoplayEverySource || !isServerPath(player.currentTrack.filePath))) shuffleAll()
     }
 
     // Songs autoplay added to this queue, by identity.
@@ -3894,7 +3938,7 @@ ApplicationWindow {
         return [instantMixSeed ? [instantMixSeed] : [current].concat(recent),
                 [current.filePath].concat(paths(playbackQueue.slice(index))), heard.concat(paths(playbackHistory)), 20,
                 favoriteTracks, playbackQueue[playbackQueue.length - 1] || current, streaming.remoteTracks,
-                instantMixSeed ? instantMixSoundsAlike : ({})]
+                instantMixSeed ? instantMixSoundsAlike : ({}), autoplayEverySource]
     }
 
     function queueRunsLow() {
@@ -3943,7 +3987,7 @@ ApplicationWindow {
     }
 
     function shuffleAll() {
-        const queue = uniqueTracks(availableTracks())
+        const queue = uniqueTracks(availableTracks().filter(track => !library.isOnMissingFolder(track.filePath)))
         if (!queue.length) return
         shufflePlayback(queue)
     }
@@ -4011,10 +4055,12 @@ ApplicationWindow {
                 playerStateDirty = true
             }
             if (player.error)
+                library.checkMissingFolders()
+            if (player.error)
                 playlistStatus = qsTr("Couldn't play %1").arg(player.currentTrack.title || "")
             // Only the server's other address may answer on this network.
             const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
-            if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
+            if (player.error && isServerPath(path))
                 streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {
@@ -4171,6 +4217,7 @@ ApplicationWindow {
             inAppShortcutBindings: window.inAppShortcutBindings,
             miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop,
             autoplayEnabled: window.autoplayEnabled,
+            autoplayEverySource: window.autoplayEverySource,
             crossfadeSeconds: window.crossfadeSeconds,
             sleepFadeOut: window.sleepFadeOut,
             volumeLimitEnabled: window.volumeLimitEnabled,
@@ -5356,6 +5403,7 @@ ApplicationWindow {
                                 sleepFadeOut: window.sleepFadeOut
                                 downloadRules: window.downloadRules
                                 autoplayEnabled: window.autoplayEnabled
+                                autoplayEverySource: window.autoplayEverySource
                                 crossfadeSeconds: window.crossfadeSeconds
                                 volumeLimitEnabled: window.volumeLimitEnabled
                                 maxVolumePercent: window.maxVolumePercent
@@ -5434,6 +5482,7 @@ ApplicationWindow {
                                 onDownloadRulesSelected: value => window.downloadRules = window.validDownloadRules(value)
                                 onDownloadsRemoveRequested: window.removeDownloads()
                                 onAutoplaySelected: value => window.autoplayEnabled = value
+                                onAutoplayEverySourceSelected: value => window.autoplayEverySource = value
                                 onCrossfadeSelected: value => window.crossfadeSeconds = value
                                 onVolumeLimitSelected: value => window.volumeLimitEnabled = value
                                 onMaxVolumeSelected: value => window.maxVolumePercent = value
@@ -5906,10 +5955,15 @@ ApplicationWindow {
                         tint: silverDim
                         tooltipText: qsTr("Track options")
                         onClicked: {
+                            if (dockTrackMenu.visible) {
+                                dockTrackMenu.close()
+                                return
+                            }
                             dockTrackMenu.parent = dockTrackMenuButton
                             dockTrackMenu.x = 0
-                            // Bound: the menu settles its height after opening.
-                            dockTrackMenu.y = Qt.binding(() => -dockTrackMenu.height - 8)
+                            // Above the whole bar, not only the button. Bound: the menu settles its height after opening.
+                            const barTop = miniPlayerDock.mapToItem(dockTrackMenuButton, 0, 0).y
+                            dockTrackMenu.y = Qt.binding(() => barTop - dockTrackMenu.height - 8)
                             dockTrackMenu.open()
                         }
                     }
@@ -6363,6 +6417,7 @@ ApplicationWindow {
 
                     RotationAnimation on rotation {
                         running: nowPlayingOpen && window.visibility !== Window.Minimized
+                        paused: running && !shownPlaying
                         from: index ? 360 : 0
                         to: index ? 0 : 360
                         duration: index ? 140000 : 100000

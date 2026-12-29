@@ -154,6 +154,8 @@ class StreamingController final : public QObject {
     void remoteLibraryLoadingChanged();
     void serverConnected(const QString &protocol, const QString &displayName);
     void serverFailed(const QString &protocol, const QString &message);
+    /// The server refused the saved sign-in. Its songs, likes and downloads stay.
+    void signInExpired(const QString &protocol);
     /// Stopped before sending anything; signing in again after approveCertificate goes through.
     void certificateApprovalNeeded(const QString &host, const QString &fingerprint, const QUrl &server);
     void jellyfinQuickConnectChanged();
@@ -218,6 +220,7 @@ class StreamingController final : public QObject {
     QString friendlyError(QNetworkReply *reply, const QString &fallback);
     void beginRefresh();
     void finishRefreshStage(const QString &provider);
+    void askToSignInAgain(const QString &protocol);
     void cancelPendingRequests();
     void refreshSubsonic(const QString &base, const streaming::protocol::SubsonicAuth &auth, int tokenSnapshot);
     void fetchSubsonicAlbumIds(const QString &base, const streaming::protocol::SubsonicAuth &auth, int offset,

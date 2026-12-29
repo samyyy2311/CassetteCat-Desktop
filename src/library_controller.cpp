@@ -573,6 +573,18 @@ bool LibraryController::checkFolders() {
         check.expect(paths.contains(kept), "keeps the songs of a folder that isn't there");
         check.expect(paths.contains(present + "/New.wav"), "scans a folder named in another script");
         check.expect(paths.size() == 2, "drops a song deleted from a folder that is there");
+        library.m_autoScan = false;
+        library.setMissingFolders({missing});
+        check.expect(library.isOnMissingFolder(kept) && !library.isOnMissingFolder(present + "/New.wav"),
+                     "knows which songs can't be reached");
+        const QVariantList pickable = library.pickableTracks({});
+        check.expect(pickable.size() == 1 &&
+                         pickable.first().toMap().value("filePath").toString() == present + "/New.wav",
+                     "picks no songs that can't be reached");
+        check.expect(!library.isOnMissingFolder(missing + " 2/Song.flac"), "tells folders with similar names apart");
+        library.setMissingFolders({});
+        check.expect(!library.isOnMissingFolder(kept), "takes a song back once its drive is");
+        library.m_autoScan = true;
         const QString inner = present + "/Inner.flac";
         library.m_folders = {present, music.path()};
         library.m_tracks = {QVariantMap{{"filePath", inner}, {"title", "Old"}}};
@@ -675,26 +687,31 @@ bool LibraryController::checkSimilarTracks() {
     LibraryController mixLibrary;
     mixLibrary.m_tracks = {
         QVariantMap{{"filePath", "/m/seed.flac"},
+                    {"title", "/m/seed.flac"},
                     {"artist", "Ann"},
                     {"genre", "Jazz"},
                     {"year", 2001},
                     {"durationSeconds", 180}},
         QVariantMap{{"filePath", "/m/close.flac"},
+                    {"title", "/m/close.flac"},
                     {"artist", "Ann & Bo"},
                     {"genre", "Jazz; Soul"},
                     {"year", 2003},
                     {"durationSeconds", 180}},
         QVariantMap{{"filePath", "/m/far.flac"},
+                    {"title", "/m/far.flac"},
                     {"artist", "Cy"},
                     {"genre", "Metal"},
                     {"year", 1980},
                     {"durationSeconds", 180}},
         QVariantMap{{"filePath", "/m/also.flac"},
+                    {"title", "/m/also.flac"},
                     {"artist", "Ann"},
                     {"genre", "Jazz"},
                     {"year", 2001},
                     {"durationSeconds", 180}},
         QVariantMap{{"filePath", "/m/played.flac"},
+                    {"title", "/m/played.flac"},
                     {"artist", "Ann"},
                     {"genre", "Jazz"},
                     {"year", 2001},
@@ -709,6 +726,22 @@ bool LibraryController::checkSimilarTracks() {
         mixLibrary.similarTracks({seed}, {}, {}, 10, {}, seed, {}, {{"/m/far.flac", 0.9}, {"/m/also.flac", 0.5}});
     check.expect(alike.value(0).toMap().value("filePath") == "/m/far.flac",
                  "puts the server's sounds-alike picks first");
+    const QVariantList served{QVariantMap{{"filePath", "jellyfin:1"}, {"title", "jellyfin 1"}, {"artist", "Dee"}},
+                              QVariantMap{{"filePath", "subsonic:1"}, {"title", "subsonic 1"}, {"artist", "Eve"}},
+                              QVariantMap{{"filePath", "subsonic:2"}, {"title", "subsonic 2"}, {"artist", "Flo"}}};
+    check.expect(mixLibrary.similarTracks({seed}, {}, {}, 10, {}, seed, served).size() == 4,
+                 "follows a song on this computer with others on it");
+    const QVariantList sameServer = mixLibrary.similarTracks({served.at(1)}, {}, {}, 10, {}, {}, served);
+    check.expect(sameServer.size() == 1 && sameServer.first().toMap().value("filePath") == "subsonic:2",
+                 "follows a server's song with that server's");
+    check.expect(mixLibrary.similarTracks({seed}, {}, {}, 10, {}, seed, served, {}, true).size() == 7,
+                 "mixes every source when asked");
+    QVariantMap copy = mixLibrary.m_tracks.at(1).toMap();
+    copy.insert("filePath", "jellyfin:copy");
+    check.expect(mixLibrary.similarTracks({seed}, {}, {}, 10, {}, seed, {copy}, {}, true).size() == 4,
+                 "adds a song held twice only once");
+    check.expect(mixLibrary.similarTracks({seed}, {"/m/close.flac"}, {}, 10, {}, seed, {copy}, {}, true).size() == 3,
+                 "nor the other copy of one already in the queue");
     const QStringList heard{"/m/close.flac", "/m/far.flac", "/m/also.flac", "/m/played.flac"};
     check.expect(mixLibrary.similarTracks({seed}, {}, heard.mid(1), 10, {}, seed).size() == 1,
                  "leaves out heard songs while there are others");
@@ -716,11 +749,13 @@ bool LibraryController::checkSimilarTracks() {
                  "returns to heard songs when nothing else is left");
     for (int i = 0; i < 200; ++i)
         mixLibrary.m_tracks.append(QVariantMap{{"filePath", QString("/m/metal%1.flac").arg(i)},
+                                               {"title", QString("metal %1").arg(i)},
                                                {"artist", QString("Metal %1").arg(i)},
                                                {"genre", "Metal"},
                                                {"durationSeconds", 180}});
     for (int i = 0; i < 30; ++i)
         mixLibrary.m_tracks.append(QVariantMap{{"filePath", QString("/m/jazz%1.flac").arg(i)},
+                                               {"title", QString("jazz %1").arg(i)},
                                                {"artist", QString("Jazz %1").arg(i)},
                                                {"genre", "Jazz"},
                                                {"durationSeconds", 180}});
@@ -731,6 +766,7 @@ bool LibraryController::checkSimilarTracks() {
                  "keeps to close matches in a library full of others");
     for (int i = 0; i < 40; ++i)
         mixLibrary.m_tracks.append(QVariantMap{{"filePath", QString("/m/ann%1.flac").arg(i)},
+                                               {"title", QString("ann %1").arg(i)},
                                                {"artist", "Ann"},
                                                {"genre", "Jazz"},
                                                {"durationSeconds", 180}});
@@ -1369,14 +1405,20 @@ QVariantList drawMix(QList<QPair<double, QVariantMap>> keyed, const QVariantMap 
     std::stable_partition(keyed.begin(), keyed.end(), fromServer);
     // Or an artist with many songs here would fill the whole mix.
     QHash<QString, int> perArtist;
+    QSet<QString> songs;
     QList<QPair<double, QVariantMap>> varied;
     for (const auto &candidate : std::as_const(keyed)) {
+        // A computer and a server often hold the same song.
+        const QString song = LibraryController::matchKey(candidate.second);
+        if (songs.contains(song))
+            continue;
         const QSet<QString> names = lowercaseArtists(candidate.second);
         if (std::any_of(names.cbegin(), names.cend(),
                         [&](const QString &name) { return perArtist.value(name) >= mostPerArtist; }))
             continue;
         for (const QString &name : names)
             ++perArtist[name];
+        songs.insert(song);
         varied.append(candidate);
     }
     const qsizetype serverCount = std::count_if(varied.cbegin(), varied.cend(), fromServer);
@@ -1407,7 +1449,7 @@ QVariantList drawMix(QList<QPair<double, QVariantMap>> keyed, const QVariantMap 
 QVariantList LibraryController::similarAmong(const QVariantList &tracks, const QVariantList &seeds,
                                              const QStringList &excludePaths, const QStringList &heardPaths, int limit,
                                              const QVariantMap &favorites, const QVariantMap &previous,
-                                             const QVariantMap &soundsAlike) {
+                                             const QVariantMap &soundsAlike, bool everySource) {
     static const QRegularExpression genreSeparator(QStringLiteral("\\s*[,;/]\\s*"));
     const auto genres = [](const QVariantMap &track) {
         QSet<QString> result;
@@ -1447,6 +1489,22 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
         excluded.insert(pathKey(seed.toMap().value("filePath").toString()));
     const QSet<QString> heard = pathKeys(heardPaths);
     const QSet<QString> liked = likedKeys(favorites);
+    QSet<QString> excludedSongs;
+    QSet<QString> heardSongs;
+    for (const QVariant &value : tracks + seeds) {
+        const QVariantMap track = value.toMap();
+        const QString path = pathKey(track.value("filePath").toString());
+        if (excluded.contains(path))
+            excludedSongs.insert(matchKey(track));
+        else if (heard.contains(path))
+            heardSongs.insert(matchKey(track));
+    }
+
+    const auto source = [](const QVariantMap &track) {
+        const QString path = track.value("filePath").toString();
+        return path.startsWith("subsonic:") ? 1 : path.startsWith("jellyfin:") ? 2 : 0;
+    };
+    const int seedSource = source(seeds.value(0).toMap());
 
     // The phone's weights, so mixes feel alike on both.
     QList<QPair<double, QVariantMap>> fresh;
@@ -1454,13 +1512,13 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
     for (const QVariant &value : tracks) {
         const QVariantMap track = value.toMap();
         const QString path = track.value("filePath").toString();
-        if (excluded.contains(pathKey(path)))
+        const QString key = matchKey(track);
+        if (excludedSongs.contains(key) || (!everySource && source(track) != seedSource))
             continue;
         const QString artist = track.value("artist").toString();
         const QSet<QString> trackArtists = lowercaseArtists(track);
         const QSet<QString> trackGenres = genres(track);
         const int year = track.value("year").toInt();
-        const QString key = matchKey(track);
         double weight = 0;
         for (const Seed &seed : std::as_const(profiles)) {
             double match = 8.0 * seed.playedTogether.value(key) / seed.mostTogether;
@@ -1491,27 +1549,35 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
         // Pushed down rather than left out, so a small library still has something.
         if (hints.playedRecently.contains(key))
             weight *= 0.2;
-        (heard.contains(pathKey(path)) ? again : fresh).append({qMax(weight, 0.01), track});
+        (heardSongs.contains(key) ? again : fresh).append({qMax(weight, 0.01), track});
     }
     return drawMix(fresh.isEmpty() ? again : fresh, soundsAlike, limit, previous);
+}
+
+QVariantList LibraryController::pickableTracks(const QVariantList &serverTracks) const {
+    QVariantList tracks = playbackTracks();
+    if (!m_missingFolders.isEmpty())
+        tracks.removeIf(
+            [this](const QVariant &track) { return isOnMissingFolder(track.toMap().value("filePath").toString()); });
+    return tracks + serverTracks;
 }
 
 QVariantList LibraryController::similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                               const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                               const QVariantMap &previous, const QVariantList &serverTracks,
-                                              const QVariantMap &soundsAlike) const {
-    return similarAmong(playbackTracks() + serverTracks, seeds, excludePaths, heardPaths, limit, favorites, previous,
-                        soundsAlike);
+                                              const QVariantMap &soundsAlike, bool everySource) const {
+    return similarAmong(pickableTracks(serverTracks), seeds, excludePaths, heardPaths, limit, favorites, previous,
+                        soundsAlike, everySource);
 }
 
 void LibraryController::findSimilarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                           const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                           const QVariantMap &previous, const QVariantList &serverTracks,
-                                          const QVariantMap &soundsAlike) {
+                                          const QVariantMap &soundsAlike, bool everySource) {
     const int request = ++m_similarRequest;
-    QThreadPool::globalInstance()->start([=, self = QPointer(this), tracks = playbackTracks() + serverTracks] {
+    QThreadPool::globalInstance()->start([=, self = QPointer(this), tracks = pickableTracks(serverTracks)] {
         const QVariantList picks =
-            similarAmong(tracks, seeds, excludePaths, heardPaths, limit, favorites, previous, soundsAlike);
+            similarAmong(tracks, seeds, excludePaths, heardPaths, limit, favorites, previous, soundsAlike, everySource);
         QMetaObject::invokeMethod(qApp, [self, picks, request] {
             // A newer request is the one that counts.
             if (self && request == self->m_similarRequest)
@@ -2243,7 +2309,53 @@ void LibraryController::rescanChangedFolders() {
     startScan();
 }
 
+bool LibraryController::isOnMissingFolder(const QString &filePath) const {
+    if (m_missingFolders.isEmpty())
+        return false;
+    const QString path = normalizedPath(filePath);
+    return std::any_of(m_missingFolders.cbegin(), m_missingFolders.cend(),
+                       [&](const QString &folder) { return path.startsWith(folderPrefix(folder)); });
+}
+
+void LibraryController::setMissingFolders(const QStringList &missing) {
+    if (missing == m_missingFolders)
+        return;
+    const QStringList before = std::exchange(m_missingFolders, missing);
+    emit missingFoldersChanged();
+    // Songs may have changed while the drive was away.
+    if (m_autoScan && std::any_of(before.cbegin(), before.cend(), [&](const QString &folder) {
+            return m_folders.contains(folder) && !missing.contains(folder);
+        }))
+        scanNow();
+}
+
+void LibraryController::checkMissingFolders() {
+    if (m_checkingFolders) {
+        m_checkFoldersAgain = true;
+        return;
+    }
+    m_checkingFolders = true;
+    // A drive that's gone can take seconds to answer.
+    QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders] {
+        QStringList missing;
+        for (const QString &folder : folders) {
+            if (!QFileInfo(folder).isDir())
+                missing.append(folder);
+        }
+        QMetaObject::invokeMethod(qApp, [self, missing] {
+            if (!self)
+                return;
+            self->m_checkingFolders = false;
+            self->setMissingFolders(missing);
+            // The folders may have changed meanwhile.
+            if (std::exchange(self->m_checkFoldersAgain, false))
+                self->checkMissingFolders();
+        });
+    });
+}
+
 void LibraryController::updateFolderWatch() {
+    checkMissingFolders();
     // Listing a large library is slow, above all on network drives.
     const int request = ++m_folderWatchRequest;
     QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders, request] {

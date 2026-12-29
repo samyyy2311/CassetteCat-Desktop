@@ -29,6 +29,9 @@ Rectangle {
     property bool selectable: false
     property bool selected: false
     property bool showPlayCount: false
+    // Its drive is unplugged.
+    readonly property bool unreachable: library.missingFolders.length > 0 && !!root.track
+                                        && library.isOnMissingFolder(root.track.filePath || "")
     readonly property int playCount: (typeof window !== "undefined" && window.playCounts && root.track && root.track.filePath) ? (window.playCounts[root.track.filePath] || 0) : 0
 
     signal clicked(var modifiers)
@@ -36,10 +39,15 @@ Rectangle {
 
     readonly property bool highlighted: rowMouse.containsMouse || (activeFocus && !mouseFocused)
     property bool mouseFocused: false
-    onActiveFocusChanged: if (!activeFocus && Window.active) mouseFocused = false
+    onActiveFocusChanged: if (!activeFocus && Window.active) Qt.callLater(noteFocusLeft)
+    function noteFocusLeft() {
+        // An open menu hands focus back to whatever the click left it on.
+        if (!activeFocus && !Overlay.overlay.visible) mouseFocused = false
+    }
 
     Accessible.role: Accessible.ListItem
     Accessible.name: root.track ? (root.track.title || root.track.fileName || "") : ""
+    Accessible.description: root.unreachable ? qsTr("Drive not connected") : ""
     Accessible.onPressAction: root.clicked(Qt.NoModifier)
     Keys.onReturnPressed: root.clicked(Qt.NoModifier)
     Keys.onEnterPressed: root.clicked(Qt.NoModifier)
@@ -91,6 +99,7 @@ Rectangle {
 
     RowLayout {
         anchors.fill: parent
+        opacity: root.unreachable ? 0.45 : 1
         anchors.leftMargin: 14
         anchors.rightMargin: 16
         spacing: 12

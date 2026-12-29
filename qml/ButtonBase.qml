@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Window
 
 Item {
@@ -11,7 +12,11 @@ Item {
     readonly property bool isHovered: mouseArea.containsMouse || (root.activeFocus && !root.mouseFocused)
     property bool mouseFocused: false
     // Focus also returns with the window, still from that click.
-    onActiveFocusChanged: if (!activeFocus && Window.active) mouseFocused = false
+    onActiveFocusChanged: if (!activeFocus && Window.active) Qt.callLater(noteFocusLeft)
+    function noteFocusLeft() {
+        // An open menu hands focus back to whatever the click left it on.
+        if (!activeFocus && !Overlay.overlay.visible) mouseFocused = false
+    }
 
     Accessible.role: Accessible.Button
     Accessible.name: root.tooltipText
@@ -31,6 +36,8 @@ Item {
         onPressed: {
             root.mouseFocused = true
             root.forceActiveFocus()
+            // Gone until the pointer comes back.
+            tooltipLoader.active = false
         }
         onClicked: root.clicked()
         onContainsMouseChanged: if (containsMouse) tooltipLoader.active = true

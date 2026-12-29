@@ -589,6 +589,7 @@ Item {
             serviceColor: root.serviceColor
             description: root.description
             urlPlaceholder: root.urlPlaceholder
+            onDisconnectRequested: disconnectPopup.open()
         }
     }
 
@@ -635,7 +636,10 @@ Item {
         iconName: "log-out"
         confirmText: qsTr("Disconnect")
         destructive: true
-        onConfirmed: streamingController.disconnectServer(root.protocol)
+        onConfirmed: {
+            streamingController.disconnectServer(root.protocol)
+            connectForm.setError("")
+        }
     }
 
 }

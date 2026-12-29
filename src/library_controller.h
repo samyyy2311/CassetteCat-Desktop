@@ -22,12 +22,15 @@
 #include <tuple>
 #include <utility>
 
+struct Listen;
+
 class LibraryController final : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList folders READ folders NOTIFY changed)
     Q_PROPERTY(bool autoScan READ autoScan WRITE setAutoScan NOTIFY autoScanChanged)
     Q_PROPERTY(int trackCount READ trackCount NOTIFY tracksChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY visibleTracksChanged)
+    Q_PROPERTY(QStringList missingFolders READ missingFolders NOTIFY missingFoldersChanged)
     Q_PROPERTY(int lyricsRevision READ lyricsRevision NOTIFY lyricsChanged)
     // Held here, as the page can close and reopen during an import.
     Q_PROPERTY(bool importingHistory READ importingHistory NOTIFY importingHistoryChanged)
@@ -39,6 +42,12 @@ class LibraryController final : public QAbstractListModel {
     enum Role { TrackRole = Qt::UserRole + 1 };
 
     QStringList folders() const;
+    /// Folders that can't be reached, such as on an unplugged drive. Their songs stay in the library.
+    QStringList missingFolders() const {
+        return m_missingFolders;
+    }
+    Q_INVOKABLE bool isOnMissingFolder(const QString &filePath) const;
+    Q_INVOKABLE void checkMissingFolders();
     int trackCount() const {
         return m_trackCount;
     }
@@ -103,16 +112,17 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
-    /// The first seed counts most. Songs in heardPaths come only when nothing else is left.
+    /// The first seed counts most, and picks come from its source unless everySource is set. Songs in heardPaths come
+    /// only when nothing else is left.
     Q_INVOKABLE QVariantList similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                            const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},
-                                           const QVariantMap &soundsAlike = {}) const;
+                                           const QVariantMap &soundsAlike = {}, bool everySource = false) const;
     /// similarTracks without holding up the interface; similarTracksFound brings the songs.
     Q_INVOKABLE void findSimilarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                        const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                        const QVariantMap &previous, const QVariantList &serverTracks,
-                                       const QVariantMap &soundsAlike);
+                                       const QVariantMap &soundsAlike, bool everySource);
     Q_INVOKABLE QVariantMap catalogGroups() const;
     Q_INVOKABLE QString albumKey(const QVariantMap &track) const;
     Q_INVOKABLE QVariantList albumTracks(const QString &key) const;
@@ -145,6 +155,7 @@ class LibraryController final : public QAbstractListModel {
 
   signals:
     void changed();
+    void missingFoldersChanged();
     void autoScanChanged();
     void missingArtworkCounted(int count);
     void similarTracksFound(const QVariantList &tracks);
@@ -178,12 +189,14 @@ class LibraryController final : public QAbstractListModel {
         QSet<QString> playedRecently;
         QHash<QString, double> skipRates;
     };
-    static ListeningHints playedAround(const QList<QJsonObject> &entries, const QStringList &seedKeys, qint64 now);
+    static ListeningHints playedAround(const QList<Listen> &entries, const QStringList &seedKeys, qint64 now);
     static ListeningHints listeningAround(const QVariantList &seeds);
+    // The library and the server, without songs on a drive that isn't connected.
+    QVariantList pickableTracks(const QVariantList &serverTracks) const;
     static QVariantList similarAmong(const QVariantList &tracks, const QVariantList &seeds,
                                      const QStringList &excludePaths, const QStringList &heardPaths, int limit,
                                      const QVariantMap &favorites, const QVariantMap &previous,
-                                     const QVariantMap &soundsAlike);
+                                     const QVariantMap &soundsAlike, bool everySource);
 
     void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);
@@ -196,6 +209,7 @@ class LibraryController final : public QAbstractListModel {
     void rescanChangedFolders();
     void finishScan();
     void updateFolderWatch();
+    void setMissingFolders(const QStringList &missing);
     void setFilter(const QString &query, const QString &format, bool strictFormat, bool favoritesOnly,
                    const QVariantMap &favorites, const QString &sortMetric, bool ascending,
                    const QVariantList &excludedFolders, int shortClipSeconds);
@@ -224,6 +238,9 @@ class LibraryController final : public QAbstractListModel {
     static QList<TrackLyrics> indexLyrics(const QList<LyricsSource> &sources);
 
     QStringList m_folders;
+    QStringList m_missingFolders;
+    bool m_checkingFolders = false;
+    bool m_checkFoldersAgain = false;
     QVariantList m_tracks;
     QVariantList m_departed;
     bool m_departedLoaded = false;

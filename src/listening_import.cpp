@@ -24,6 +24,28 @@
 #include <map>
 #include <set>
 
+Listen::Listen(const QJsonObject &entry)
+    : at(static_cast<qint64>(entry.value("at").toDouble())), ms(static_cast<qint64>(entry.value("ms").toDouble())),
+      path(entry.value("path").toString()), title(entry.value("title").toString()),
+      artist(entry.value("artist").toString()), album(entry.value("album").toString()),
+      genre(entry.value("genre").toString()), plays(entry.value("plays").toInt(1)), monthTotal(entry.contains("plays")),
+      counted(entry.value("counted").toBool(true)), imported(entry.contains("imported")),
+      fromPhone(entry.contains("device")) {}
+
+QJsonObject Listen::toJson() const {
+    QJsonObject entry{{"at", at},         {"ms", ms},       {"path", path},  {"title", title},
+                      {"artist", artist}, {"album", album}, {"genre", genre}};
+    if (monthTotal)
+        entry.insert("plays", plays);
+    if (!counted)
+        entry.insert("counted", false);
+    if (imported)
+        entry.insert("imported", true);
+    if (fromPhone)
+        entry.insert("device", "phone");
+    return entry;
+}
+
 namespace listening_import {
 namespace {
 
@@ -611,46 +633,42 @@ QList<QJsonObject> readFiles(const QStringList &paths, const SongFinder &findSon
 }
 
 namespace {
-QStringList repeatKeys(const QJsonObject &listen) {
-    QStringList keys{songKey(listen.value("title").toString(), listen.value("artist").toString())};
-    if (!listen.value("path").toString().isEmpty())
-        keys.append("path:" + listen.value("path").toString());
+QStringList repeatKeys(const Listen &listen) {
+    QStringList keys{songKey(listen.title, listen.artist)};
+    if (!listen.path.isEmpty())
+        keys.append("path:" + listen.path);
     return keys;
 }
 } // namespace
 
-QList<QJsonObject> withoutImportedCopies(const QList<QJsonObject> &live, const QList<QJsonObject> &existing) {
+QList<QJsonObject> withoutImportedCopies(const QList<QJsonObject> &live, const QList<Listen> &existing) {
     QHash<QString, std::set<qint64>> imported;
-    for (const QJsonObject &listen : existing) {
-        if (listen.contains("imported") && !listen.contains("plays")) {
+    for (const Listen &listen : existing) {
+        if (listen.imported && !listen.monthTotal) {
             for (const QString &key : repeatKeys(listen))
-                imported[key].insert(static_cast<qint64>(listen.value("at").toDouble()));
+                imported[key].insert(listen.at);
         }
     }
     QList<QJsonObject> kept;
-    for (const QJsonObject &listen : live) {
-        const qint64 end = static_cast<qint64>(listen.value("at").toDouble());
-        const qint64 ms = qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
+    for (const QJsonObject &entry : live) {
+        const Listen listen(entry);
+        const qint64 end = listen.at;
+        const qint64 ms = qMax<qint64>(0, listen.ms);
         const qint64 from = end - ms + qMin(ms / 4, samePlayMs);
         const QStringList keys = repeatKeys(listen);
-        const bool copied =
-            !listen.contains("plays") && std::any_of(keys.cbegin(), keys.cend(), [&](const QString &key) {
-                const std::set<qint64> &times = imported[key];
-                const auto found = times.lower_bound(from);
-                return found != times.end() && *found <= end;
-            });
+        const bool copied = !listen.monthTotal && std::any_of(keys.cbegin(), keys.cend(), [&](const QString &key) {
+            const std::set<qint64> &times = imported[key];
+            const auto found = times.lower_bound(from);
+            return found != times.end() && *found <= end;
+        });
         if (!copied)
-            kept.append(listen);
+            kept.append(entry);
     }
     return kept;
 }
 
-QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJsonObject> &existing) {
-    const auto at = [](const QJsonObject &listen) { return static_cast<qint64>(listen.value("at").toDouble()); };
-    const auto msOf = [](const QJsonObject &listen) {
-        return qMax<qint64>(0, static_cast<qint64>(listen.value("ms").toDouble()));
-    };
-    const auto counted = [](const QJsonObject &listen) { return listen.value("counted").toBool(true); };
+QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<Listen> &existing) {
+    const auto msOf = [](const Listen &listen) { return qMax<qint64>(0, listen.ms); };
     const auto keys = repeatKeys;
     // -1 is one in the log.
     struct Seen {
@@ -666,32 +684,33 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
     QHash<QString, qint64> longest;
     // Bounds how far apart two copies of a play can be.
     QHash<QString, qint64> longestSeen;
-    const auto mark = [&](const QJsonObject &listen, Seen entry) {
+    const auto mark = [&](const Listen &listen, Seen entry) {
         for (const QString &key : keys(listen)) {
-            seen[key][at(listen)] = entry;
+            seen[key][listen.at] = entry;
             longestSeen[key] = qMax(longestSeen.value(key), entry.ms);
         }
     };
-    for (const QJsonObject &listen : existing) {
+    for (const Listen &listen : existing) {
         // A month's total covers no time.
-        if (listen.contains("plays"))
+        if (listen.monthTotal)
             continue;
-        const bool importedBefore = listen.contains("imported");
-        if (importedBefore)
-            mark(listen, {msOf(listen), counted(listen), -1});
+        if (listen.imported)
+            mark(listen, {msOf(listen), listen.counted, -1});
         // Imports end just before their length is up; logged plays, and older unmarked imports, end at their time.
-        const qint64 start = importedBefore ? at(listen) : at(listen) - msOf(listen);
-        const qint64 end = importedBefore ? at(listen) + msOf(listen) - 1 : at(listen);
+        const qint64 start = listen.imported ? listen.at : listen.at - msOf(listen);
+        const qint64 end = listen.imported ? listen.at + msOf(listen) - 1 : listen.at;
         for (const QString &key : keys(listen)) {
-            loggedEnds[key][end] = {msOf(listen), counted(listen), -1, start};
+            loggedEnds[key][end] = {msOf(listen), listen.counted, -1, start};
             longest[key] = qMax(longest.value(key), msOf(listen));
         }
     }
-    std::stable_sort(imported.begin(), imported.end(),
-                     [&](const QJsonObject &a, const QJsonObject &b) { return at(a) < at(b); });
+    std::stable_sort(imported.begin(), imported.end(), [](const QJsonObject &a, const QJsonObject &b) {
+        return a.value("at").toDouble() < b.value("at").toDouble();
+    });
     QList<QJsonObject> added;
-    for (const QJsonObject &listen : std::as_const(imported)) {
-        const qint64 time = at(listen);
+    for (const QJsonObject &entry : std::as_const(imported)) {
+        const Listen listen(entry);
+        const qint64 time = listen.at;
         const Seen *near = nullptr;
         const Seen *skip = nullptr;
         for (const QString &key : keys(listen)) {
@@ -703,7 +722,7 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
                 // Exports time listens at their start, to the second.
                 const bool exportedStart = time <= span.start && span.start - time < 1000;
                 if ((exportedStart || time >= span.start + qMin(span.ms / 4, samePlayMs)) &&
-                    (span.counted || !counted(listen))) {
+                    (span.counted || !listen.counted)) {
                     near = &span;
                     break;
                 }
@@ -732,22 +751,22 @@ QList<QJsonObject> withoutRepeats(QList<QJsonObject> imported, const QList<QJson
         if (!near)
             near = skip;
         if (!near) {
-            mark(listen, {msOf(listen), counted(listen), added.size()});
-            added.append(listen);
+            mark(listen, {msOf(listen), listen.counted, added.size()});
+            added.append(entry);
             continue;
         }
         // A skip and a play this close are one listen, a play.
-        if (!counted(listen) || near->counted)
+        if (!listen.counted || near->counted)
             continue;
         if (near->added >= 0) {
-            const QJsonObject skip = added.at(near->added);
+            const Listen skip = added.at(near->added);
             const qsizetype index = near->added;
-            added[index] = listen;
+            added[index] = entry;
             mark(skip, {msOf(skip), true, index});
             mark(listen, {msOf(listen), true, index});
         } else {
             mark(listen, {msOf(listen), true, added.size()});
-            added.append(listen);
+            added.append(entry);
         }
     }
     return added;

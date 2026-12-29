@@ -107,6 +107,7 @@ endif()
 if(WIN32)
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/cassettecat_icon.ico"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest"
     )
 endif()
 
@@ -522,6 +523,8 @@ set_target_properties(CassetteCat PROPERTIES
 if(MSVC)
     target_compile_options(CassetteCat PRIVATE /guard:cf)
     target_link_options(CassetteCat PRIVATE /guard:cf)
+    # Merged into the manifest the linker makes. MinGW makes none, so there app.rc adds it.
+    target_sources(CassetteCat PRIVATE src/app.manifest)
 elseif(UNIX AND NOT APPLE)
     target_link_options(CassetteCat PRIVATE -Wl,-z,relro,-z,now)
 endif()
@@ -611,8 +614,10 @@ if(UNIX AND NOT APPLE)
 endif()
 
 if(APPLE)
+    # macdeployqt leaves out the plugin that draws the SVG icons unless the app links Qt Svg.
+    find_package(Qt6 REQUIRED COMPONENTS Svg)
     target_link_libraries(CassetteCat PRIVATE "-framework Security" "-framework CoreFoundation" "-framework AppKit"
-        "-framework MediaPlayer")
+        "-framework MediaPlayer" Qt6::Svg)
     set(macIcon "${CMAKE_CURRENT_SOURCE_DIR}/assets/cassettecat.icns")
     set_source_files_properties("${macIcon}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_sources(CassetteCat PRIVATE "${macIcon}")
@@ -640,6 +645,9 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS QmlTools)
     add_test(NAME self-check COMMAND CassetteCat --self-check)
     add_test(NAME catalog-tracklist COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_catalogtracklist.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    add_test(NAME menus COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_menus.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    # The style main.cpp sets.
+    set_tests_properties(menus PROPERTIES ENVIRONMENT QT_QUICK_CONTROLS_STYLE=Basic)
     add_test(NAME track-titles COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_tracktitles.qml")
     add_test(NAME queue-order COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queueorder.qml")
     add_test(NAME imported-playlists COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_importedplaylists.qml")

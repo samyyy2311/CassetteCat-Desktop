@@ -30,6 +30,8 @@ Item {
 
         Menu {
             id: menu
+            implicitWidth: 160
+            padding: 6
             y: -height - 8
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
             background: MenuSurface { menu: menu }
@@ -65,6 +67,8 @@ Item {
             mouseMove(button, 10, 10)
             mouseClick(button, 10, 10)
             tryCompare(menu, "opened", true)
+            // The items get their place with the first frame.
+            tryVerify(() => menu.height > 32)
         }
 
         function test_secondPressClosesTheMenu() {
@@ -87,6 +91,13 @@ Item {
             wait(1800)
             verify(menu.visible)
         }
+        function test_menuClosesOnceThePointerLeavesTheWindow() {
+            openByMouse()
+            mouseMove(button, 20, -20)
+            mouseMove(button, 30, -20)
+            mouseMove(root, -10, -10)
+            tryCompare(menu, "visible", false, 3000)
+        }
         function test_menuOpenedByKeyboardStays() {
             menu.open()
             wait(1800)
@@ -103,6 +114,7 @@ Item {
             mouseClick(other, 10, 10)
             mouseMove(root, 5, 5)
             button.forceActiveFocus()
+            tryCompare(other, "mouseFocused", false)
             other.forceActiveFocus()
             verify(other.isHovered)
         }

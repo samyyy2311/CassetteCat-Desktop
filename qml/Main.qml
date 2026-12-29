@@ -499,8 +499,12 @@ ApplicationWindow {
     property bool playerStateDirty: false
     property bool jellyfinConnecting: false
     property string jellyfinError: ""
+    readonly property bool jellyfinSignedIn: streaming.jellyfinConnected
+    onJellyfinSignedInChanged: if (jellyfinSignedIn) jellyfinError = ""
     property bool subsonicConnecting: false
     property string subsonicError: ""
+    readonly property bool subsonicSignedIn: streaming.subsonicConnected
+    onSubsonicSignedInChanged: if (subsonicSignedIn) subsonicError = ""
 
     ShortcutDefinitions {
         id: shortcutDefinitions
@@ -3601,8 +3605,9 @@ ApplicationWindow {
         })
         if (start < 0) return
         startsAtGivenPosition = positionMs >= 0
-        startPlayback(queue, start)
+        const started = startPlayback(queue, start)
         startsAtGivenPosition = false
+        if (!started) return
         if (positionMs > 0) player.seek(positionMs)
         if (!playing) player.pause()
     }
@@ -3899,7 +3904,7 @@ ApplicationWindow {
     function continueWithSimilar() {
         if (appendAutoplayPicks(library.similarTracks(...similarArguments())))
             playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(track => playQueuedTrack(track))
-        else if (!instantMixSeed) shuffleAll()
+        else if (!instantMixSeed && autoplayEverySource) shuffleAll()
     }
 
     // Songs autoplay added to this queue, by identity.

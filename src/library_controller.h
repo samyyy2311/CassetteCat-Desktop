@@ -238,6 +238,7 @@ class LibraryController final : public QAbstractListModel {
     QStringList m_folders;
     QStringList m_missingFolders;
     bool m_checkingFolders = false;
+    bool m_checkFoldersAgain = false;
     QVariantList m_tracks;
     QVariantList m_departed;
     bool m_departedLoaded = false;

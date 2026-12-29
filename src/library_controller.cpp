@@ -2318,8 +2318,10 @@ void LibraryController::setMissingFolders(const QStringList &missing) {
 }
 
 void LibraryController::checkMissingFolders() {
-    if (m_checkingFolders)
+    if (m_checkingFolders) {
+        m_checkFoldersAgain = true;
         return;
+    }
     m_checkingFolders = true;
     // A drive that's gone can take seconds to answer.
     QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders] {
@@ -2333,6 +2335,9 @@ void LibraryController::checkMissingFolders() {
                 return;
             self->m_checkingFolders = false;
             self->setMissingFolders(missing);
+            // The folders may have changed meanwhile.
+            if (std::exchange(self->m_checkFoldersAgain, false))
+                self->checkMissingFolders();
         });
     });
 }

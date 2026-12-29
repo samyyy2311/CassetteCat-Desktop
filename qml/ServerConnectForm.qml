@@ -16,6 +16,9 @@ ColumnLayout {
     readonly property string errorText: protocol === "jellyfin" ? appWindow.jellyfinError : appWindow.subsonicError
     readonly property bool quickConnecting: protocol === "jellyfin" && streamingController.jellyfinQuickConnecting
     readonly property string quickConnectCode: protocol === "jellyfin" ? streamingController.jellyfinQuickConnectCode : ""
+    // Saved but refused, so there is still something to disconnect.
+    readonly property bool canDisconnect: errorText.length > 0 && Boolean(streamingController.serverConfigSnapshot()[protocol + "/connected"])
+    signal disconnectRequested()
     property bool useAppKey: false
     property bool trustCert: false
     property bool awayAddressSaved: true
@@ -276,6 +279,14 @@ ColumnLayout {
         font.family: bodyFont
         font.pixelSize: 12
         wrapMode: Text.WordWrap
+    }
+
+    SettingButton {
+        visible: root.canDisconnect
+        text: qsTr("Disconnect")
+        iconName: "log-out"
+        accessibleName: qsTr("Disconnect server")
+        onClicked: root.disconnectRequested()
     }
 
     SettingCard {

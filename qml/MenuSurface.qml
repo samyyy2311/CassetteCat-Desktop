@@ -21,6 +21,8 @@ Rectangle {
             lastPosition = null
             awayTimer.stop()
         }
+        // Leaving the window straight from the menu counts as moving away.
+        onHoveredChanged: if (!hovered && lastPosition && parent !== root) awayTimer.start()
         onPointChanged: {
             if (!hovered || parent === root) return
             const position = point.position

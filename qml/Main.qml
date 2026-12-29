@@ -450,6 +450,7 @@ ApplicationWindow {
     property bool sleepFadeOut: true
     property int sleepTimerRemainingSeconds: 0
     property bool autoplayEnabled: false
+    property bool autoplayEverySource: false
     property int crossfadeSeconds: 0
     property bool volumeLimitEnabled: false
     property int maxVolumePercent: 80
@@ -642,7 +643,8 @@ ApplicationWindow {
             if (index < 0 || !upcoming.length || queueRevision !== instantMixQueueRevision || player.shuffleEnabled) return
             const played = playbackQueue.slice(0, index + 1)
             const picks = library.similarTracks([instantMixSeed], played.map(track => track.filePath), [], upcoming.length,
-                                                favoriteTracks, played[index], streaming.remoteTracks, scores)
+                                                favoriteTracks, played[index], streaming.remoteTracks, scores,
+                                                autoplayEverySource)
             const queue = uniqueTracks(played.concat(picks))
             playbackQueue = queue
             originalPlaybackQueue = queue.slice()
@@ -1105,6 +1107,7 @@ ApplicationWindow {
             excludedFolders = []
         }
         autoplayEnabled = appSettings.value("player/autoplayEnabled", false)
+        autoplayEverySource = appSettings.value("player/autoplayEverySource", false)
         crossfadeSeconds = Number(appSettings.value("player/crossfadeSeconds", 0))
         sleepFadeOut = appSettings.value("player/sleepFadeOut", true)
         volumeLimitEnabled = appSettings.value("player/volumeLimitEnabled", false)
@@ -2200,6 +2203,7 @@ ApplicationWindow {
     }
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
+    onAutoplayEverySourceChanged: saveSetting("player/autoplayEverySource", autoplayEverySource)
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
     onVolumeLimitEnabledChanged: {
         saveSetting("player/volumeLimitEnabled", volumeLimitEnabled)
@@ -2558,6 +2562,7 @@ ApplicationWindow {
             "lyrics/activeStyle": lyricsActiveStyle,
             "lyrics/preferLocal": preferLocalLyrics,
             "player/autoplayEnabled": autoplayEnabled,
+            "player/autoplayEverySource": autoplayEverySource,
             "player/crossfadeSeconds": crossfadeSeconds,
             "player/sleepFadeOut": sleepFadeOut,
             "player/volumeLimitEnabled": volumeLimitEnabled,
@@ -3876,7 +3881,7 @@ ApplicationWindow {
     function startInstantMix(track) {
         if (!track || !track.filePath || track.format === "STREAM") return
         const songs = [track].concat(library.similarTracks([track], [], [], 25, favoriteTracks, track,
-                                                           streaming.remoteTracks))
+                                                           streaming.remoteTracks, {}, autoplayEverySource))
         if (!startPlayback(songs, 0, false)) {
             playlistStatus = qsTr("Couldn't start the Instant Mix")
             return
@@ -3912,7 +3917,7 @@ ApplicationWindow {
         return [instantMixSeed ? [instantMixSeed] : [current].concat(recent),
                 [current.filePath].concat(paths(playbackQueue.slice(index))), heard.concat(paths(playbackHistory)), 20,
                 favoriteTracks, playbackQueue[playbackQueue.length - 1] || current, streaming.remoteTracks,
-                instantMixSeed ? instantMixSoundsAlike : ({})]
+                instantMixSeed ? instantMixSoundsAlike : ({}), autoplayEverySource]
     }
 
     function queueRunsLow() {
@@ -4191,6 +4196,7 @@ ApplicationWindow {
             inAppShortcutBindings: window.inAppShortcutBindings,
             miniPlayerAlwaysOnTop: window.miniPlayerAlwaysOnTop,
             autoplayEnabled: window.autoplayEnabled,
+            autoplayEverySource: window.autoplayEverySource,
             crossfadeSeconds: window.crossfadeSeconds,
             sleepFadeOut: window.sleepFadeOut,
             volumeLimitEnabled: window.volumeLimitEnabled,
@@ -5376,6 +5382,7 @@ ApplicationWindow {
                                 sleepFadeOut: window.sleepFadeOut
                                 downloadRules: window.downloadRules
                                 autoplayEnabled: window.autoplayEnabled
+                                autoplayEverySource: window.autoplayEverySource
                                 crossfadeSeconds: window.crossfadeSeconds
                                 volumeLimitEnabled: window.volumeLimitEnabled
                                 maxVolumePercent: window.maxVolumePercent
@@ -5454,6 +5461,7 @@ ApplicationWindow {
                                 onDownloadRulesSelected: value => window.downloadRules = window.validDownloadRules(value)
                                 onDownloadsRemoveRequested: window.removeDownloads()
                                 onAutoplaySelected: value => window.autoplayEnabled = value
+                                onAutoplayEverySourceSelected: value => window.autoplayEverySource = value
                                 onCrossfadeSelected: value => window.crossfadeSeconds = value
                                 onVolumeLimitSelected: value => window.volumeLimitEnabled = value
                                 onMaxVolumeSelected: value => window.maxVolumePercent = value

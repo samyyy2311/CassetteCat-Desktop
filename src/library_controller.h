@@ -112,16 +112,16 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
-    /// The first seed counts most. Songs in heardPaths come only when nothing else is left.
+    /// The first seed counts most, and picks come from its source unless everySource is set. Songs in heardPaths come only when nothing else is left.
     Q_INVOKABLE QVariantList similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                            const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},
-                                           const QVariantMap &soundsAlike = {}) const;
+                                           const QVariantMap &soundsAlike = {}, bool everySource = false) const;
     /// similarTracks without holding up the interface; similarTracksFound brings the songs.
     Q_INVOKABLE void findSimilarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                        const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                        const QVariantMap &previous, const QVariantList &serverTracks,
-                                       const QVariantMap &soundsAlike);
+                                       const QVariantMap &soundsAlike, bool everySource);
     Q_INVOKABLE QVariantMap catalogGroups() const;
     Q_INVOKABLE QString albumKey(const QVariantMap &track) const;
     Q_INVOKABLE QVariantList albumTracks(const QString &key) const;
@@ -193,7 +193,7 @@ class LibraryController final : public QAbstractListModel {
     static QVariantList similarAmong(const QVariantList &tracks, const QVariantList &seeds,
                                      const QStringList &excludePaths, const QStringList &heardPaths, int limit,
                                      const QVariantMap &favorites, const QVariantMap &previous,
-                                     const QVariantMap &soundsAlike);
+                                     const QVariantMap &soundsAlike, bool everySource);
 
     void finishImport(int added, int found, const QVariantList &playlists, int playlistSongs);
     void setImportingHistory(bool importing);

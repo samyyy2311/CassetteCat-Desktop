@@ -5,6 +5,7 @@ ColumnLayout {
     id: root
     property bool resumeQueueOnLaunch: true
     property bool autoplayEnabled: false
+    property bool autoplayEverySource: false
     property string sleepTimerMode: "off"
     property string sleepTimerStatus: qsTr("Off")
     property bool sleepFadeOut: true
@@ -21,6 +22,7 @@ ColumnLayout {
 
     signal resumeQueueOnLaunchSelected(bool value)
     signal autoplaySelected(bool value)
+    signal autoplayEverySourceSelected(bool value)
     signal sleepTimerSelected(string value)
     signal sleepTimerCancelled()
     signal sleepFadeOutSelected(bool value)
@@ -68,6 +70,19 @@ ColumnLayout {
                 checked: root.autoplayEnabled
                 onToggled: val => root.autoplaySelected(val)
             }
+        }
+
+        SettingChoiceGroup {
+            visible: streaming.subsonicConnected || streaming.jellyfinConnected
+            iconName: "list-music"
+            title: qsTr("Similar Songs From")
+            subtitle: qsTr("For Autoplay and Instant Mix")
+            options: [
+                { value: false, label: qsTr("Same Source") },
+                { value: true, label: qsTr("Everything") }
+            ]
+            selectedValue: root.autoplayEverySource
+            onOptionSelected: value => root.autoplayEverySourceSelected(value)
         }
     }
 

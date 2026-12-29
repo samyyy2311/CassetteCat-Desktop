@@ -29,6 +29,7 @@ const settings = {
     resumeQueueOnLaunch: isSwitch,
     miniPlayerAlwaysOnTop: isSwitch,
     autoplayEnabled: isSwitch,
+    autoplayEverySource: isSwitch,
     crossfadeSeconds: between(0, 12),
     sleepFadeOut: isSwitch,
     volumeLimitEnabled: isSwitch,

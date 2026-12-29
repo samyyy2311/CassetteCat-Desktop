@@ -39,6 +39,7 @@ Item {
     property string sleepTimerStatus: qsTr("Off")
     property bool sleepFadeOut: true
     property bool autoplayEnabled: false
+    property bool autoplayEverySource: false
     property int crossfadeSeconds: 0
     property bool volumeLimitEnabled: false
     property int maxVolumePercent: 80
@@ -126,6 +127,7 @@ Item {
     signal showRemainingTimeSelected(bool value)
     signal resumeQueueOnLaunchSelected(bool value)
     signal autoplaySelected(bool value)
+    signal autoplayEverySourceSelected(bool value)
     signal crossfadeSelected(int value)
     signal sleepTimerSelected(string value)
     signal sleepTimerCancelled()
@@ -503,6 +505,7 @@ Item {
                                     SettingsPlaybackSection {
                                         resumeQueueOnLaunch: root.resumeQueueOnLaunch
                                         autoplayEnabled: root.autoplayEnabled
+                                        autoplayEverySource: root.autoplayEverySource
                                         sleepTimerMode: root.sleepTimerMode
                                         sleepTimerStatus: root.sleepTimerStatus
                                         sleepFadeOut: root.sleepFadeOut
@@ -511,6 +514,7 @@ Item {
                                         onDownloadsRemoveRequested: root.downloadsRemoveRequested()
                                         onResumeQueueOnLaunchSelected: value => root.resumeQueueOnLaunchSelected(value)
                                         onAutoplaySelected: value => root.autoplaySelected(value)
+                                        onAutoplayEverySourceSelected: value => root.autoplayEverySourceSelected(value)
                                         onSleepTimerSelected: value => root.sleepTimerSelected(value)
                                         onSleepTimerCancelled: root.sleepTimerCancelled()
                                         onSleepFadeOutSelected: value => root.sleepFadeOutSelected(value)

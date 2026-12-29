@@ -79,7 +79,7 @@ RowLayout {
             padding: 6
             // A press on the tab toggles instead of closing and reopening.
             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
-            background: MenuSurface {}
+            background: MenuSurface { menu: tabMenu }
 
             Repeater {
                 model: root.tabs

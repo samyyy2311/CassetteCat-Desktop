@@ -26,7 +26,11 @@ Item {
     readonly property bool isCompactDensity: compact || (typeof window !== "undefined" && window.trackDensity === "compact")
     readonly property bool highlighted: rowMouse.containsMouse || (rowMouse.enabled && activeFocus && !mouseFocused)
     property bool mouseFocused: false
-    onActiveFocusChanged: if (!activeFocus && Window.active) mouseFocused = false
+    onActiveFocusChanged: if (!activeFocus && Window.active) Qt.callLater(noteFocusLeft)
+    function noteFocusLeft() {
+        // An open menu hands focus back to whatever the click left it on.
+        if (!activeFocus && !Overlay.overlay.visible) mouseFocused = false
+    }
 
     Accessible.role: Accessible.ListItem
     Accessible.name: track ? (track.title || track.fileName || "") : ""

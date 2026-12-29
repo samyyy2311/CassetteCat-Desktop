@@ -5906,10 +5906,15 @@ ApplicationWindow {
                         tint: silverDim
                         tooltipText: qsTr("Track options")
                         onClicked: {
+                            if (dockTrackMenu.visible) {
+                                dockTrackMenu.close()
+                                return
+                            }
                             dockTrackMenu.parent = dockTrackMenuButton
                             dockTrackMenu.x = 0
-                            // Bound: the menu settles its height after opening.
-                            dockTrackMenu.y = Qt.binding(() => -dockTrackMenu.height - 8)
+                            // Above the whole bar, not only the button. Bound: the menu settles its height after opening.
+                            const barTop = miniPlayerDock.mapToItem(dockTrackMenuButton, 0, 0).y
+                            dockTrackMenu.y = Qt.binding(() => barTop - dockTrackMenu.height - 8)
                             dockTrackMenu.open()
                         }
                     }

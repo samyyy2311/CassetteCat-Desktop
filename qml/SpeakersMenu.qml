@@ -9,7 +9,9 @@ Menu {
     implicitWidth: 230
     height: Math.min(implicitHeight, window.height - 16)
     padding: 6
-    background: MenuSurface {}
+    // A press on the button toggles instead of closing and reopening.
+    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+    background: MenuSurface { menu: root }
     onAboutToShow: if (!offlineBlackout) speakers.search()
 
     // Measured from the button, stopping short of the window's top.
@@ -20,6 +22,10 @@ Menu {
         return Math.max(8 - item.mapToItem(null, 0, 0).y, -menuHeight - 8)
     }
     function popupAbove(item) {
+        if (visible) {
+            close()
+            return
+        }
         popup(item, item.width - implicitWidth, yAbove(item, implicitHeight))
         aboveButton = true
     }

@@ -21,7 +21,11 @@ Item {
     readonly property bool selected: appWindow.page === destination && !appWindow.nowPlayingOpen
     readonly property bool highlighted: navMouse.containsMouse || (activeFocus && !mouseFocused)
     property bool mouseFocused: false
-    onActiveFocusChanged: if (!activeFocus && Window.active) mouseFocused = false
+    onActiveFocusChanged: if (!activeFocus && Window.active) Qt.callLater(noteFocusLeft)
+    function noteFocusLeft() {
+        // An open menu hands focus back to whatever the click left it on.
+        if (!activeFocus && !Overlay.overlay.visible) mouseFocused = false
+    }
 
     function activate() {
         appWindow.nowPlayingOpen = false

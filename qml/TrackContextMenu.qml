@@ -15,7 +15,7 @@ Menu {
     implicitWidth: 190
     padding: 6
 
-    background: MenuSurface {}
+    background: MenuSurface { menu: root }
 
     AppMenuItem {
         text: qsTr("Play Next")

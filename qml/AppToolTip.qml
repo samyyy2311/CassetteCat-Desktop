@@ -8,13 +8,15 @@ ToolTip {
     property Item targetItem: null
 
     readonly property bool isTargetHovered: {
+        if (text.length === 0) return false
         if (visibleTarget !== undefined) return Boolean(visibleTarget)
         if (targetItem && typeof targetItem.containsMouse !== "undefined") return targetItem.containsMouse
         if (parent && typeof parent.containsMouse !== "undefined") return parent.containsMouse
         return false
     }
 
-    visible: isTargetHovered && text.length > 0
+    // Only hover, or a text that changes would show it again after the timeout.
+    visible: isTargetHovered
     delay: 350
     timeout: 2500
 

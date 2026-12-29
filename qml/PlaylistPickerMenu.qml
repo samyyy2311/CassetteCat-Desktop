@@ -9,7 +9,7 @@ Menu {
 
     implicitWidth: 220
     padding: 6
-    background: MenuSurface {}
+    background: MenuSurface { menu: root }
 
     Repeater {
         model: root.standardPlaylists

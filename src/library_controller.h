@@ -191,6 +191,8 @@ class LibraryController final : public QAbstractListModel {
     };
     static ListeningHints playedAround(const QList<Listen> &entries, const QStringList &seedKeys, qint64 now);
     static ListeningHints listeningAround(const QVariantList &seeds);
+    // The library and the server, without songs on a drive that isn't connected.
+    QVariantList pickableTracks(const QVariantList &serverTracks) const;
     static QVariantList similarAmong(const QVariantList &tracks, const QVariantList &seeds,
                                      const QStringList &excludePaths, const QStringList &heardPaths, int limit,
                                      const QVariantMap &favorites, const QVariantMap &previous,

@@ -577,6 +577,10 @@ bool LibraryController::checkFolders() {
         library.setMissingFolders({missing});
         check.expect(library.isOnMissingFolder(kept) && !library.isOnMissingFolder(present + "/New.wav"),
                      "knows which songs can't be reached");
+        const QVariantList pickable = library.pickableTracks({});
+        check.expect(pickable.size() == 1 &&
+                         pickable.first().toMap().value("filePath").toString() == present + "/New.wav",
+                     "picks no songs that can't be reached");
         check.expect(!library.isOnMissingFolder(missing + " 2/Song.flac"), "tells folders with similar names apart");
         library.setMissingFolders({});
         check.expect(!library.isOnMissingFolder(kept), "takes a song back once its drive is");
@@ -1550,11 +1554,19 @@ QVariantList LibraryController::similarAmong(const QVariantList &tracks, const Q
     return drawMix(fresh.isEmpty() ? again : fresh, soundsAlike, limit, previous);
 }
 
+QVariantList LibraryController::pickableTracks(const QVariantList &serverTracks) const {
+    QVariantList tracks = playbackTracks();
+    if (!m_missingFolders.isEmpty())
+        tracks.removeIf(
+            [this](const QVariant &track) { return isOnMissingFolder(track.toMap().value("filePath").toString()); });
+    return tracks + serverTracks;
+}
+
 QVariantList LibraryController::similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                               const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                               const QVariantMap &previous, const QVariantList &serverTracks,
                                               const QVariantMap &soundsAlike, bool everySource) const {
-    return similarAmong(playbackTracks() + serverTracks, seeds, excludePaths, heardPaths, limit, favorites, previous,
+    return similarAmong(pickableTracks(serverTracks), seeds, excludePaths, heardPaths, limit, favorites, previous,
                         soundsAlike, everySource);
 }
 
@@ -1563,7 +1575,7 @@ void LibraryController::findSimilarTracks(const QVariantList &seeds, const QStri
                                           const QVariantMap &previous, const QVariantList &serverTracks,
                                           const QVariantMap &soundsAlike, bool everySource) {
     const int request = ++m_similarRequest;
-    QThreadPool::globalInstance()->start([=, self = QPointer(this), tracks = playbackTracks() + serverTracks] {
+    QThreadPool::globalInstance()->start([=, self = QPointer(this), tracks = pickableTracks(serverTracks)] {
         const QVariantList picks =
             similarAmong(tracks, seeds, excludePaths, heardPaths, limit, favorites, previous, soundsAlike, everySource);
         QMetaObject::invokeMethod(qApp, [self, picks, request] {

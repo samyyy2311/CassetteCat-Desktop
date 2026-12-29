@@ -172,7 +172,7 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
             const QString message = reply->error() != QNetworkReply::NoError
                                         ? friendlyError(reply, response.value("_error").toString())
                                         : response.value("_error").toString();
-            setStatus("subsonic", true, message);
+            setStatus("subsonic", m_subsonicConnected, message);
             emit serverFailed("subsonic", message);
             finishRefreshStage("subsonic");
             return;
@@ -181,7 +181,7 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
         // An empty library still returns albumList2.
         if (!response.value("albumList2").isObject()) {
             const QString message = QString("Unexpected Subsonic response; keeping the previous library.");
-            setStatus("subsonic", true, message);
+            setStatus("subsonic", m_subsonicConnected, message);
             emit serverFailed("subsonic", message);
             finishRefreshStage("subsonic");
             return;
@@ -524,7 +524,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         }
         if (reply->error() != QNetworkReply::NoError) {
             const QString message = friendlyError(reply, QString("Couldn't load the Jellyfin library."));
-            setStatus("jellyfin", true, message);
+            setStatus("jellyfin", m_jellyfinConnected, message);
             emit serverFailed("jellyfin", message);
             finishRefreshStage("jellyfin");
             return;
@@ -533,7 +533,7 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         const QJsonDocument doc = QJsonDocument::fromJson(reply->readAll());
         if (!doc.isObject() || !doc.object().value("Items").isArray()) {
             const QString message = QString("Couldn't parse the Jellyfin library response.");
-            setStatus("jellyfin", true, message);
+            setStatus("jellyfin", m_jellyfinConnected, message);
             emit serverFailed("jellyfin", message);
             finishRefreshStage("jellyfin");
             return;

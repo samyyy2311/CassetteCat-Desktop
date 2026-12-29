@@ -748,6 +748,10 @@ ApplicationWindow {
         })
     }
 
+    function isServerPath(filePath) {
+        return filePath.startsWith("subsonic:") || filePath.startsWith("jellyfin:")
+    }
+
     function availableTracks() {
         return library.playbackTracks()
     }
@@ -1215,12 +1219,12 @@ ApplicationWindow {
             favoriteTracks = {}
         }
         try {
-            radioFavoriteStations = JSON.parse(appSettings.value("radio/favorites", "[]") || "[]")
+            radioFavoriteStations = trimmedStations(appSettings.value("radio/favorites", "[]"))
         } catch (e) {
             radioFavoriteStations = []
         }
         try {
-            radioRecentStations = JSON.parse(appSettings.value("radio/recents", "[]") || "[]")
+            radioRecentStations = trimmedStations(appSettings.value("radio/recents", "[]"))
         } catch (e) {
             radioRecentStations = []
         }
@@ -1271,6 +1275,11 @@ ApplicationWindow {
                 window.requestActivate()
             })
         }
+    }
+
+    // Stations saved by older versions kept stray spaces around their names.
+    function trimmedStations(saved) {
+        return JSON.parse(saved || "[]").map(station => Object.assign({}, station, { name: String(station.name || "").trim() }))
     }
 
     function restoreLastPlayedTrack() {
@@ -2207,7 +2216,14 @@ ApplicationWindow {
     }
     onSleepFadeOutChanged: saveSetting("player/sleepFadeOut", sleepFadeOut)
     onAutoplayEnabledChanged: saveSetting("player/autoplayEnabled", autoplayEnabled)
-    onAutoplayEverySourceChanged: saveSetting("player/autoplayEverySource", autoplayEverySource)
+    onAutoplayEverySourceChanged: {
+        saveSetting("player/autoplayEverySource", autoplayEverySource)
+        // Songs still being picked may come from the wrong source now.
+        if (similarRequestedFor) {
+            similarRequestedFor = ""
+            topUpQueue()
+        }
+    }
     onCrossfadeSecondsChanged: saveSetting("player/crossfadeSeconds", crossfadeSeconds)
     onVolumeLimitEnabledChanged: {
         saveSetting("player/volumeLimitEnabled", volumeLimitEnabled)
@@ -2928,7 +2944,7 @@ ApplicationWindow {
     }
 
     function syncServerFavorite(filePath, favorite) {
-        if (!filePath.startsWith("subsonic:") && !filePath.startsWith("jellyfin:")) return
+        if (!isServerPath(filePath)) return
         saveUnsentServerUnlikes(LikesSync.withServerUnlike(unsentServerUnlikes, normalizedPlaylistPath(filePath), !favorite))
         streaming.setServerFavorite(filePath, favorite)
     }
@@ -3904,7 +3920,7 @@ ApplicationWindow {
     function continueWithSimilar() {
         if (appendAutoplayPicks(library.similarTracks(...similarArguments())))
             playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(track => playQueuedTrack(track))
-        else if (!instantMixSeed && autoplayEverySource) shuffleAll()
+        else if (!instantMixSeed && (autoplayEverySource || !isServerPath(player.currentTrack.filePath))) shuffleAll()
     }
 
     // Songs autoplay added to this queue, by identity.
@@ -3971,7 +3987,7 @@ ApplicationWindow {
     }
 
     function shuffleAll() {
-        const queue = uniqueTracks(availableTracks())
+        const queue = uniqueTracks(availableTracks().filter(track => !library.isOnMissingFolder(track.filePath)))
         if (!queue.length) return
         shufflePlayback(queue)
     }
@@ -4044,7 +4060,7 @@ ApplicationWindow {
                 playlistStatus = qsTr("Couldn't play %1").arg(player.currentTrack.title || "")
             // Only the server's other address may answer on this network.
             const path = player.currentTrack ? String(player.currentTrack.filePath || "") : ""
-            if (player.error && (path.startsWith("subsonic:") || path.startsWith("jellyfin:")))
+            if (player.error && isServerPath(path))
                 streaming.checkServerAddresses()
         }
         function onCurrentLyricsChanged() {

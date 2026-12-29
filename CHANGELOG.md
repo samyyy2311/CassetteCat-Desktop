@@ -4,6 +4,27 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.3.1] - 2026-12-30
+
+### Memory
+
+* Closed to the tray, the app holds about half the memory it did.
+* A long listening history and covers on high-resolution screens take less memory.
+
+### Autoplay
+
+* Similar Songs From, in Settings > Playback, keeps Autoplay and Instant Mix to the same source as the song, so music from your computer and your server no longer mixes on its own. Choose Everything to mix them. It shows when you're signed in to a server.
+* A song you have both on the computer and on a server plays once, from the one you started.
+
+### Fixes
+
+* Opening Search no longer freezes the app.
+* Menus and tooltips close once the mouse moves away.
+* Songs on a drive that isn't connected are marked, and Autoplay skips them.
+* The app asks you to sign in again when a server stops accepting your sign-in.
+* The Now Playing background stays still while paused.
+* **Mac (beta):** icons should show up now. I haven't been able to check this on a real Mac, so please tell me if any are still missing.
+
 ## [1.3.0] - 2026-12-24
 
 ### Updates and Mac

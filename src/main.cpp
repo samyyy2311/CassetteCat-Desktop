@@ -516,9 +516,6 @@ void prepareProcess() {
     QSurfaceFormat surfaceFormat = QSurfaceFormat::defaultFormat();
     surfaceFormat.setSwapInterval(1);
     QSurfaceFormat::setDefaultFormat(surfaceFormat);
-    // Frees CPU copies after upload; the pixmap cache can rebuild them after tray release.
-    if (!qEnvironmentVariableIsSet("QSG_TRANSIENT_IMAGES"))
-        qputenv("QSG_TRANSIENT_IMAGES", "1");
 }
 
 // Windows passes argv in the system code page, mangling other scripts.
@@ -862,8 +859,10 @@ int main(int argc, char *argv[]) {
 
     mainWindow = firstWindow(engine);
     if (mainWindow) {
-        // Hidden in the tray, the window gives its graphics memory back.
+        // Hidden in the tray, the window gives its graphics memory back. Qt needs both, and crashes on showing
+        // the window again if QSG_TRANSIENT_IMAGES dropped the pictures it redraws from.
         mainWindow->setPersistentGraphics(false);
+        mainWindow->setPersistentSceneGraph(false);
     }
     if (mainWindow)
         showMainWindow(mainWindow, startsInTray(appSettings, tray), smtc, appIcon);

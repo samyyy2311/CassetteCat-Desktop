@@ -522,8 +522,9 @@ set_target_properties(CassetteCat PROPERTIES
 # read-only relocation table on Linux. PIE, stack protection and fortified calls are already on by default there.
 if(MSVC)
     target_compile_options(CassetteCat PRIVATE /guard:cf)
-    # app.rc embeds src/app.manifest, so the linker mustn't add its own.
-    target_link_options(CassetteCat PRIVATE /guard:cf /MANIFEST:NO)
+    target_link_options(CassetteCat PRIVATE /guard:cf)
+    # Merged into the manifest the linker makes. MinGW makes none, so there app.rc adds it.
+    target_sources(CassetteCat PRIVATE src/app.manifest)
 elseif(UNIX AND NOT APPLE)
     target_link_options(CassetteCat PRIVATE -Wl,-z,relro,-z,now)
 endif()
@@ -645,6 +646,8 @@ if(CASSETTECAT_BUILD_TESTING AND BUILD_TESTING)
     add_test(NAME self-check COMMAND CassetteCat --self-check)
     add_test(NAME catalog-tracklist COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_catalogtracklist.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
     add_test(NAME menus COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_menus.qml" -import "${CMAKE_CURRENT_SOURCE_DIR}/qml")
+    # The style main.cpp sets.
+    set_tests_properties(menus PROPERTIES ENVIRONMENT QT_QUICK_CONTROLS_STYLE=Basic)
     add_test(NAME track-titles COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_tracktitles.qml")
     add_test(NAME queue-order COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_queueorder.qml")
     add_test(NAME imported-playlists COMMAND Qt6::qmltestrunner -input "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_importedplaylists.qml")

@@ -590,6 +590,9 @@ ApplicationWindow {
                 subsonicError = message
             }
         }
+        function onSignInExpired(protocol) {
+            playlistStatus = qsTr("Sign in to %1 again").arg(protocol === "jellyfin" ? "Jellyfin" : "Subsonic")
+        }
         // Unlikes only go the other way, so an older server copy never undoes a like here.
         function onRemoteTracksChanged() {
             downloadSync.restart()

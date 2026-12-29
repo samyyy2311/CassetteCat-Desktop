@@ -210,8 +210,10 @@ QJsonObject parseSubsonicBody(const QByteArray &body) {
     }
     const QJsonObject response = doc.object().value("subsonic-response").toObject();
     if (response.value("status").toString() != "ok") {
-        const QString message = response.value("error").toObject().value("message").toString();
-        return {{"_error", message.isEmpty() ? QString("Subsonic request failed") : message}};
+        const QJsonObject error = response.value("error").toObject();
+        const QString message = error.value("message").toString();
+        return {{"_error", message.isEmpty() ? QString("Subsonic request failed") : message},
+                {"_errorCode", error.value("code").toInt()}};
     }
     return response;
 }

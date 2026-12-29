@@ -730,6 +730,14 @@ void StreamingController::finishRefreshStage(const QString &provider) {
     }
 }
 
+void StreamingController::askToSignInAgain(const QString &protocol) {
+    const QString message = tr("Your sign-in no longer works. Sign in again.");
+    setStatus(protocol, false, message);
+    emit serverFailed(protocol, message);
+    emit signInExpired(protocol);
+    finishRefreshStage(protocol);
+}
+
 void StreamingController::cancelPendingRequests() {
     cancelJellyfinQuickConnect();
     ++m_subConnectToken;
@@ -1331,6 +1339,7 @@ bool runSelfChecks(bool includeVaultProbe) {
     const QByteArray failBody =
         R"({"subsonic-response": {"status": "failed", "error": {"code": 40, "message": "Wrong username"}}})";
     check(parseSubsonicBody(failBody).value("_error").toString() == "Wrong username", "subsonic-error-message");
+    check(parseSubsonicBody(failBody).value("_errorCode").toInt() == 40, "subsonic-error-code");
     check(parseSubsonicBody(QByteArray("{broken")).contains("_error"), "subsonic-broken-json");
 
     const QString preHeader = jellyfinAuthHeader("device-1", {});

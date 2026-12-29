@@ -163,6 +163,12 @@ void StreamingController::fetchSubsonicAlbumIds(const QString &base, const Subso
 
         const QJsonObject response = parseSubsonicBody(reply->readAll());
         if (response.contains("_error") || reply->error() != QNetworkReply::NoError) {
+            // 40 is a wrong username or password, 44 a refused app key.
+            const int code = response.value("_errorCode").toInt();
+            if (code == 40 || code == 44 || reply->error() == QNetworkReply::AuthenticationRequiredError) {
+                askToSignInAgain("subsonic");
+                return;
+            }
             const QString message = reply->error() != QNetworkReply::NoError
                                         ? friendlyError(reply, response.value("_error").toString())
                                         : response.value("_error").toString();
@@ -512,6 +518,10 @@ void StreamingController::fetchJellyfinPage(const QString &base, const QString &
         if (tokenSnapshot != m_jellyfinRefreshToken)
             return;
 
+        if (reply->error() == QNetworkReply::AuthenticationRequiredError) {
+            askToSignInAgain("jellyfin");
+            return;
+        }
         if (reply->error() != QNetworkReply::NoError) {
             const QString message = friendlyError(reply, QString("Couldn't load the Jellyfin library."));
             setStatus("jellyfin", true, message);

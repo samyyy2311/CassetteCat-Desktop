@@ -107,6 +107,7 @@ endif()
 if(WIN32)
     set_property(SOURCE "${CMAKE_CURRENT_BINARY_DIR}/app.rc" APPEND PROPERTY OBJECT_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/cassettecat_icon.ico"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/app.manifest"
     )
 endif()
 
@@ -521,7 +522,8 @@ set_target_properties(CassetteCat PROPERTIES
 # read-only relocation table on Linux. PIE, stack protection and fortified calls are already on by default there.
 if(MSVC)
     target_compile_options(CassetteCat PRIVATE /guard:cf)
-    target_link_options(CassetteCat PRIVATE /guard:cf)
+    # app.rc embeds src/app.manifest, so the linker mustn't add its own.
+    target_link_options(CassetteCat PRIVATE /guard:cf /MANIFEST:NO)
 elseif(UNIX AND NOT APPLE)
     target_link_options(CassetteCat PRIVATE -Wl,-z,relro,-z,now)
 endif()

@@ -6388,6 +6388,7 @@ ApplicationWindow {
 
                     RotationAnimation on rotation {
                         running: nowPlayingOpen && window.visibility !== Window.Minimized
+                        paused: running && !shownPlaying
                         from: index ? 360 : 0
                         to: index ? 0 : 360
                         duration: index ? 140000 : 100000

@@ -573,6 +573,14 @@ bool LibraryController::checkFolders() {
         check.expect(paths.contains(kept), "keeps the songs of a folder that isn't there");
         check.expect(paths.contains(present + "/New.wav"), "scans a folder named in another script");
         check.expect(paths.size() == 2, "drops a song deleted from a folder that is there");
+        library.m_autoScan = false;
+        library.setMissingFolders({missing});
+        check.expect(library.isOnMissingFolder(kept) && !library.isOnMissingFolder(present + "/New.wav"),
+                     "knows which songs can't be reached");
+        check.expect(!library.isOnMissingFolder(missing + " 2/Song.flac"), "tells folders with similar names apart");
+        library.setMissingFolders({});
+        check.expect(!library.isOnMissingFolder(kept), "takes a song back once its drive is");
+        library.m_autoScan = true;
         const QString inner = present + "/Inner.flac";
         library.m_folders = {present, music.path()};
         library.m_tracks = {QVariantMap{{"filePath", inner}, {"title", "Old"}}};
@@ -2243,7 +2251,48 @@ void LibraryController::rescanChangedFolders() {
     startScan();
 }
 
+bool LibraryController::isOnMissingFolder(const QString &filePath) const {
+    if (m_missingFolders.isEmpty())
+        return false;
+    const QString path = normalizedPath(filePath);
+    return std::any_of(m_missingFolders.cbegin(), m_missingFolders.cend(),
+                       [&](const QString &folder) { return path.startsWith(folderPrefix(folder)); });
+}
+
+void LibraryController::setMissingFolders(const QStringList &missing) {
+    if (missing == m_missingFolders)
+        return;
+    const QStringList before = std::exchange(m_missingFolders, missing);
+    emit missingFoldersChanged();
+    // Songs may have changed while the drive was away.
+    if (m_autoScan && std::any_of(before.cbegin(), before.cend(), [&](const QString &folder) {
+            return m_folders.contains(folder) && !missing.contains(folder);
+        }))
+        scanNow();
+}
+
+void LibraryController::checkMissingFolders() {
+    if (m_checkingFolders)
+        return;
+    m_checkingFolders = true;
+    // A drive that's gone can take seconds to answer.
+    QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders] {
+        QStringList missing;
+        for (const QString &folder : folders) {
+            if (!QFileInfo(folder).isDir())
+                missing.append(folder);
+        }
+        QMetaObject::invokeMethod(qApp, [self, missing] {
+            if (!self)
+                return;
+            self->m_checkingFolders = false;
+            self->setMissingFolders(missing);
+        });
+    });
+}
+
 void LibraryController::updateFolderWatch() {
+    checkMissingFolders();
     // Listing a large library is slow, above all on network drives.
     const int request = ++m_folderWatchRequest;
     QThreadPool::globalInstance()->start([self = QPointer(this), folders = m_folders, request] {

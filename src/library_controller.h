@@ -30,6 +30,7 @@ class LibraryController final : public QAbstractListModel {
     Q_PROPERTY(bool autoScan READ autoScan WRITE setAutoScan NOTIFY autoScanChanged)
     Q_PROPERTY(int trackCount READ trackCount NOTIFY tracksChanged)
     Q_PROPERTY(int visibleTrackCount READ visibleTrackCount NOTIFY visibleTracksChanged)
+    Q_PROPERTY(QStringList missingFolders READ missingFolders NOTIFY missingFoldersChanged)
     Q_PROPERTY(int lyricsRevision READ lyricsRevision NOTIFY lyricsChanged)
     // Held here, as the page can close and reopen during an import.
     Q_PROPERTY(bool importingHistory READ importingHistory NOTIFY importingHistoryChanged)
@@ -41,6 +42,12 @@ class LibraryController final : public QAbstractListModel {
     enum Role { TrackRole = Qt::UserRole + 1 };
 
     QStringList folders() const;
+    /// Folders that can't be reached, such as on an unplugged drive. Their songs stay in the library.
+    QStringList missingFolders() const {
+        return m_missingFolders;
+    }
+    Q_INVOKABLE bool isOnMissingFolder(const QString &filePath) const;
+    Q_INVOKABLE void checkMissingFolders();
     int trackCount() const {
         return m_trackCount;
     }
@@ -147,6 +154,7 @@ class LibraryController final : public QAbstractListModel {
 
   signals:
     void changed();
+    void missingFoldersChanged();
     void autoScanChanged();
     void missingArtworkCounted(int count);
     void similarTracksFound(const QVariantList &tracks);
@@ -198,6 +206,7 @@ class LibraryController final : public QAbstractListModel {
     void rescanChangedFolders();
     void finishScan();
     void updateFolderWatch();
+    void setMissingFolders(const QStringList &missing);
     void setFilter(const QString &query, const QString &format, bool strictFormat, bool favoritesOnly,
                    const QVariantMap &favorites, const QString &sortMetric, bool ascending,
                    const QVariantList &excludedFolders, int shortClipSeconds);
@@ -226,6 +235,8 @@ class LibraryController final : public QAbstractListModel {
     static QList<TrackLyrics> indexLyrics(const QList<LyricsSource> &sources);
 
     QStringList m_folders;
+    QStringList m_missingFolders;
+    bool m_checkingFolders = false;
     QVariantList m_tracks;
     QVariantList m_departed;
     bool m_departedLoaded = false;

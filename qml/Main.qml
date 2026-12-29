@@ -142,9 +142,18 @@ ApplicationWindow {
             library.loadRewindOffer(due.year, due.month)
     }
     onActiveChanged: if (active) {
+        library.checkMissingFolders()
         pairingNotices = 0
         offerRewind()
         offerDiscordInvite()
+    }
+
+    // Nothing announces a drive that comes back.
+    Timer {
+        interval: 5000
+        repeat: true
+        running: library.missingFolders.length > 0
+        onTriggered: library.checkMissingFolders()
     }
 
     Timer {
@@ -3591,7 +3600,9 @@ ApplicationWindow {
     }
 
     function shufflePlayback(source) {
-        const queue = uniqueTracks(source)
+        const songs = uniqueTracks(source)
+        const reachable = songs.filter(track => !library.isOnMissingFolder(track.filePath))
+        const queue = reachable.length ? reachable : songs
         if (!queue.length) return
         startPlayback(queue, Math.floor(Math.random() * queue.length), true)
     }
@@ -3644,6 +3655,10 @@ ApplicationWindow {
 
     function playQueuedTrack(track, retry = false) {
         if (!track) return false
+        if (library.isOnMissingFolder(track.filePath)) {
+            playlistStatus = qsTr("The drive with this song isn't connected")
+            return false
+        }
         if (!player.currentTrack || player.currentTrack.filePath !== track.filePath)
             finishHistoryTracking()
         if (!retry) {
@@ -4010,6 +4025,8 @@ ApplicationWindow {
                 playbackPending = false
                 playerStateDirty = true
             }
+            if (player.error)
+                library.checkMissingFolders()
             if (player.error)
                 playlistStatus = qsTr("Couldn't play %1").arg(player.currentTrack.title || "")
             // Only the server's other address may answer on this network.

@@ -112,7 +112,8 @@ class LibraryController final : public QAbstractListModel {
     Q_INVOKABLE void embedArtwork(const QStringList &filePaths, const QString &artworkUrl);
     Q_INVOKABLE QVariantMap firstPlayableTrack() const;
     Q_INVOKABLE QVariantList playbackTracks() const;
-    /// The first seed counts most, and picks come from its source unless everySource is set. Songs in heardPaths come only when nothing else is left.
+    /// The first seed counts most, and picks come from its source unless everySource is set. Songs in heardPaths come
+    /// only when nothing else is left.
     Q_INVOKABLE QVariantList similarTracks(const QVariantList &seeds, const QStringList &excludePaths,
                                            const QStringList &heardPaths, int limit, const QVariantMap &favorites,
                                            const QVariantMap &previous, const QVariantList &serverTracks = {},

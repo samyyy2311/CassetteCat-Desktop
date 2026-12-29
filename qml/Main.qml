@@ -3858,9 +3858,9 @@ ApplicationWindow {
         if (!queue.length) return
         const currentIndex = currentQueueIndex(queue)
         // Skips songs that can't open, such as from a server signed out of.
-        if (queue.slice(currentIndex + 1).some(playQueuedTrack)) return
+        if (queue.slice(currentIndex + 1).some(track => playQueuedTrack(track))) return
         if (currentIndex >= 0 && repeatMode === 1) {
-            queue.slice(0, currentIndex + 1).some(playQueuedTrack)
+            queue.slice(0, currentIndex + 1).some(track => playQueuedTrack(track))
         } else if (currentIndex >= 0 && player.currentTrack && player.currentTrack.format !== "STREAM" && (autoplayEnabled || instantMixSeed)
                    && library.trackCount > 0) {
             continueWithSimilar()
@@ -3893,7 +3893,7 @@ ApplicationWindow {
 
     function continueWithSimilar() {
         if (appendAutoplayPicks(library.similarTracks(...similarArguments())))
-            playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(playQueuedTrack)
+            playbackQueue.slice(currentQueueIndex(playbackQueue) + 1).some(track => playQueuedTrack(track))
         else if (!instantMixSeed) shuffleAll()
     }
 

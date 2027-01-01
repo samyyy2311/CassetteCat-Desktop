@@ -25,7 +25,6 @@
 #include <QUrl>
 #include <QUuid>
 
-/// Links the Start menu shortcut to this app's notification clicks.
 static QUuid toastActivatorId() {
 #ifdef CASSETTECAT_DEV_BUILD
     return QUuid(QStringLiteral("06029372-f06d-433e-ac2d-76562a16ceed"));

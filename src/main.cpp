@@ -30,7 +30,6 @@
 #include <QStringList>
 #include <QThreadPool>
 #include <QUrl>
-#include <QUuid>
 #include <QVariantList>
 #include <QThread>
 #include <QLocale>
@@ -71,8 +70,6 @@
 #include <shellapi.h>
 #include <dwmapi.h>
 #include <shobjidl.h>
-#include <propkey.h>
-#include <propvarutil.h>
 #include <appmodel.h>
 #endif
 
@@ -419,42 +416,6 @@ static void setupWindowsFrameless(QQuickWindow *window) {
     SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
-static void registerWindowsAppIdentity() {
-    const QString shortcutPath =
-        QStandardPaths::writableLocation(QStandardPaths::ApplicationsLocation) + '/' + kApplicationName + ".lnk";
-    IShellLinkW *shellLink = nullptr;
-    if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_IShellLinkW,
-                                reinterpret_cast<void **>(&shellLink))))
-        return;
-    const std::wstring target = QCoreApplication::applicationFilePath().toStdWString();
-    const std::wstring shortcut = shortcutPath.toStdWString();
-    shellLink->SetPath(target.c_str());
-    shellLink->SetDescription(L"CassetteCat music player");
-    IPropertyStore *properties = nullptr;
-    if (SUCCEEDED(shellLink->QueryInterface(IID_PPV_ARGS(&properties)))) {
-        PROPVARIANT value;
-        PropVariantInit(&value);
-        if (SUCCEEDED(InitPropVariantFromString(kAppUserModelId, &value))) {
-            properties->SetValue(PKEY_AppUserModel_ID, value);
-            PropVariantClear(&value);
-        }
-        const PROPERTYKEY toastActivator = {
-            {0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 26};
-        if (SUCCEEDED(InitPropVariantFromCLSID(toastActivatorId(), &value))) {
-            properties->SetValue(toastActivator, value);
-            PropVariantClear(&value);
-        }
-        properties->Commit();
-        properties->Release();
-    }
-    IPersistFile *persist = nullptr;
-    if (SUCCEEDED(shellLink->QueryInterface(IID_PPV_ARGS(&persist)))) {
-        persist->Save(shortcut.c_str(), TRUE);
-        persist->Release();
-    }
-    shellLink->Release();
-}
-
 #endif
 
 static void showMainWindow(QQuickWindow *window, bool startMinimized, SmtcController &smtc, const QIcon &icon) {
@@ -724,9 +685,6 @@ int main(int argc, char *argv[]) {
 
     if (const std::optional<int> result = runSelfCheck(argc, argv))
         return *result;
-#ifdef Q_OS_WIN
-    registerWindowsAppIdentity();
-#endif
 
     const QString openPath = fileToOpen(QCoreApplication::arguments());
 

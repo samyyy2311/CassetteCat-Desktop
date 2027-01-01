@@ -25,7 +25,7 @@
 #include <QUrl>
 #include <QUuid>
 
-QUuid toastActivatorId() {
+static QUuid toastActivatorId() {
 #ifdef CASSETTECAT_DEV_BUILD
     return QUuid(QStringLiteral("06029372-f06d-433e-ac2d-76562a16ceed"));
 #else
@@ -161,6 +161,8 @@ void showToast(TrayController *owner, const QStringList &lines, const QString &c
     }
     const auto notifier = isStoreApp() ? ToastNotificationManager::CreateToastNotifier()
                                        : ToastNotificationManager::CreateToastNotifier(appId());
+    // Fails for a copy without the installer's shortcut, where Show would do nothing. The tray shows it instead.
+    static_cast<void>(notifier.Setting());
     notifier.Show(toast);
 }
 

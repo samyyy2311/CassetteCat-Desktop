@@ -35,7 +35,8 @@
 The tag starts `release.yml`, which:
 
 - builds the Windows installer, portable zip and Microsoft Store package; the Linux AppImage, `.deb`, `.rpm`, `.tar.gz` and Flatpak for x86_64 and ARM64; and the universal macOS disk image;
-- checks every package, writes an SPDX SBOM and `SHA256SUMS.txt`, and creates the GitHub release with all of them;
+- checks every package, writes an SPDX SBOM and `SHA256SUMS.txt`, and creates a draft GitHub release with all of them;
+- starts `linux-repos.yml`, which adds the apt index to the draft and makes the release public. If it fails before that, the release stays a draft: fix it, then re-run the failed job of the Release workflow, which also starts the Discord and winget jobs. If it fails after that, the release is already out: re-run the failed job of the Linux repositories workflow;
 - updates the Windows Package Manager manifest using the `WINGET_TOKEN` secret in the `release` environment.
 
 The workflow refuses to publish over a release that already exists. To publish an existing tag again, for example after fixing the workflow, delete the release on GitHub first, then run **Actions > Release > Run workflow** with the tag.

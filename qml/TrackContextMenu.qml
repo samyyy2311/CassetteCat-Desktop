@@ -19,8 +19,21 @@ Menu {
 
     AppMenuItem {
         text: qsTr("Play Next")
-        icon.name: "list"
+        icon.name: "skip-forward"
         onTriggered: if (root.appWindow) root.appWindow.insertTrackNext(root.track)
+    }
+
+    AppMenuItem {
+        text: qsTr("Add to Queue")
+        icon.name: "list"
+        onTriggered: if (root.appWindow) root.appWindow.appendToQueue(root.track)
+    }
+
+    AppMenuItem {
+        text: qsTr("Play Next on Phone")
+        icon.name: "smartphone"
+        visible: phoneRemote.phonePlayback.title !== undefined && !!(root.track && root.track.title) && root.track.format !== "STREAM"
+        onTriggered: phoneRemote.playNextOnPhone(root.track.title, root.track.artist || "")
     }
 
     AppMenuItem {
@@ -35,18 +48,7 @@ Menu {
         }
     }
 
-    AppMenuItem {
-        text: qsTr("Play Next on Phone")
-        icon.name: "smartphone"
-        visible: phoneRemote.phonePlayback.title !== undefined && !!(root.track && root.track.title) && root.track.format !== "STREAM"
-        onTriggered: phoneRemote.playNextOnPhone(root.track.title, root.track.artist || "")
-    }
-
-    AppMenuItem {
-        text: qsTr("Add to Queue")
-        icon.name: "list"
-        onTriggered: if (root.appWindow) root.appWindow.appendToQueue(root.track)
-    }
+    AppMenuSeparator {}
 
     AppMenuItem {
         text: qsTr("Add to Playlist…")
@@ -64,6 +66,8 @@ Menu {
         icon.name: "heart"
         onTriggered: if (root.appWindow && root.track) root.appWindow.toggleFavorite(root.track.filePath)
     }
+
+    AppMenuSeparator { visible: root.artists.length > 0 || albumItem.visible }
 
     // One per artist, so every collaborator is reachable.
     Instantiator {
@@ -93,6 +97,8 @@ Menu {
         visible: !!(root.track && root.track.album)
         onTriggered: if (root.appWindow && root.track) root.appWindow.openCatalogDetail("album", root.track.album, root.track)
     }
+
+    AppMenuSeparator {}
 
     AppMenuItem {
         text: qsTr("Search Cover Art")

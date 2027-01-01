@@ -78,7 +78,6 @@ jobs:
       - name: Run self-check and tests
         shell: pwsh
         run: |
-          .\build\release\CassetteCat.exe --self-check
           ctest --test-dir build/release --output-on-failure
       - name: Package Windows artifacts
         shell: pwsh
@@ -89,7 +88,9 @@ jobs:
           Compress-Archive -Path $prefix -DestinationPath "CassetteCat-$env:RELEASE_TAG-windows-x64.zip"
           Expand-Archive -Force "CassetteCat-$env:RELEASE_TAG-windows-x64.zip" -DestinationPath smoke
           if (-not (Test-Path smoke\CassetteCat\bin\CassetteCat.exe)) { throw 'Portable ZIP is missing CassetteCat.exe.' }
-          .\smoke\CassetteCat\bin\CassetteCat.exe --self-check
+          # PowerShell doesn't wait for a windowed app by itself.
+          $check = Start-Process smoke\CassetteCat\bin\CassetteCat.exe -ArgumentList '--self-check' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "The portable copy failed its self-check ($($check.ExitCode))." }
           choco install innosetup --version=6.7.1 --no-progress --limit-output -y
           $version = $env:RELEASE_TAG.TrimStart('v')
           iscc.exe "/DAppVersion=$version" installer\CassetteCat.iss
@@ -405,23 +406,30 @@ jobs:
             exit 1
           fi
           args=("$TAG" release-assets/* --title "CassetteCat $TAG" --generate-notes --notes "Talk about this release on [Discord](https://discord.gg/5Ejyj72uUk).")
-          [[ "$TAG" == *-* ]] && args+=(--prerelease)
+          # The Linux repositories workflow adds the apt index and makes the draft public, as apt reads the latest release.
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease); else args+=(--draft); fi
           gh release create "${args[@]}"
 
   linux-repositories:
     needs: publish-release
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       actions: write
+      contents: write # Drafts are hidden without it.
     steps:
-      - name: Update the Linux repositories
+      - name: Update the Linux repositories and wait for the release to be public
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh workflow run linux-repos.yml --ref main
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          gh workflow run linux-repos.yml --ref main -f tag="$TAG"
+          until [[ $(gh release view "$TAG" --json isDraft -q .isDraft) == false ]]; do sleep 20; done
 
   announce-discord:
-    needs: publish-release
+    needs: linux-repositories
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -452,7 +460,7 @@ jobs:
             curl -fsS --retry 3 -H 'Content-Type: application/json' -d @- "$DISCORD_WEBHOOK"
 
   publish-winget:
-    needs: publish-release
+    needs: linux-repositories
     runs-on: windows-latest
     environment: release
     permissions: {}

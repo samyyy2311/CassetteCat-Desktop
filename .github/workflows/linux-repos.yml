@@ -1,10 +1,14 @@
 name: Linux repositories
 
-# The release workflow starts this on main after publishing, as only main may publish the site. A pull request that
-# changes the packaging builds and tests the repositories from the latest release with a throwaway key, and publishes
-# nothing.
+# The release workflow starts this on main with its draft release, which this makes public once the apt index is on it.
+# It runs on main, as only main may publish the site. A pull request that changes the packaging builds and tests the
+# repositories from the latest release with a throwaway key, and publishes nothing.
 on:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Release to build from, or empty for the latest
+        type: string
   pull_request:
     paths:
       - .github/workflows/linux-repos.yml
@@ -32,14 +36,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Download the latest release's packages
+      - name: Download the release's packages
         id: release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
         run: |
           # The latest release leaves out pre-releases, so they never reach these repositories.
-          tag=$(gh release view --json tagName -q .tagName)
+          tag=${TAG:-$(gh release view --json tagName -q .tagName)}
+          if [[ $(gh release view "$tag" --json isPrerelease -q .isPrerelease) == true ]]; then
+            echo "::error::$tag is a pre-release, and the repositories only hold stable releases."
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release download "$tag" --pattern '*.deb' --pattern '*.flatpak' --dir assets
       - name: Install tools
@@ -69,13 +78,17 @@ jobs:
           sleep 1
           docker run --rm --privileged --network host -v "$PWD/packaging/linux/test-repos.sh:/test-repos.sh:ro" \
             debian:stable bash /test-repos.sh http://localhost:8000
-      - name: Attach the apt index to the release
+      - name: Attach the apt index and make the release public
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ steps.release.outputs.tag }}
-        run: gh release upload "$TAG" out/apt/Packages out/apt/Packages.gz out/apt/Release out/apt/InRelease out/apt/Release.gpg --clobber
+        run: |
+          gh release upload "$TAG" out/apt/Packages out/apt/Packages.gz out/apt/Release out/apt/InRelease out/apt/Release.gpg --clobber
+          if [[ $(gh release view "$TAG" --json isDraft -q .isDraft) == true ]]; then
+            gh release edit "$TAG" --draft=false --latest
+          fi
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.event_name != 'pull_request'
         with:

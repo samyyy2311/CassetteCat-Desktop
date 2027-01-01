@@ -45,8 +45,6 @@ jobs:
         run: cmake -S . -B build/nightly -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR" -DOPENSSL_ROOT_DIR="$env:IQTA_TOOLS/OpenSSLv3/Win_x64"
       - name: Build
         run: cmake --build build/nightly --parallel 2
-      - name: Run self-check
-        run: .\build\nightly\CassetteCat.exe --self-check
       - name: Run tests
         run: ctest --test-dir build/nightly --output-on-failure
       - name: Package portable ZIP
@@ -58,7 +56,9 @@ jobs:
           cmake --install build/nightly --component runtime --prefix $prefix
           Compress-Archive -Path $prefix -DestinationPath "CassetteCat-nightly-$date-$sha.windows-x64.zip"
           Expand-Archive -Force "CassetteCat-nightly-$date-$sha.windows-x64.zip" -DestinationPath smoke
-          .\smoke\CassetteCat\bin\CassetteCat.exe --self-check
+          # PowerShell doesn't wait for a windowed app by itself.
+          $check = Start-Process smoke\CassetteCat\bin\CassetteCat.exe -ArgumentList '--self-check' -Wait -PassThru
+          if ($check.ExitCode -ne 0) { throw "The portable copy failed its self-check ($($check.ExitCode))." }
       - name: Upload Windows nightly
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

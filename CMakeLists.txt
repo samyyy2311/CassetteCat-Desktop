@@ -222,6 +222,7 @@ qt_add_qml_module(CassetteCat
         qml/SettingButton.qml
         qml/AppDialog.qml
         qml/AppMenuItem.qml
+        qml/AppMenuSeparator.qml
         qml/ConfirmPopup.qml
         qml/FilterChip.qml
         qml/PageTabs.qml
@@ -472,7 +473,7 @@ if(UNIX AND NOT APPLE)
 endif()
 if(WIN32)
     target_compile_definitions(CassetteCat PRIVATE NOMINMAX)
-    target_link_libraries(CassetteCat PRIVATE dwmapi ole32 shell32 shlwapi propsys runtimeobject)
+    target_link_libraries(CassetteCat PRIVATE dwmapi ole32 shell32 runtimeobject)
     get_filename_component(windowsSdkRoot
         "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots;KitsRoot10]"
         ABSOLUTE
@@ -563,6 +564,10 @@ qt_generate_deploy_qml_app_script(
 )
 
 install(SCRIPT ${deploy_script} COMPONENT runtime)
+
+if(NOT APPLE)
+    install(FILES LICENSE THIRD_PARTY_NOTICES.md DESTINATION ${CMAKE_INSTALL_DOCDIR} COMPONENT runtime)
+endif()
 
 # OpenSSL comes as a DLL on Windows, so it ships next to the app.
 if(WIN32)

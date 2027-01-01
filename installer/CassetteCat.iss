@@ -62,7 +62,9 @@ Name: "startAtSignIn"; Description: "Start CassetteCat when you sign in to Windo
 Source: "..\dist\CassetteCat\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\CassetteCat"; Filename: "{app}\bin\CassetteCat.exe"
+; Windows shows the app's notifications, and passes on clicks on them, only with these two on the shortcut. They match
+; kAppUserModelId in src/main.cpp and toastActivatorId() in src/tray_controller.cpp.
+Name: "{autoprograms}\CassetteCat"; Filename: "{app}\bin\CassetteCat.exe"; AppUserModelID: "CassetteCat.AudioEngine.Desktop.App"; AppUserModelToastActivatorCLSID: "b9fcef0f-e504-414f-9e33-9d9fed843c9e"
 Name: "{autodesktop}\CassetteCat"; Filename: "{app}\bin\CassetteCat.exe"; Tasks: desktopicon
 
 [Run]
@@ -92,11 +94,12 @@ begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
 
-procedure DeleteSavedPassword(Name: String);
+procedure DeleteSavedPasswords();
 var
   ResultCode: Integer;
 begin
-  Exec(ExpandConstant('{sys}\cmdkey.exe'), '/delete:CassetteCat/' + Name, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{cmd}'), '/c for /f "tokens=1* delims==" %i in (''cmdkey /list ^| findstr /c:"target=CassetteCat/"'') do cmdkey /delete:"%j"',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -107,11 +110,6 @@ begin
               'Your music files are not affected.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
     begin
       DelTree(ExpandConstant('{localappdata}\CassetteCat'), True, True, True);
-      DeleteSavedPassword('jellyfin');
-      DeleteSavedPassword('subsonic');
-      DeleteSavedPassword('subsonicKey');
-      DeleteSavedPassword('scrobble/listenbrainz_token');
-      DeleteSavedPassword('scrobble/lastfm_session_key');
-      DeleteSavedPassword('scrobble/librefm_session_key');
+      DeleteSavedPasswords();
     end;
 end;

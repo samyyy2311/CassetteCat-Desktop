@@ -4,6 +4,20 @@ All notable changes to CassetteCat Desktop are documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/). Each version's notes are grouped by the part of the app they change, in plain words, and say where to find anything new.
 
+## [1.3.2] - 2027-01-01
+
+### Song menu
+
+* Right-click a song and the menu is in groups now: playing, saving, going to the artist or album, and the rest. Play Next has its own icon.
+
+### Installing
+
+* The Windows installer has new pictures.
+* If you choose to delete your data when uninstalling on Windows, every saved sign-in goes too.
+* The portable Windows copy no longer adds itself to the Start menu.
+* On Linux, the install command picks the Flatpak on systems too old for the `.deb`, which needs Ubuntu 24.04 or newer.
+* The Linux repositories are ready before a new version is announced, so updating right away works.
+
 ## [1.3.1] - 2026-12-30
 
 ### Memory

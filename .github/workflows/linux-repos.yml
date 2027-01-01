@@ -45,6 +45,10 @@ jobs:
         run: |
           # The latest release leaves out pre-releases, so they never reach these repositories.
           tag=${TAG:-$(gh release view --json tagName -q .tagName)}
+          if [[ $(gh release view "$tag" --json isPrerelease -q .isPrerelease) == true ]]; then
+            echo "::error::$tag is a pre-release, and the repositories only hold stable releases."
+            exit 1
+          fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           gh release download "$tag" --pattern '*.deb' --pattern '*.flatpak' --dir assets
       - name: Install tools
